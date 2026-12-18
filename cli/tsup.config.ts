@@ -33,7 +33,7 @@ const base = {
   target: 'node20' as const,
   platform: 'node' as const,
   splitting: false,
-  sourcemap: true,
+  sourcemap: false,
   clean: false,
 };
 
