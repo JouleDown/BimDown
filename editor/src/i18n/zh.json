@@ -13,6 +13,7 @@
   "tool.splitTip": "拆分墙",
 
   "discipline.all": "全部",
+  "discipline.label": "专业",
   "discipline.architecture": "建筑",
   "discipline.structure": "结构",
   "discipline.mep": "机电",
@@ -375,6 +376,7 @@
   "view.zoomToFit": "缩放至全部",
   "view.toggleMinimap": "切换小地图",
   "view.floor.current": "当前层",
+  "view.floor.label": "三维中显示的楼层",
   "view.floor.below": "+下层",
   "view.floor.all": "全部",
   "view.floor.currentTitle": "仅显示当前楼层",

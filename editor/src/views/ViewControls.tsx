@@ -28,7 +28,7 @@ function Popover({ label, icon, on, testId, children }: { label: string; icon: R
   return (
     <div ref={ref} className="relative">
       <Tooltip>
-        <TooltipTrigger className={cn(ICON_BTN, open || on ? active : idle)} onClick={() => setOpen(o => !o)} data-testid={testId}>
+        <TooltipTrigger className={cn(ICON_BTN, open || on ? active : idle)} onClick={() => setOpen(o => !o)} data-testid={testId} aria-label={label} aria-expanded={open}>
           {icon}
         </TooltipTrigger>
         {!open && <TooltipContent side="top">{label}</TooltipContent>}
@@ -192,7 +192,7 @@ function SectionBoxButtons() {
   return (
     <>
       <Tooltip>
-        <TooltipTrigger className={cn(ICON_BTN, on ? active : idle)} data-testid="section-box-toggle"
+        <TooltipTrigger className={cn(ICON_BTN, on ? active : idle)} data-testid="section-box-toggle" aria-label={t('views.sectionBox')} aria-pressed={on}
           onClick={() => dispatch({ type: 'SET_SECTION_BOX', enabled: !on })}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
             <path d="M8 1.8l5.5 3v6.4L8 14.2l-5.5-3V4.8z" /><path d="M2.5 4.8L8 7.8l5.5-3M8 7.8v6.4" strokeDasharray="1.6 1.2" />
