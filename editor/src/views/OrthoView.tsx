@@ -65,7 +65,7 @@ function Scene({ view, bridge }: { view: OpenView; bridge: Bridge }) {
 
   const frame = useMemo(() => viewFrame(view, project?.sections ?? []), [view, project?.sections]);
   bridge.frame = frame;
-  const planes = useMemo(() => (frame?.planes ?? []).map(p => {
+  const planes = useMemo(() => (frame?.planes ?? []).filter(p => [p.nx, p.ny, p.nz, p.c].every(Number.isFinite)).map(p => {
     const w = toWorldPlane(p);
     return new Plane(new Vector3(...w.normal), w.constant);
   }), [frame]);

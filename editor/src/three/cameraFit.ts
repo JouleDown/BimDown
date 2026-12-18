@@ -13,9 +13,15 @@ export function visibleBox(root: Object3D): Box3D | null {
     if (!geo?.attributes?.position) return;
     if (!geo.boundingBox) geo.computeBoundingBox();
     if (!geo.boundingBox || geo.boundingBox.isEmpty()) return;
-    box.union(part.copy(geo.boundingBox).applyMatrix4(o.matrixWorld));
+    part.copy(geo.boundingBox).applyMatrix4(o.matrixWorld);
+    if (isFiniteBox(part)) box.union(part);
   });
   return box.isEmpty() ? null : { min: box.min.toArray() as Vec3, max: box.max.toArray() as Vec3 };
+}
+
+/** False for a box poisoned by a NaN vertex: one would turn the union, then the section-box clipping planes, into NaN (three then throws "r.toArray is not a function" every frame). */
+export function isFiniteBox(b: Box3): boolean {
+  return [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].every(Number.isFinite);
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

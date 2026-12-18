@@ -231,7 +231,7 @@ function ClippingController({ zRange, bridge }: { zRange: [number, number] | nul
       return () => { gl.clippingPlanes = []; bridge.applyLive = null; };
     }
 
-    if (!zRange) { gl.clippingPlanes = []; return; }
+    if (!zRange || !zRange.every(Number.isFinite)) { gl.clippingPlanes = []; return; }
     gl.clippingPlanes = [
       new Plane(new Vector3(0, 1, 0), -zRange[0]),
       new Plane(new Vector3(0, -1, 0), zRange[1]),

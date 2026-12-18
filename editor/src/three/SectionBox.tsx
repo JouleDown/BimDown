@@ -15,7 +15,7 @@ import { Box3, Vector3, type Camera, type InstancedMesh, type Object3D, type Buf
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { SectionBoxBounds } from '../views/viewTypes.ts';
 import { worldBoxToBounds } from '../views/viewGeometry.ts';
-import { visibleBox } from './cameraFit.ts';
+import { visibleBox, isFiniteBox } from './cameraFit.ts';
 
 export interface SectionBoxBridge {
   camera: Camera | null;
@@ -104,10 +104,12 @@ function selectionBounds(root: Object3D, ids: Set<string>): SectionBoxBounds | n
       indexToId.forEach((iid, i) => {
         if (!ids.has(iid)) return;
         inst.getMatrixAt(i, m);
-        box.union(part.copy(geo.boundingBox!).applyMatrix4(m).applyMatrix4(o.matrixWorld));
+        part.copy(geo.boundingBox!).applyMatrix4(m).applyMatrix4(o.matrixWorld);
+        if (isFiniteBox(part)) box.union(part);
       });
     } else if (id && ids.has(id)) {
-      box.union(part.copy(geo.boundingBox).applyMatrix4(o.matrixWorld));
+      part.copy(geo.boundingBox).applyMatrix4(o.matrixWorld);
+      if (isFiniteBox(part)) box.union(part);
     }
   });
   if (box.isEmpty()) return null;
