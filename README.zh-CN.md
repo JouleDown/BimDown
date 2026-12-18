@@ -15,7 +15,7 @@
 
 **BimDown 是一种开放的纯文本 BIM 格式：一栋建筑就是一个文件夹，用 CSV 属性表加 GeoJSON（或 SVG）几何描述，每个楼层一个子文件夹，人、脚本和 AI Agent 都能直接读写、对比差异、用 SQL 查询。**
 
-本仓库包含格式规范、`bimdown` 命令行工具（校验、构建、渲染、SQL 查询、IFC 导入）、浏览器 2D/3D 编辑器、Revit 2025+ 插件，以及适用于 Claude Code、Codex、Cursor 等编程 Agent 的 Skill。同一格式也支撑着免费的在线应用 **[bim.jouledown.com](https://bim.jouledown.com/zh)**：用文字、草图或照片描述一栋建筑，AI 帮你建出真正的 BIM 模型，在浏览器里编辑，导出平面、立面、剖面、三维和 IFC。
+本仓库包含格式规范、`bimdown` 命令行工具（校验、构建、渲染、SQL 查询、IFC 导入）、浏览器 2D/3D 编辑器、Revit 2025+ 插件，以及适用于 Claude Code、Codex、Cursor 等编程 Agent 的 Skill。BimDown 是一个免费的网页应用（[bim.jouledown.com](https://bim.jouledown.com/zh)）：用文字、草图或照片描述一栋建筑，AI 智能体就会建出真正的 BIM 模型，你可以在浏览器里编辑，并导出平面图、立面图、剖面图、3D 和 IFC；它基于 BimDown 这一开放的纯文本 BIM 格式（CSV + GeoJSON），配有 MIT 许可的 CLI。
 
 <p align="center">
   <a href="https://bim.jouledown.com/examples/small-office-building"><img src="assets/hero-small-office.png" alt="一个两层办公楼的 BimDown 模型：平面图与同一模型的三维视图" width="900" /></a>
