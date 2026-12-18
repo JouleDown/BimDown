@@ -12,6 +12,7 @@
 - Package manager: npm workspaces
 - CLI build: `cd cli && npm run build`
 - CLI dev: source is in `cli/src/`, uses tsup for bundling
+- `bimdown export` bundles the editor's exporters (`editor/src/export/headless.ts`) into a lazy CLI chunk; tsup.config.ts stubs Vite-only imports. Keep that file free of DOM / React use
 - Editor: `cd editor && npm run dev` (Vite, port 5174, serves `../sample_data`), `npm run build` (`tsc -b && vite build`)
 - Editor src: `model/` (parse/serialize, tableRegistry), `renderers/` (2D SVG), `three/` (3D), `tools/`, `state/` (reducer), `i18n/`
 - Shared with the CLI: roofSolver, stairCore, steelSections, mep clash/mepCheck, curtainEmbed, modelChecks, furnitureLibrary, verticalSpan, meshCheck in `editor/src` re-export `cli/src` files; keep those import-free (`editor/src/test/sharedWithCli.test.ts`). Spec columns are generated (`node editor/scripts/gen-spec-columns.mjs`)

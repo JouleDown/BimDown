@@ -1,8 +1,8 @@
 import { readdirSync, statSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** Top-level asset directories: mesh/ (GLB, mesh.mesh_file), underlays/ (underlay.file) and renders/ (pictures of the model). */
-export const ASSET_DIRS = new Set(['mesh', 'underlays', 'renders']);
+/** Top-level asset directories: mesh/ (GLB, mesh.mesh_file), underlays/ (underlay.file), renders/ (pictures of the model) and exports/ (`bimdown export` output). */
+export const ASSET_DIRS = new Set(['mesh', 'underlays', 'renders', 'exports']);
 
 export interface ProjectLayout {
   root: string;

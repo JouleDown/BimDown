@@ -5,10 +5,11 @@ import { LAYER_STYLES } from '../types.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { triggerDownload } from '../export/download.ts';
 import {
-  SCHEDULES, scheduleRows, scheduleGroups, totalsOf, formatCell, unitSuffix, scheduleCsv, columnDigits, roundValue,
-  type ScheduleCategory, type ScheduleRow, type SortState, type RowGroup,
+  SCHEDULES, scheduleRows, scheduleGroups, totalsOf, formatCell, unitSuffix, scheduleCsv, columnDigits,
+  type ScheduleCategory, type ScheduleRow, type RowGroup,
 } from '../schedule/schedules.ts';
-import { buildXlsx, type XlsxCell } from '../schedule/xlsx.ts';
+import { buildXlsx } from '../schedule/xlsx.ts';
+import { scheduleWorkbook, defaultScheduleConfig, type ScheduleConfig } from '../schedule/workbook.ts';
 import { elementBounds } from '../schedule/quantities.ts';
 import { toElementId } from '../model/ids.ts';
 import { parseLayer } from '../model/parse.ts';
@@ -20,11 +21,8 @@ export const SCHEDULE_TOGGLE_EVENT = 'bimdown:toggle-schedule';
 /** Canvas listens for this to zoom the plan to a model-space box. */
 export const ZOOM_TO_EVENT = 'bimdown:zoom-to';
 
-interface Config { columns: string[]; groupBy: string; sort: SortState; itemize: boolean }
-
-function defaultConfig(cat: ScheduleCategory): Config {
-  return { columns: cat.columns.filter(c => c.defaultOn !== false).map(c => c.key), groupBy: cat.groupBy ?? '', sort: cat.sort ?? null, itemize: cat.itemize !== false };
-}
+type Config = ScheduleConfig;
+const defaultConfig = defaultScheduleConfig;
 
 const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'schedule';
 
@@ -136,29 +134,8 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   };
   const exportXlsx = async () => {
     // One sheet per schedule with the user's columns / grouping for each
-    const sheets = SCHEDULES.map(c => {
-      const cfg = configs[c.key] ?? defaultConfig(c);
-      const cols = c.columns.filter(col => cfg.columns.includes(col.key));
-      const all = state.project ? scheduleRows(c, state.project, unit, displayName, state.document?.levelId, state.document?.elements) : [];
-      if (all.length === 0) return null;
-      const gs = scheduleGroups(all, cols, cfg.groupBy, cfg.sort, cfg.itemize);
-      const out: XlsxCell[][] = [cols.map(col => {
-        const u = unitSuffix(col.kind, unit);
-        return u ? `${t(col.label)} (${u})` : t(col.label);
-      })];
-      const bold = [0];
-      for (const g of gs) {
-        for (const r of g.rows) out.push(cols.map(col => roundValue(r.values[col.key], col, unit) ?? ''));
-        if (gs.length > 1) {
-          bold.push(out.length);
-          out.push(cols.map((col, i) => (i === 0 ? `${t('schedule.total')}: ${g.key || '—'}` : col.total ? roundValue(g.totals[col.key], col, unit) : '')));
-        }
-      }
-      const tot = totalsOf(all, cols);
-      bold.push(out.length);
-      out.push(cols.map((col, i) => (i === 0 ? t('schedule.total') : col.total ? roundValue(tot[col.key], col, unit) : '')));
-      return { name: t(c.label), rows: out, boldRows: bold };
-    }).filter((s): s is NonNullable<typeof s> => s !== null);
+    if (!state.project) return;
+    const sheets = scheduleWorkbook(state.project, unit, t, { configs, live: { levelId: state.document?.levelId, elements: state.document?.elements } });
     if (sheets.length === 0) return;
     triggerDownload(await buildXlsx(sheets), `${fileSafe(state.modelName)}-schedules.xlsx`);
   };

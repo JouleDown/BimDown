@@ -44,7 +44,7 @@ describe('validateStructure — project_metadata.json', () => {
     mkdirSync(join(testDir, 'renders'));
     writeFileSync(join(testDir, 'renders', '20261211-iso.png'), 'x');
     expect(validateStructure(testDir)).toEqual([
-      'notes.txt  unexpected entry in project root — only global/, lv-{n}/, mesh/, underlays/, renders/, _IdMap.csv, project_metadata.json and LICENSE/README notes are allowed',
+      'notes.txt  unexpected entry in project root — only global/, lv-{n}/, mesh/, underlays/, renders/, exports/, _IdMap.csv, project_metadata.json and LICENSE/README notes are allowed',
     ]);
   });
 

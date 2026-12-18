@@ -171,6 +171,40 @@ program
     }
   });
 
+// ─── export ─────────────────────────────────────────────
+program
+  .command('export')
+  .argument('<dir>', 'BimDown project directory')
+  .argument('<format>', 'sheets-pdf | sheets-dxf | pdf | dxf | ifc | ifc4 | glb | xlsx')
+  .option('-o, --out <dir>', 'Output directory (defaults to <dir>/exports)')
+  .option('-l, --level <id>', 'pdf / dxf: only this level (default every level)')
+  .option('--scale <n>', 'pdf / dxf: scale denominator (100 = 1:100); pdf default auto, dxf 100')
+  .option('--paper <size>', 'pdf: A4 | A3 | A2 (default A3)')
+  .option('--discipline <d>', 'pdf: architecture | structure | mep | all (default architecture)')
+  .option('--sheets <list>', 'sheets-*: comma-separated sheet numbers or ids (default all)')
+  .option('--lang <lang>', 'Drawing language: en | zh (default en)')
+  .description('Export the way the editor does: sheets-pdf = the sheet set of global/sheet.csv + sheet_viewport.csv as one PDF (one page per sheet); sheets-dxf = one DXF per sheet in paper mm; pdf = plans, one page per level, to scale with a title block; dxf = one plan DXF per level in model coordinates; ifc / ifc4 = IFC 2x3 / IFC4; glb = 3D glTF; xlsx = the schedules as an Excel workbook.')
+  .action(async (dir: string, format: string, opts: { out?: string; level?: string; scale?: string; paper?: string; discipline?: string; sheets?: string; lang?: string }) => {
+    const { runExport } = await import('./commands/export.js');
+    try {
+      const scale = opts.scale === undefined || opts.scale === 'auto' ? opts.scale as 'auto' | undefined : Number(opts.scale);
+      if (typeof scale === 'number' && !(scale > 0)) throw new Error(`Bad --scale ${opts.scale}`);
+      const paper = opts.paper?.toUpperCase();
+      if (paper && !['A4', 'A3', 'A2'].includes(paper)) throw new Error(`Bad --paper ${opts.paper} (A4, A3 or A2)`);
+      const discipline = opts.discipline;
+      if (discipline && !['architecture', 'structure', 'mep', 'all'].includes(discipline)) throw new Error(`Bad --discipline ${discipline}`);
+      const r = await runExport(dir, format, {
+        out: opts.out, level: opts.level, scale, paper: paper as any, discipline: discipline as any, lang: opts.lang,
+        sheets: opts.sheets?.split(',').map(s => s.trim()).filter(Boolean),
+      });
+      for (const p of r.paths) console.log(`Exported ${p}`);
+      console.log(r.summary);
+    } catch (err: any) {
+      console.error(`Export failed: ${err.message}`);
+      process.exitCode = 1;
+    }
+  });
+
 // ─── info ───────────────────────────────────────────────
 program
   .command('info')

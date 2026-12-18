@@ -85,6 +85,15 @@ node dist/index.js schema        # index of all tables
 node dist/index.js schema --all  # every table in full
 ```
 
+### `bimdown export <dir> <format>`
+
+The web editor's exports, headless: `sheets-pdf` (the sheet set of `global/sheet.csv` + `sheet_viewport.csv`, one page per sheet), `sheets-dxf` (one DXF per sheet, paper mm), `pdf` (plans to scale with a title block, one page per level; `--scale`, `--paper`, `--discipline`, `-l`), `dxf` (one plan per level, model coordinates), `ifc` / `ifc4`, `glb`, `xlsx` (schedules). Files go to `<dir>/exports/` (`-o` to change); `--lang zh` for Chinese labels.
+
+```bash
+bimdown export ./house sheets-pdf
+bimdown export ./house dxf -l lv-1
+```
+
 ### `bimdown import-ifc <file.ifc> <outdir>`
 
 Convert an IFC2x3 / IFC4 model (Revit, ArchiCAD, …) into a new BimDown project with web-ifc: storeys become levels; walls (with layered wall types), curtain walls, doors / windows / openings hosted on their walls, slabs, roofs, ceilings, spaces, columns, beams, footings, stairs, railings, grids and MEP runs / fittings / terminals / equipment with their systems become BimDown elements. Wall ends are joined and room separators added so rooms close; then `build` runs and the report lists what was skipped (with reasons) and any room problems. Elements with no BimDown table (proxies, site objects, skylights in roofs …) are kept as `mesh` rows with GLB files under `mesh/`, and glazed roofs keep their panes and frames as a `mesh_file`; `--no-meshes` leaves those out (text-only output). `--json <path>` also writes the report. The same converter runs in the browser (Import IFC in the web app).

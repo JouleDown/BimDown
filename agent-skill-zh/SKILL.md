@@ -188,6 +188,7 @@ BimDown 采用 **"所见即所存"** 模型:CSV / GeoJSON 文件中每一个坐�
 6. **`bimdown init <dir> [--units m|mm|ft|in]`** —— 创建空项目(`format_version: 2`,缺省 `m`)。
 7. **`bimdown publish <dir>`** —— 上传到 bim.jouledown.com,返回分享链接(联网,**事先征求用户同意**)。
 8. **`bimdown info <dir>`** —— 各层级元素数量统计。
+9. **`bimdown export <dir> <格式>`** —— 编辑器的导出:`sheets-pdf`(图纸集)、`sheets-dxf`、`pdf`/`dxf`(各层平面)、`ifc`/`ifc4`、`glb`、`xlsx`(明细表),输出到 `<dir>/exports/`。
 9. **`bimdown resolve-topology <dir>`** —— 自动解析 MEP 曲线连接关系。
 10. **`bimdown merge <dirs...> -o <out>`** —— 合并多个项目。
 11. **`bimdown sync <dir>`** —— 灌入 DuckDB 后再写回文件(应用归一化)。

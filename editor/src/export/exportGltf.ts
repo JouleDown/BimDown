@@ -44,7 +44,8 @@ const TABLE_COLORS: Record<string, number> = {
 
 const DEFAULT_COLOR = 0x888888;
 
-export async function exportGltf(project: ProjectData, modelName: string): Promise<void> {
+/** The model as a binary glTF (.glb). */
+export async function buildGlb(project: ProjectData, modelName: string): Promise<ArrayBuffer> {
   const three = await import('three');
   const { Scene, Mesh, BoxGeometry, ExtrudeGeometry, MeshStandardMaterial, Shape, Group } = three;
   const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
@@ -137,11 +138,15 @@ export async function exportGltf(project: ProjectData, modelName: string): Promi
 
   const exporter = new GLTFExporter();
   const glb = await exporter.parseAsync(scene, { binary: true }) as ArrayBuffer;
-  const blob = new Blob([glb], { type: 'model/gltf-binary' });
-  triggerDownload(blob, `${modelName}.glb`);
 
   // Dispose resources
   for (const mat of materials.values()) mat.dispose();
+  return glb;
+}
+
+export async function exportGltf(project: ProjectData, modelName: string): Promise<void> {
+  const glb = await buildGlb(project, modelName);
+  triggerDownload(new Blob([glb], { type: 'model/gltf-binary' }), `${modelName}.glb`);
 }
 
 function createBoxMesh(
