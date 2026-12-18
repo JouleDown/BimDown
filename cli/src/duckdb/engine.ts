@@ -10,7 +10,16 @@ export async function getConnection(): Promise<DuckDBConnection> {
   return connection;
 }
 
+/**
+ * Close for real: dropping the references leaves the native instance (its
+ * tables, buffer pool and one thread per core) alive until V8 happens to
+ * finalize it, which it rarely does since the JS heap stays small. The agent
+ * queries once per model_query, so that leaked ~85 MB per call until the
+ * sandbox could no longer spawn a process (spawn ENOMEM).
+ */
 export async function closeConnection(): Promise<void> {
+  connection?.closeSync();
+  instance?.closeSync();
   connection = null;
   instance = null;
 }
