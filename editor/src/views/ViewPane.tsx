@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { ElevationDir, SectionDef } from './viewTypes.ts';
 import { cn } from '../lib/utils';
+import View3DBoundary from '../three/View3DBoundary.tsx';
 
 const OrthoView = lazy(() => import('./OrthoView.tsx'));
 const ViewDrawing = lazy(() => import('./ViewDrawing.tsx'));
@@ -124,7 +125,7 @@ export default function ViewPane() {
         <Suspense fallback={null}>
           {mode === 'drawing'
             ? <ViewDrawing view={open.kind === 'elevation' ? { kind: 'elevation', id: open.dir } : { kind: 'section', id: open.id }} />
-            : <OrthoView view={open} />}
+            : <View3DBoundary onUse2D={() => setMode('drawing')}><OrthoView view={open} /></View3DBoundary>}
         </Suspense>
       </div>
     </div>

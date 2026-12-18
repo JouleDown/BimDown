@@ -588,10 +588,13 @@ function finishMarquee(ctx: ToolContext, _e: React.PointerEvent) {
     const canonical = docElements?.get(toElementId(rawId));
     // Window mode tests the element's own geometry where known (its tag text may stick out of the box)
     const ctm = ctms.get(rawId);
+    // A model point with a NaN coordinate can't go into an SVGPoint (it throws); use the drawn box then
+    const extent = canonical ? modelExtent(canonical) : [];
+    const finite = extent.every(p => Number.isFinite(p.x) && Number.isFinite(p.y));
     const hit = crossing
       ? r.x0 < mx1 && r.x1 > mx0 && r.y0 < my1 && r.y1 > my0
-      : canonical && ctm
-        ? marqueeHits(true, modelExtent(canonical).map(p => {
+      : canonical && ctm && finite
+        ? marqueeHits(true, extent.map(p => {
           const q = svg.createSVGPoint(); q.x = p.x; q.y = p.y;
           const t = q.matrixTransform(ctm);
           return { x: t.x - containerRect.left, y: t.y - containerRect.top };

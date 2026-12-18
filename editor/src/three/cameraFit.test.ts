@@ -45,6 +45,15 @@ describe('fitCameraToBox', () => {
 });
 
 describe('visibleBox', () => {
+  it('ignores a mesh with a NaN vertex instead of returning a NaN box', () => {
+    const root = new Group();
+    const ok = new Mesh(new BoxGeometry(2, 2, 2));
+    const bad = new Mesh(new BoxGeometry(1, 1, 1));
+    bad.geometry.attributes.position.setX(0, NaN);
+    root.add(ok, bad);
+    expect(visibleBox(root)).toEqual({ min: [-1, -1, -1], max: [1, 1, 1] });
+  });
+
   it('measures placed meshes and skips hidden floors', () => {
     const root = new Group();
     const floor1 = new Group();

@@ -86,7 +86,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
 
   const screenToSvg = useCallback((clientX: number, clientY: number) => {
     const svg = svgRef.current;
-    if (!svg) return null;
+    if (!svg || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
     const pt = svg.createSVGPoint();
     pt.x = clientX;
     pt.y = clientY;

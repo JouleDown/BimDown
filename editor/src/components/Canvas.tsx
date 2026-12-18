@@ -209,7 +209,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
   const screenToSvg = useCallback((clientX: number, clientY: number): { x: number; y: number } | null => {
     const svg = svgRef.current;
-    if (!svg) return null;
+    if (!svg || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
     const pt = svg.createSVGPoint();
     pt.x = clientX;
     pt.y = clientY;
