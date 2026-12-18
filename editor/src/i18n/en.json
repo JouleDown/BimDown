@@ -13,6 +13,7 @@
   "tool.splitTip": "Split wall",
 
   "discipline.all": "All",
+  "discipline.label": "Discipline",
   "discipline.architecture": "Architecture",
   "discipline.structure": "Structure",
   "discipline.mep": "MEP",
@@ -371,6 +372,7 @@
   "view.zoomToFit": "Zoom to Fit",
   "view.toggleMinimap": "Toggle Minimap",
   "view.floor.current": "Current",
+  "view.floor.label": "Floors shown in 3D",
   "view.floor.below": "+Below",
   "view.floor.all": "All",
   "view.floor.currentTitle": "Show current floor only",

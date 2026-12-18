@@ -28,6 +28,7 @@ export default function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
             <TooltipTrigger
               className="flex size-8 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
               onClick={onZoomToFit}
+              aria-label={t('view.zoomToFit')}
             >
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 7.5L8 3l5 4.5" />
@@ -110,6 +111,8 @@ export default function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
                   : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
               )}
               onClick={() => dispatch({ type: 'TOGGLE_MINIMAP' })}
+              aria-pressed={showMinimap}
+              aria-label={t('view.toggleMinimap')}
             >
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="2" y="2" width="12" height="8" rx="1" />
@@ -161,7 +164,7 @@ function FloorModeDropdown({ floor3DMode, onChange }: { floor3DMode: Floor3DMode
 
   return (
     <Select value={floor3DMode} onValueChange={(v) => onChange(v as Floor3DMode)}>
-      <SelectTrigger size="sm" className="h-7 border-none bg-transparent px-2 text-[10px] font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground">
+      <SelectTrigger size="sm" aria-label={t('view.floor.label')} className="h-7 border-none bg-transparent px-2 text-[10px] font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground">
         <span className="truncate">{t(FLOOR_3D_OPTIONS.find(o => o.mode === floor3DMode)?.labelKey ?? '')}</span>
       </SelectTrigger>
       <SelectContent side="top" sideOffset={8} alignItemWithTrigger={false}>
