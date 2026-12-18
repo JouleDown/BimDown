@@ -9,6 +9,7 @@ import { createDocument } from '../model/document.ts';
 import { wallDrawTool, WALL_OPT } from './wallDrawTool.ts';
 import { relocateTool } from './relocateTool.ts';
 import { splitTool, trimCornerTool } from './wallModifyTools.ts';
+import { createHarness } from '../test/authorHarness.ts';
 
 const NO_SNAP = new Set<SnapType>(['endpoint', 'center', 'gridline', 'edge', 'midpoint', 'angle', 'length', 'grid', 'connector']);
 
@@ -157,5 +158,20 @@ describe('modify tools through the reducer', () => {
     h.dispatch({ type: 'SET_TOOL', tool: 'split' });
     h.click(2, 0, splitTool);
     expect(h.walls()).toEqual([['w-1', [0, 0], [2, 0]], ['w-2', [5, 0], [5, 4]], ['w-3', [2, 0], [5, 0]]]);
+  });
+});
+
+describe('a broken element does not capture clicks (#81)', () => {
+  it('after a door width is cleared, new walls still go where clicked', () => {
+    const h = createHarness();
+    h.pick('wall'); h.click(0, 0); h.click(6, 0); h.done();
+    h.pick('door'); h.click(3, 0); h.done();
+    const door = [...h.state.document!.elements.values()].find(e => e.tableName === 'door')!;
+    h.dispatch({ type: 'UPDATE_ATTRS', id: door.id, attrs: { width: '' } });
+    h.pick('wall'); h.click(10, 10); h.click(14, 10); h.done();
+    const pts = [...h.state.document!.elements.values()].flatMap(e => e.geometry === 'line' ? [e.start, e.end] : []);
+    expect(pts.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
+    const w = h.state.document!.elements.get('w-2') as LineElement;
+    expect([w.start, w.end]).toEqual([{ x: 10, y: 10 }, { x: 14, y: 10 }]);
   });
 });
