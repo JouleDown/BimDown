@@ -13,7 +13,7 @@
 
 [中文文档](./README.zh-CN.md) · [Website](https://bim.jouledown.com) · [Examples](https://bim.jouledown.com/examples) · [Spec](./spec/) · [Agent skill](./agent-skill/SKILL.md)
 
-**BimDown is an open, plain-text BIM format: a building is a folder of CSV attribute tables and GeoJSON (or SVG) geometry, one folder per level, that people, scripts and AI agents can read, edit, diff and query with SQL.**
+**BimDown is an open, plain-text BIM format: a building is a folder of CSV attribute tables and GeoJSON geometry, one folder per level, that people, scripts and AI agents can read, edit, diff and query with SQL.**
 
 This repository holds the format spec, the `bimdown` CLI (validate, build, render, SQL query, IFC import), the browser 2D/3D editor, a Revit 2025+ add-in and an agent skill for Claude Code, Codex, Cursor and other coding agents. BimDown is a free web app ([bim.jouledown.com](https://bim.jouledown.com)) where you describe a building with text, a sketch or photos and an AI agent builds a real BIM model you can edit in the browser and export as plans, elevations, sections, 3D and IFC; it is built on BimDown, an open plain-text BIM format (CSV + GeoJSON) with an MIT-licensed CLI.
 
@@ -117,7 +117,7 @@ In our own benchmark (October 2026), frontier LLMs did about equally well buildi
 ## FAQ
 
 **What is BimDown?**
-An open, plain-text BIM format: a building is a folder of CSV attribute tables and GeoJSON (or SVG) geometry, one folder per level. It comes with a CLI, a browser editor, a Revit add-in and an agent skill, and powers the free web app at [bim.jouledown.com](https://bim.jouledown.com).
+An open, plain-text BIM format: a building is a folder of CSV attribute tables and GeoJSON geometry, one folder per level. It comes with a CLI, a browser editor, a Revit add-in and an agent skill, and powers the free web app at [bim.jouledown.com](https://bim.jouledown.com).
 
 **Can ChatGPT, Claude or another AI create a BIM model?**
 Yes. A coding agent with the BimDown skill and CLI writes the model files, validates them and renders plans to check its work. Without any setup, the [web app](https://bim.jouledown.com) has a built-in AI agent that builds an editable model from text, a sketch or photos.
@@ -138,7 +138,7 @@ Every language, spreadsheet, GIS tool and LLM already reads them. One table per 
 
 The `revit-addin/` directory contains a C# add-in for Autodesk Revit 2025+ that syncs both ways between Revit models and BimDown:
 
-- **Export**: Revit model -> BimDown (CSV + GeoJSON or SVG files)
+- **Export**: Revit model -> BimDown (CSV + GeoJSON files)
 - **Import**: BimDown -> Revit model
 - **Round-trip**: export, edit with AI or by hand, import back; changes are applied to the original Revit model
 
@@ -208,27 +208,27 @@ bimdown merge ./projectA ./projectB -o ./merged # merge projects, resolving ID c
 
 ```bash
 bimdown publish ./my-project   # upload to bim.jouledown.com and get a share link
-bimdown sync ./my-project      # hydrate into DuckDB, then write back to CSV + GeoJSON/SVG
+bimdown sync ./my-project      # hydrate into DuckDB, then write back to CSV + GeoJSON
 ```
 
 ## Quick look at the format
 
 ```
 project/
-  project_metadata.json         # format_version (1 = SVG, 2 = GeoJSON), project name, units
+  project_metadata.json         # format_version, project name, units
   global/
     level.csv                   # building levels
     grid.csv                    # structural grids
     wall_type.csv ...           # element types (optional)
   lv-1/
-    wall.csv + wall.geojson     # walls (CSV attributes + geometry; .svg in a v1 project)
+    wall.csv + wall.geojson     # walls (CSV attributes + GeoJSON geometry)
     door.csv                    # doors (CSV-only, parametric position on wall)
     slab.csv + slab.geojson     # floor slabs
     space.csv                   # rooms (seed point + name)
     ...
 ```
 
-The CSV attribute layer is identical regardless of geometry encoding:
+The CSV attribute layer:
 
 **wall.csv**
 ```csv
@@ -237,9 +237,9 @@ w-1,concrete,0.2
 w-2,concrete,0.2
 ```
 
-The geometry layer is either GeoJSON **or** SVG:
+The GeoJSON geometry layer:
 
-**wall.geojson** (`format_version: 2`, default)
+**wall.geojson**
 ```json
 {
   "type": "FeatureCollection",
@@ -252,17 +252,7 @@ The geometry layer is either GeoJSON **or** SVG:
 }
 ```
 
-**wall.svg** (`format_version: 1`)
-```xml
-<svg xmlns="http://www.w3.org/2000/svg">
-  <g transform="scale(1,-1)">
-    <path id="w-1" d="M 0,0 L 10,0" />
-    <path id="w-2" d="M 10,0 L 10,8" />
-  </g>
-</svg>
-```
-
-**door.csv** (no geometry file in either encoding; the position is parametric)
+**door.csv** (no geometry file; the position is parametric)
 ```csv
 id,host_id,position,width,height,operation
 d-1,w-1,3.0,0.9,2.1,single_swing
@@ -294,9 +284,7 @@ The full specification lives in [`spec/`](./spec/). Key concepts:
 - **Spaces** are seed points; the boundary is derived from surrounding walls
 - **Types**: optional `global/*_type.csv` catalogs (with layered wall, slab and roof assemblies); empty instance fields inherit the type's values
 - **Materials** use a fixed enum: `concrete, steel, wood, clt, glass, aluminum, brick, stone, gypsum, insulation, copper, pvc, ceramic, fiber_cement, composite`
-- **Geometry layer** is SVG **or** GeoJSON, selected by `format_version` (`1` = SVG, `2` = GeoJSON):
-  - **GeoJSON** (default): `Point` / `LineString` / `Polygon` (no Multi\*); 2D and 3D coordinates; circular arcs via `properties.arc`
-  - **SVG**: `<path>` (M, L, A commands), `<rect>`, `<circle>`, `<polygon>`; no Bezier curves; 2D only
+- **Geometry layer** is GeoJSON: `Point` / `LineString` / `Polygon` (no Multi\*); 2D and 3D coordinates; circular arcs via `properties.arc`. Old SVG projects (`format_version: 1`) are no longer read; convert them with `npx tsx scripts/svg-to-geojson.ts <project_dir>`
 - **Mesh fallback**: any element can have an optional `mesh_file` (GLB) for 3D visualization
 - **MEP topology**: a graph of curves and nodes, resolved by the CLI
 

@@ -13,7 +13,7 @@
 
 [English](./README.md) · [官网](https://bim.jouledown.com/zh) · [示例](https://bim.jouledown.com/examples) · [格式规范](./spec/) · [Agent Skill](./agent-skill-zh/SKILL.md)
 
-**BimDown 是一种开放的纯文本 BIM 格式：一栋建筑就是一个文件夹，用 CSV 属性表加 GeoJSON（或 SVG）几何描述，每个楼层一个子文件夹，人、脚本和 AI Agent 都能直接读写、对比差异、用 SQL 查询。**
+**BimDown 是一种开放的纯文本 BIM 格式：一栋建筑就是一个文件夹，用 CSV 属性表加 GeoJSON 几何描述，每个楼层一个子文件夹，人、脚本和 AI Agent 都能直接读写、对比差异、用 SQL 查询。**
 
 本仓库包含格式规范、`bimdown` 命令行工具（校验、构建、渲染、SQL 查询、IFC 导入）、浏览器 2D/3D 编辑器、Revit 2025+ 插件，以及适用于 Claude Code、Codex、Cursor 等编程 Agent 的 Skill。BimDown 是一个免费的网页应用（[bim.jouledown.com](https://bim.jouledown.com/zh)）：用文字、草图或照片描述一栋建筑，AI 智能体就会建出真正的 BIM 模型，你可以在浏览器里编辑，并导出平面图、立面图、剖面图、3D 和 IFC；它基于 BimDown 这一开放的纯文本 BIM 格式（CSV + GeoJSON），配有 MIT 许可的 CLI。
 
@@ -117,7 +117,7 @@ IFC（ISO 16739）是 BIM 数据交换的行业标准，BimDown 并不取代它�
 ## 常见问题
 
 **BimDown 是什么？**
-一种开放的纯文本 BIM 格式：一栋建筑就是一个文件夹，用 CSV 属性表加 GeoJSON（或 SVG）几何描述，每个楼层一个子文件夹。配套有 CLI、浏览器编辑器、Revit 插件和 Agent Skill，并支撑免费在线应用 [bim.jouledown.com](https://bim.jouledown.com/zh)。
+一种开放的纯文本 BIM 格式：一栋建筑就是一个文件夹，用 CSV 属性表加 GeoJSON 几何描述，每个楼层一个子文件夹。配套有 CLI、浏览器编辑器、Revit 插件和 Agent Skill，并支撑免费在线应用 [bim.jouledown.com](https://bim.jouledown.com/zh)。
 
 **ChatGPT、Claude 等 AI 能建 BIM 模型吗？**
 能。装了 BimDown Skill 和 CLI 的编程 Agent 会写模型文件、校验，并渲染平面图检查自己的结果。不想配置的话，[在线应用](https://bim.jouledown.com/zh)内置 AI Agent，可以根据文字、草图或照片建出可编辑的模型。
@@ -138,7 +138,7 @@ IFC：`bimdown import-ifc model.ifc ./out` 把 IFC2x3/IFC4 转成 BimDown 项目
 
 `revit-addin/` 目录包含一个适用于 Autodesk Revit 2025+ 的 C# 插件，在 Revit 模型与 BimDown 之间双向同步：
 
-- **导出**：Revit 模型 -> BimDown（CSV + GeoJSON 或 SVG 文件）
+- **导出**：Revit 模型 -> BimDown（CSV + GeoJSON 文件）
 - **导入**：BimDown -> Revit 模型
 - **Round-Trip**：导出、用 AI 或手工编辑、导回，改动应用到原始 Revit 模型
 
@@ -208,27 +208,27 @@ bimdown merge ./projectA ./projectB -o ./merged # 合并项目，自动解决 ID
 
 ```bash
 bimdown publish ./my-project   # 上传到 bim.jouledown.com 并获得分享链接
-bimdown sync ./my-project      # 载入 DuckDB 后写回 CSV + GeoJSON/SVG
+bimdown sync ./my-project      # 载入 DuckDB 后写回 CSV + GeoJSON
 ```
 
 ## 格式一览
 
 ```
 project/
-  project_metadata.json         # format_version（1 = SVG，2 = GeoJSON）、项目名称、单位
+  project_metadata.json         # format_version、项目名称、单位
   global/
     level.csv                   # 建筑楼层
     grid.csv                    # 结构轴网
     wall_type.csv ...           # 构件类型（可选）
   lv-1/
-    wall.csv + wall.geojson     # 墙（CSV 属性 + 几何；v1 项目里是 .svg）
+    wall.csv + wall.geojson     # 墙（CSV 属性 + GeoJSON 几何）
     door.csv                    # 门（仅 CSV，参数化定位在宿主墙上）
     slab.csv + slab.geojson     # 楼板
     space.csv                   # 房间（种子点 + 名称）
     ...
 ```
 
-无论用哪种几何编码，CSV 属性层完全相同：
+CSV 属性层：
 
 **wall.csv**
 ```csv
@@ -237,9 +237,9 @@ w-1,concrete,0.2
 w-2,concrete,0.2
 ```
 
-几何层是 GeoJSON **或** SVG 二选一：
+GeoJSON 几何层：
 
-**wall.geojson**（`format_version: 2`，默认）
+**wall.geojson**
 ```json
 {
   "type": "FeatureCollection",
@@ -252,17 +252,7 @@ w-2,concrete,0.2
 }
 ```
 
-**wall.svg**（`format_version: 1`）
-```xml
-<svg xmlns="http://www.w3.org/2000/svg">
-  <g transform="scale(1,-1)">
-    <path id="w-1" d="M 0,0 L 10,0" />
-    <path id="w-2" d="M 10,0 L 10,8" />
-  </g>
-</svg>
-```
-
-**door.csv**（两种编码下都没有几何文件，位置是参数化的）
+**door.csv**（没有几何文件，位置是参数化的）
 ```csv
 id,host_id,position,width,height,operation
 d-1,w-1,3.0,0.9,2.1,single_swing
@@ -294,9 +284,7 @@ BimDown 是 **LOD 200 级别的轻量格式**，面向方案设计和既有建�
 - **空间**是种子点，边界由周围的墙推导
 - **类型**：可选的 `global/*_type.csv` 类型目录（含墙、楼板、屋顶的分层构造）；实例留空的字段继承类型的值
 - **材料**使用固定枚举：`concrete, steel, wood, clt, glass, aluminum, brick, stone, gypsum, insulation, copper, pvc, ceramic, fiber_cement, composite`
-- **几何层**为 SVG **或** GeoJSON，由 `format_version` 选择（`1` = SVG，`2` = GeoJSON）：
-  - **GeoJSON**（默认）：`Point` / `LineString` / `Polygon`（不支持 Multi\*）；二维和三维坐标；圆弧用 `properties.arc`
-  - **SVG**：`<path>`（M、L、A 命令）、`<rect>`、`<circle>`、`<polygon>`；不支持贝塞尔曲线；仅二维
+- **几何层**为 GeoJSON：`Point` / `LineString` / `Polygon`（不支持 Multi\*）；二维和三维坐标；圆弧用 `properties.arc`。旧的 SVG 项目（`format_version: 1`）已不再读取，可用 `npx tsx scripts/svg-to-geojson.ts <项目目录>` 转换
 - **Mesh 回退**：任何构件可以附带可选的 `mesh_file`（GLB）用于三维显示
 - **MEP 拓扑**：管线和节点组成的图，由 CLI 解析
 
