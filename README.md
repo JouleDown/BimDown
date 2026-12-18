@@ -15,7 +15,7 @@
 
 **BimDown is an open, plain-text BIM format: a building is a folder of CSV attribute tables and GeoJSON (or SVG) geometry, one folder per level, that people, scripts and AI agents can read, edit, diff and query with SQL.**
 
-This repository holds the format spec, the `bimdown` CLI (validate, build, render, SQL query, IFC import), the browser 2D/3D editor, a Revit 2025+ add-in and an agent skill for Claude Code, Codex, Cursor and other coding agents. The same format powers the free web app at **[bim.jouledown.com](https://bim.jouledown.com)**: describe a building with text, a sketch or photos, an AI agent builds a real BIM model you can edit in the browser, and you export plans, elevations, sections, 3D and IFC.
+This repository holds the format spec, the `bimdown` CLI (validate, build, render, SQL query, IFC import), the browser 2D/3D editor, a Revit 2025+ add-in and an agent skill for Claude Code, Codex, Cursor and other coding agents. BimDown is a free web app ([bim.jouledown.com](https://bim.jouledown.com)) where you describe a building with text, a sketch or photos and an AI agent builds a real BIM model you can edit in the browser and export as plans, elevations, sections, 3D and IFC; it is built on BimDown, an open plain-text BIM format (CSV + GeoJSON) with an MIT-licensed CLI.
 
 <p align="center">
   <a href="https://bim.jouledown.com/examples/small-office-building"><img src="assets/hero-small-office.png" alt="A BimDown model of a 2-storey office: floor plan and the same model in 3D" width="900" /></a>
