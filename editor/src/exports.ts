@@ -47,3 +47,5 @@ export type { PlanAnnotator, PlanAnnotationContext } from './export/drawing/anno
 // Project thumbnail (plan of the start level, small and transparent)
 export { renderPlanThumbnail, planThumbnail, paintThumbnail } from './export/thumbnail.ts';
 export type { PlanThumbnail, ThumbnailOptions } from './export/thumbnail.ts';
+// A clash-free underlays/ path for an uploaded drawing (the Studio chat stores PDF / DXF there too)
+export { underlayFileName } from './underlay/csv.ts';

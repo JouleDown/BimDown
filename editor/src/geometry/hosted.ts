@@ -15,6 +15,10 @@ export function resolveHostedGeometry(
   position: number,
   width: number,
 ): { start: Point; end: Point } {
+  // A cleared or unparsable width / position must not give NaN geometry
+  // (it would poison snapping and saves); fall back to the defaults.
+  if (!(width > 0)) width = 0.9;
+  if (!Number.isFinite(position)) position = 0;
   if (hostWall.arc) {
     const wallLen = arcLength(hostWall.start, hostWall.end, hostWall.arc);
     if (wallLen < 1e-6) {

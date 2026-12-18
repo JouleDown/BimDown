@@ -86,3 +86,13 @@ describe('round-value snaps stay at the click (audit r3: cap clicked at (20.4, 2
     expect(computeSnap({ x: 10.4, y: 2.1 }, px, term).point).toEqual({ x: 10, y: 2 });
   });
 });
+
+describe('non-finite targets', () => {
+  it('a NaN element never captures the cursor', () => {
+    const m = new Map<string, CanonicalElement>([['w-1', {
+      id: 'w-1', tableName: 'wall', discipline: 'architecture', attrs: {}, geometry: 'line', strokeWidth: 0.2,
+      start: { x: 0, y: 0 }, end: { x: NaN, y: NaN },
+    } as CanonicalElement]]);
+    expect(computeSnap({ x: 20, y: 20 }, 0.01, m).point).toEqual({ x: 20, y: 20 });
+  });
+});

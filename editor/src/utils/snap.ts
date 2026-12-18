@@ -464,10 +464,10 @@ export function computeSnap(
       targets.push({ x: t.x, y: t.y, type: t.type, priority: UNDERLAY_PRIORITY[t.type], edgeFrom: t.edgeFrom, edgeTo: t.edgeTo });
     }
   }
-  // Drop object-snap targets the user has turned off (endpoint/center/midpoint/edge).
-  if (disabledSnapTypes.size > 0) {
-    targets = targets.filter(t => !disabledSnapTypes.has(t.type));
-  }
+  // Drop object-snap targets the user has turned off (endpoint/center/midpoint/edge),
+  // and non-finite ones: `NaN >= threshold` is false, so one broken element
+  // would capture every click (#81: every new wall landed on it).
+  targets = targets.filter(t => Number.isFinite(t.x) && Number.isFinite(t.y) && !disabledSnapTypes.has(t.type));
 
   // ── Pass 0: Grid line (轴网) targets ──
   if (grids && grids.length > 0 && !disabledSnapTypes.has('gridline')) {

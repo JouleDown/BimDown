@@ -297,7 +297,8 @@ function commitPlan(ctx: ToolContext, plan: Plan): string[] {
   const patches = new Map<string, CanonicalElement | null>();
   const ids: string[] = [];
   for (const span of plan.spans) {
-    if (Math.hypot(span.end.x - span.start.x, span.end.y - span.start.y) < 1e-4) continue;
+    // `!(>=)` also drops non-finite spans.
+    if (!(Math.hypot(span.end.x - span.start.x, span.end.y - span.start.y) >= 1e-4)) continue;
     const id = generateId(state.drawingTarget.tableName, existing);
     existing.add(id);
     patches.set(id, buildWall(state, span, id));
