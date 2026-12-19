@@ -420,9 +420,9 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
     <UnderlayProvider>
     <div className="relative h-full w-full">
       <div className="relative h-full overflow-hidden">
-        {/* Mobile panel toggle buttons */}
+        {/* Mobile panel toggle buttons (under the view bar, which has the row below the header) */}
         {isMobile && (
-          <div className="absolute left-3 top-16 z-40 flex flex-col gap-1">
+          <div className="absolute left-3 top-28 z-40 flex flex-col gap-1">
             <button
               className="glass-panel flex size-9 items-center justify-center rounded-lg border border-[var(--panel-border)] text-[11px] text-muted-foreground shadow-sm hover:text-foreground"
               onClick={() => setMobilePanel(p => p === 'left' ? null : 'left')}

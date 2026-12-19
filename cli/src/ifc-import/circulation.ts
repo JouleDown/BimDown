@@ -50,15 +50,38 @@ function risers(ctx: ImportContext, id: number, rise: number): number {
   return Math.max(1, Math.round(rise / 0.175));
 }
 
+/** Riser height (m) of a flight, or of its stair: attribute, then Pset_StairFlightCommon / Pset_StairCommon. */
+function riserHeight(ctx: ImportContext, id: number, stairId?: number): number | null {
+  const { model } = ctx;
+  const pset = (obj: number, set: RegExp) => { const v = model.prop(obj, set, 'RiserHeight'); return typeof v === 'number' ? v * model.scale : null; };
+  // (Revit writes a 1 ft placeholder where it has no value: skip the implausible ones)
+  const found = [model.len(model.line(id)?.RiserHeight), pset(id, /Pset_StairFlightCommon/), stairId ? pset(stairId, /Pset_StairCommon/) : null];
+  return found.find((h): h is number => h !== null && h > 0.1 && h < 0.25) ?? null;
+}
+
+/**
+ * A flight body often reaches below its first tread (the soffit under a
+ * landing, a toe sunk into the floor slab): when the risers say so, start the
+ * walking line at the floor the first riser stands on.
+ */
+function fitStart(ctx: ImportContext, wl: { start: V3; end: V3 }, n: number, id: number, stairId?: number): void {
+  const h = riserHeight(ctx, id, stairId);
+  if (!h) return;
+  const z = wl.end.z - n * h;
+  if (z > wl.start.z + 0.005 && z - wl.start.z < 0.5) wl.start.z = z;
+}
+
 /** One flight (or a stair without flights) → stair row. */
-function flight(ctx: ImportContext, id: number, mesh: WorldMesh, stairType: string, table: 'stair' | 'ramp'): OutEl | null {
+function flight(ctx: ImportContext, id: number, mesh: WorldMesh, stairType: string, table: 'stair' | 'ramp', stairId?: number): OutEl | null {
   const wl = walkingLine(mesh);
   if (!wl) { ctx.skip(id, 'no usable geometry'); return null; }
   const level = ctx.levelOf(id, mesh.min.z);
   const attrs: Record<string, AttrValue> = { number: numberOf(ctx, id), width: r3(wl.width) };
   if (table === 'stair') {
-    attrs.step_count = risers(ctx, id, wl.end.z - wl.start.z);
+    const n = risers(ctx, id, wl.end.z - wl.start.z);
+    attrs.step_count = n;
     attrs.stair_type = stairType;
+    fitStart(ctx, wl, n, id, stairId);
   }
   return ctx.add(table, id, level, attrs, line3(wl.start, wl.end));
 }
@@ -82,12 +105,14 @@ export function convertStairOrRamp(ctx: ImportContext, id: number, table: 'stair
     if (table === 'stair' && out.length > 0) {
       const wl = walkingLine(m!);
       if (!wl) { ctx.skip(f, 'no usable geometry'); continue; }
+      const steps = risers(ctx, f, wl.end.z - wl.start.z);
+      fitStart(ctx, wl, steps, f, id);
       out.push(ctx.add('stair_run', f, out[0].level, {
-        number: numberOf(ctx, f), host_id: out[0].id, width: r3(wl.width), step_count: risers(ctx, f, wl.end.z - wl.start.z),
+        number: numberOf(ctx, f), host_id: out[0].id, width: r3(wl.width), step_count: steps,
       }, line3(wl.start, wl.end)));
       continue;
     }
-    const el = flight(ctx, f, m!, shape, table);
+    const el = flight(ctx, f, m!, shape, table, id);
     if (el) out.push(el);
   }
   // The stair arrives on the level its top flight reaches: the nearest level

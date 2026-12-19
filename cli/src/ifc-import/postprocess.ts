@@ -283,10 +283,26 @@ export function extendIntoBodies(ctx: ImportContext, lines: OutEl[]): number {
       if (move > -TOUCH) hits.push({ p: hit.p, move, half });
     }
     hits.sort((x, y) => x.move - y.move);
+    // A wall continuing in line ahead (its body on this one's) is met halfway,
+    // else both pieces walk through the crossing bodies into each other.
+    const myHalf = (ctx.lines.get(e.el)?.thickness ?? 0) / 2;
+    let stop = Infinity;
+    for (const o of lines) {
+      if (o === e.el || !straight(ctx, o) || o.table === 'room_separator') continue;
+      const [oa, ob] = endpoints(o);
+      const od = sub2(ob, oa), oL = Math.hypot(od.x, od.y);
+      if (oL < 0.05 || Math.abs(dir.x * od.y - dir.y * od.x) / oL > 0.05) continue; // not parallel
+      const half = Math.max(myHalf, (ctx.lines.get(o)?.thickness ?? 0) / 2, TOUCH);
+      const offs = [oa, ob].map(q => sub2(q, cur));
+      if (offs.some(off => Math.abs(off.x * dir.y - off.y * dir.x) >= half)) continue; // not in line
+      const near = Math.min(...offs.map(off => dot2(off, dir)));
+      if (near > -TOUCH) stop = Math.min(stop, Math.max(0, near) / 2);
+    }
     // Walk through bodies that touch each other (a lining against a wall,
     // a two-leaf exterior wall): the end goes to the last centre line reached.
     let reach = 0, target: V2 | null = null;
     for (const h of hits) {
+      if (h.move > stop + TOUCH) break;
       if (h.move > reach + h.half + 0.08) break;
       if (h.half < 0.02 && h.move > reach) break;
       if (h.move > 0.01) target = h.p;
