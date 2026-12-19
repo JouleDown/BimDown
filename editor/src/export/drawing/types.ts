@@ -61,6 +61,24 @@ export type DrawItem =
 
 export interface Box { minX: number; minY: number; maxX: number; maxY: number }
 
+const finitePt = (p: Point) => Number.isFinite(p.x) && Number.isFinite(p.y);
+
+/**
+ * Every number of the item is finite. An element with broken geometry (a NaN
+ * width or position) gives NaN items; writers and extents skip them, so one
+ * element can't take the whole sheet down (jsPDF throws "Invalid argument
+ * passed to jsPDF.scale" on NaN) or stretch the extent to NaN.
+ */
+export function finiteItem(it: DrawItem): boolean {
+  if (it.weight !== undefined && !Number.isFinite(it.weight)) return false;
+  switch (it.kind) {
+    case 'path': return it.pts.every(finitePt);
+    case 'arc': return finitePt(it.center) && Number.isFinite(it.radius) && Number.isFinite(it.start) && Number.isFinite(it.end);
+    case 'circle': return finitePt(it.center) && Number.isFinite(it.radius);
+    case 'text': return finitePt(it.at) && Number.isFinite(it.height) && Number.isFinite(it.rotation ?? 0);
+  }
+}
+
 export interface LegendEntry { label: string; color: string }
 
 /** Anything a sheet viewport can show at a scale: model units, Y up. */

@@ -56,7 +56,7 @@ import { taggedRoomIds } from '../annotationExport.ts';
 import { roomAreas } from '../../geometry/roomArea.ts';
 import i18n from 'i18next';
 import { drawingLabel, type DrawingLang } from './labels.ts';
-import type { Box, DrawItem, DrawingDiscipline, LegendEntry, PlanDrawing } from './types.ts';
+import { finiteItem, type Box, type DrawItem, type DrawingDiscipline, type LegendEntry, type PlanDrawing } from './types.ts';
 
 export interface PlanInput {
   project: ProjectData;
@@ -1019,7 +1019,7 @@ function growBox(box: Box | null, x0: number, y0: number, x1: number, y1: number
 export function itemsBounds(items: DrawItem[], includeDxfOnly = false): Box | null {
   let box: Box | null = null;
   for (const it of items) {
-    if (it.dxfOnly && !includeDxfOnly) continue;
+    if ((it.dxfOnly && !includeDxfOnly) || !finiteItem(it)) continue;
     switch (it.kind) {
       case 'path':
         for (const p of it.pts) box = growBox(box, p.x, p.y, p.x, p.y);

@@ -12,7 +12,7 @@ import { parseColor, tint, toHex } from './color.ts';
 export const pdfColor = (css: string) => (/^#[0-9a-f]{6}$/i.test(css) ? css : toHex(parseColor(css)));
 import { CJK_FONT_NAME } from './pdfFont.ts';
 import type { DrawingLayer, LineDash } from './layers.ts';
-import type { DrawItem } from './types.ts';
+import { finiteItem, type DrawItem } from './types.ts';
 
 export const MM_TO_PT = 72 / 25.4;
 /** Cap height as a share of the font size (Helvetica 0.72, Noto Sans SC 0.73). */
@@ -116,8 +116,10 @@ export class ItemPainter {
     const { doc } = this;
     doc.setLineCap('round');
     doc.setLineJoin('round');
+    let broken = 0;
     for (const it of items) {
       if (it.dxfOnly) continue;
+      if (!finiteItem(it)) { broken++; continue; }
       switch (it.kind) {
         case 'path': {
           if (it.pts.length < 2) break;
@@ -163,6 +165,7 @@ export class ItemPainter {
       }
     }
     doc.setLineDashPattern([], 0);
+    if (broken) console.warn(`[pdf] skipped ${broken} drawing item(s) with non-finite geometry`);
   }
 
   /** Arc as cubic Béziers (≤ 90° each), built in model space then mapped. */

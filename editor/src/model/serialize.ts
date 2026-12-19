@@ -3,7 +3,7 @@ import { computeBounds } from './elements.ts';
 import type { CsvRow } from '../types.ts';
 import { csvHeadersForTable } from './tableRegistry.ts';
 import { SPEC_COLUMNS } from './specColumns.generated.ts';
-import { stripTypeAttrs, type TypeCatalog } from './types/catalog.ts';
+import { isBrokenNumber, stripTypeAttrs, type TypeCatalog } from './types/catalog.ts';
 import { ANNOTATION_TABLES } from '../annotation/model.ts';
 
 /** Tables that are CSV-only (no SVG geometry file). */
@@ -340,6 +340,8 @@ export function serializeToCsv(elements: CanonicalElement[], tableName: string, 
       if (h === 'id') return el.id;
       if (roundRuns && h === 'size_y' && (el.attrs.shape || (tableName === 'duct' ? '' : 'round')) === 'round') return '';
       const v = cleanNumber(el.attrs[h] ?? '');
+      // A non-number never reaches the file ("NaN" widths broke the PDF export)
+      if (isBrokenNumber(v)) return '';
       // Quote if contains comma or quote
       if (v.includes(',') || v.includes('"')) {
         return `"${v.replace(/"/g, '""')}"`;

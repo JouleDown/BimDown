@@ -1238,6 +1238,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
           const ln = resized as LineElement;
           const tA = computeHostedPosition(host as LineElement, ln.start);
           const tB = computeHostedPosition(host as LineElement, ln.end);
+          // A non-finite drag (NaN snap target) must not write width / position "NaN"
+          if (!Number.isFinite(tA) || !Number.isFinite(tB)) return state;
           const width = Math.max(0.05, Math.abs(tB - tA));
           const position = (tA + tB) / 2;
           const { start, end } = resolveHostedGeometry(host as LineElement, position, width);

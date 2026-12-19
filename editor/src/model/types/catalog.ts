@@ -168,14 +168,20 @@ export function typeOfElement(el: { tableName: string; attrs: Record<string, str
   return typeOfAttrs(el.tableName, el.attrs, catalog);
 }
 
-/** Disk → memory: fill empty type parameters from the type. Returns `attrs` itself when nothing changes. */
+/** A stringified non-number (`String(NaN)`): older editors saved it, e.g. a window width of "NaN". */
+export const isBrokenNumber = (v: string | undefined): boolean => v === 'NaN' || v === 'Infinity' || v === '-Infinity';
+
+/**
+ * Disk → memory: fill empty type parameters from the type, and broken ones
+ * ("NaN", see isBrokenNumber) too. Returns `attrs` itself when nothing changes.
+ */
 export function resolveTypeAttrs(instanceTable: string, attrs: Record<string, string>, catalog: TypeCatalog | undefined): Record<string, string> {
   const t = typeOfAttrs(instanceTable, attrs, catalog);
   if (!t) return attrs;
   const values = typeValues(t);
   let out: Record<string, string> | null = null;
   for (const k of typeParamKeys(instanceTable)) {
-    if ((attrs[k] ?? '') !== '' || values[k] === undefined) continue;
+    if (((attrs[k] ?? '') !== '' && !isBrokenNumber(attrs[k])) || values[k] === undefined) continue;
     out ??= { ...attrs };
     out[k] = values[k];
   }

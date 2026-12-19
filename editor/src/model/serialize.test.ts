@@ -110,6 +110,10 @@ describe('loading a CSV with a repeated column', () => {
     const d = ducts.split('\n').map(l => l.split(','));
     expect(d[1][d[0].indexOf('size_y')]).toBe('0.3');
     expect(d[2][d[0].indexOf('size_y')]).toBe('');
+    // A non-number never reaches the file (a "NaN" window width broke the PDF export)
+    const nan = serializeToCsv([run('du-3', 'duct', { shape: 'rect', size_x: 'NaN', size_y: 'Infinity' })], 'duct').split('\n').map(l => l.split(','));
+    expect(nan[1][nan[0].indexOf('size_x')]).toBe('');
+    expect(nan[1][nan[0].indexOf('size_y')]).toBe('');
 
     expect(cleanNumber('2.6999998092651367')).toBe('2.7');
     expect(cleanNumber('8.5000004768')).toBe('8.5');

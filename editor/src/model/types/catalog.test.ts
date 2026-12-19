@@ -117,6 +117,20 @@ describe('element types in the editor', () => {
     expect(csvRows(ds.files['lv-1/door.csv'])['d-1']).toMatchObject({ host_id: 'w-1', width: '', height: '', operation: '' });
   });
 
+  it('a width saved as "NaN" loads as the type width, saves empty, and a NaN drag cannot write it again', async () => {
+    const files = typedProject();
+    files['lv-1/door.csv'] = files['lv-1/door.csv'].replace('d-1,,w-1,3,,', 'd-1,,w-1,3,NaN,');
+    const { ds, state } = await editorFor(files);
+    const d = el(state, 'd-1');
+    expect(d.attrs.width).toBe('0.9');
+    expect(Math.hypot(d.end.x - d.start.x, d.end.y - d.start.y)).toBeCloseTo(0.9);
+    await persistDocument(state.document!, ds, new Set(['architecture/door']), 0, state.project!.types);
+    expect(csvRows(ds.files['lv-1/door.csv'])['d-1']).toMatchObject({ width: '' });
+    // Dragging an end onto a NaN point (a broken snap target) changes nothing
+    const next = editorReducer(state, { type: 'RESIZE_ELEMENT', id: 'd-1', changes: { start: { x: NaN, y: 0 } } });
+    expect(el(next, 'd-1').attrs).toEqual(d.attrs);
+  });
+
   it('editing a type updates every follower on every level; undo restores', async () => {
     const { state: s0 } = await editorFor(typedProject());
     const types = s0.project!.types!;
