@@ -49,7 +49,11 @@ export interface FixtureHelpers {
 }
 
 /** A straight flight from (x, y, z) along (dx, dy): `steps` risers of `riser`, treads of `going` (mm). */
-export interface FixtureFlight { x: number; y: number; z: number; dx: number; dy: number; steps: number; going: number; riser: number; width: number }
+export interface FixtureFlight {
+  x: number; y: number; z: number; dx: number; dy: number; steps: number; going: number; riser: number; width: number;
+  /** A waist slab this deep (mm) under the whole flight, below its first riser. */
+  soffit?: number;
+}
 
 export function fixtureIfc(o: FixtureOptions): string {
   const lines: string[] = [];
@@ -127,6 +131,7 @@ export function fixtureIfc(o: FixtureOptions): string {
   (o.stairs ?? []).forEach((st, i) => {
     const flights = st.flights.map((fl, j) => {
       const solids = Array.from({ length: fl.steps }, (_, k) => box((k + 0.5) * fl.going, 0, fl.going, fl.width, fl.riser, k * fl.riser));
+      if (fl.soffit) solids.push(box(fl.steps * fl.going / 2, 0, fl.steps * fl.going, fl.width, fl.soffit, -fl.soffit));
       const body = add(`IFCSHAPEREPRESENTATION(${ctx},'Body','SweptSolid',(${solids.join(',')}))`);
       return add(`IFCSTAIRFLIGHT(${guid(`flight${i}_${j}`)},$,'Run ${j + 1}',$,$,${placeAt(fl.x, fl.y, fl.dx, fl.dy, stPl, fl.z)},${add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${body}))`)},$,${fl.steps},${fl.steps - 1},${f(fl.riser)},${f(fl.going)})`);
     });

@@ -60,4 +60,23 @@ describe('IFC import gaps', () => {
     const off = importIfc(api, enc(ifc), { meshes: false });
     expect(csvRows(off.files['lv-1/roof.csv'])[0].mesh_file ?? '').toBe('');
   });
+
+  it('meets a wall run interrupted by a two-leaf wall halfway, without the pieces overlapping', () => {
+    const ifc = fixtureIfc({
+      walls: [
+        { from: [0, 0], to: [4000, 0], thickness: 100 },
+        { from: [9000, 0], to: [4600, 0], thickness: 100 },
+        { from: [4150, -2000], to: [4150, 2000], thickness: 300 },
+        { from: [4450, -2000], to: [4450, 2000], thickness: 300 },
+      ],
+    });
+    const { files } = importIfc(api, enc(ifc));
+    const lines = (JSON.parse(files['lv-1/wall.geojson']!).features as { geometry: { coordinates: number[][] } }[])
+      .map(f => f.geometry.coordinates).filter(c => c.every(p => Math.abs(p[1]) < 0.01));
+    const spans = lines.map(c => [Math.min(c[0][0], c[1][0]), Math.max(c[0][0], c[1][0])]).sort((a, b) => a[0] - b[0]);
+    expect(spans).toHaveLength(2);
+    expect(spans[0][1]).toBeLessThanOrEqual(spans[1][0] + 1e-6);
+    expect(spans[0][1]).toBeCloseTo(4.15);
+    expect(spans[1][0]).toBeCloseTo(4.45);
+  });
 });

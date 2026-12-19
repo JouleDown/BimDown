@@ -202,4 +202,16 @@ describe('importIfc', () => {
     // A storey a metre off is not where the stair arrives
     expect(reach(4150)).toBe('');
   });
+
+  it('starts a flight at its first riser when the body reaches below it (waist slab under a landing)', () => {
+    const flights = [
+      { x: 1000, y: 1000, z: 0, dx: 1, dy: 0, steps: 9, going: 280, riser: 175, width: 1000, soffit: 150 },
+      { x: 4500, y: 1500, z: 1575, dx: 0, dy: 1, steps: 9, going: 280, riser: 175, width: 1000, soffit: 240 },
+    ];
+    const ifc = fixtureIfc({ walls: [{ from: [0, 0], to: [6000, 0], thickness: 200 }], upperStorey: 3150, stairs: [{ name: 'Stair:U:7003', shape: 'HALF_TURN_STAIR', flights }] });
+    const { files } = importIfc(api, enc(ifc));
+    const z = (f: string) => (JSON.parse(files[f]!).features[0].geometry.coordinates as number[][]).map(p => p[2]);
+    expect(z('lv-1/stair.geojson')).toEqual([0, 1.575]);
+    expect(z('lv-1/stair_run.geojson')).toEqual([1.575, 3.15]);
+  });
 });
