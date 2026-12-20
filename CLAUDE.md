@@ -2,7 +2,13 @@
 
 ## Structure
 - `spec/` — BimDown format spec (YAML schemas)
-- `cli/` — BimDown CLI (validate, query, render, gen-skill, info, merge)
+- `cli/` — BimDown CLI (commands registered in `cli/src/index.ts`):
+  - `init` new project with starter types; `build` validate + derive room boundaries (writes); `validate` same checks, read-only
+  - `query` SQL via DuckDB; `sync` hydrate then write back to files; `info` summary; `schema` table fields
+  - `render` level plan to PNG/SVG; `export` editor exports headless (sheets PDF/DXF, plans, IFC, glTF, xlsx)
+  - `import-ifc` IFC2x3/IFC4/IFC4x3 → project; `publish` share link on bim.jouledown.com
+  - `resolve-topology` generate mep_nodes; `mep-check` MEP connectivity; `clash` MEP clashes
+  - `diff` compare two projects; `merge` combine projects, resolving ID conflicts
 - `editor/` — 2D/3D editor component (npm workspace `bimdown-editor`, React + Three.js + Vite), consumed as source by the hosted web app
 - `revit-addin/` — Revit plugin (C#) for import/export
 - `sample_data/` — CSV/GeoJSON exports from Revit models
@@ -18,10 +24,9 @@
 - Shared with the CLI: roofSolver, stairCore, steelSections, mep clash/mepCheck, curtainEmbed, modelChecks, furnitureLibrary, verticalSpan, meshCheck in `editor/src` re-export `cli/src` files; keep those import-free (`editor/src/test/sharedWithCli.test.ts`). Spec columns are generated (`node editor/scripts/gen-spec-columns.mjs`)
 
 ## Format Key Concepts
-- CSV for attributes; geometry layer is SVG (2D, `format_version: 1`) or GeoJSON (2D/3D, `format_version: 2`, default) — both encodings supported, both human and AI readable. CSV attribute layer is identical for both.
-- Hosted elements (door, window, opening) are CSV-only with `position` (distance in meters from host wall start)
+- CSV for attributes; geometry layer is GeoJSON (2D/3D, `format_version` ≥ 2). SVG projects (`format_version: 1`) are no longer read (`scripts/svg-to-geojson.ts` converts them)
+- Hosted elements (door, window, opening) are CSV-only with `position` (distance in project units from host wall start)
 - Spaces are CSV-only seed points (x, y) — boundary auto-derived from walls
-- Wall thickness is in both CSV and SVG stroke-width, CSV is source of truth
 - IDs are level-scoped (unique within each lv-N/ directory)
 - Materials use a fixed enum: concrete, steel, wood, clt, glass, aluminum, brick, stone, gypsum, insulation, copper, pvc, ceramic, fiber_cement, composite
 - Any element can have optional `mesh_file` (GLB) for precise 3D visualization fallback

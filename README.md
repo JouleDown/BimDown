@@ -112,7 +112,7 @@ IFC (ISO 16739) is the industry standard for exchanging BIM data, and BimDown do
 | Diff and review | Line diffs are hard to read | Row-level diffs in Git |
 | Query | Needs a toolkit or a conversion | SQL over the model, built in |
 
-In our own benchmark (October 2026), frontier LLMs did about equally well building models through IFC, BimDown and Revit toolchains, so the format alone does not make AI better at BIM. What BimDown adds is a lightweight model that the editor, the CLI and an agent all read and write directly, that diffs cleanly and answers SQL. Use IFC to exchange with other BIM software: `bimdown import-ifc` reads IFC2x3 and IFC4, and the editor exports IFC2x3 or IFC4.
+In our own benchmark (October 2026), frontier LLMs did about equally well building models through IFC, BimDown and Revit toolchains, so the format alone does not make AI better at BIM. What BimDown adds is a lightweight model that the editor, the CLI and an agent all read and write directly, that diffs cleanly and answers SQL. Use IFC to exchange with other BIM software: `bimdown import-ifc` reads IFC2x3, IFC4 and IFC4x3, and the editor exports IFC2x3 or IFC4.
 
 ## FAQ
 
@@ -126,7 +126,7 @@ Yes. A coding agent with the BimDown skill and CLI writes the model files, valid
 The format, CLI, editor, Revit add-in and skill in this repository are MIT-licensed. The web app is free to use; its editor works without an account.
 
 **Can I convert IFC or Revit models to BimDown and back?**
-IFC: `bimdown import-ifc model.ifc ./out` converts IFC2x3/IFC4 into a BimDown project, and the editor exports IFC (plus glTF, DXF and PDF). Revit 2025+: the add-in exports to BimDown and imports changes back into the original model. Anything outside the format's scope (see [below](#what-bimdown-cannot-represent)) is simplified, kept as a mesh or dropped.
+IFC: `bimdown import-ifc model.ifc ./out` converts IFC2x3, IFC4 or IFC4x3 into a BimDown project, and the editor exports IFC (plus glTF, DXF and PDF). Revit 2025+: the add-in exports to BimDown and imports changes back into the original model. Anything outside the format's scope (see [below](#what-bimdown-cannot-represent)) is simplified, kept as a mesh or dropped.
 
 **Is BimDown a replacement for Revit or IFC?**
 No. It is a lightweight (about LOD 200) format for early design, existing buildings and AI workflows. Use Revit or another full BIM tool for construction-level detail, and IFC for exchange between BIM tools.
@@ -165,7 +165,7 @@ bimdown init ./my-project               # new project (--units m|mm|ft|in, defau
 bimdown build ./my-project              # validate and compute boundaries (writes fixes and space.geojson)
 bimdown validate ./my-project           # the same checks, read-only
 bimdown info ./my-project               # project summary (levels, element counts)
-bimdown import-ifc model.ifc ./out      # convert an IFC2x3/IFC4 model into a BimDown project
+bimdown import-ifc model.ifc ./out      # convert an IFC2x3/IFC4/IFC4x3 model into a BimDown project
 ```
 
 ### Querying
@@ -304,10 +304,10 @@ These Revit scenarios fall outside BimDown's scope and are exported as `mesh` (G
 
 - **Free-form geometry**: conceptual masses, adaptive components, complex in-place families, NURBS
 - **Non-circular curves**: elliptical or spline walls (circular arcs are supported)
-- **Edited wall profiles**: non-rectangular wall elevations (e.g. gable walls with sloped tops)
+- **Edited wall profiles**: hand-drawn wall elevation outlines (gable and sloped tops are covered: a wall's top can attach to a roof or slab underside)
 - **Family logic**: instance parameters with formulas and constraints, nested families
 - **Project organization**: phases, design options, arrays, worksets, linked models
-- **Engineering analysis**: structural loads and rebar, MEP flow, pressure and load calculations
+- **Engineering analysis**: structural loads and rebar, MEP flow, pressure and load calculations, energy simulation (layered wall, floor and roof types do get a U-value, carried into IFC)
 - **Site**: toposolids, property lines, site components
 
 ## Related

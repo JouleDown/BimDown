@@ -201,7 +201,7 @@ Optional Revit-style types in `global/` (`bimdown init` writes a starter catalog
 | Command | Purpose |
 |---|---|
 | `bimdown init <dir> [--units m\|mm\|ft\|in]` | new empty project |
-| `bimdown import-ifc <file.ifc> <dir>` | new project from an IFC2x3 / IFC4 model (Revit, ArchiCAD …); builds it and reports skipped elements and room problems |
+| `bimdown import-ifc <file.ifc> <dir>` | new project from an IFC2x3 / IFC4 / IFC4x3 model (Revit, ArchiCAD …); builds it and reports skipped elements and room problems |
 | `bimdown build <dir>` | validate, snap, normalise, compute spaces — run after every edit |
 | `bimdown render <dir> [-l level] [-o out.png] [-w width]` | plan image of a level |
 | `bimdown export <dir> sheets-pdf\|sheets-dxf\|pdf\|dxf\|ifc\|ifc4\|glb\|xlsx` | the editor's exports (sheet set, plans, IFC, glTF, schedules) into `<dir>/exports/` |

@@ -112,7 +112,7 @@ IFC（ISO 16739）是 BIM 数据交换的行业标准，BimDown 并不取代它�
 | 差异与审阅 | 行级差异难以阅读 | Git 中的行级差异 |
 | 查询 | 需要工具包或先转换 | 内置 SQL |
 
-在我们自己的评测（2026 年 10 月）中，前沿大模型通过 IFC、BimDown 和 Revit 三套工具链建模的表现大致相当，所以格式本身并不会让 AI 更擅长 BIM。BimDown 的价值在于：一个轻量模型，编辑器、CLI 和 Agent 都直接读写，差异清晰，可以用 SQL 查询。与其他 BIM 软件交换请用 IFC：`bimdown import-ifc` 可读取 IFC2x3 和 IFC4，编辑器可导出 IFC2x3 或 IFC4。
+在我们自己的评测（2026 年 10 月）中，前沿大模型通过 IFC、BimDown 和 Revit 三套工具链建模的表现大致相当，所以格式本身并不会让 AI 更擅长 BIM。BimDown 的价值在于：一个轻量模型，编辑器、CLI 和 Agent 都直接读写，差异清晰，可以用 SQL 查询。与其他 BIM 软件交换请用 IFC：`bimdown import-ifc` 可读取 IFC2x3、IFC4 和 IFC4x3，编辑器可导出 IFC2x3 或 IFC4。
 
 ## 常见问题
 
@@ -126,7 +126,7 @@ IFC（ISO 16739）是 BIM 数据交换的行业标准，BimDown 并不取代它�
 本仓库中的格式、CLI、编辑器、Revit 插件和 Skill 均为 MIT 许可。在线应用免费使用，编辑器无需账号。
 
 **能把 IFC 或 Revit 模型转成 BimDown 再转回去吗？**
-IFC：`bimdown import-ifc model.ifc ./out` 把 IFC2x3/IFC4 转成 BimDown 项目，编辑器可导出 IFC（以及 glTF、DXF、PDF）。Revit 2025+：插件可导出为 BimDown，并把修改导回原模型。超出格式范围的内容（见[下文](#bimdown-无法表达的内容)）会被简化、保留为 mesh 或丢弃。
+IFC：`bimdown import-ifc model.ifc ./out` 把 IFC2x3、IFC4 或 IFC4x3 转成 BimDown 项目，编辑器可导出 IFC（以及 glTF、DXF、PDF）。Revit 2025+：插件可导出为 BimDown，并把修改导回原模型。超出格式范围的内容（见[下文](#bimdown-无法表达的内容)）会被简化、保留为 mesh 或丢弃。
 
 **BimDown 能替代 Revit 或 IFC 吗？**
 不能。它是轻量（约 LOD 200）格式，面向方案设计、既有建筑和 AI 工作流。施工级深度请用 Revit 等完整 BIM 工具，BIM 软件之间交换请用 IFC。
@@ -165,7 +165,7 @@ bimdown init ./my-project               # 新建项目（--units m|mm|ft|in，�
 bimdown build ./my-project              # 校验并计算边界（写入修正和 space.geojson）
 bimdown validate ./my-project           # 同样的检查，只读
 bimdown info ./my-project               # 项目摘要（楼层、构件数量）
-bimdown import-ifc model.ifc ./out      # 把 IFC2x3/IFC4 模型转成 BimDown 项目
+bimdown import-ifc model.ifc ./out      # 把 IFC2x3/IFC4/IFC4x3 模型转成 BimDown 项目
 ```
 
 ### 查询
@@ -304,10 +304,10 @@ BimDown 是 **LOD 200 级别的轻量格式**，面向方案设计和既有建�
 
 - **自由曲面几何**：概念体量、自适应族、形状复杂的内建族、NURBS
 - **非圆弧曲线**：椭圆或样条墙（圆弧是支持的）
-- **编辑过的墙轮廓**：非矩形墙立面（如带坡顶的山墙）
+- **编辑过的墙轮廓**：手工绘制的墙立面轮廓（山墙和斜顶墙可以表示：墙顶可以附着到屋顶或楼板底面）
 - **族逻辑**：带公式和约束的实例参数、嵌套族
 - **项目组织**：阶段、设计选项、阵列、工作集、链接模型
-- **工程分析**：结构荷载与钢筋、MEP 流量、压降和负荷计算
+- **工程分析**：结构荷载与钢筋、MEP 流量、压降和负荷计算，能耗模拟（分层的墙、楼板和屋顶类型会算出 U 值，并写入 IFC）
 - **场地**：地形实体、用地红线、场地构件
 
 ## 相关项目
