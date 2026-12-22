@@ -6,7 +6,7 @@ import type { EditorState } from '../state/editorTypes.ts';
 import type { CanonicalElement, LineElement } from '../model/elements.ts';
 import { load } from '../test/annotationFixture.ts';
 import {
-  resolveRefPoint, dimensionGeometry, formatDimension, parseDimensionInput, tagLines, resolveDimension,
+  resolveRefPoint, dimensionGeometry, formatDimension, parseShownDimension, tagLines, resolveDimension,
 } from './geometry.ts';
 import { tagPosition } from '../elements/tag.tsx';
 
@@ -42,9 +42,9 @@ describe('annotation geometry', () => {
     expect(g.d1).toEqual({ x: 0, y: 1 });
     expect(formatDimension(3.6, 'm')).toBe('3600');
     expect(formatDimension(12.5, 'ft')).toBe(`12'-6"`);
-    expect(parseDimensionInput('3600', 'm')).toBeCloseTo(3.6);
-    expect(parseDimensionInput('3.6', 'm')).toBeCloseTo(3.6);
-    expect(parseDimensionInput(`12'6"`, 'ft')).toBeCloseTo(12.5);
+    expect(parseShownDimension('3600', 'm')).toBeCloseTo(3.6);
+    expect(parseShownDimension('3.6', 'm')).toBeCloseTo(3.6);
+    expect(parseShownDimension(`12'6"`, 'ft')).toBeCloseTo(12.5);
   });
 
   it('room tags show name, number and area; unpinned tags sit at the host', async () => {

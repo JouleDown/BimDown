@@ -14,6 +14,7 @@ import type { CanonicalElement, LineElement, Point } from '../model/elements.ts'
 import type { ProjectUnit } from '../types.ts';
 import { convertLength } from '../utils/units.ts';
 import { displayUnitOf } from '../utils/displayUnit.ts';
+import { readTypedLength } from '../utils/lengthText.ts';
 import { nearestPointOnArc, pointOnArc } from '../geometry/arc.ts';
 
 export type Lookup = (id: string) => CanonicalElement | undefined;
@@ -103,8 +104,12 @@ export function isHostedOpening(el: CanonicalElement): boolean {
   return el.geometry === 'line' && !!el.hostId;
 }
 
+/** Lines without a body. */
+const DATUM_TABLES = new Set(['grid', 'room_separator']);
+
 /** Wall / host thickness for an element (host wall's for doors and windows). */
 export function thicknessOf(el: CanonicalElement, lookup: Lookup): number {
+  if (DATUM_TABLES.has(el.tableName)) return 0; // its stroke is a drawn line, not a body with faces
   if (isHostedOpening(el)) {
     const host = lookup(el.hostId!);
     return host && (host.geometry === 'line' || host.geometry === 'spatial_line') ? host.strokeWidth : 0.2;
@@ -229,31 +234,6 @@ export function formatDimension(value: number, unit: ProjectUnit): string {
   return ft > 0 ? `${ft}'-${inch}"` : `${inch}"`;
 }
 
-/** Parse what a user typed into a temporary / permanent dimension back into project units. */
-export function parseDimensionInput(raw: string, unit: ProjectUnit): number | null {
-  const s = raw.trim();
-  if (!s) return null;
-  if (unit === 'ft' || unit === 'in') {
-    const m = s.match(/^(?:(\d+(?:\.\d+)?)\s*')?\s*-?\s*(?:(\d+(?:\.\d+)?)\s*"?)?$/);
-    if (s.includes("'") && m) {
-      const inches = (m[1] ? parseFloat(m[1]) * 12 : 0) + (m[2] ? parseFloat(m[2]) : 0);
-      return unit === 'ft' ? inches / 12 : inches;
-    }
-    const v = parseFloat(s.replace('"', ''));
-    if (!Number.isFinite(v)) return null;
-    return s.includes('"') ? (unit === 'ft' ? v / 12 : v) : v;
-  }
-  const v = parseFloat(s);
-  if (!Number.isFinite(v)) return null;
-  // Metric drafting values are typed in mm ("3600"); "3.6", "3.6m" are metres
-  if (unit === 'm') {
-    if (/mm$/i.test(s)) return v / 1000;
-    if (/m$/i.test(s) || s.includes('.')) return v;
-    return v / 1000;
-  }
-  return v;
-}
-
 /** An area in the unit people quote: m² for metric, ft² for imperial. */
 export function formatArea(area: number, unit: ProjectUnit): string {
   const to = unit === 'ft' || unit === 'in' ? 'ft' : 'm';
@@ -271,10 +251,7 @@ export function showDimension(value: number, unit: ProjectUnit = currentUnit): s
 
 /** What was typed over a dimension on the canvas, in project units. */
 export function parseShownDimension(raw: string, unit: ProjectUnit = currentUnit): number | null {
-  const from = displayUnitOf(unit), s = raw.trim();
-  // In metres a bare number is metres; in the thousands it can only be a drafting figure ("3600")
-  const v = from === 'm' && /^\d+$/.test(s) && Number(s) < 1000 ? Number(s) : parseDimensionInput(s, from);
-  return v === null ? null : convertLength(v, from, unit);
+  return readTypedLength(raw, unit)?.value ?? null;
 }
 
 export function showArea(area: number, unit: ProjectUnit = currentUnit): string {
