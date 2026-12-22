@@ -73,7 +73,9 @@ export const matchTypeTool: ToolHandler = {
   },
   onKeyDown(ctx, e) {
     if (e.key !== 'Escape') return false;
-    exit(ctx);
+    // As in every tool: first back to picking the source, then out
+    if (ctx.getState().drawingState?.pick) ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
+    else exit(ctx);
     return true;
   },
 };

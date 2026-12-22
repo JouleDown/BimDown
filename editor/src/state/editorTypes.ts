@@ -137,8 +137,15 @@ export interface DrawingState {
   rotation?: number;
   /** Rotate / mirror / array / align / offset / paste (tools/modifyTools.ts). */
   modify?: ModifyState;
-  /** Stair tool: the stair the clicks so far describe (preview), and the sketch of a stair by sketch. */
-  stairPreview?: import('../geometry/stairCore.ts').StairLayout;
+  /** What the next click creates, drawn as it will look (components/PlacementPreview.tsx). */
+  preview?: CanonicalElement[];
+  /** Distances drawn with the preview. */
+  dims?: { a: { x: number; y: number }; b: { x: number; y: number } }[];
+  /** Line under the cursor: what the click gives, or (`warn`) why it can't. Lengths are written out already. */
+  note?: { key: string; values?: Record<string, string | number>; warn?: boolean };
+  /** Door / window: the wall under the pointer and the distance along it. */
+  host?: { id: string; t: number };
+  /** Stair by sketch. */
   stairSketch?: { boundary: { x: number; y: number }[]; risers: [{ x: number; y: number }, { x: number; y: number }][] };
 }
 
@@ -157,6 +164,8 @@ export interface ModifyState {
   angle?: number;
   /** Ghosts of the result. */
   preview?: CanonicalElement[];
+  /** Stretches of wall the click takes away. */
+  cut?: { start: { x: number; y: number }; end: { x: number; y: number } }[];
 }
 
 export interface TypedInput {

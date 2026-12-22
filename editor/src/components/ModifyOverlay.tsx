@@ -9,6 +9,8 @@ import { tessellateArc } from '../geometry/arc.ts';
 
 const INK = '#ff8f00';
 const GHOST = '#2196f3';
+/** What the click takes away. */
+const CUT = '#e5484d';
 
 function Ghost({ el, scale }: { el: CanonicalElement; scale: number }) {
   const sw = 0.05 / scale;
@@ -65,6 +67,7 @@ export default function ModifyOverlay({ drawingState, activeTool, scale }: { dra
   return (
     <g className="drawing-overlay" transform="scale(1,-1)" pointerEvents="none" data-testid="modify-overlay">
       {m.preview?.map((el, i) => <Ghost key={i} el={el} scale={scale} />)}
+      {m.cut?.map((c, i) => <Line key={`c${i}`} a={c.start} b={c.end} scale={scale} dashed color={CUT} />)}
       {m.axis && (() => {
         const [a, b] = activeTool === 'mirror' ? extend(m.axis.start, m.axis.end, 50 / Math.max(scale, 0.01)) : [m.axis.start, m.axis.end];
         return <Line a={a} b={b} scale={scale} dashed />;

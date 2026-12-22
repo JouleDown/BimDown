@@ -2,10 +2,11 @@ import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import { ghosts } from './modifyTools.ts';
 import { translation } from '../model/transform.ts';
-import { computePixelSize, snapPoint } from '../utils/snap.ts';
+import { drawSnap } from './drawSnap.ts';
+import { typedFrom, typePoint } from './typedPoint.ts';
+import { computePixelSize } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { idOnLevel, toElementId } from '../model/ids.ts';
-import { typedKey, resolveTypedPoint } from './typedInput.ts';
 
 /** Strip the `level:` prefix from selection ids so they match the raw keys
  *  used by `snapPoint`'s exclusion set. */
@@ -49,11 +50,12 @@ const held = (state: ToolStateSnapshot): Point | undefined => (state.drawingStat
 const HOLD_PX = 8;
 
 /** Where the pointer takes the selection: held by `points[0]`, with ghosts of the result. */
-function follow(ctx: ToolContext, state: ToolStateSnapshot, origin: Point, cursor: Point) {
-  const d = translation(cursor.x - origin.x, cursor.y - origin.y);
+function follow(ctx: ToolContext, state: ToolStateSnapshot, origin: Point, cursor: Point, typed = state.drawingState?.typed) {
+  const at = typedFrom(origin, cursor, typed, getProjectUnits(state));
+  const d = translation(at.x - origin.x, at.y - origin.y);
   ctx.dispatch({
     type: 'SET_DRAWING_STATE',
-    state: { ...state.drawingState, points: [origin], cursor, modify: { preview: ghosts(state, [d]) } },
+    state: { ...state.drawingState, points: [origin], cursor, typed, modify: { preview: ghosts(state, [d]) } },
   });
 }
 
@@ -80,8 +82,9 @@ export const relocateTool: ToolHandler = {
 
     const state = ctx.getState();
     const anchor = held(state);
-    const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, toRawIdSet(state.selectedIds), anchor, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
-    const pt = snap.point;
+    const snap = drawSnap(ctx, e, { anchor, move: true, exclude: toRawIdSet(state.selectedIds) });
+    if (!snap) return;
+    const pt = typedFrom(anchor, snap.point, state.drawingState?.typed, getProjectUnits(state));
     ctx.setSnap(snap);
 
     const hold = nearestHold(state, svgPt);
@@ -95,17 +98,10 @@ export const relocateTool: ToolHandler = {
 
   /** Typed distance (and Tab → angle) after the origin click, Enter to apply. */
   onKeyDown(ctx: ToolContext, e: KeyboardEvent) {
-    const state = ctx.getState();
-    const ds = state.drawingState;
-    const origin = ds?.points[0];
-    if (!ds || !origin) return false;
-    const r = typedKey(e, ds.typed);
-    if (!r.handled) return false;
-    e.preventDefault();
-    const target = r.commit && r.typed ? resolveTypedPoint(origin, ds.cursor, r.typed, getProjectUnits(state)) : null;
-    if (target) execute(ctx, origin, target);
-    else ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: r.typed } });
-    return true;
+    const s = ctx.getState();
+    const origin = s.drawingState?.points[0];
+    return typePoint(ctx, e, p => { if (origin) execute(ctx, origin, p); },
+      typed => { if (origin) follow(ctx, s, origin, s.drawingState?.cursor ?? origin, typed); });
   },
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
@@ -114,7 +110,8 @@ export const relocateTool: ToolHandler = {
 
     const state = ctx.getState();
     const anchor = held(state);
-    const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, toRawIdSet(state.selectedIds), anchor, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
+    const snap = drawSnap(ctx, e, { anchor, move: true, exclude: toRawIdSet(state.selectedIds) });
+    if (!snap) return;
     const pt = snap.point;
 
     const origin = anchor ?? nearestHold(state, svgPt);

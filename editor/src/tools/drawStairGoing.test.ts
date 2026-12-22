@@ -65,7 +65,7 @@ describe('stair tool: typed going, 2R+G fix, multi-storey (G7, G8)', () => {
     expect(2 * calc.riser + calc.going).toBeCloseTo(0.633, 3);
   });
 
-  it('without a typed going the runs take the default for the riser (2R + G = 630 mm)', () => {
+  it('without a typed going the corner stays where it was clicked and the treads follow', () => {
     const h = createHarness(LEVELS);
     h.pick('stair', { stair_type: 'quarter_turn', width: '1.2', step_count: '18' });
     h.click(0, 0); h.click(3.3, 0); h.click(3.3, 4);
@@ -73,7 +73,9 @@ describe('stair tool: typed going, 2R+G fix, multi-storey (G7, G8)', () => {
     const els = [...h.state.document!.elements.values()];
     const stair = els.find(e => e.tableName === 'stair')!;
     const asm = assembleStair(stair, els.filter(e => e.attrs.host_id === stair.id));
-    for (const r of asm.runs) expect(r.length / r.stepCount).toBeCloseTo(0.297, 6);
+    for (const r of asm.runs) expect(r.length / r.stepCount).toBeCloseTo(asm.runs[0].length / asm.runs[0].stepCount, 6);
+    expect(asm.runs[1].start.x).toBeCloseTo(3.3, 6);
+    expect(asm.runs[1].end.x).toBeCloseTo(3.3, 6); // on the clicked axis (39)
     expect(stairCalc(asm)!.checks.every(c => c.ok)).toBe(true);
   });
 });

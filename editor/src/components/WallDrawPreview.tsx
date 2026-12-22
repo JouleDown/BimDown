@@ -46,6 +46,7 @@ export function TypedBadge({ at, typed, scale, labels, unit, lengths }: {
   lengths?: boolean;
 }) {
   const fs = 0.9 / scale;
+  if (typed.relative) { labels = ['ΔX', 'ΔY']; lengths = true; }
   const caret = (f: TypedInput['field']) => (typed.field === f ? '▏' : '');
   // The unit the number is read in; typed after it, it shows already
   const after = (raw: string) => { const u = typedUnit(raw, unit); return u && ` ${u}`; };

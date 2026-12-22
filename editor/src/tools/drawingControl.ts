@@ -10,7 +10,7 @@ import { annotationToolState } from './annotationTools.ts';
 import { typesInto } from './typedInput.ts';
 import { isDrawingPolygon } from './drawPolygonTool.ts';
 import { isWallDrawTable, wallDrawOptions } from './wallDrawTool.ts';
-import { getRouteSnapshot, isRouting } from '../mep/routeTool.ts';
+import { endRoute, getRouteSnapshot, isRouting } from '../mep/routeTool.ts';
 import { getActiveUnderlayStore } from '../underlay/UnderlayContext.tsx';
 
 type Dispatch = (a: EditorAction) => void;
@@ -46,9 +46,11 @@ export function typedEntry(s: DrawState): TypedEntry | null {
   if (s.activeTool === 'array') return ds.modify?.ref ? entry('length', ds.typed) : null;
   if (ds.points.length === 0 || ds.typed?.relative) return null;
   if (s.activeTool === 'relocate' || isDrawingPolygon(s)) return entry('length', ds.typed);
+  if (s.activeTool === 'draw_grid' || s.activeTool === 'draw_section') return entry('length', ds.typed);
   if (s.activeTool !== 'draw_line') return null;
   if (isRouting(s)) return { kind: 'length', length: getRouteSnapshot().typed, field: 'length' };
-  if (!isWallDrawTable(s.drawingTarget?.tableName) || ds.arcEnd) return null;
+  if (!isWallDrawTable(s.drawingTarget?.tableName)) return entry('length', ds.typed);
+  if (ds.arcEnd) return null;
   const { mode } = wallDrawOptions(s.drawingAttrs);
   return mode === 'pick' ? null : entry(mode === 'rect' ? 'rect' : 'length', ds.typed);
 }
@@ -101,7 +103,7 @@ export function hasStarted(s: DrawState): boolean {
     const mode = getActiveUnderlayStore()?.getSnapshot().mode;
     return !!mode && (mode.kind === 'calibrate' ? mode.points.length > 0 : mode.kind === 'move' ? !!mode.base : !!mode.center);
   }
-  return placedPoints(s) > 0 || !!m?.ref || !!m?.pickCenter || !!s.drawingState?.pick || !!s.drawingState?.stairSketch?.risers.length;
+  return placedPoints(s) > 0 || !!m?.ref || !!m?.pickCenter || !!s.drawingState?.pick || !!s.drawingState?.stairSketch?.risers.length || !!s.drawingState?.stairSketch?.boundary.length;
 }
 
 /** The key that finishes the drawing as it stands, or null when it can't be finished yet. */
@@ -135,10 +137,30 @@ function dropTyped(s: DrawState): void {
   if (hasTyped(s.drawingState)) pressKey('Escape');
 }
 
+/**
+ * Esc (and right-click) in any tool: the first drops what is being drawn or
+ * picked, and with nothing in progress it goes back to Select. False in Select.
+ */
+export function escapeTool(s: DrawState, dispatch: Dispatch): boolean {
+  if (s.activeTool === 'select' || s.activeTool === 'orbit') return false;
+  if (!hasStarted(s)) { leaveTool(dispatch); return true; }
+  if (s.activeTool === 'underlay') {
+    const store = getActiveUnderlayStore();
+    const mode = store?.getSnapshot().mode;
+    if (mode) store!.startMode(mode.kind, mode.id);
+    return true;
+  }
+  if (isRouting(s)) endRoute();
+  const m = s.drawingState?.modify;
+  dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null, ...(m ? { modify: { center: s.activeTool === 'rotate' ? m.center : undefined } } : {}) } });
+  return true;
+}
+
 export function leaveTool(dispatch: Dispatch): void {
   dispatch({ type: 'SET_TOOL', tool: 'select' });
   dispatch({ type: 'SET_DRAWING_TARGET', target: null });
   dispatch({ type: 'SET_DRAWING_STATE', state: null });
+  dispatch({ type: 'SET_HOVER', id: null });
 }
 
 /** The segment the last edit drew: the wall `id`, or a line ending at `at`. */
@@ -162,7 +184,7 @@ export function stepBack(s: DrawState, dispatch: Dispatch): boolean {
   const ds = s.drawingState;
   if (!ds || s.activeTool === 'draw_text' || s.activeTool === 'draw_region') return false;
   const set = (patch: Partial<DrawingState>) =>
-    dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: undefined, ghost: undefined, stairPreview: undefined, ...patch } });
+    dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: undefined, ghost: undefined, preview: undefined, dims: undefined, note: undefined, ...patch } });
 
   // Rotate / mirror / array and the two-pick tools step back on Esc
   if (ds.modify?.ref || ds.modify?.pickCenter || (ds.pick && s.activeTool !== 'match_type')) {

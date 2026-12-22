@@ -19,16 +19,21 @@
  *
  * Rise: base_offset → top level + top_offset (the vertical span, as for a
  * straight stair); `step_count` is the stair's total riser count. Runs are
- * locked to risers × going (typed, else 2R + G = 630 mm): the first run's
- * click snaps to whole treads, the last run ends after the remaining ones.
+ * locked to risers × going. With a going typed in the bar the clicks give way
+ * to it; without one the first click counts and the going follows (straight:
+ * the run is as long as clicked), and the last run ends after the risers left.
  */
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { Point } from '../model/elements.ts';
 import { defaultAttrs } from '../model/defaults.ts';
-import { snapPoint } from '../utils/snap.ts';
+import { drawSnap } from './drawSnap.ts';
+import { typedFrom, typedTarget, typePoint } from './typedPoint.ts';
+import { computePixelSize, type SnapResult } from '../utils/snap.ts';
+import type { DrawingState } from '../state/editorTypes.ts';
+import type { CanonicalElement } from '../model/elements.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
-import { getProjectUnits } from '../utils/units.ts';
-import { defaultGoing, fitStairPoints, layoutCurvedStair, layoutStair, type StairLayout } from '../geometry/stair.ts';
+import { formatLength, getProjectUnits } from '../utils/units.ts';
+import { defaultGoing, fitStairPoints, layoutCurvedStair, layoutStair, STAIR_LIMITS, type StairLayout } from '../geometry/stair.ts';
 import { stairSketchTool } from './stairSketchTool.ts';
 import { unitsPerMetreOf } from '../utils/units.ts';
 import { stairElements, STAIR_RAILINGS_KEY, STAIR_TURN_KEY } from '../model/stairElements.ts';
@@ -50,17 +55,8 @@ export function isMultiClickStair(stairType: string | undefined): boolean {
   return clicksRequired(stairType) > 2;
 }
 
-function snapAt(ctx: ToolContext, e: React.PointerEvent) {
-  const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-  if (!svgPt) return null;
-  const state = ctx.getState();
-  const points = state.drawingState?.points ?? [];
-  const anchor = points.length > 0 ? points[points.length - 1] : undefined;
-  return snapPoint(
-    svgPt, ctx.screenToSvg, state.document?.elements, undefined, anchor, undefined, state.grids,
-    undefined, undefined, getProjectUnits(state), state.disabledSnapTypes,
-  );
-}
+const snapAt = (ctx: ToolContext, e: React.PointerEvent) =>
+  drawSnap(ctx, e, { anchor: ctx.getState().drawingState?.points.at(-1) });
 
 /** Curved / spiral: clicks are centre, walking-line point, direction. */
 export function isCurvedStair(stairType: string | undefined): boolean {
@@ -83,7 +79,8 @@ export const drawStairTool: ToolHandler = {
 
   onKeyDown(ctx: ToolContext, e: KeyboardEvent) {
     if (isSketch(ctx.getState())) return stairSketchTool.onKeyDown?.(ctx, e) ?? false;
-    return false;
+    const { drawingState: ds } = ctx.getState();
+    return typePoint(ctx, e, p => placeStairPoint(ctx, p), typed => { if (ds?.cursor) show(ctx, ds.cursor, typed); });
   },
 
   onPointerDown(ctx: ToolContext, e: React.PointerEvent) {
@@ -92,32 +89,71 @@ export const drawStairTool: ToolHandler = {
     const snap = snapAt(ctx, e);
     if (!snap) return;
     ctx.setSnap(snap);
-    const state = ctx.getState();
-    // Every click lands where the treads put it (run lengths locked to risers × going)
-    let points = fitClicks(state, [...(state.drawingState?.points ?? []), snap.point]);
-    if (points.length < clicksRequired(state.drawingAttrs.stair_type)) {
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points, cursor: snap.point } });
-      return;
-    }
-    placeStair(ctx, state, points);
-    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
-    ctx.setSnap(null);
+    placeStairPoint(ctx, typedTarget(ctx, aim(ctx, snap)));
   },
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
     if (isSketch(ctx.getState())) { stairSketchTool.onPointerMove?.(ctx, e); return; }
     const snap = snapAt(ctx, e);
     if (!snap) return;
-    const state = ctx.getState();
-    const points = state.drawingState?.points ?? [];
-    // The run being drawn is as long as its treads: the cursor gives the direction
-    const fitted = fitClicks(state, [...points, snap.point]);
-    const cursor = fitted[fitted.length - 1];
-    const stairPreview = previewLayout(state, fitted) ?? undefined;
-    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points, cursor, stairPreview } });
+    show(ctx, aim(ctx, snap), ctx.getState().drawingState?.typed);
     ctx.setSnap(snap);
   },
 };
+
+/** Within this many screen px a straight run takes the comfortable length. */
+const MAGNET_PX = 8;
+
+/** The snapped point; a straight run in open space ends on its comfortable length when that is close. */
+function aim(ctx: ToolContext, snap: SnapResult): Point {
+  const state = ctx.getState();
+  const a = state.drawingState?.points[0];
+  const p = snap.point;
+  if (!a || snap.snapX || snap.snapY || clicksRequired(state.drawingAttrs.stair_type) > 2) return p;
+  const l = Math.hypot(p.x - a.x, p.y - a.y);
+  const want = Math.max(2, Math.round(num(state.drawingAttrs.step_count, 18))) * drawGoing(state);
+  if (l < 1e-9 || Math.abs(l - want) > MAGNET_PX * computePixelSize(ctx.screenToSvg)) return p;
+  return { x: a.x + (p.x - a.x) * want / l, y: a.y + (p.y - a.y) * want / l };
+}
+
+/** The stair a click at `cursor` (or the typed length toward it) leads to, and what it comes to. */
+function show(ctx: ToolContext, cursor: Point, typed: DrawingState['typed']) {
+  const state = ctx.getState();
+  const unit = getProjectUnits(state);
+  const points = state.drawingState?.points ?? [];
+  const p = stairPreview(state, typedFrom(points[points.length - 1], cursor, typed, unit));
+  const going = p && formatLength(p.going, unit);
+  ctx.dispatch({
+    type: 'SET_DRAWING_STATE',
+    state: {
+      points, cursor, typed, preview: p?.elements,
+      note: !p || !going ? undefined
+        : p.needs ? { key: 'drawing.stairShort', values: { length: formatLength(p.length!, unit), going, needs: formatLength(p.needs, unit) }, warn: true }
+        : p.length !== undefined ? { key: 'drawing.stairLength', values: { steps: p.steps, going, length: formatLength(p.length, unit) } }
+        : p.built < p.steps ? { key: 'drawing.stairLeft', values: { built: p.built, left: p.steps - p.built, going } }
+        : { key: 'drawing.stairDone', values: { steps: p.steps, going } },
+    },
+  });
+}
+
+/** Handle a placed point (click or typed). */
+function placeStairPoint(ctx: ToolContext, p: Point) {
+  const state = ctx.getState();
+  const placed = state.drawingState?.points ?? [];
+  const last = placed[placed.length - 1];
+  if (last && Math.hypot(p.x - last.x, p.y - last.y) < 1e-6) return;
+  // Every click lands where the treads put it
+  const points = fitClicks(state, [...placed, p]);
+  if (points.length < clicksRequired(state.drawingAttrs.stair_type)) {
+    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points, cursor: points[points.length - 1] } });
+    return;
+  }
+  const elements = stairFrom(state, points);
+  if (!elements) return;
+  ctx.dispatch({ type: 'CREATE_ELEMENTS', elements, description: 'Place stair' });
+  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
+  ctx.setSnap(null);
+}
 
 /** UI-only drawing attr: the going (tread depth) typed in the drawing bar, project units; empty = the default for the riser (2R + G = 630 mm). */
 export const STAIR_GOING_KEY = '__going';
@@ -133,12 +169,25 @@ export function drawGoing(state: Pick<ToolStateSnapshot, 'document' | 'project' 
   return defaultGoing((topZ - baseZ) / steps / upm) * upm;
 }
 
-/** Walking-line clicks (plus cursor) fitted so every run is its risers × going. */
-export function fitClicks(state: Pick<ToolStateSnapshot, 'document' | 'project' | 'drawingAttrs'>, points: Point[]): Point[] {
+type StairState = Pick<ToolStateSnapshot, 'document' | 'project' | 'drawingAttrs'>;
+
+/**
+ * Walking-line clicks (plus cursor) fitted so every run is its risers × going.
+ * With no going typed in the bar the clicked length sets it.
+ */
+export function fitClicks(state: StairState, points: Point[]): Point[] {
   const da = state.drawingAttrs;
   if (isCurvedStair(da.stair_type)) return fitCurvedClicks(points, num(da.width, 1.2) || 1.2);
   const steps = Math.max(2, Math.round(num(da.step_count, 18)));
-  return fitStairPoints(points, clicksRequired(da.stair_type), num(da.width, 1.2) || 1.2, steps, drawGoing(state), windersPerTurn(da));
+  const need = clicksRequired(da.stair_type), going = drawGoing(state);
+  let free: { min: number; max: number } | undefined;
+  if (!(num(da[STAIR_GOING_KEY], 0) > 0) && points.length >= 2) {
+    const upm = unitsPerMetreOf(getProjectUnits(state));
+    const { baseZ, topZ } = stairSpan(state);
+    const min = STAIR_LIMITS.goingMin * upm;
+    free = { min, max: Math.max(min, STAIR_LIMITS.blondelMax * upm - 2 * (topZ - baseZ) / steps, going) };
+  }
+  return fitStairPoints(points, need, num(da.width, 1.2) || 1.2, steps, going, windersPerTurn(da), free);
 }
 
 /** Curved stair clicks: the walking line keeps clear of the centre (inner edge at least 50 mm from it). */
@@ -169,15 +218,48 @@ export function stairLayoutFor(state: Pick<ToolStateSnapshot, 'document' | 'proj
   return layoutStair(points, width, steps, baseZ, topZ, windersPerTurn(da));
 }
 
-/** Preview of the stair being drawn: complete once the clicks + cursor are enough (a U mirrors its first run until the last click). */
-function previewLayout(state: ToolStateSnapshot, pts: Point[]): StairLayout | null {
-  const need = clicksRequired(state.drawingAttrs.stair_type);
-  if (need <= 2) return null;
-  if (pts.length === need) return stairLayoutFor(state, pts);
-  if (state.drawingAttrs.stair_type === 'half_turn' && pts.length === 3) {
-    return stairLayoutFor(state, [...pts, { x: pts[2].x + pts[0].x - pts[1].x, y: pts[2].y + pts[0].y - pts[1].y }]);
-  }
-  return null;
+export interface StairPreview {
+  elements: CanonicalElement[];
+  /** Risers on the runs clicked so far, and all of them. */
+  built: number;
+  steps: number;
+  going: number;
+  /** Plan length of a straight run; the length its treads need when they are too shallow. */
+  length?: number;
+  needs?: number;
+}
+
+/**
+ * The stair the next click at `cursor` leads to, as it will be built. The
+ * runs not clicked yet are guessed: an L turns left, a U comes straight back.
+ */
+export function stairPreview(state: ToolStateSnapshot, cursor: Point): StairPreview | null {
+  const da = state.drawingAttrs;
+  const placed = state.drawingState?.points ?? [];
+  if (placed.length === 0) return null;
+  const pts = fitClicks(state, [...placed, cursor]);
+  const need = clicksRequired(da.stair_type);
+  const [a, b, c] = pts;
+  if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-6) return null;
+  const width = num(da.width, 1.2) || 1.2;
+  const left = { x: a.y - b.y, y: b.x - a.x }, l = Math.hypot(left.x, left.y);
+  if (need > 2 && pts.length === 2) pts.push(isCurvedStair(da.stair_type) || need === 3
+    ? { x: b.x + left.x / l, y: b.y + left.y / l } : { x: b.x + left.x / l * width * 1.1, y: b.y + left.y / l * width * 1.1 });
+  if (need === 4 && pts.length === 3) pts.push({ x: pts[2].x + a.x - b.x, y: pts[2].y + a.y - b.y });
+  const fitted = fitClicks(state, pts);
+  const layout = stairLayoutFor(state, fitted);
+  const elements = stairFrom(state, fitted);
+  if (!layout || !elements) return null;
+  const steps = Math.max(2, Math.round(num(da.step_count, 18)));
+  const run = layout.runs[0];
+  const length = run.arc ? Math.abs(run.arc.sweep) * run.arc.r : Math.hypot(run.end.x - run.start.x, run.end.y - run.start.y);
+  const going = length / run.steps;
+  const min = STAIR_LIMITS.goingMin * unitsPerMetreOf(getProjectUnits(state));
+  const guessed = need > 2 && !isCurvedStair(da.stair_type) && !c;
+  return {
+    elements, steps, going, built: guessed ? run.steps : steps,
+    ...(need <= 2 ? { length, ...(going < min - 1e-6 ? { needs: min * steps } : {}) } : {}),
+  };
 }
 
 const num = (s: string | undefined, fallback: number) => {
@@ -198,21 +280,19 @@ export function stairSpan(state: Pick<ToolStateSnapshot, 'document' | 'project' 
   return { baseZ, topZ };
 }
 
-function placeStair(ctx: ToolContext, state: ToolStateSnapshot, points: Point[]) {
+/** The rows of the stair the fitted clicks describe. */
+function stairFrom(state: StairState, points: Point[]): CanonicalElement[] | null {
   const da = state.drawingAttrs;
-  const width = num(da.width, 1.2) || 1.2;
   const layout = stairLayoutFor(state, points);
-  if (!layout) return;
+  if (!layout) return null;
   // Turning by winders makes it a winder stair (IfcStairTypeEnum *_WINDING)
   const stairType = layout.landings.some(l => l.steps) ? 'winder' : da.stair_type;
-  const levelId = state.document?.levelId ?? '';
-  const elements = stairElements({
+  return stairElements({
     layout,
     existingIds: state.document?.elements.keys() ?? [],
-    levelId,
-    attrs: { ...defaultAttrs('stair', resolveNextLevelId(state)), ...da, ...(stairType ? { stair_type: stairType } : {}) },
-    width,
+    levelId: state.document?.levelId ?? '',
+    attrs: { ...defaultAttrs('stair', resolveNextLevelId(state as ToolStateSnapshot)), ...da, ...(stairType ? { stair_type: stairType } : {}) },
+    width: num(da.width, 1.2) || 1.2,
     railings: da[STAIR_RAILINGS_KEY],
   });
-  ctx.dispatch({ type: 'CREATE_ELEMENTS', elements, description: 'Place stair' });
 }

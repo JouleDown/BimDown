@@ -6,24 +6,17 @@ import { generateId } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { pointSizeAttrsForTable } from '../model/tableRegistry.ts';
 import { nearestPointOnSegment, snapPoint, type SnapType } from '../utils/snap.ts';
-import { parseTypedLength, typedKey } from './typedInput.ts';
+import { offsetFrom, parseTypedLength, typedKey } from './typedInput.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { variantDefaults } from './variantDefaults.ts';
 import { STARTER_KEY_ATTR } from '../elements/equipment.tsx';
 import { getStarter, materializeStarter } from '../elements/equipment_starters.ts';
 import { getElementModule } from '../elements/registry.ts';
-import { accessoryPointerDown } from '../mep/accessoryTool.ts';
+import { accessoryPointerDown, accessoryPointerMove } from '../mep/accessoryTool.ts';
 import { arrayPointerDown, arrayPointerMove } from '../mep/arrayTool.ts';
 import type { Point } from '../model/elements.ts';
 
-/**
- * Relative typed placement ('@' ΔX, Tab, ΔY, Enter): the element lands at
- * that offset from the snapped reference (e.g. piles at ±0.75 from a column centre).
- */
-export function typedOffsetPoint(anchor: Point, typed: { length: string; angle: string }, unit: Parameters<typeof parseTypedLength>[1]): Point {
-  return { x: anchor.x + (parseTypedLength(typed.length, unit) ?? 0), y: anchor.y + (parseTypedLength(typed.angle, unit) ?? 0) };
-}
 import { inlinePorts, insertInlineEquipment } from '../mep/inlineEquipment.ts';
 import { wallMount } from '../mep/wallMount.ts';
 import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
@@ -64,28 +57,26 @@ export const drawPointTool: ToolHandler = {
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
     const custom = moduleTool(ctx);
     if (custom) return custom.onPointerMove?.(ctx, e);
-    if (mepDelegate(ctx.getState().drawingTarget) === 'array') { arrayPointerMove(ctx, e); return; }
+    const mep = mepDelegate(ctx.getState().drawingTarget);
+    if (mep === 'array') { arrayPointerMove(ctx, e); return; }
+    if (mep === 'accessory') { accessoryPointerMove(ctx, e); return; }
     const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
     if (!svgPt) return;
 
     const state = ctx.getState();
     const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), pointSnapTypes(state, svgPt));
-    let pt = snap.point;
-    const starter = getStarter(state.drawingAttrs[STARTER_KEY_ATTR]);
-    const doc = state.document?.elements;
-    const mount = starter?.wall_mounted && doc ? wallMount(svgPt, doc, starter.default_size.d) : null;
-    if (mount) pt = mount.point;
+    const pt = snap.point;
     // While an offset is being typed the reference stays put.
     const ds = state.drawingState;
     ctx.dispatch({
       type: 'SET_DRAWING_STATE',
-      state: ds?.typed?.relative ? { ...ds, cursor: pt } : { points: [], cursor: pt, typed: ds?.typed },
+      state: ds?.typed?.relative ? { ...ds, cursor: pt } : { points: [], cursor: pt, typed: ds?.typed, preview: previewAt(ctx, pt, svgPt) },
     });
     ctx.setSnap(snap);
   },
 
   // Typed placement, one input: X, Tab, Y, Enter places at those model
-  // coordinates; '@' first (AutoCAD style) types ΔX, ΔY from the snapped
+  // coordinates; '@ΔX,ΔY' places it at that offset from the snapped
   // point under the cursor (a column centre, a grid crossing …).
   onKeyDown(ctx: ToolContext, e: KeyboardEvent): boolean {
     if (moduleTool(ctx) || mepDelegate(ctx.getState().drawingTarget)) return false;
@@ -95,20 +86,20 @@ export const drawPointTool: ToolHandler = {
     if (!ds?.typed && e.key === '@' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (!ds?.cursor) return false;
       e.preventDefault();
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [ds.cursor], cursor: ds.cursor, typed: { length: '', angle: '', field: 'length', relative: true } } });
+      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [ds.cursor], cursor: ds.cursor, preview: previewAt(ctx, ds.cursor), typed: { length: '', angle: '', field: 'length', relative: true } } });
       return true;
     }
     // A value may start with a sign ('-' is zoom out otherwise)
     const r = !ds?.typed && e.key === '-' && !e.ctrlKey && !e.metaKey && !e.altKey
       ? { handled: true, typed: { length: '-', angle: '', field: 'length' as const } }
-      : typedKey(e, ds?.typed);
+      : typedKey(e, ds?.typed, 'offset');
     if (!r.handled) return false;
     e.preventDefault();
     const unit = getProjectUnits(s);
     const relative = !!ds?.typed?.relative;
     if (e.key === 'Enter') {
       let at: Point | null;
-      if (relative && ds?.typed && ds.points[0]) at = typedOffsetPoint(ds.points[0], ds.typed, unit);
+      if (relative && ds?.typed && ds.points[0]) at = offsetFrom(ds.points[0], ds.typed, unit);
       else {
         const x = parseTypedLength(ds?.typed?.length ?? '', unit);
         const y = parseTypedLength(ds?.typed?.angle ?? '', unit) ?? ds?.cursor?.y ?? null;
@@ -120,7 +111,9 @@ export const drawPointTool: ToolHandler = {
       return true;
     }
     const typed = r.typed && relative ? { ...r.typed, relative: true } : r.typed;
-    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: typed?.relative ? ds?.points ?? [] : [], cursor: ds?.cursor ?? null, typed } });
+    const from = typed?.relative ? ds?.points[0] : undefined;
+    const at = from && typed ? offsetFrom(from, typed, unit) : ds?.cursor;
+    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: from ? [from] : [], cursor: ds?.cursor ?? null, typed, preview: at ? previewAt(ctx, at) : undefined } });
     return true;
   },
 };
@@ -152,10 +145,25 @@ export function nearGeometry(elements: Iterable<CanonicalElement> | undefined, p
 }
 
 /** Place the drawing target's element at `pt` (click or typed coordinates). */
-function placePoint(ctx: ToolContext, pt: { x: number; y: number }, clicked: { x: number; y: number } = pt) {
+function placePoint(ctx: ToolContext, pt: Point, clicked: Point = pt) {
+  const r = elementsAt(ctx.getState(), pt, clicked);
+  if (!r) return;
+  if (r.inline) ctx.dispatch({ type: 'APPLY_PATCH', patches: new Map<string, CanonicalElement | null>(r.elements.map(el => [el.id, el])), description: r.description ?? '' });
+  else if (r.description) ctx.dispatch({ type: 'CREATE_ELEMENTS', elements: r.elements, description: r.description });
+  else ctx.dispatch({ type: 'CREATE_ELEMENT', element: r.elements[0] });
+  ctx.setSnap(null);
+}
+
+/** Shown under the pointer before the click: all but rooms, whose outline comes from the walls. */
+function previewAt(ctx: ToolContext, pt: Point, clicked: Point = pt): CanonicalElement[] | undefined {
   const state = ctx.getState();
+  return state.drawingTarget?.tableName === 'space' ? undefined : elementsAt(state, pt, clicked)?.elements;
+}
+
+/** What a click at `pt` creates (`inline`: put into the run under it, which is cut). */
+function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, clicked: Point): { elements: CanonicalElement[]; inline?: boolean; description?: string } | null {
   const target = state.drawingTarget;
-  if (!target) return;
+  if (!target) return null;
 
   const da = state.drawingAttrs;
 
@@ -175,11 +183,7 @@ function placePoint(ctx: ToolContext, pt: { x: number; y: number }, clicked: { x
         // The new device takes its mark like any placed equipment (VAV-3, P-2 …)
         const els = inserted && autoNumberCreated(state, inserted.filter(e => !doc.has(e.id)))
           .concat(inserted.filter(e => doc.has(e.id)));
-        if (els) {
-          ctx.dispatch({ type: 'APPLY_PATCH', patches: new Map<string, CanonicalElement | null>(els.map(el => [el.id, el])), description: `Insert ${starter.label_en}` });
-          ctx.setSnap(null);
-          return;
-        }
+        if (els) return { elements: els, inline: true, description: `Insert ${starter.label_en}` };
       }
     }
     const existing = new Set(state.document?.elements.keys() ?? []);
@@ -191,13 +195,7 @@ function placePoint(ctx: ToolContext, pt: { x: number; y: number }, clicked: { x
     const mount = starter.wall_mounted && doc ? wallMount(clicked, doc, starter.default_size.d) : null;
     if (mount) { at = mount.point; rotationOverride = mount.rotation; }
     const elements = materializeStarter(starter, at, levelId, existing, rotationOverride, da.base_offset, state.project?.mepSystems.map(s => s.system_type));
-    ctx.dispatch({
-      type: 'CREATE_ELEMENTS',
-      elements,
-      description: `Place ${starter.label_en}`,
-    });
-    ctx.setSnap(null);
-    return;
+    return { elements, description: `Place ${starter.label_en}` };
   }
 
   const baseDefaults = defaultAttrs(target.tableName, resolveNextLevelId(state));
@@ -235,6 +233,5 @@ function placePoint(ctx: ToolContext, pt: { x: number; y: number }, clicked: { x
     attrs,
   };
 
-  ctx.dispatch({ type: 'CREATE_ELEMENT', element });
-  ctx.setSnap(null);
+  return { elements: [element] };
 }

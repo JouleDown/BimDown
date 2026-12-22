@@ -1,18 +1,31 @@
 import type { ToolHandler, ToolContext } from './types.ts';
-import { snapPoint, type SnapResult } from '../utils/snap.ts';
-import { getProjectUnits } from '../utils/units.ts';
+import type { Point } from '../model/elements.ts';
 import { nextSectionId, nextSectionName } from '../views/sectionsIO.ts';
 import type { SectionDef } from '../views/viewTypes.ts';
-import { orthoSnap } from './orthoLock.ts';
+import { DATUM_AXIS_DEG, drawSnap } from './drawSnap.ts';
+import { typedTarget, typePoint } from './typedPoint.ts';
 
-/** Snapped pick, locked orthogonal to the start (near an axis, or Shift). */
-function pick(ctx: ToolContext, e: React.PointerEvent): SnapResult | null {
-  const raw = ctx.screenToSvg(e.clientX, e.clientY);
-  if (!raw) return null;
+const pick = (ctx: ToolContext, e: React.PointerEvent) =>
+  drawSnap(ctx, e, { anchor: ctx.getState().drawingState?.points[0], axisWithin: DATUM_AXIS_DEG });
+
+function place(ctx: ToolContext, pt: Point) {
   const state = ctx.getState();
-  const anchor = state.drawingState?.points[0];
-  const snap = snapPoint(raw, ctx.screenToSvg, state.document?.elements, undefined, anchor, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
-  return orthoSnap(anchor, raw, snap, e.shiftKey);
+  const points = state.drawingState?.points ?? [];
+  if (points.length === 0) {
+    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [pt], cursor: pt } });
+    return;
+  }
+
+  const start = points[0];
+  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: null });
+  ctx.setSnap(null);
+  if (Math.hypot(pt.x - start.x, pt.y - start.y) < 0.1) return;
+
+  const existing = state.project?.sections ?? [];
+  const section: SectionDef = { id: nextSectionId(existing), name: nextSectionName(existing), start, end: pt };
+  ctx.dispatch({ type: 'UPDATE_SECTIONS', sections: [...existing, section], persist: true });
+  ctx.dispatch({ type: 'OPEN_VIEW', view: { kind: 'section', id: section.id } });
+  ctx.dispatch({ type: 'SET_TOOL', tool: 'select' });
 }
 
 /** Two clicks in the plan: start and end of a section line. The view looks to
@@ -24,26 +37,8 @@ export const drawSectionTool: ToolHandler = {
     if (e.button !== 0) return;
     const snap = pick(ctx, e);
     if (!snap) return;
-    const state = ctx.getState();
-    const points = state.drawingState?.points ?? [];
-    const pt = snap.point;
-
-    if (points.length === 0) {
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [pt], cursor: pt } });
-      ctx.setSnap(snap);
-      return;
-    }
-
-    const start = points[0];
-    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: null });
-    ctx.setSnap(null);
-    if (Math.hypot(pt.x - start.x, pt.y - start.y) < 0.1) return;
-
-    const existing = state.project?.sections ?? [];
-    const section: SectionDef = { id: nextSectionId(existing), name: nextSectionName(existing), start, end: pt };
-    ctx.dispatch({ type: 'UPDATE_SECTIONS', sections: [...existing, section], persist: true });
-    ctx.dispatch({ type: 'OPEN_VIEW', view: { kind: 'section', id: section.id } });
-    ctx.dispatch({ type: 'SET_TOOL', tool: 'select' });
+    ctx.setSnap(snap);
+    place(ctx, typedTarget(ctx, snap.point));
   },
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
@@ -55,4 +50,6 @@ export const drawSectionTool: ToolHandler = {
     }
     ctx.setSnap(snap);
   },
+
+  onKeyDown: (ctx, e) => typePoint(ctx, e, p => place(ctx, p)),
 };

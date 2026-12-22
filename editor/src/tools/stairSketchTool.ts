@@ -11,8 +11,8 @@
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { Point } from '../model/elements.ts';
 import { defaultAttrs } from '../model/defaults.ts';
-import { snapPoint } from '../utils/snap.ts';
-import { getProjectUnits } from '../utils/units.ts';
+import { drawSnap } from './drawSnap.ts';
+import { typedTarget, typePoint } from './typedPoint.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { sketchToLayout, type StairSketch } from '../geometry/stairSketch.ts';
 import { SKETCH_MODE_KEY, stairElements, STAIR_RAILINGS_KEY } from '../model/stairElements.ts';
@@ -26,14 +26,13 @@ export function sketchMode(da: Record<string, string>): 'boundary' | 'riser' {
 
 const emptySketch = (): StairSketch => ({ boundary: [], risers: [] });
 
-function snapAt(ctx: ToolContext, e: React.PointerEvent, anchor?: Point) {
-  const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-  if (!svgPt) return null;
-  const state = ctx.getState();
-  return snapPoint(
-    svgPt, ctx.screenToSvg, state.document?.elements, undefined, anchor, undefined, state.grids,
-    undefined, undefined, getProjectUnits(state), state.disabledSnapTypes,
-  );
+/** Corners and risers already sketched snap like the model's. */
+function snapAt(ctx: ToolContext, e: React.PointerEvent) {
+  const { drawingState: ds, drawingAttrs } = ctx.getState();
+  const sk = ds?.stairSketch;
+  return drawSnap(ctx, e, { anchor: ds?.points.at(-1), extra: [...ds?.points ?? [], ...sk?.boundary ?? [], ...sk?.risers.flat() ?? []],
+    // Treads are rarely a multiple of 50 mm
+    maxStep: sketchMode(drawingAttrs) === 'riser' ? 0.01 : undefined });
 }
 
 /** Close the boundary when a click lands this near (screen px) its first corner. */
@@ -45,44 +44,47 @@ function pxToModel(ctx: ToolContext, e: React.PointerEvent, px: number): number 
   return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : 0;
 }
 
+/** A corner or riser end (click or typed); within `near` of the first corner the boundary closes. */
+function place(ctx: ToolContext, p: Point, near: number) {
+  const state = ctx.getState();
+  const ds = state.drawingState;
+  const points = ds?.points ?? [];
+  const sketch = ds?.stairSketch ?? emptySketch();
+  if (sketchMode(state.drawingAttrs) === 'boundary') {
+    const first = points[0];
+    if (first && points.length >= 3 && Math.hypot(p.x - first.x, p.y - first.y) < near) {
+      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: p, stairSketch: { ...sketch, boundary: points } } });
+      ctx.dispatch({ type: 'SET_DRAWING_ATTRS', attrs: { ...state.drawingAttrs, [SKETCH_MODE_KEY]: 'riser' } });
+      return;
+    }
+    // A new outline replaces a closed one
+    const base = points.length === 0 && sketch.boundary.length > 0 ? { ...sketch, boundary: [] } : sketch;
+    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [...points, p], cursor: p, stairSketch: base } });
+    return;
+  }
+  if (points.length === 0) {
+    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [p], cursor: p, stairSketch: sketch } });
+    return;
+  }
+  const a = points[0];
+  if (Math.hypot(p.x - a.x, p.y - a.y) < 1e-6) return;
+  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: p, stairSketch: { ...sketch, risers: [...sketch.risers, [a, p]] } } });
+}
+
 export const stairSketchTool: ToolHandler = {
   cursor: 'crosshair',
 
   onPointerDown(ctx, e) {
     if (e.button !== 0) return;
-    const state = ctx.getState();
-    const ds = state.drawingState;
-    const points = ds?.points ?? [];
-    const snap = snapAt(ctx, e, points[points.length - 1]);
-    if (!snap) return;
-    const p = snap.point;
-    const sketch = ds?.stairSketch ?? emptySketch();
-    if (sketchMode(state.drawingAttrs) === 'boundary') {
-      const first = points[0];
-      if (first && points.length >= 3 && Math.hypot(p.x - first.x, p.y - first.y) < pxToModel(ctx, e, CLOSE_PX)) {
-        ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: p, stairSketch: { ...sketch, boundary: points } } });
-        ctx.dispatch({ type: 'SET_DRAWING_ATTRS', attrs: { ...state.drawingAttrs, [SKETCH_MODE_KEY]: 'riser' } });
-        return;
-      }
-      // A new outline replaces a closed one
-      const base = points.length === 0 && sketch.boundary.length > 0 ? { ...sketch, boundary: [] } : sketch;
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [...points, p], cursor: p, stairSketch: base } });
-      return;
-    }
-    if (points.length === 0) {
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [p], cursor: p, stairSketch: sketch } });
-      return;
-    }
-    const a = points[0];
-    if (Math.hypot(p.x - a.x, p.y - a.y) < 1e-6) return;
-    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: p, stairSketch: { ...sketch, risers: [...sketch.risers, [a, p]] } } });
+    const snap = snapAt(ctx, e);
+    if (snap) place(ctx, typedTarget(ctx, snap.point), pxToModel(ctx, e, CLOSE_PX));
   },
 
   onPointerMove(ctx, e) {
     const state = ctx.getState();
     const ds = state.drawingState;
     const points = ds?.points ?? [];
-    const snap = snapAt(ctx, e, points[points.length - 1]);
+    const snap = snapAt(ctx, e);
     if (!snap) return;
     ctx.setSnap(snap);
     ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...(ds ?? { points: [] }), points, cursor: snap.point } });
@@ -93,6 +95,7 @@ export const stairSketchTool: ToolHandler = {
     const ds = state.drawingState;
     const points = ds?.points ?? [];
     const sketch = ds?.stairSketch ?? emptySketch();
+    if (points.length > 0 && typePoint(ctx, e, p => place(ctx, p, 1e-6))) return true;
     if (e.key === 'Escape') {
       if (points.length === 0) return false;
       ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds!, points: [] } });

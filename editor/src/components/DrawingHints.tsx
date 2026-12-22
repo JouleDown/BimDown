@@ -4,6 +4,7 @@ import { VERTICAL_MODE_KEY } from '../tools/drawLineTool.ts';
 import { isWallDrawTable, wallDrawOptions } from '../tools/wallDrawTool.ts';
 import { useModifyOptions } from '../tools/modifyOptions.ts';
 import { useTouchText } from '../hooks/useTouchText.ts';
+import { useTouchInput } from '../hooks/useTouchInput.ts';
 
 const HINT_KEYS: Partial<Record<Tool, string>> = {
   draw_line:    'hint.line',
@@ -32,6 +33,16 @@ const HINT_KEYS: Partial<Record<Tool, string>> = {
   draw_tag:     'hint.tag',
 };
 
+/** Lines whose direction Shift holds. */
+const SHIFT_HOLDS = new Set<Tool>(['draw_line', 'draw_polygon', 'draw_grid', 'draw_section', 'draw_slope_arrow', 'relocate', 'paste']);
+
+/** A stair says what the next click is. */
+const STAIR_STEPS: Record<string, string[]> = {
+  quarter_turn: ['hint.stair1', 'hint.stairCorner', 'hint.stairTurn'],
+  winder: ['hint.stair1', 'hint.stairCorner', 'hint.stairTurn'],
+  half_turn: ['hint.stair1', 'hint.stairCorner', 'hint.stairTurn', 'hint.stairBack'],
+};
+
 const VARIANT_HINTS: Record<string, string> = {
   'slab:by_walls': 'hint.pick.slab',
   'structure_slab:by_walls': 'hint.pick.slab',
@@ -45,6 +56,7 @@ const VARIANT_HINTS: Record<string, string> = {
 
 export default function DrawingHints() {
   const t = useTouchText();
+  const touch = useTouchInput();
   const { activeTool, drawingState } = useCoreEditorState();
   const { drawingAttrs, drawingTarget } = useEditorState();
 
@@ -65,8 +77,8 @@ export default function DrawingHints() {
   const isVerticalLine =
     (activeTool === 'draw_line' || activeTool === 'draw_grid')
     && drawingAttrs[VERTICAL_MODE_KEY] === 'true';
-  // For polygon, show a different hint once we have 3+ points
-  const isPolygonClosable = activeTool === 'draw_polygon' && drawingState && drawingState.points.length >= 3;
+  // Once a polygon is started: what the next point takes, and how to close
+  const isPolygonClosable = activeTool === 'draw_polygon' && drawingState && drawingState.points.length >= (touch ? 3 : 1);
   const REGION_HINTS: Record<string, string> = {
     at_grids: 'hint.region.at_grids',
     between_columns: 'hint.region.between_columns',
@@ -81,10 +93,17 @@ export default function DrawingHints() {
   const variantHint = (drawingTarget?.variantId ? VARIANT_HINTS[`${drawingTarget.tableName}:${drawingTarget.variantId}`] : undefined)
     // Curved / spiral stairs: centre, walking line, direction
     ?? (drawingTarget?.tableName === 'stair' && (drawingAttrs.stair_type === 'curved' || drawingAttrs.stair_type === 'spiral') ? 'hint.stairCurved' : undefined);
+  const placedPoints = drawingState?.points.length ?? 0;
+  const stairHint = drawingTarget?.tableName === 'stair' && activeTool === 'draw_line'
+    ? (STAIR_STEPS[drawingAttrs.stair_type] ?? ['hint.stair1', 'hint.stairTop'])[placedPoints] : undefined;
   const text = modifyHint
     ? t(modifyHint)
     : variantHint
     ? t(variantHint)
+    : stairHint
+    ? t(stairHint)
+    : activeTool === 'draw_hosted' && drawingTarget?.tableName === 'door'
+    ? t('hint.door')
     : isWallRun
     ? t('hint.dimensionWallRun')
     : regionHint
@@ -99,10 +118,15 @@ export default function DrawingHints() {
               ? t('hint.polygonClose')
               : t(hintKey);
 
+  const shift = touch || isVerticalLine ? null
+    : wallMode === 'rect' ? 'hint.shiftSquare'
+    : wallMode === 'pick' ? null
+    : SHIFT_HOLDS.has(activeTool) || modifyHint === 'hint.mirrorDraw2' || modifyHint === 'hint.array2' || modifyHint === 'hint.rotate2' ? 'hint.shift' : null;
+
   return (
     <div data-dock="text" className="absolute top-16 left-1/2 z-20 -translate-x-1/2 pointer-events-none animate-in fade-in slide-in-from-top-1 duration-200">
       <div className="glass-panel rounded-lg border border-border px-3 py-1.5 shadow-[var(--shadow-panel)]">
-        <span className="text-[11px] text-muted-foreground select-none">{text}</span>
+        <span className="text-[11px] text-muted-foreground select-none">{text}{shift && ` · ${t(shift)}`}</span>
       </div>
     </div>
   );

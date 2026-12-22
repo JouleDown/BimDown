@@ -96,18 +96,29 @@ export function insertAccessory(
   return [upstream, downstream, node, port(inId, 'in', -1), port(outId, 'out', 1)];
 }
 
-export function accessoryPointerDown(ctx: ToolContext, e: React.PointerEvent): void {
-  if (e.button !== 0) return;
+/** The rows a click makes there: the two halves of the run, the accessory and its ports. */
+function accessoryAt(ctx: ToolContext, e: React.PointerEvent): CanonicalElement[] | null {
   const pt = ctx.screenToSvg(e.clientX, e.clientY);
   const state = ctx.getState();
   const elements = state.document?.elements;
-  if (!pt || !elements) return;
+  if (!pt || !elements) return null;
   const kind = state.drawingAttrs.kind || 'gate_valve';
   const hit = findPipeBodyHit(pt, elements, { tolerance: 0.2, pickPadding: 0.15, endZoneRatio: 0.02 });
-  if (!hit || !accessoryFits(kind, hit.pipe.tableName)) return;
-  const ids = reservedIds(elements);
-  const els = insertAccessory(hit.pipe, hit.point, kind, ids, resolveNextLevelId(state));
+  if (!hit || !accessoryFits(kind, hit.pipe.tableName)) return null;
+  return insertAccessory(hit.pipe, hit.point, kind, reservedIds(elements), resolveNextLevelId(state));
+}
+
+/** The accessory on the run under the pointer; nothing off a run, where a click does nothing. */
+export function accessoryPointerMove(ctx: ToolContext, e: React.PointerEvent): void {
+  const preview = accessoryAt(ctx, e)?.filter(el => el.tableName === 'mep_node');
+  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: ctx.screenToSvg(e.clientX, e.clientY), preview: preview ?? [] } });
+}
+
+export function accessoryPointerDown(ctx: ToolContext, e: React.PointerEvent): void {
+  if (e.button !== 0) return;
+  const els = accessoryAt(ctx, e);
   if (!els) return;
+  const kind = ctx.getState().drawingAttrs.kind || 'gate_valve';
   const patches = new Map<string, CanonicalElement | null>(els.map(el => [el.id, el]));
   ctx.dispatch({ type: 'APPLY_PATCH', patches, description: `Insert ${kind}` });
 }

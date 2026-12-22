@@ -10,15 +10,17 @@
  * leaves the tool.
  */
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
-import type { EditorAction, Tool } from '../state/editorTypes.ts';
-import type { Point } from '../model/elements.ts';
-import { computePixelSize, nearestPointOnSegment, snapPoint } from '../utils/snap.ts';
+import type { EditorAction, ModifyState, Tool } from '../state/editorTypes.ts';
+import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
+import { drawSnap, drawStep } from './drawSnap.ts';
+import { parseTypedLength, typedKey } from './typedInput.ts';
+import { computePixelSize, nearestPointOnSegment } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
-import { isJoinable } from '../geometry/wallJoins.ts';
+import { isJoinable, projectOnWall, wallLength } from '../geometry/wallJoins.ts';
 import { isPinned } from '../model/pins.ts';
 import { nearestPointOnArc } from '../geometry/arc.ts';
 import {
-  refLineOfElement, splitWall, straightWall, trimExtendToCorner, trimExtendToReference, type RefLine,
+  refLineOfElement, splitWall, straightWall, trimExtendToCorner, trimExtendToReference, type Patch, type RefLine,
 } from '../geometry/wallEdit.ts';
 
 const GRID_PREFIX = 'grid:';
@@ -106,7 +108,8 @@ function escKey(ctx: ToolContext, e: KeyboardEvent): boolean {
 
 function twoPickTool(
   firstAt: (ctx: ToolContext, state: ToolStateSnapshot, p: Point) => string | null,
-  apply: (ctx: ToolContext, state: ToolStateSnapshot, first: { id: string; point: Point }, secondId: string, p: Point) => boolean,
+  description: string,
+  patchFor: (state: ToolStateSnapshot, first: { id: string; point: Point }, secondId: string, p: Point) => Patch | null | undefined | false,
 ): ToolHandler {
   return {
     cursor: 'crosshair',
@@ -124,13 +127,22 @@ function twoPickTool(
       }
       const second = wallAt(ctx, state, p, true);
       if (!second || second === pick.id) return;
-      if (apply(ctx, state, pick, second, p)) resetPick(ctx);
+      const patch = patchFor(state, pick, second, p);
+      if (!patch) return;
+      ctx.dispatch({ type: 'APPLY_PATCH', description, patches: patch });
+      resetPick(ctx);
     },
     onPointerMove(ctx, e) {
       const p = svgAt(ctx, e);
       if (!p) return;
       const state = ctx.getState();
-      hover(ctx, state, state.drawingState?.pick ? wallAt(ctx, state, p, true) : firstAt(ctx, state, p));
+      const ds = state.drawingState;
+      const pick = ds?.pick;
+      const id = pick ? wallAt(ctx, state, p, true) : firstAt(ctx, state, p);
+      hover(ctx, state, id);
+      if (!pick || !ds) return;
+      const patch = id && id !== pick.id ? patchFor(state, pick, id, p) : null;
+      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, cursor: p, modify: patch ? changeOf(state, patch) : undefined } });
     },
     onKeyDown: escKey,
   };
@@ -138,46 +150,119 @@ function twoPickTool(
 
 export const trimCornerTool = twoPickTool(
   (ctx, state, p) => wallAt(ctx, state, p, true),
-  (ctx, state, first, second, p) => {
-    const els = state.document?.elements;
-    const patch = els && trimExtendToCorner(els, first.id, first.point, second, p);
-    if (!patch) return false;
-    ctx.dispatch({ type: 'APPLY_PATCH', description: 'Trim/Extend to corner', patches: patch });
-    return true;
-  },
+  'Trim/Extend to corner',
+  (state, first, second, p) => state.document && trimExtendToCorner(state.document.elements, first.id, first.point, second, p),
 );
 
 export const trimSingleTool = twoPickTool(
   (ctx, state, p) => wallAt(ctx, state, p, true) ?? gridAt(ctx, state, p),
-  (ctx, state, first, second, p) => {
+  'Trim/Extend to reference',
+  (state, first, second, p) => {
     const els = state.document?.elements;
     const ref = refLine(state, first.id);
-    const patch = els && ref && straightWall(els, second) && trimExtendToReference(els, ref, second, p);
-    if (!patch) return false;
-    ctx.dispatch({ type: 'APPLY_PATCH', description: 'Trim/Extend to reference', patches: patch });
-    return true;
+    return els && ref && straightWall(els, second) && trimExtendToReference(els, ref, second, p);
   },
 );
+
+/** Before and after of a patch: ghosts of what stays or is added, the stretches and inserts that go. */
+function changeOf(state: ToolStateSnapshot, patch: Patch): ModifyState {
+  const preview: CanonicalElement[] = [];
+  const cut: NonNullable<ModifyState['cut']> = [];
+  for (const [id, el] of patch) {
+    const was = state.document?.elements.get(id);
+    if (el) preview.push(el);
+    if (!was || was.geometry !== 'line') continue;
+    if (!el) { cut.push({ start: was.start, end: was.end }); continue; }
+    if (el.geometry !== 'line' || !isJoinable(was)) continue;
+    const len = wallLength(was);
+    for (const end of ['start', 'end'] as const) {
+      const at = projectOnWall(was, el[end])?.along ?? 0;
+      if (at > 1e-6 && at < len - 1e-6) cut.push({ start: was[end], end: el[end] });
+    }
+  }
+  return { preview, cut };
+}
+
+/** Where the wall under the pointer splits: a round or typed distance from its nearer end, a snap point first. */
+function splitAt(ctx: ToolContext, e: { clientX: number; clientY: number; altKey?: boolean }) {
+  const raw = svgAt(ctx, e);
+  const state = ctx.getState();
+  const id = raw && wallAt(ctx, state, raw, false);
+  const wall = id ? state.document?.elements.get(id) : undefined;
+  if (!raw || !isJoinable(wall) || !state.document) return null;
+  const snap = drawSnap(ctx, e, { exclude: new Set([wall.id]), round: false });
+  if (!snap) return null;
+  // A grid line the wall itself runs on doesn't say where along it
+  const along = (p: Point) => projectOnWall(wall, p)?.along ?? 0;
+  const free = !e.altKey && !snap.onPoint && Math.abs(along(snap.point) - along(raw)) < 1e-6;
+  return splitOf(state, wall, snap.point, free ? computePixelSize(ctx.screenToSvg) : null);
+}
+
+/** `px`: round the distance for this zoom; null keeps the point. */
+function splitOf(state: ToolStateSnapshot, wall: LineElement, at: Point, px: number | null) {
+  const len = wallLength(wall);
+  let p = at;
+  if (!wall.arc) {
+    const s = Math.max(0, Math.min(len, projectOnWall(wall, at)?.along ?? 0));
+    const unit = getProjectUnits(state);
+    const typed = state.drawingState?.typed ? parseTypedLength(state.drawingState.typed.length, unit) : null;
+    const near = Math.min(s, len - s);
+    const step = px ? drawStep(px, unit) : 0;
+    const want = typed ?? (step ? Math.round(near / step) * step : near);
+    const along = (s <= len / 2 ? want : len - want) / len;
+    p = { x: wall.start.x + (wall.end.x - wall.start.x) * along, y: wall.start.y + (wall.end.y - wall.start.y) * along };
+  }
+  return { wall, r: splitWall(state.document!.elements, wall.id, p) };
+}
+
+function applySplit(ctx: ToolContext, s: ReturnType<typeof splitOf> | null) {
+  if (!s?.r) return;
+  ctx.dispatch({ type: 'APPLY_PATCH', description: 'Split wall', patches: s.r.patch });
+  resetPick(ctx);
+}
+
+/** The cut and the length left on either side of it. */
+function showSplit(ctx: ToolContext, s: ReturnType<typeof splitOf> | null, cursor: Point | null) {
+  const ds = ctx.getState().drawingState;
+  const at = s?.r?.point;
+  ctx.dispatch({
+    type: 'SET_DRAWING_STATE',
+    state: {
+      points: [], cursor: at ?? cursor, typed: ds?.typed,
+      dims: at && s && !s.wall.arc ? [{ a: s.wall.start, b: at }, { a: at, b: s.wall.end }] : undefined,
+      host: s ? { id: s.wall.id, t: 0 } : undefined,
+    },
+  });
+}
 
 export const splitTool: ToolHandler = {
   cursor: 'crosshair',
   onPointerDown(ctx, e) {
-    if (e.button !== 0) return;
-    const raw = svgAt(ctx, e);
-    if (!raw) return;
-    const state = ctx.getState();
-    const id = wallAt(ctx, state, raw, false);
-    if (!id || !state.document) return;
-    const snap = snapPoint(raw, ctx.screenToSvg, state.document.elements, new Set([id]), undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
-    const r = splitWall(state.document.elements, id, snap.point);
-    if (!r) return;
-    ctx.dispatch({ type: 'APPLY_PATCH', description: 'Split wall', patches: r.patch });
+    if (e.button === 0) applySplit(ctx, splitAt(ctx, e));
   },
   onPointerMove(ctx, e) {
     const p = svgAt(ctx, e);
     if (!p) return;
     const state = ctx.getState();
     hover(ctx, state, wallAt(ctx, state, p, false));
+    showSplit(ctx, splitAt(ctx, e), p);
   },
-  onKeyDown: escKey,
+  /** A typed distance from the nearer end; Enter splits. */
+  onKeyDown(ctx, e) {
+    const state = ctx.getState();
+    const ds = state.drawingState;
+    const wall = ds?.host && state.document?.elements.get(ds.host.id);
+    if (ds?.cursor && isJoinable(wall) && !wall.arc) {
+      const r = typedKey(e, ds.typed, 'number');
+      if (r.handled && e.key !== 'Tab') {
+        e.preventDefault();
+        const next = { ...state, drawingState: { ...ds, typed: r.typed } };
+        const s = splitOf(next, wall, ds.cursor, computePixelSize(ctx.screenToSvg));
+        if (r.commit) applySplit(ctx, s);
+        else { ctx.dispatch({ type: 'SET_DRAWING_STATE', state: next.drawingState }); showSplit({ ...ctx, getState: () => next }, s, ds.cursor); }
+        return true;
+      }
+    }
+    return escKey(ctx, e);
+  },
 };

@@ -85,3 +85,39 @@ export function fitInsert(spans: InsertSpan[], want: number, width: number, leng
   if (best !== null) return { ok: true, position: best, moved: true };
   return { ok: false, blockedBy: hits(p0)[0].id };
 }
+
+export interface ClearSpan { before: number; after: number }
+
+/**
+ * Clear wall on either side of an insert at `lo` … `hi` along `wall`: to the
+ * next door / window, the face of a wall meeting it, or the wall's end.
+ */
+export function clearBeside(wall: LineElement, elements: ReadonlyMap<string, CanonicalElement>, lo: number, hi: number, exceptId?: string): ClearSpan {
+  const len = wallLength(wall);
+  const spans: { lo: number; hi: number }[] = occupiedSpans(wall, elements, exceptId);
+  if (!wall.arc && len > 0) {
+    const ux = (wall.end.x - wall.start.x) / len, uy = (wall.end.y - wall.start.y) / len;
+    const near = wall.strokeWidth / 2 + 0.005 * metre();
+    for (const el of elements.values()) {
+      if (el.id === wall.id || !MEETING_TABLES.has(el.tableName) || el.geometry !== 'line' || el.arc) continue;
+      const o = el as LineElement;
+      const rel = (p: { x: number; y: number }) => ({ s: (p.x - wall.start.x) * ux + (p.y - wall.start.y) * uy, d: (p.y - wall.start.y) * ux - (p.x - wall.start.x) * uy });
+      const a = rel(o.start), b = rel(o.end);
+      const l = Math.hypot(b.s - a.s, b.d - a.d);
+      if (l < 1e-6 || Math.abs(b.d - a.d) < 0.1 * l) continue; // parallel
+      if (Math.min(a.d, b.d) > near || Math.max(a.d, b.d) < -near) continue; // doesn't reach this wall
+      const at = a.s + (b.s - a.s) * (-a.d / (b.d - a.d));
+      const half = o.strokeWidth / 2 * l / Math.abs(b.d - a.d);
+      if (at + half < 0 || at - half > len) continue;
+      spans.push({ lo: at - half, hi: at + half });
+    }
+  }
+  const mid = (lo + hi) / 2;
+  let from = 0, to = len;
+  for (const s of spans) {
+    if ((s.lo + s.hi) / 2 <= mid) from = Math.max(from, s.hi); else to = Math.min(to, s.lo);
+  }
+  return { before: Math.max(0, lo - from), after: Math.max(0, to - hi) };
+}
+
+const MEETING_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall']);

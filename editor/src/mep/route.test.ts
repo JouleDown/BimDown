@@ -6,7 +6,8 @@ import type { PointElement, SpatialLineElement } from '../model/elements.ts';
 import { checkDocument } from './mepModel.ts';
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
 import { analyzeFittings } from './fittings.ts';
-import { consumeRouteEnded, ORTHO_KEY } from './routeTool.ts';
+import { ORTHO_KEY } from './routeTool.ts';
+import { escapeTool } from '../tools/drawingControl.ts';
 import { setMepView } from './mepView.ts';
 
 const els = (s: EditorState, table: string) => [...s.document!.elements.values()].filter(e => e.tableName === table);
@@ -138,7 +139,7 @@ describe('vertical tap into a run above / below (tap + drop)', () => {
 });
 
 describe('ortho routing', () => {
-  it('keeps segments on the axes; Shift draws at any angle', () => {
+  it('keeps segments on the axes; Shift holds 0/45/90, Alt draws at any angle', () => {
     const h = createHarness();
     h.pick('cable_tray', { start_z: '3', system_type: 'PWR' });
     h.click(2, 8.1); h.click(30.6, 8.25); h.click(30.75, 12);
@@ -147,9 +148,14 @@ describe('ortho routing', () => {
     expect(b.end.x).toBeCloseTo(a.end.x, 9);
     h.done();
     h.pick('cable_tray', { start_z: '3', system_type: 'PWR' });
-    h.click(2, 20); h.click(10, 23, 0, { shiftKey: true });
+    h.click(2, 20); h.click(10, 27, 0, { shiftKey: true });
     const c = (els(h.state, 'cable_tray') as SpatialLineElement[]).at(-1)!;
-    expect(c.end.y).toBeGreaterThan(22); // off the axes (angle snaps only)
+    expect(c.end.y - 20).toBeCloseTo(c.end.x - 2, 6);
+    h.done();
+    h.pick('cable_tray', { start_z: '3', system_type: 'PWR' });
+    h.click(2, 30); h.click(10, 33, 0, { altKey: true });
+    const d = (els(h.state, 'cable_tray') as SpatialLineElement[]).at(-1)!;
+    expect(d.end).toEqual({ x: 10, y: 33 });
   });
 
   it('with ortho off by default, Shift locks it', () => {
@@ -192,7 +198,7 @@ describe('rise out of a side port', () => {
 });
 
 describe('Esc after a run ends by itself', () => {
-  it('only acknowledges the ended run (the tool stays armed with its settings)', () => {
+  it('leaves the tool, which keeps its settings for next time', () => {
     const h = createHarness();
     h.pick('pipe', { start_z: '3', system_type: 'CHWS', size_x: '0.08' });
     h.click(0, 0); h.click(10, 0);
@@ -200,8 +206,8 @@ describe('Esc after a run ends by itself', () => {
     h.pick('pipe', { start_z: '3', system_type: 'CHWS', size_x: '0.04', __slope: '1' });
     h.click(5, 4); h.click(5, 0); // ends on the main
     expect(h.state.drawingState?.points ?? []).toHaveLength(0);
-    expect(consumeRouteEnded()).toBe(true);   // first Esc: keep the tool
-    expect(consumeRouteEnded()).toBe(false);  // second Esc: leave it
+    escapeTool(h.state, h.dispatch);
+    expect(h.state.activeTool).toBe('select');
     // Re-picking the tool keeps the last settings.
     h.done();
     h.pick('pipe');

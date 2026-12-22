@@ -18,8 +18,9 @@
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { EditorAction, ModifyState, Tool } from '../state/editorTypes.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
-import { snapPoint } from '../utils/snap.ts';
-import { getProjectUnits } from '../utils/units.ts';
+import { drawSnap } from './drawSnap.ts';
+import { typedFrom } from './typedPoint.ts';
+import { getProjectUnits, readNumber } from '../utils/units.ts';
 import { toElementId, toSelectionId, idOnLevel } from '../model/ids.ts';
 import { parseTypedLength, typedKey, resolveTypedPoint } from './typedInput.ts';
 import { getModifyOptions, setModifyOptions } from './modifyOptions.ts';
@@ -78,14 +79,10 @@ function exitTool(ctx: ToolContext) {
   ctx.setSnap(null);
 }
 
-function snapped(ctx: ToolContext, e: { clientX: number; clientY: number }, anchor?: Point, exclude?: Set<string>): Point | null {
-  const raw = ctx.screenToSvg(e.clientX, e.clientY);
-  if (!raw) return null;
-  const s = ctx.getState();
-  const snap = snapPoint(raw, ctx.screenToSvg, s.document?.elements, exclude ?? new Set(selRaw(s)), anchor, undefined, s.grids,
-    undefined, undefined, getProjectUnits(s), s.disabledSnapTypes);
+function snapped(ctx: ToolContext, e: React.PointerEvent, anchor?: Point, exclude?: Set<string>, move = false): Point | null {
+  const snap = drawSnap(ctx, e, { anchor, move, exclude: exclude ?? new Set(selRaw(ctx.getState())) });
   ctx.setSnap(snap);
-  return snap.point;
+  return snap && snap.point;
 }
 
 function setModify(ctx: ToolContext, patch: Partial<ModifyState>, cursor?: Point | null, extra?: Record<string, unknown>) {
@@ -134,9 +131,10 @@ function escape(ctx: ToolContext, e: KeyboardEvent, back: () => boolean): boolea
 
 const deg = (v: Point) => Math.atan2(v.y, v.x) * 180 / Math.PI;
 
-/** Whole degrees; multiples of 15° pull within 3°. */
-function snapAngle(a: number): number {
+/** Whole degrees; multiples of 15° pull within 3°. Shift: multiples of 45° only. */
+function snapAngle(a: number, shift: boolean): number {
   let x = ((a + 540) % 360) - 180;
+  if (shift) return Math.round(x / 45) * 45;
   const m = Math.round(x / 15) * 15;
   if (Math.abs(x - m) <= 3) x = m;
   return Math.round(x);
@@ -160,10 +158,12 @@ export const rotateTool: ToolHandler = {
     const s = ctx.getState();
     const m = s.drawingState?.modify;
     if (!m) return;
-    const p = snapped(ctx, e, m.pickCenter ? undefined : m.center);
+    // Shift holds the turn, not the ray
+    const turning = m.ref && m.center && !m.pickCenter;
+    const p = turning && e.shiftKey ? ctx.screenToSvg(e.clientX, e.clientY) : snapped(ctx, e, m.pickCenter ? undefined : m.center);
     if (!p) return;
     if (m.pickCenter || !m.center || !m.ref) { setModify(ctx, { preview: undefined }, p); return; }
-    const angle = snapAngle(deg({ x: p.x - m.center.x, y: p.y - m.center.y }) - deg({ x: m.ref.x - m.center.x, y: m.ref.y - m.center.y }));
+    const angle = snapAngle(deg({ x: p.x - m.center.x, y: p.y - m.center.y }) - deg({ x: m.ref.x - m.center.x, y: m.ref.y - m.center.y }), e.shiftKey);
     setModify(ctx, { angle, preview: ghosts(s, [rotationAbout(m.center, angle)]) }, p);
   },
   onPointerDown(ctx, e) {
@@ -186,10 +186,10 @@ export const rotateTool: ToolHandler = {
     const ds = s.drawingState;
     if (!ds?.modify) return false;
     // A typed angle: digits (and '-' once started), Enter applies
-    const r = typedKey(e, ds.typed);
+    const r = typedKey(e, ds.typed, 'number');
     if (r.handled && e.key !== 'Tab') {
       e.preventDefault();
-      const value = parseFloat(r.typed?.length ?? '');
+      const value = readNumber(r.typed?.length ?? '') ?? NaN;
       if (r.commit && Number.isFinite(value)) { rotateBy(ctx, value); return true; }
       const c = ds.modify.center;
       const preview = c && Number.isFinite(value) ? ghosts(s, [rotationAbout(c, value)]) : undefined;
@@ -299,19 +299,20 @@ export const arrayTool: ToolHandler = {
     const s = ctx.getState();
     const m = s.drawingState?.modify;
     if (!m) return;
-    const p = snapped(ctx, e, m.ref);
+    const p = snapped(ctx, e, m.ref, undefined, true);
     if (!p) return;
-    const Ts = arrayTransforms(m, p);
+    const Ts = arrayTransforms(m, typedFrom(m.ref, p, s.drawingState?.typed, getProjectUnits(s)));
     setModify(ctx, { preview: Ts.length ? ghosts(s, Ts) : undefined, axis: m.ref ? { start: m.ref, end: p } : undefined, center: getModifyOptions().arrayMode === 'radial' ? p : undefined }, p);
   },
   onPointerDown(ctx, e) {
     if (e.button !== 0) return;
-    const m = ctx.getState().drawingState?.modify;
+    const s = ctx.getState();
+    const m = s.drawingState?.modify;
     if (!m) return;
-    const p = snapped(ctx, e, m.ref);
+    const p = snapped(ctx, e, m.ref, undefined, true);
     if (!p) return;
     if (getModifyOptions().arrayMode === 'linear' && !m.ref) { setModify(ctx, { ref: p }, p); return; }
-    arrayAt(ctx, p);
+    arrayAt(ctx, typedFrom(m.ref, p, s.drawingState?.typed, getProjectUnits(s)));
   },
   onKeyDown(ctx, e) {
     const s = ctx.getState();
@@ -324,7 +325,10 @@ export const arrayTool: ToolHandler = {
         e.preventDefault();
         const target = r.commit && r.typed ? resolveTypedPoint(m.ref, ds.cursor, r.typed, getProjectUnits(s)) : null;
         if (target) arrayAt(ctx, target);
-        else ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: r.typed } });
+        else {
+          const Ts = arrayTransforms(m, typedFrom(m.ref, ds.cursor ?? m.ref, r.typed, getProjectUnits(s)));
+          ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: r.typed, modify: { ...m, preview: Ts.length ? ghosts(s, Ts) : undefined } } });
+        }
         return true;
       }
     }
@@ -434,7 +438,7 @@ export const offsetTool: ToolHandler = {
     const ds = ctx.getState().drawingState;
     if (!ds) return false;
     // Typed digits set the distance (Enter applies it)
-    const r = typedKey(e, ds.typed);
+    const r = typedKey(e, ds.typed, 'number');
     if (r.handled && e.key !== 'Tab') {
       e.preventDefault();
       const v = parseTypedLength(r.typed?.length ?? '', getProjectUnits(ctx.getState()));

@@ -2,13 +2,16 @@
  * Typed dimensions while drawing or moving (Revit's listening dimension):
  * type a number for the length along the cursor direction, Tab to the angle
  * field, Enter to place. A bare number is in the unit shown; a unit may follow
- * it (200mm, 3.6m, 5'-6").
+ * it (200mm, 3.6m, 5'-6"). As in CAD, @3,2 is 3 across and 2 up from the last
+ * point and @5<45 is 5 long at 45°. A key that means nothing in a value is
+ * refused with a notice, never dropped (@3,2 once became 32).
  */
 import type { TypedInput } from '../state/editorTypes.ts';
 import type { Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
 import { readNumber } from '../utils/units.ts';
 import { readTypedLength } from '../utils/lengthText.ts';
+import { showNotice } from '../state/modifyUi.ts';
 
 /** Keys that start a typed value; once open, a sign and feet/inch marks too.
  *  (Space stays pan, '-' stays zoom-out until a value is open.) */
@@ -29,8 +32,25 @@ export interface TypedKeyResult {
   commit?: boolean;
 }
 
-export function typedKey(e: KeyboardEvent, typed: TypedInput | undefined): TypedKeyResult {
+/** What the tool can take besides a length: `point` (@ΔX,ΔY and an angle), `offset` (only @ΔX,ΔY), or one number. */
+export type TypedTakes = 'point' | 'offset' | 'number';
+
+export function typedKey(e: KeyboardEvent, typed: TypedInput | undefined, takes: TypedTakes = 'point'): TypedKeyResult {
   if (e.ctrlKey || e.metaKey || e.altKey) return { handled: false, typed };
+  const refuse = (key = 'notice.typedKey') => { showNotice(key, { key: e.key }); return { handled: true, typed }; };
+  if (e.key === '@') {
+    if (typed) return refuse();
+    if (takes === 'number') return refuse('notice.typedOneNumber');
+    return { handled: true, typed: { length: '', angle: '', field: 'length', relative: true } };
+  }
+  if (typed?.relative && (e.key === ',' || e.key === '，')) {
+    if (typed.field === 'angle') return refuse();
+    return { handled: true, typed: { ...typed, field: 'angle' } };
+  }
+  if (typed && e.key === '<') {
+    if (takes !== 'point' || typed.field === 'angle') return refuse();
+    return { handled: true, typed: { length: typed.length, angle: '', field: 'angle' } };
+  }
   const cur = typed ?? { length: '', angle: '', field: 'length' as const };
   if (typed ? typesInto(cur[cur.field], e.key) : START_CHAR.test(e.key)) {
     const v = cur[cur.field] + e.key;
@@ -43,15 +63,23 @@ export function typedKey(e: KeyboardEvent, typed: TypedInput | undefined): Typed
   if (e.key === 'Backspace') {
     const v = cur[cur.field].slice(0, -1);
     const next = { ...cur, [cur.field]: v };
-    return { handled: true, typed: next.length === '' && next.angle === '' ? undefined : next };
+    if (next.length === '' && next.angle === '') return { handled: true, typed: undefined };
+    // Back over the comma
+    return { handled: true, typed: typed.relative && typed.angle === '' && typed.field === 'angle' ? { ...typed, field: 'length' } : next };
   }
   if (e.key === 'Escape') return { handled: true, typed: undefined };
-  if (e.key === 'Enter') return { handled: true, typed, commit: complete(typed) };
+  if (e.key === 'Enter') {
+    const commit = complete(typed);
+    if (!commit && (typed.length || typed.angle)) showNotice('notice.typedUnread', { text: `${typed.length}${typed.angle && ' '}${typed.angle}` });
+    return { handled: true, typed, commit };
+  }
+  // Space pans and letters are shortcuts; any other mark means nothing here
+  if (e.key.length === 1 && !/[\p{L} ?]/u.test(e.key)) return refuse();
   return { handled: false, typed };
 }
 
 /** Enter places: something is typed, and none of it is half a number. */
-function complete({ length, angle }: TypedInput): boolean {
+export function complete({ length, angle }: Pick<TypedInput, 'length' | 'angle'>): boolean {
   const ok = (s: string) => s === '' || parseTypedLength(s, 'm') !== null;
   return (length !== '' || angle !== '') && ok(length) && ok(angle);
 }
@@ -59,6 +87,11 @@ function complete({ length, angle }: TypedInput): boolean {
 /** A typed length (bare: in the display unit) in project units. */
 export function parseTypedLength(raw: string, project: ProjectUnit): number | null {
   return readTypedLength(raw, project)?.value ?? null;
+}
+
+/** @ΔX,ΔY from `anchor` (a value left out is 0). */
+export function offsetFrom(anchor: Point, typed: { length: string; angle: string }, unit: ProjectUnit): Point {
+  return { x: anchor.x + (parseTypedLength(typed.length, unit) ?? 0), y: anchor.y + (parseTypedLength(typed.angle, unit) ?? 0) };
 }
 
 /** The point the typed values describe from `anchor`: length along the typed
@@ -69,6 +102,7 @@ export function resolveTypedPoint(
   typed: TypedInput,
   unit: ProjectUnit,
 ): Point | null {
+  if (typed.relative) return offsetFrom(anchor, typed, unit);
   const angle = readNumber(typed.angle);
   let dir: Point;
   if (angle !== null) {
@@ -82,8 +116,10 @@ export function resolveTypedPoint(
   const len = parseTypedLength(typed.length, unit)
     ?? (cursor ? Math.hypot(cursor.x - anchor.x, cursor.y - anchor.y) : null);
   if (len == null || Math.abs(len) < 1e-9) return null;
-  return { x: anchor.x + dir.x * len, y: anchor.y + dir.y * len };
+  return { x: clean(anchor.x + dir.x * len), y: clean(anchor.y + dir.y * len) };
 }
+
+const clean = (v: number) => Math.round(v * 1e9) / 1e9;
 
 /** Rectangle variant: length = width along X, angle field = height along Y;
  *  signs follow the cursor's quadrant around the first corner. */
@@ -93,6 +129,7 @@ export function resolveTypedRectCorner(
   typed: TypedInput,
   unit: ProjectUnit,
 ): Point | null {
+  if (typed.relative) return offsetFrom(anchor, typed, unit);
   const sx = cursor && cursor.x < anchor.x ? -1 : 1;
   const sy = cursor && cursor.y < anchor.y ? -1 : 1;
   const w = parseTypedLength(typed.length, unit) ?? (cursor ? Math.abs(cursor.x - anchor.x) : null);

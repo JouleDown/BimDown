@@ -180,8 +180,11 @@ export function pointsForGoing(points: readonly Point[], width: number, steps: n
  * the stair type (2 straight, 3 L, 4 U). The first run's end click snaps to a
  * whole number of treads (1 … steps − 1); the last click ends the remaining
  * treads (less `winders` risers turning in the landing). U-stair landing exit (3rd click) keeps the landing square to run 1.
+ * `free` (no going typed): the first click stays where it is and the going
+ * takes the difference, inside `free.min` … `free.max`: a straight run is as
+ * long as clicked, a turn stays on the axis it was clicked on.
  */
-export function fitStairPoints(points: readonly Point[], required: number, width: number, steps: number, going: number, winders = 0): Point[] {
+export function fitStairPoints(points: readonly Point[], required: number, width: number, steps: number, going: number, winders = 0, free?: { min: number; max: number }): Point[] {
   if (points.length < 2 || !(going > 0)) return [...points];
   const n = Math.max(2, Math.round(steps));
   const hw = width / 2;
@@ -194,7 +197,7 @@ export function fitStairPoints(points: readonly Point[], required: number, width
   const at = (p: Point, u: Point, d: number): Point => ({ x: p.x + u.x * d, y: p.y + u.y * d });
   if (required <= 2) {
     const u = dir(s, out[1]);
-    if (u) out[1] = at(s, u, n * going);
+    if (u && !free) out[1] = at(s, u, n * going);
     return out;
   }
   // First run: s → corner / landing entry, a whole number of treads before the landing
@@ -203,13 +206,20 @@ export function fitStairPoints(points: readonly Point[], required: number, width
   // Winder risers in the turn are not on either run
   const w = Math.max(0, Math.min(n - 2, Math.round(winders)));
   const nr = n - w;
-  const n1 = Math.min(nr - 1, Math.max(1, Math.round((Math.hypot(out[1].x - s.x, out[1].y - s.y) - hw) / going)));
+  const clicked = Math.hypot(out[1].x - s.x, out[1].y - s.y) - hw;
+  let n1 = Math.min(nr - 1, Math.max(1, Math.round(clicked / going)));
+  if (free) {
+    // The tread count whose going is nearest the wanted one and allowed
+    const fits = [n1 - 1, n1, n1 + 1].filter(k => k >= 1 && k <= nr - 1 && clicked / k >= free.min - 1e-6 && clicked / k <= free.max + 1e-6);
+    fits.sort((a, b) => Math.abs(clicked / a - going) - Math.abs(clicked / b - going));
+    if (fits.length) { n1 = fits[0]; going = clicked / n1; }
+  }
   out[1] = at(s, u0, n1 * going + hw);
   const n2 = nr - n1;
   if (required === 3) {
     if (out.length >= 3) {
       const u1 = dir(out[1], out[2]);
-      if (u1) out[2] = at(out[1], u1, hw + n2 * going);
+      if (u1) out[2] = at(out[1], squareTo(u0, u1), hw + n2 * going);
     }
     return out;
   }
@@ -222,9 +232,19 @@ export function fitStairPoints(points: readonly Point[], required: number, width
   }
   if (out.length >= 4) {
     const u1 = dir(out[2], out[3]);
-    if (u1) out[3] = at(out[2], u1, hw + n2 * going);
+    if (u1) out[3] = at(out[2], squareTo(u0, u1), hw + n2 * going);
   }
   return out;
+}
+
+/** `u` turned onto the nearest 45° from `u0` when it is within 10° of it (clicks aim, they don't measure). */
+function squareTo(u0: Point, u: Point): Point {
+  const a0 = Math.atan2(u0.y, u0.x);
+  const k = Math.round((Math.atan2(u.y, u.x) - a0) / (Math.PI / 4));
+  const c = [1, Math.SQRT1_2, 0, -Math.SQRT1_2, -1, -Math.SQRT1_2, 0, Math.SQRT1_2][((k % 8) + 8) % 8];
+  const s = [0, Math.SQRT1_2, 1, Math.SQRT1_2, 0, -Math.SQRT1_2, -1, -Math.SQRT1_2][((k % 8) + 8) % 8];
+  const v = { x: u0.x * c - u0.y * s, y: u0.x * s + u0.y * c };
+  return v.x * u.x + v.y * u.y >= Math.cos(10 * Math.PI / 180) ? v : u;
 }
 
 /** Default tread depth for a riser height (m): 2R + G = 630 mm, at least the minimum going. */

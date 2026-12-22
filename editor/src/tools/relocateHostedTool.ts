@@ -85,8 +85,8 @@ export const relocateHostedTool: ToolHandler = {
     ctx.dispatch({
       type: 'SET_DRAWING_STATE',
       state: seated
-        ? { points: [seated.start], cursor: seated.end, ...(seated.attrs.base_offset ? { baseOffset: parseFloat(seated.attrs.base_offset) || 0 } : {}) }
-        : { points: [], cursor: ctx.screenToSvg(e.clientX, e.clientY) },
+        ? { points: [seated.start], cursor: seated.end, preview: [seated], ...(seated.attrs.base_offset ? { baseOffset: parseFloat(seated.attrs.base_offset) || 0 } : {}) }
+        : { points: [], cursor: ctx.screenToSvg(e.clientX, e.clientY), note: 'missed' in r.seat ? { key: r.seat.missed.key, values: r.seat.missed.values as Record<string, string> | undefined, warn: true } : undefined },
     });
   },
 };

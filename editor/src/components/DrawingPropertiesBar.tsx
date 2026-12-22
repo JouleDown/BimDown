@@ -55,7 +55,8 @@ export default function DrawingPropertiesBar() {
   // With a type picked, its parameters come from the type (Edit Type changes them).
   const typeKeys = new Set(drawingTypeId ? typeParamKeys(target.tableName) : []);
   const fields = getDrawingFields(target.tableName, levels, target.variantId)
-    .filter(f => !typeKeys.has(f.key))
+    // A new door opens to the side the pointer is on
+    .filter(f => !typeKeys.has(f.key) && !(target.tableName === 'door' && f.key === 'swing_side'))
     .map(f =>
       f.key === 'system_type' && systemOptions.length > 0
         ? { ...f, options: systemOptions }

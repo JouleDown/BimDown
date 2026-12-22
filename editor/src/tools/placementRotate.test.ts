@@ -13,7 +13,7 @@ describe('space bar while placing', () => {
     expect(run('draw_point', 'furniture', { rotation: '270' }).attrs?.rotation).toBe('0');
     expect(run('draw_point', 'terminal', { rotation: '0' }, -1).attrs?.rotation).toBe('270');
     expect(run('draw_point', 'column', {}).attrs?.rotation).toBe('90');
-    expect(run('draw_hosted', 'door', { swing_side: 'left' }).attrs?.swing_side).toBe('right');
+    expect(run('draw_hosted', 'door', { swing_side: 'left' }).attrs).toEqual({ swing_side: 'left', hinge_position: 'end' });
     expect(run('draw_line', 'wall', {}).ok).toBe(false);
     expect(run('draw_point', 'space', {}).ok).toBe(false);
   });

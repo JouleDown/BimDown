@@ -7,8 +7,8 @@
 import type { ToolHandler, ToolContext } from './types.ts';
 import type { Point } from '../model/elements.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
-import { snapPoint } from '../utils/snap.ts';
-import { getProjectUnits } from '../utils/units.ts';
+import { drawSnap } from './drawSnap.ts';
+import { typedTarget, typePoint } from './typedPoint.ts';
 import { formatSlopeArrow, parseSlopeArrow } from '../geometry/slabSlope.ts';
 
 let targetId: string | null = null;
@@ -29,14 +29,29 @@ export function arrowValue(prev: string | undefined, tail: Point, head: Point): 
 }
 
 function snapped(ctx: ToolContext, e: React.PointerEvent): Point | null {
-  const raw = ctx.screenToSvg(e.clientX, e.clientY);
-  if (!raw) return null;
-  const s = ctx.getState();
-  const anchor = s.drawingState?.points[0];
-  const snap = snapPoint(raw, ctx.screenToSvg, s.document?.elements, undefined, anchor, undefined, s.grids,
-    undefined, undefined, getProjectUnits(s), s.disabledSnapTypes);
+  const snap = drawSnap(ctx, e, { anchor: ctx.getState().drawingState?.points[0] });
+  if (!snap) return null;
   ctx.setSnap(snap);
   return snap.point;
+}
+
+function place(ctx: ToolContext, p: Point) {
+  const s = ctx.getState();
+  const slab = targetId ? s.document?.elements.get(targetId) : undefined;
+  if (!slab) return;
+  const pts = s.drawingState?.points ?? [];
+  if (pts.length === 0) {
+    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [p], cursor: p } });
+    return;
+  }
+  const value = arrowValue(slab.attrs.slope_arrow, pts[0], p);
+  if (!value) return;
+  ctx.dispatch({ type: 'UPDATE_ATTRS', id: slab.id, attrs: { slope_arrow: value } });
+  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: null });
+  ctx.dispatch({ type: 'SET_TOOL', tool: 'select' });
+  ctx.dispatch({ type: 'SELECT', ids: [slab.id] });
+  ctx.setSnap(null);
+  targetId = null;
 }
 
 export const slopeArrowTool: ToolHandler = {
@@ -45,28 +60,15 @@ export const slopeArrowTool: ToolHandler = {
   onPointerDown(ctx, e) {
     if (e.button !== 0) return;
     const p = snapped(ctx, e);
-    const s = ctx.getState();
-    const slab = targetId ? s.document?.elements.get(targetId) : undefined;
-    if (!p || !slab) return;
-    const pts = s.drawingState?.points ?? [];
-    if (pts.length === 0) {
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [p], cursor: p } });
-      return;
-    }
-    const value = arrowValue(slab.attrs.slope_arrow, pts[0], p);
-    if (!value) return;
-    ctx.dispatch({ type: 'UPDATE_ATTRS', id: slab.id, attrs: { slope_arrow: value } });
-    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: null });
-    ctx.dispatch({ type: 'SET_TOOL', tool: 'select' });
-    ctx.dispatch({ type: 'SELECT', ids: [slab.id] });
-    ctx.setSnap(null);
-    targetId = null;
+    if (p) place(ctx, typedTarget(ctx, p));
   },
 
   onPointerMove(ctx, e) {
     const p = snapped(ctx, e);
     if (!p) return;
-    const pts = ctx.getState().drawingState?.points ?? [];
-    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: pts, cursor: p } });
+    const ds = ctx.getState().drawingState;
+    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], ...ds, cursor: p } });
   },
+
+  onKeyDown: (ctx, e) => typePoint(ctx, e, p => place(ctx, p)),
 };

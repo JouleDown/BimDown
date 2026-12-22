@@ -1,18 +1,19 @@
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getRouteSnapshot, subscribeRoute } from '../mep/routeTool.ts';
+import { getRouteSnapshot, isRouteTool, subscribeRoute, typedSegment, typedSegmentEnd } from '../mep/routeTool.ts';
 import type { DrawingState, Tool } from '../state/editorTypes.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
-import { clicksRequired, isMultiClickStair } from '../tools/drawStairTool.ts';
 import { layoutPlan } from '../geometry/stair.ts';
 import { sketchToLayout } from '../geometry/stairSketch.ts';
 import { gatherConnectorSnapPoints, isMepLineTable } from '../utils/connectorSnap.ts';
 import { formatLength } from '../utils/units.ts';
 import { isWallDrawTable } from '../tools/wallDrawTool.ts';
 import WallDrawPreview, { TypedBadge } from './WallDrawPreview.tsx';
-import { typedOffsetPoint } from '../tools/drawPointTool.ts';
+import { offsetFrom } from '../tools/typedInput.ts';
+import { typedFrom } from '../tools/typedPoint.ts';
+import PlacementPreview from './PlacementPreview.tsx';
 import { pointSizeAttrsForTable } from '../model/tableRegistry.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { mepDrawingPreview } from '../mep/MepDrawingPreview.tsx';
@@ -22,7 +23,8 @@ function RouteTyped({ at, scale, unit }: { at: Point; scale: number; unit: Proje
   const { t } = useTranslation();
   const { typed } = useSyncExternalStore(subscribeRoute, getRouteSnapshot, getRouteSnapshot);
   if (!typed) return null;
-  return <g transform="scale(1,-1)"><TypedBadge at={at} typed={{ length: typed, angle: '', field: 'length' }} scale={scale} unit={unit} labels={[t('drawing.typedLength'), '']} /></g>;
+  const value = typedSegment(typed);
+  return <g transform="scale(1,-1)"><TypedBadge at={at} typed={value} scale={scale} unit={unit} labels={[t('drawing.typedLength'), value.field === 'angle' ? t('drawing.typedAngle') : '']} /></g>;
 }
 
 /** Length label positioned at the midpoint of a line, offset perpendicular to it */
@@ -126,8 +128,19 @@ function ConnectorHints({
   );
 }
 
+/** Tools whose next point can be typed from the last one (walls resolve it themselves). */
+const TYPES_POINTS = new Set<Tool>(['draw_line', 'draw_polygon', 'draw_grid', 'draw_section', 'draw_slope_arrow', 'relocate']);
+
 export default function DrawingOverlay({ drawingState, activeTool, scale, drawingAttrs, tableName, elements, projectUnit, regionPreview }: DrawingOverlayProps) {
-  const { points, cursor } = drawingState;
+  const { t } = useTranslation();
+  const { points } = drawingState;
+  const { typed: routeTyped } = useSyncExternalStore(subscribeRoute, getRouteSnapshot, getRouteSnapshot);
+  const last = points[points.length - 1];
+  const routed = routeTyped && last && tableName && isRouteTool({ drawingTarget: { tableName, discipline: '' }, drawingAttrs })
+    ? typedSegmentEnd(last, drawingState.cursor, routeTyped, projectUnit ?? 'm') : null;
+  // With a value typed, the preview ends where it says
+  const cursor = routed ?? (drawingState.cursor && TYPES_POINTS.has(activeTool)
+    ? typedFrom(last, drawingState.cursor, drawingState.typed, projectUnit ?? 'm') : drawingState.cursor);
   const showConnectorHints = activeTool === 'draw_line' && isMepLineTable(tableName);
 
   // When drawing an MEP line, render connector hint dots as a background
@@ -156,79 +169,22 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
     if (tableName === 'stair' && (drawingState.stairSketch !== undefined || drawingAttrs.__sketch_mode)) {
       return wrap(<StairSketchPreview drawingState={drawingState} drawingAttrs={drawingAttrs} scale={scale} />);
     }
-    // Multi-click stair (L / U) — show dots at each clicked point, plus
-    // a dashed segment from the last point to the cursor.
-    if (tableName === 'stair' && isMultiClickStair(drawingAttrs.stair_type)) {
-      const need = clicksRequired(drawingAttrs.stair_type);
-      const r1 = 0.45 / scale;
-      const r2 = 0.3 / scale;
-      const width = parseFloat(drawingAttrs.width || '1.2') || 1.2;
-
-      // Preview thick band for the current segment (the run-in-progress).
-      let bandLine: { from: Point; to: Point } | null = null;
-      if (points.length > 0 && cursor) {
-        bandLine = { from: points[points.length - 1], to: cursor };
-      }
-
-      // Tentative runs + landings the tool computed from the clicks and the cursor
-      const layout = drawingState.stairPreview ? layoutPlan(drawingState.stairPreview, width) : null;
-      if (layout) bandLine = null;
-      const runRects = (layout?.runs ?? []).map(r => r.outline.map(v => `${v.x},${v.y}`).join(' '));
-      const treadLines = (layout?.runs ?? []).flatMap(r => r.treads).concat((layout?.landings ?? []).flatMap(l => l.risers));
-      const landingRects = (layout?.landings ?? []).map(l => l.vertices.map(v => `${v.x},${v.y}`).join(' '));
-
+    // Stair: the runs, landings and railings as they will be built, over the clicked walking line
+    if (tableName === 'stair') {
+      const c = drawingState.cursor;
       return wrap(
-        <g className="drawing-overlay" transform="scale(1,-1)">
-          {landingRects.map((pts, i) => (
-            <polygon key={`landing-${i}`}
-              points={pts}
-              fill="rgba(123,104,238,0.15)"
-              stroke="#7b68ee" strokeWidth={0.06 / scale}
-              strokeDasharray={`${0.3 / scale},${0.15 / scale}`}
-            />
-          ))}
-          {runRects.map((pts, i) => (
-            <polygon key={`run-${i}`} points={pts} fill="rgba(79,195,247,0.18)" stroke="#4fc3f7" strokeWidth={0.05 / scale} />
-          ))}
-          {treadLines.map(([a, b], i) => (
-            <line key={`tread-${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#4fc3f7" strokeWidth={0.03 / scale} opacity={0.8} />
-          ))}
-          {bandLine && (
-            <line
-              x1={bandLine.from.x} y1={bandLine.from.y}
-              x2={bandLine.to.x} y2={bandLine.to.y}
-              stroke="#4fc3f7" strokeWidth={width} strokeLinecap="butt" opacity="0.25"
-            />
-          )}
-          {/* Lines between placed points */}
-          {points.map((p, i) => {
-            const next = i < points.length - 1 ? points[i + 1] : cursor;
-            if (!next) return null;
-            return (
-              <line key={i}
-                x1={p.x} y1={p.y} x2={next.x} y2={next.y}
-                stroke="#4fc3f7" strokeWidth={0.12 / scale}
-                strokeDasharray={i === points.length - 1 ? `${0.6 / scale},${0.3 / scale}` : undefined}
-              />
-            );
-          })}
-          {points.map((p, i) => (
-            <circle key={`pt-${i}`} cx={p.x} cy={p.y} r={r1} fill="#4fc3f7" />
-          ))}
-          {cursor && (
-            <circle cx={cursor.x} cy={cursor.y} r={r2} fill="#4fc3f7" opacity="0.6" />
-          )}
-          {/* Click counter hint */}
-          {cursor && (
-            <text
-              x={cursor.x} y={-(cursor.y - 0.6 / scale)}
-              fill="#4fc3f7" fontSize={0.9 / scale} fontFamily="monospace"
-              textAnchor="middle" transform="scale(1,-1)" opacity="0.85"
-            >
-              {`${points.length + 1}/${need}`}
-            </text>
-          )}
-        </g>
+        <>
+          <PlacementPreview drawingState={{ ...drawingState, cursor: c }} scale={scale} unit={projectUnit ?? 'm'} />
+          <g className="drawing-overlay" transform="scale(1,-1)">
+            {points.map((p, i) => {
+              const next = points[i + 1] ?? c;
+              return next && <line key={i} x1={p.x} y1={p.y} x2={next.x} y2={next.y} stroke="#4fc3f7" strokeWidth={0.06 / scale} strokeDasharray={`${0.5 / scale},${0.3 / scale}`} />;
+            })}
+            {points.map((p, i) => <circle key={`p${i}`} cx={p.x} cy={p.y} r={0.35 / scale} fill="#4fc3f7" />)}
+            {c && <circle cx={c.x} cy={c.y} r={0.25 / scale} fill="#4fc3f7" opacity="0.6" />}
+            {drawingState.typed && c && <g transform="scale(1,-1)"><TypedBadge at={c} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} labels={['L', '∠']} /></g>}
+          </g>
+        </>
       );
     }
 
@@ -273,6 +229,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
           <circle cx={cursor.x} cy={cursor.y} r={0.3 / scale} fill="#4fc3f7" opacity="0.6" />
           <LengthLabel from={points[0]} to={cursor} scale={scale} projectUnit={projectUnit} />
           <RouteTyped at={cursor} scale={scale} unit={projectUnit ?? 'm'} />
+          {drawingState.typed && <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} labels={['L', '∠']} /></g>}
         </g>
       );
     }
@@ -284,16 +241,18 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
   if (activeTool === 'draw_slope_arrow') {
     // Slope arrow: tail dot, rubber shaft to the cursor with its head
     if (points.length !== 1 || !cursor) return null;
-    const t = points[0];
-    const l = Math.hypot(cursor.x - t.x, cursor.y - t.y);
+    const tail = points[0];
+    const l = Math.hypot(cursor.x - tail.x, cursor.y - tail.y);
     if (l < 1e-6) return null;
-    const ux = (cursor.x - t.x) / l, uy = (cursor.y - t.y) / l;
+    const ux = (cursor.x - tail.x) / l, uy = (cursor.y - tail.y) / l;
     const h = Math.min(0.35, l * 0.3);
     const head = `${cursor.x - ux * h - uy * h * 0.45},${cursor.y - uy * h + ux * h * 0.45} ${cursor.x},${cursor.y} ${cursor.x - ux * h + uy * h * 0.45},${cursor.y - uy * h - ux * h * 0.45}`;
     return (
       <g className="drawing-overlay" transform="scale(1,-1)" data-testid="slope-arrow-preview">
-        <circle cx={t.x} cy={t.y} r={0.12 / scale} fill="#4fc3f7" />
-        <line x1={t.x} y1={t.y} x2={cursor.x} y2={cursor.y} stroke="#4fc3f7" strokeWidth={0.08 / scale} />
+        <circle cx={tail.x} cy={tail.y} r={0.12 / scale} fill="#4fc3f7" />
+        <LengthLabel from={tail} to={cursor} scale={scale} projectUnit={projectUnit} />
+        {drawingState.typed && <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} labels={['L', '∠']} /></g>}
+        <line x1={tail.x} y1={tail.y} x2={cursor.x} y2={cursor.y} stroke="#4fc3f7" strokeWidth={0.08 / scale} />
         <polyline points={head} fill="none" stroke="#4fc3f7" strokeWidth={0.08 / scale} />
       </g>
     );
@@ -332,27 +291,23 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
     return null;
   }
 
-  if (activeTool === 'relocate_hosted') {
-    // Show hosted span preview (start → cursor)
-    if (points.length === 1 && cursor) {
-      return (
-        <g className="drawing-overlay" transform="scale(1,-1)">
-          <line
-            x1={points[0].x} y1={points[0].y}
-            x2={cursor.x} y2={cursor.y}
-            stroke="#ffa726" strokeWidth={0.3 / scale} opacity="0.45"
-          />
-          <line
-            x1={points[0].x} y1={points[0].y}
-            x2={cursor.x} y2={cursor.y}
-            stroke="#ffa726" strokeWidth={0.08 / scale}
-          />
-          <circle cx={points[0].x} cy={points[0].y} r={0.3 / scale} fill="#ffa726" opacity="0.7" />
-          <circle cx={cursor.x} cy={cursor.y} r={0.3 / scale} fill="#ffa726" opacity="0.7" />
-        </g>
-      );
-    }
-    return null;
+  if (activeTool === 'relocate_hosted' || activeTool === 'draw_hosted' || activeTool === 'split') {
+    const at = drawingState.dims?.[0]?.b;
+    const wall = drawingState.dims?.[1]?.b;
+    const k = at && wall ? 0.7 / scale / (Math.hypot(wall.x - at.x, wall.y - at.y) || 1) : 0;
+    return (
+      <>
+        <PlacementPreview drawingState={drawingState} scale={scale} unit={projectUnit ?? 'm'} />
+        {/* Where the wall is cut */}
+        {activeTool === 'split' && at && wall && (
+          <line transform="scale(1,-1)" x1={at.x - (wall.y - at.y) * k} y1={at.y + (wall.x - at.x) * k} x2={at.x + (wall.y - at.y) * k} y2={at.y - (wall.x - at.x) * k}
+            stroke="#e5484d" strokeWidth={0.14 / scale} data-testid="split-mark" />
+        )}
+        {drawingState.typed && drawingState.cursor && (
+          <TypedBadge at={drawingState.cursor} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} labels={[t('drawing.typedGap'), '']} />
+        )}
+      </>
+    );
   }
 
   if (activeTool === 'relocate') {
@@ -425,13 +380,14 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
   }
 
   if (activeTool === 'draw_point') {
-    const mepPreview = mepDrawingPreview({ activeTool, tableName, points, cursor, drawingAttrs, scale });
-    if (mepPreview) return mepPreview;
+    const devices = drawingState.preview && <PlacementPreview drawingState={drawingState} scale={scale} unit={projectUnit ?? 'm'} />;
+    const mepPreview = mepDrawingPreview({ activeTool, tableName, points, cursor, drawingAttrs, scale, dots: !devices });
+    if (mepPreview) return <>{mepPreview}{devices}</>;
     const Preview = tableName ? getElementModule(tableName)?.placementPreview : undefined;
     // Typed placement: absolute X / Y badge at the cursor, or ('@') ΔX / ΔY from the reference with the preview at the offset.
     const typed = drawingState.typed;
     const ref = typed?.relative ? points[0] : undefined;
-    const at = ref && typed ? typedOffsetPoint(ref, typed, projectUnit ?? 'm') : cursor;
+    const at = ref && typed ? offsetFrom(ref, typed, projectUnit ?? 'm') : cursor;
     const typedLayer = typed && cursor ? (ref ? (
       <g className="drawing-overlay" transform="scale(1,-1)">
         <line x1={ref.x} y1={ref.y} x2={at!.x} y2={at!.y} stroke="#ffa726" strokeWidth={0.06 / scale} strokeDasharray={`${0.4 / scale},${0.2 / scale}`} />
@@ -444,6 +400,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
     if (at && Preview) {
       return <>{typedLayer}<Preview cursor={at} rotation={drawingState.rotation} attrs={drawingAttrs} scale={scale} /></>;
     }
+    if (devices) return <>{typedLayer}{devices}</>;
     if (at) {
       const cursor = at;
       // Plan size attrs: size_x/size_y, foundation width/length.
@@ -473,6 +430,8 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
     if (points.length === 1 && cursor) {
       return (
         <g className="drawing-overlay" transform="scale(1,-1)">
+          <LengthLabel from={points[0]} to={cursor} scale={scale} projectUnit={projectUnit} />
+          {drawingState.typed && <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} labels={['L', '∠']} /></g>}
           <line
             x1={points[0].x} y1={points[0].y}
             x2={cursor.x} y2={cursor.y}
@@ -482,31 +441,6 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
           {/* The head (bubble) lands at the second click */}
           <circle cx={points[0].x} cy={points[0].y} r={0.3 / scale} fill="#ef476f" opacity="0.4" />
           <circle cx={cursor.x} cy={cursor.y} r={0.45 / scale} fill="none" stroke="#ef476f" strokeWidth={0.08 / scale} opacity="0.6" />
-        </g>
-      );
-    }
-    return null;
-  }
-
-  if (activeTool === 'draw_hosted') {
-    // points[0] = start, cursor = end of the hosted span on the wall
-    if (points.length === 1 && cursor) {
-      return (
-        <g className="drawing-overlay" transform="scale(1,-1)">
-          <line
-            x1={points[0].x} y1={points[0].y}
-            x2={cursor.x} y2={cursor.y}
-            stroke="#4fc3f7" strokeWidth={0.3 / scale}
-            opacity="0.45"
-          />
-          <line
-            x1={points[0].x} y1={points[0].y}
-            x2={cursor.x} y2={cursor.y}
-            stroke="#4fc3f7" strokeWidth={0.08 / scale}
-          />
-          <circle cx={points[0].x} cy={points[0].y} r={0.3 / scale} fill="#4fc3f7" opacity="0.7" />
-          <circle cx={cursor.x} cy={cursor.y} r={0.3 / scale} fill="#4fc3f7" opacity="0.7" />
-          <LengthLabel from={points[0]} to={cursor} scale={scale} projectUnit={projectUnit} />
         </g>
       );
     }
@@ -559,10 +493,11 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
         {cursor && (
           <circle cx={cursor.x} cy={cursor.y} r={0.24 / scale} fill="#4fc3f7" opacity="0.6" />
         )}
+        {cursor && last && !drawingState.typed && <LengthLabel from={last} to={cursor} scale={scale} projectUnit={projectUnit} />}
         {/* Typed vertex: X / Y (first), length / angle or ΔX / ΔY from the last vertex */}
         {drawingState.typed && (cursor || points.length > 0) && (
-          <g transform="scale(1,-1)"><TypedBadge at={points.length ? points[points.length - 1] : cursor!} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} lengths={points.length === 0 || drawingState.typed.relative}
-            labels={points.length === 0 ? ['X', 'Y'] : drawingState.typed.relative ? ['ΔX', 'ΔY'] : ['L', '∠']} /></g>
+          <g transform="scale(1,-1)"><TypedBadge at={points.length ? points[points.length - 1] : cursor!} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} lengths={points.length === 0}
+            labels={points.length === 0 ? ['X', 'Y'] : ['L', '∠']} /></g>
         )}
       </g>
     );

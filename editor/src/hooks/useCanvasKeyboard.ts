@@ -6,10 +6,10 @@ import { getElementModule } from '../elements/registry.ts';
 import { placementTypeForTable } from '../model/elements.ts';
 import { finishPolygon, isDrawingPolygon } from '../tools/drawPolygonTool.ts';
 import { MODIFY_TOOL_SHORTCUTS, enterModifyTool } from '../tools/wallModifyTools.ts';
-import { consumeRouteEnded, isRouteTool } from '../mep/routeTool.ts';
+import { escapeTool } from '../tools/drawingControl.ts';
 import { startDrawing } from '../tools/startDrawing.ts';
 import { isTyping, usesKey } from '../utils/typing.ts';
-import { rotatePlacement } from '../tools/placementRotate.ts';
+import { flipSelectedDoor, rotatePlacement } from '../tools/placementRotate.ts';
 
 const PLACEMENT_TO_TOOL: Record<string, Tool> = {
   hosted: 'draw_hosted', free_line: 'draw_line', spatial_line: 'draw_line',
@@ -83,21 +83,7 @@ export function useCanvasKeyboard({
           globalDispatch({ type: 'SET_SPACE_HELD', held: true });
           break;
         case 'Escape':
-          if (stateRef.current.activeTool === 'relocate' || stateRef.current.activeTool === 'relocate_hosted' || stateRef.current.activeTool === 'rotate' || stateRef.current.activeTool === 'underlay') {
-            globalDispatch({ type: 'SET_TOOL', tool: 'select' });
-            globalDispatch({ type: 'SET_DRAWING_STATE', state: null });
-            globalDispatch({ type: 'SET_DRAWING_TARGET', target: null });
-          } else if (stateRef.current.drawingState?.points.length) {
-            globalDispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
-          } else if (consumeRouteEnded() && isRouteTool(stateRef.current)) {
-            // MEP run that ended by itself: this Esc ends the run, the tool stays (Esc again leaves).
-          } else if (stateRef.current.activeTool.startsWith('draw_')) {
-            globalDispatch({ type: 'SET_TOOL', tool: 'select' });
-            globalDispatch({ type: 'SET_DRAWING_STATE', state: null });
-            globalDispatch({ type: 'SET_DRAWING_TARGET', target: null });
-          } else {
-            globalDispatch({ type: 'CLEAR_SELECTION' });
-          }
+          if (!escapeTool(stateRef.current, globalDispatch)) globalDispatch({ type: 'CLEAR_SELECTION' });
           break;
         case 'Enter':
           // Polygon tools: Enter closes the outline (3+ vertices).
@@ -160,7 +146,8 @@ export function useCanvasKeyboard({
         const tap = spaceTap;
         spaceTap = null;
         if (tap && !tap.panned && performance.now() - tap.at < 300 && !stateRef.current.readonly) {
-          rotatePlacement({ ...stateRef.current, activeTool: tap.tool }, globalDispatch, e.shiftKey ? -1 : 1);
+          const s = { ...stateRef.current, activeTool: tap.tool };
+          if (!rotatePlacement(s, globalDispatch, e.shiftKey ? -1 : 1)) flipSelectedDoor(s, globalDispatch);
         }
       }
     };

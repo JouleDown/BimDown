@@ -45,6 +45,10 @@ export interface SnapResult {
    *  The drawing tool uses `portRef` (= "host_id:port_name") to wire pipe
    *  from / to. `hostId` is the bare host id (no port suffix). */
   connectorHit?: { hostId: string; portRef: string };
+  /** Both axes come from one point target (a vertex, a port, a grid crossing). */
+  onPoint?: boolean;
+  /** The straight edge or grid line (`grid`) the point sits on, free to slide along it. */
+  line?: { a: Point; b: Point; grid: boolean };
 }
 
 /** A connector snap target supplied by the drawing tool. */
@@ -429,6 +433,7 @@ export function computeSnap(
         guides,
         dominantType: 'connector',
         connectorHit: { hostId: cp.hostId, portRef: cp.portRef },
+        onPoint: true,
       };
     }
   }
@@ -826,11 +831,29 @@ export function computeSnap(
 
   // Grid snaps: no guide lines, just silently snap
 
-  // ── Pass 6: Nearest grid line distances ──
+  const onEdge = snapX?.type === 'edge' && snapY?.type === 'edge' ? bestEdge?.target : undefined;
+  const line = onPoint ? undefined
+    : onEdge?.edgeFrom && onEdge.edgeTo ? { a: onEdge.edgeFrom, b: onEdge.edgeTo, grid: false }
+    : gridLineDir && snapX?.type === 'gridline' && snapY?.type === 'gridline'
+      ? { a: gridLineDir.a, b: { x: gridLineDir.a.x + gridLineDir.ux, y: gridLineDir.a.y + gridLineDir.uy }, grid: true } : undefined;
+
+  return {
+    point: { x: finalX, y: finalY },
+    snapX: snapX ? { type: snapX.type, value: snapX.value } : null,
+    snapY: snapY ? { type: snapY.type, value: snapY.value } : null,
+    guides,
+    dominantType,
+    ...gridDistances({ x: finalX, y: finalY }, grids),
+    ...(onPoint ? { onPoint } : {}),
+    ...(line ? { line } : {}),
+  };
+}
+
+/** Distance from `fp` to the nearest grid line on each axis. */
+export function gridDistances(fp: Point, grids: readonly GridData[] | undefined): Pick<SnapResult, 'nearestGridX' | 'nearestGridY'> {
   let nearestGridX: GridDistanceInfo | undefined;
   let nearestGridY: GridDistanceInfo | undefined;
   if (grids && grids.length > 0) {
-    const fp: Point = { x: finalX, y: finalY };
     let bestDistX = Infinity;
     let bestDistY = Infinity;
 
@@ -871,15 +894,7 @@ export function computeSnap(
     }
   }
 
-  return {
-    point: { x: finalX, y: finalY },
-    snapX: snapX ? { type: snapX.type, value: snapX.value } : null,
-    snapY: snapY ? { type: snapY.type, value: snapY.value } : null,
-    guides,
-    dominantType,
-    nearestGridX,
-    nearestGridY,
-  };
+  return { nearestGridX, nearestGridY };
 }
 
 // ── Pixel size helper ──

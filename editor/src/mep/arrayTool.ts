@@ -5,10 +5,9 @@
  * "Pipe" on (sprinklers), branch lines, a cross main and drops to every head
  * are routed too, so the grid comes out connected.
  */
-import type { CanonicalElement, SpatialLineElement } from '../model/elements.ts';
+import type { CanonicalElement, Point, SpatialLineElement } from '../model/elements.ts';
 import type { ToolContext } from '../tools/types.ts';
-import { snapPoint } from '../utils/snap.ts';
-import { getProjectUnits } from '../utils/units.ts';
+import { drawSnap } from '../tools/drawSnap.ts';
 import { resolveNextLevelId } from '../tools/levelUtil.ts';
 import { generateId } from '../model/ids.ts';
 import { reservedIds } from './reservedIds.ts';
@@ -84,41 +83,55 @@ export function buildArray(layout: ArrayLayout, opts: ArrayOpts, existingIds: Se
   return out;
 }
 
+/** The devices of the box `a` … `b`, with their pipework (`pipes`). */
+function arrayBetween(state: ReturnType<ToolContext['getState']>, a: Point, b: Point, pipes: boolean): { layout: ArrayLayout; elements: CanonicalElement[] } {
+  const da = state.drawingAttrs;
+  const starter = getStarter(da[STARTER_KEY]) ?? getStarter('sprinkler_pendent');
+  if (!starter) return { layout: { xs: [], ys: [] }, elements: [] };
+  const spacing = parseFloat(da[SPACING_KEY] || '3') || 3;
+  const layout = arrayLayout(a.x, a.y, b.x, b.y, spacing);
+  const ids = reservedIds(state.document?.elements);
+  const isSprinkler = starter.type_enum === 'sprinkler_head';
+  const withPipe = pipes && isSprinkler && da[ARRAY_PIPE_KEY] !== 'false';
+  const elements = buildArray(layout, {
+    starter, levelId: resolveNextLevelId(state), baseOffset: starterBaseOffset(starter, da.base_offset), withPipe,
+    pipe: { branch: 0.032, main: 0.05, drop: 0.025, rise: 0.35, system: 'FP' },
+    projectCodes: state.project?.mepSystems.map(s => s.system_type),
+  }, ids);
+  return { layout, elements };
+}
+
+/** More devices than this are drawn as dots until the click. */
+const PREVIEW_MAX = 150;
+
 export function arrayPointerDown(ctx: ToolContext, e: React.PointerEvent): void {
   if (e.button !== 0) return;
-  const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-  if (!svgPt) return;
   const state = ctx.getState();
-  const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
+  const snap = drawSnap(ctx, e, { anchor: state.drawingState?.points[0], box: true });
+  if (!snap) return;
   const pt = snap.point;
   const points = state.drawingState?.points ?? [];
   if (points.length === 0) {
     ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [pt], cursor: pt } });
     return;
   }
-  const da = state.drawingAttrs;
-  const starter = getStarter(da[STARTER_KEY]) ?? getStarter('sprinkler_pendent');
-  if (!starter) return;
-  const spacing = parseFloat(da[SPACING_KEY] || '3') || 3;
-  const layout = arrayLayout(points[0].x, points[0].y, pt.x, pt.y, spacing);
-  const ids = reservedIds(state.document?.elements);
-  const isSprinkler = starter.type_enum === 'sprinkler_head';
-  const withPipe = isSprinkler && da[ARRAY_PIPE_KEY] !== 'false';
-  const elements = buildArray(layout, {
-    starter, levelId: resolveNextLevelId(state), baseOffset: starterBaseOffset(starter, da.base_offset), withPipe,
-    pipe: { branch: 0.032, main: 0.05, drop: 0.025, rise: 0.35, system: 'FP' },
-    projectCodes: state.project?.mepSystems.map(s => s.system_type),
-  }, ids);
+  const { layout, elements } = arrayBetween(state, points[0], pt, true);
+  if (!elements.length) return;
   ctx.dispatch({ type: 'CREATE_ELEMENTS', elements, description: `Array ${layout.xs.length}×${layout.ys.length}`, selectPrimary: false });
   ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
   ctx.setSnap(null);
 }
 
 export function arrayPointerMove(ctx: ToolContext, e: React.PointerEvent): void {
-  const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-  if (!svgPt) return;
   const state = ctx.getState();
-  const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
-  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: state.drawingState?.points ?? [], cursor: snap.point } });
+  const snap = drawSnap(ctx, e, { anchor: state.drawingState?.points[0], box: true });
+  if (!snap) return;
+  const a = state.drawingState?.points[0];
+  const devices = a && Math.abs(snap.point.x - a.x) > 1e-6 && Math.abs(snap.point.y - a.y) > 1e-6
+    ? arrayBetween(state, a, snap.point, false).elements : [];
+  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: {
+    points: a ? [a] : [], cursor: snap.point,
+    preview: devices.filter(el => el.tableName !== 'connector').length <= PREVIEW_MAX ? devices : undefined,
+  } });
   ctx.setSnap(snap);
 }

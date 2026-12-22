@@ -1,9 +1,8 @@
 import type { ToolHandler, ToolContext } from './types.ts';
 import type { LineElement, Point } from '../model/elements.ts';
 import { generateId } from '../model/ids.ts';
-import { snapPoint, type SnapResult } from '../utils/snap.ts';
-import { getProjectUnits } from '../utils/units.ts';
-import { orthoSnap } from './orthoLock.ts';
+import { DATUM_AXIS_DEG, drawSnap } from './drawSnap.ts';
+import { typedTarget, typePoint } from './typedPoint.ts';
 import { nextGridName } from '../model/copySet.ts';
 
 // ─── Grid labels ─────────────────────────────────────────────────────────────
@@ -101,19 +100,49 @@ function letterIndex(label: string): number {
   return n - 1;
 }
 
-function pick(ctx: ToolContext, e: React.PointerEvent): SnapResult | null {
-  const raw = ctx.screenToSvg(e.clientX, e.clientY);
-  if (!raw) return null;
-  const state = ctx.getState();
-  const anchor = state.drawingState?.points[0] ?? undefined;
-  const snap = snapPoint(raw, ctx.screenToSvg, state.document?.elements, undefined, anchor, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
-  return orthoSnap(anchor, raw, snap, e.shiftKey);
-}
+const pick = (ctx: ToolContext, e: React.PointerEvent) =>
+  drawSnap(ctx, e, { anchor: ctx.getState().drawingState?.points[0], axisWithin: DATUM_AXIS_DEG });
 
 /** The grid line drawn from `first` to `second` click: the bubble (drawn at
  *  the line's start) goes at the second click, where Revit puts the head. */
 export function gridFromClicks(first: Point, second: Point): { start: Point; end: Point } {
   return { start: second, end: first };
+}
+
+function place(ctx: ToolContext, pt: Point) {
+  const state = ctx.getState();
+  const points = state.drawingState?.points || [];
+
+  if (points.length === 0) {
+    ctx.dispatch({
+      type: 'SET_DRAWING_STATE',
+      state: { points: [pt], cursor: pt },
+    });
+  } else {
+    const first = points[0];
+    if (Math.hypot(pt.x - first.x, pt.y - first.y) < 1e-3) return;
+
+    const existingIds = new Set(state.document?.elements.keys() ?? []);
+    const id = generateId('grid', existingIds);
+
+    // Next name of the axis's sequence (or the one typed in the options bar)
+    const name = nextGridLabel(usedGridNames(state), gridSequence(first, pt), gridOptions.next);
+    if (gridOptions.next) setGridDrawOptions({ next: '' });
+
+    const element: LineElement = {
+      id,
+      tableName: 'grid',
+      discipline: 'reference',
+      geometry: 'line',
+      ...gridFromClicks(first, pt),
+      strokeWidth: 0.06,
+      attrs: { number: name },
+    };
+
+    ctx.dispatch({ type: 'CREATE_ELEMENT', element });
+    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
+    ctx.setSnap(null);
+  }
 }
 
 export const drawGridTool: ToolHandler = {
@@ -123,42 +152,8 @@ export const drawGridTool: ToolHandler = {
     if (e.button !== 0) return;
     const snap = pick(ctx, e);
     if (!snap) return;
-    const pt = snap.point;
     ctx.setSnap(snap);
-
-    const state = ctx.getState();
-    const points = state.drawingState?.points || [];
-
-    if (points.length === 0) {
-      ctx.dispatch({
-        type: 'SET_DRAWING_STATE',
-        state: { points: [pt], cursor: pt },
-      });
-    } else {
-      const first = points[0];
-      if (Math.hypot(pt.x - first.x, pt.y - first.y) < 1e-3) return;
-
-      const existingIds = new Set(state.document?.elements.keys() ?? []);
-      const id = generateId('grid', existingIds);
-
-      // Next name of the axis's sequence (or the one typed in the options bar)
-      const name = nextGridLabel(usedGridNames(state), gridSequence(first, pt), gridOptions.next);
-      if (gridOptions.next) setGridDrawOptions({ next: '' });
-
-      const element: LineElement = {
-        id,
-        tableName: 'grid',
-        discipline: 'reference',
-        geometry: 'line',
-        ...gridFromClicks(first, pt),
-        strokeWidth: 0.06,
-        attrs: { number: name },
-      };
-
-      ctx.dispatch({ type: 'CREATE_ELEMENT', element });
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
-      ctx.setSnap(null);
-    }
+    place(ctx, typedTarget(ctx, snap.point));
   },
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
@@ -173,4 +168,6 @@ export const drawGridTool: ToolHandler = {
     }
     ctx.setSnap(snap);
   },
+
+  onKeyDown: (ctx, e) => typePoint(ctx, e, p => place(ctx, p)),
 };

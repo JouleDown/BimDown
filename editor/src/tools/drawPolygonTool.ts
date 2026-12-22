@@ -4,18 +4,33 @@ import type { CanonicalElement, PolygonElement } from '../model/elements.ts';
 import { pointInPolygon, signedArea } from '../geometry/roofSolver.ts';
 import { generateId } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
-import { snapPoint } from '../utils/snap.ts';
+import { drawSnap } from './drawSnap.ts';
+import { needsPoint, typedTarget, typePoint } from './typedPoint.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { variantDefaults } from './variantDefaults.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { placementTypeForTable } from '../model/tableRegistry.ts';
-import { parseTypedLength, resolveTypedPoint, typedKey } from './typedInput.ts';
+import { computePixelSize } from '../utils/snap.ts';
+import { parseTypedLength, typedKey } from './typedInput.ts';
 import type { Point } from '../model/elements.ts';
 
 /** Minimum 3 vertices to form a polygon */
 const MIN_VERTICES = 3;
-/** Distance in SVG units to auto-close polygon when clicking near start */
-const CLOSE_DISTANCE = 0.5;
+/** A click this near (screen px) the first vertex closes the outline. */
+const CLOSE_PX = 10;
+
+/** The next vertex; back within `near` of the first one closes the outline, on the last one it is a double-click. */
+function addVertex(ctx: ToolContext, pt: Point, near: number) {
+  const points = ctx.getState().drawingState?.points ?? [];
+  const last = points[points.length - 1];
+  if (last && Math.hypot(pt.x - last.x, pt.y - last.y) < 1e-6) return;
+  if (points.length >= MIN_VERTICES && Math.hypot(pt.x - points[0].x, pt.y - points[0].y) <= near) {
+    createPolygon(ctx.getState(), ctx.dispatch, points);
+    ctx.setSnap(null);
+    return;
+  }
+  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [...points, pt], cursor: pt } });
+}
 
 export const drawPolygonTool: ToolHandler = {
   cursor: 'crosshair',
@@ -23,96 +38,50 @@ export const drawPolygonTool: ToolHandler = {
   onPointerDown(ctx: ToolContext, e: React.PointerEvent) {
     if (e.button !== 0) return;
 
-    const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-    if (!svgPt) return;
-
     const state = ctx.getState();
     const points = state.drawingState?.points || [];
     const anchor = points.length > 0 ? points[points.length - 1] : undefined;
-    const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, anchor, undefined, state.grids, points, undefined, getProjectUnits(state), state.disabledSnapTypes);
-    const pt = snap.point;
+    const snap = drawSnap(ctx, e, { anchor, extra: points });
+    if (!snap) return;
     ctx.setSnap(snap);
-
-    // Check if closing the polygon (click near first point)
-    if (points.length >= MIN_VERTICES) {
-      const first = points[0];
-      const dx = pt.x - first.x;
-      const dy = pt.y - first.y;
-      if (Math.sqrt(dx * dx + dy * dy) < CLOSE_DISTANCE) {
-        createPolygon(ctx.getState(), ctx.dispatch, points);
-        ctx.setSnap(null);
-        return;
-      }
-    }
-
-    // Add vertex
-    ctx.dispatch({
-      type: 'SET_DRAWING_STATE',
-      state: { points: [...points, pt], cursor: pt },
-    });
+    addVertex(ctx, typedTarget(ctx, snap.point), computePixelSize(ctx.screenToSvg) * CLOSE_PX);
   },
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
-    const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-    if (!svgPt) return;
-
     const state = ctx.getState();
     const points = state.drawingState?.points || [];
     const anchor = points.length > 0 ? points[points.length - 1] : undefined;
-    const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, anchor, undefined, state.grids, points, undefined, getProjectUnits(state), state.disabledSnapTypes);
-    const pt = snap.point;
-
+    const snap = drawSnap(ctx, e, { anchor, extra: points });
+    if (!snap) return;
     ctx.dispatch({
       type: 'SET_DRAWING_STATE',
-      state: { points, cursor: pt },
+      state: { ...state.drawingState, points, cursor: snap.point },
     });
     ctx.setSnap(snap);
   },
 
   // Precise vertices: the first one as X, Tab, Y, Enter (model coordinates);
   // the next ones as length, Tab, angle (° CCW from +X; toward the cursor
-  // when blank), Enter — or '@' ΔX, Tab, ΔY, Enter from the last vertex.
+  // when blank), Enter, or @ΔX,ΔY Enter from the last vertex.
   // Enter with nothing typed still closes the outline.
   onKeyDown(ctx: ToolContext, e: KeyboardEvent): boolean {
     const s = ctx.getState();
     const ds = s.drawingState;
     if (!s.drawingTarget) return false;
-    const points = ds?.points ?? [];
-    if (!ds?.typed && e.key === '@' && points.length > 0 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault();
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, points, cursor: ds?.cursor ?? null, typed: { length: '', angle: '', field: 'length', relative: true } } });
-      return true;
-    }
+    if (ds?.points.length) return typePoint(ctx, e, p => addVertex(ctx, p, 1e-6));
+    if (e.key === '@') return needsPoint(e);
     const r = !ds?.typed && e.key === '-' && !e.ctrlKey && !e.metaKey && !e.altKey
       ? { handled: true, typed: { length: '-', angle: '', field: 'length' as const } }
-      : typedKey(e, ds?.typed);
+      : typedKey(e, ds?.typed, 'offset');
     if (!r.handled) return false;
     e.preventDefault();
-    const unit = getProjectUnits(s);
-    if (e.key === 'Enter') {
-      const t = ds?.typed;
-      if (!t) return false;
-      const last = points[points.length - 1];
-      let at: Point | null;
-      if (!last) {
-        const x = parseTypedLength(t.length, unit), y = parseTypedLength(t.angle, unit);
-        at = x == null || y == null ? null : { x, y };
-      } else if (t.relative) {
-        at = { x: last.x + (parseTypedLength(t.length, unit) ?? 0), y: last.y + (parseTypedLength(t.angle, unit) ?? 0) };
-      } else at = resolveTypedPoint(last, ds?.cursor ?? null, t, unit);
-      if (!at) return true;
-      const round = (v: number) => Math.round(v * 1e6) / 1e6;
-      const pt = { x: round(at.x), y: round(at.y) };
-      // Back on the first vertex: close
-      if (points.length >= MIN_VERTICES && Math.hypot(pt.x - points[0].x, pt.y - points[0].y) < 1e-6) {
-        createPolygon(s, ctx.dispatch, points);
-        return true;
-      }
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [...points, pt], cursor: pt } });
+    if ('commit' in r && r.commit) {
+      const unit = getProjectUnits(s);
+      const x = parseTypedLength(ds?.typed?.length ?? '', unit), y = parseTypedLength(ds?.typed?.angle ?? '', unit);
+      if (x !== null && y !== null) addVertex(ctx, { x, y }, 0);
       return true;
     }
-    const typed = r.typed && ds?.typed?.relative ? { ...r.typed, relative: true } : r.typed;
-    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, points, cursor: ds?.cursor ?? null, typed } });
+    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: ds?.cursor ?? null, typed: r.typed } });
     return true;
   },
 };

@@ -4,7 +4,8 @@
  * towards the cursor, Backspace to edit, Esc to cancel); while placing a
  * terminal array, the spacing and the "with pipe" option.
  */
-import { parseTypedLength, typesInto } from '../tools/typedInput.ts';
+import { showNotice } from '../state/modifyUi.ts';
+import { typesInto } from '../tools/typedInput.ts';
 import { lengthLimitOf, typedUnit } from '../utils/lengthText.ts';
 import { isTyping } from '../utils/typing.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
@@ -13,9 +14,13 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTouchText } from '../hooks/useTouchText.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
-import { commitTypedLength, getRouteSnapshot, isRouteTool, isRouting, setTypedLength, subscribeRoute, ORTHO_KEY, SLOPE_KEY } from './routeTool.ts';
+import { commitTyped, getRouteSnapshot, isRouteTool, isRouting, setTypedLength, subscribeRoute, ORTHO_KEY, SLOPE_KEY } from './routeTool.ts';
 import { ARRAY_PIPE_KEY, SPACING_KEY, arrayLayout } from './arrayTool.ts';
 import type { EditorAction, EditorState } from '../state/editorTypes.ts';
+
+/** Between the two values of @3,2 and 5<45. */
+const SEPARATORS = /[@,，<]/;
+const refuse = (key: string) => showNotice('notice.typedKey', { key });
 
 export default function MepOverlay() {
   const { t } = useTranslation();
@@ -45,18 +50,18 @@ export default function MepOverlay() {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const typed = getRouteSnapshot().typed;
-      if (typed ? typesInto(typed, e.key) : /^[0-9.]$/.test(e.key)) {
-        setTypedLength(typed + e.key);
+      if (typed ? typesInto(typed.split(/[@,，<]/).pop() ?? '', e.key) || SEPARATORS.test(e.key) : /^[0-9.@]$/.test(e.key)) {
+        if (e.key === '@' && typed || e.key !== '@' && SEPARATORS.test(e.key) && SEPARATORS.test(typed.slice(1))) refuse(e.key);
+        else setTypedLength(typed + e.key);
       } else if (e.key === 'Backspace' && typed) {
         setTypedLength(typed.slice(0, -1));
       } else if (e.key === 'Enter' && typed) {
-        const v = parseTypedLength(typed, getProjectUnits(stateRef.current));
-        if (v !== null && v > 0) {
-          commitTypedLength({ dispatch: dispatch as (a: EditorAction) => void, getState: () => stateRef.current }, v);
-          setTypedLength('');
-        }
+        if (commitTyped({ dispatch: dispatch as (a: EditorAction) => void, getState: () => stateRef.current }, typed)) setTypedLength('');
+        else showNotice('notice.typedUnread', { text: typed });
       } else if (e.key === 'Escape' && typed) {
         setTypedLength('');
+      } else if (typed && e.key.length === 1 && e.key !== ' ' && e.key !== '?') {
+        refuse(e.key);
       } else {
         return;
       }

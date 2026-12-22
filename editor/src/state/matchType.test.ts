@@ -64,6 +64,9 @@ describe('match type properties', () => {
     const patches = actions.filter(a => a.type === 'APPLY_PATCH');
     expect(patches).toHaveLength(2);
     expect(patches.map(a => a.type === 'APPLY_PATCH' && [...a.patches.keys()][0])).toEqual(['w-2', 'w-3']);
+    // Esc drops the source, Esc again leaves
+    expect(matchTypeTool.onKeyDown!(ctx, { key: 'Escape' } as KeyboardEvent)).toBe(true);
+    expect(actions.at(-1)).toEqual({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
     expect(matchTypeTool.onKeyDown!(ctx, { key: 'Escape' } as KeyboardEvent)).toBe(true);
     expect(actions.at(-3)).toEqual({ type: 'SET_TOOL', tool: 'select' });
   });

@@ -24,11 +24,13 @@ import { arcFromMidpoint, pointOnArc } from '../geometry/arc.ts';
 import { intersectLines, isJoinable, projectOnWall, wallFrame } from '../geometry/wallJoins.ts';
 import { generateId } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
-import { computePixelSize, nearestPointOnSegment, snapPoint } from '../utils/snap.ts';
+import { computePixelSize, nearestPointOnSegment } from '../utils/snap.ts';
+import { drawSnap } from './drawSnap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { variantDefaults } from './variantDefaults.ts';
+import { needsPoint } from './typedPoint.ts';
 import { typedKey, resolveTypedPoint, resolveTypedRectCorner } from './typedInput.ts';
 
 export const WALL_DRAW_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall', 'room_separator']);
@@ -315,14 +317,24 @@ function commitPlan(ctx: ToolContext, plan: Plan): string[] {
 
 // ─── Tool ───────────────────────────────────────────────────────────────────
 
-function snapAt(ctx: ToolContext, e: { clientX: number; clientY: number }) {
-  const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-  if (!svgPt) return null;
-  const state = ctx.getState();
+function snapAt(ctx: ToolContext, e: React.PointerEvent) {
+  const { drawingState: ds, drawingAttrs } = ctx.getState();
+  return drawSnap(ctx, e, {
+    anchor: ds?.arcEnd ? undefined : ds?.points[0],
+    box: wallDrawOptions(drawingAttrs).mode === 'rect',
+    extra: ds?.chain?.path.length ? [ds.chain.path[0]] : undefined,
+    round: !ds?.arcEnd,
+  });
+}
+
+/** Where a click goes: the typed size when there is one, toward the pointer. */
+function targetOf(state: ToolStateSnapshot, p: Point): Point {
   const ds = state.drawingState;
-  const anchor = ds?.arcEnd ? undefined : ds?.points[0];
-  const extra = ds?.chain?.path.length ? [ds.chain.path[0]] : undefined;
-  return snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, anchor, undefined, state.grids, extra, undefined, getProjectUnits(state), state.disabledSnapTypes);
+  if (!ds?.typed || !ds.points[0] || ds.arcEnd) return p;
+  const unit = getProjectUnits(state);
+  return (wallDrawOptions(state.drawingAttrs).mode === 'rect'
+    ? resolveTypedRectCorner(ds.points[0], p, ds.typed, unit)
+    : resolveTypedPoint(ds.points[0], p, ds.typed, unit)) ?? p;
 }
 
 function endChain(ctx: ToolContext, cursor: Point | null) {
@@ -415,7 +427,7 @@ export const wallDrawTool: ToolHandler = {
     const snap = snapAt(ctx, e);
     if (!snap) return;
     ctx.setSnap(snap);
-    place(ctx, snap.point);
+    place(ctx, targetOf(ctx.getState(), snap.point));
   },
 
   onPointerMove(ctx, e) {
@@ -431,14 +443,7 @@ export const wallDrawTool: ToolHandler = {
     if (!snap) return;
     if (ds.points.length > 0) {
       // While a length is typed, the preview keeps it and only follows the direction.
-      let target = snap.point;
-      if (ds.typed && !ds.arcEnd) {
-        const unit = getProjectUnits(state);
-        target = (wallDrawOptions(state.drawingAttrs).mode === 'rect'
-          ? resolveTypedRectCorner(ds.points[0], snap.point, ds.typed, unit)
-          : resolveTypedPoint(ds.points[0], snap.point, ds.typed, unit)) ?? snap.point;
-      }
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, cursor: snap.point, ghost: ghostFor(ctx, state, target) } });
+      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, cursor: snap.point, ghost: ghostFor(ctx, state, targetOf(state, snap.point)) } });
     }
     ctx.setSnap(snap);
   },
@@ -447,16 +452,13 @@ export const wallDrawTool: ToolHandler = {
     const state = ctx.getState();
     const ds = state.drawingState;
     const anchor = ds?.points[0];
-    if (!ds || !anchor) return false;
+    if (!ds || !anchor) return needsPoint(e);
     const opts = wallDrawOptions(state.drawingAttrs);
     if (!ds.arcEnd && opts.mode !== 'pick') {
       const r = typedKey(e, ds.typed);
       if (r.handled) {
         e.preventDefault();
-        const unit = getProjectUnits(state);
-        const pt = !r.typed ? null : opts.mode === 'rect'
-          ? resolveTypedRectCorner(anchor, ds.cursor, r.typed, unit)
-          : resolveTypedPoint(anchor, ds.cursor, r.typed, unit);
+        const pt = r.typed ? targetOf({ ...state, drawingState: { ...ds, typed: r.typed } }, ds.cursor ?? anchor) : null;
         if (r.commit) {
           // place() writes a fresh drawing state, which drops the typed value.
           if (pt) place(ctx, pt);

@@ -1,10 +1,11 @@
 import type { ToolHandler, ToolContext } from './types.ts';
-import type { CanonicalElement, LineElement, SpatialLineElement } from '../model/elements.ts';
+import type { CanonicalElement, LineElement, Point, SpatialLineElement } from '../model/elements.ts';
 import { geometryTypeForTable } from '../model/elements.ts';
 import { generateId } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
-import { snapPoint } from '../utils/snap.ts';
-import { getProjectUnits } from '../utils/units.ts';
+import type { SnapResult } from '../utils/snap.ts';
+import { drawSnap } from './drawSnap.ts';
+import { needsPoint, typedTarget, typePoint } from './typedPoint.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { getElementModule } from '../elements/registry.ts';
@@ -63,6 +64,124 @@ function resolveVerticalSpanZ(
   return { startZ, endZ };
 }
 
+function snapAt(ctx: ToolContext, e: React.PointerEvent): SnapResult | null {
+  const state = ctx.getState();
+  return drawSnap(ctx, e, {
+    anchor: isVerticalMode(state.drawingAttrs) ? undefined : state.drawingState?.points[0],
+    connectors: isMepLineTable(state.drawingTarget?.tableName) ? gatherConnectorSnapPoints(state.document?.elements) : undefined,
+  });
+}
+
+/** Handle a placed point (click or typed). `portRef`: the MEP port it is on. */
+function placeLinePoint(ctx: ToolContext, pt: Point, portRef?: string) {
+  const state = ctx.getState();
+  // Vertical placement: single-click → create a spatial_line at start.xy == end.xy
+  // using start_z / end_z from drawingAttrs. Only valid for spatial_line geometry.
+  if (isVerticalMode(state.drawingAttrs)) {
+    const target = state.drawingTarget;
+    if (!target) return;
+    if (geometryTypeForTable(target.tableName) !== 'spatial_line') return;
+    createVerticalElement(ctx, state, target, pt);
+    return;
+  }
+
+  const points = state.drawingState?.points || [];
+
+  if (points.length === 0) {
+    // First click — set start point, remember the connector's port ref
+    // (if the cursor landed on one) so it can later go into pipe.from.
+    ctx.dispatch({
+      type: 'SET_DRAWING_STATE',
+      state: { points: [pt], cursor: pt, startPortRef: portRef },
+    });
+  } else {
+    // Second click — create element
+    const target = state.drawingTarget;
+    if (!target) return;
+
+    const start = points[0];
+    const end = pt;
+
+    const existingIds = new Set(state.document?.elements.keys() ?? []);
+    const id = generateId(target.tableName, existingIds);
+    const da = state.drawingAttrs;
+
+    // Resolve strokeWidth: walls use 'thickness', ducts/pipes use 'size_x'
+    const strokeWidth = resolveLineStrokeWidth(target.tableName, da) ?? FALLBACK_STROKE[target.tableName] ?? 0.1;
+
+    // Merge drawingAttrs into element attrs
+    const baseAttrs = defaultAttrs(target.tableName, resolveNextLevelId(state));
+    const vDefaults = variantDefaults(target.tableName, target.variantId);
+    const mergedAttrs: Record<string, string> = { ...baseAttrs, ...vDefaults, ...da, id };
+    // Strip the reserved UI flag from the persisted attrs.
+    delete mergedAttrs[VERTICAL_MODE_KEY];
+
+    // Connector wiring: when the user dropped the start or end on a
+    // connector port, attach `from` / `to` to the connector's port-ref
+    // ("host_id:port_name" or bare host_id) so the reverse-topology cascade
+    // (host move → line endpoint move) keeps the line glued to the
+    // equipment. Only applies to MEP line tables.
+    if (isMepLineTable(target.tableName)) {
+      const startRef = state.drawingState?.startPortRef;
+      const endRef = portRef;
+      if (startRef) mergedAttrs.from = startRef;
+      if (endRef) mergedAttrs.to = endRef;
+    }
+
+    const geo = geometryTypeForTable(target.tableName);
+    // Vertical-span tables (stair) carry their rise in base_offset/top_offset,
+    // not start_z/end_z; derive the Z span from those so they aren't flat.
+    let span = resolveVerticalSpanZ(mergedAttrs, target.tableName, state);
+    if (span) {
+      // Keep the persisted CSV start_z/end_z in sync with the derived span.
+      mergedAttrs.start_z = String(span.startZ);
+      mergedAttrs.end_z = String(span.endZ);
+    }
+    // Railings: a segment on / along a slab edge is hosted on the slab and
+    // stands on its top.
+    const railHost = target.tableName === 'railing' ? railingSegmentHost(state.document?.elements.values(), start, end) : null;
+    if (railHost) {
+      span = { startZ: railHost.z, endZ: railHost.z };
+      mergedAttrs.host_id = railHost.hostId;
+      mergedAttrs.start_z = mergedAttrs.end_z = String(railHost.z);
+    }
+    const element: CanonicalElement = geo === 'spatial_line'
+      ? {
+          id,
+          tableName: target.tableName,
+          discipline: target.discipline,
+          geometry: 'spatial_line',
+          start,
+          end,
+          startZ: span ? span.startZ : parseFloat(da.start_z ?? '0'),
+          endZ: span ? span.endZ : parseFloat(da.end_z ?? '0'),
+          strokeWidth,
+          attrs: mergedAttrs,
+        } satisfies SpatialLineElement
+      : {
+          id,
+          tableName: target.tableName,
+          discipline: target.discipline,
+          geometry: 'line',
+          start,
+          end,
+          strokeWidth,
+          attrs: mergedAttrs,
+        } satisfies LineElement;
+
+    if (railHost) element.hostId = railHost.hostId;
+
+    ctx.dispatch({ type: 'CREATE_ELEMENT', element });
+    if (target.tableName === 'railing') {
+      // Railings chain: the next segment starts here (Enter / Esc stops).
+      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [end], cursor: end } });
+    } else {
+      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
+      ctx.setSnap(null);
+    }
+  }
+}
+
 export const drawLineTool: ToolHandler = {
   cursor: 'crosshair',
 
@@ -87,123 +206,10 @@ export const drawLineTool: ToolHandler = {
       return;
     }
 
-    const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-    if (!svgPt) return;
-
-    const state = ctx.getState();
-    const anchor = state.drawingState?.points[0] ?? undefined;
-    const connectors = isMepLineTable(state.drawingTarget?.tableName)
-      ? gatherConnectorSnapPoints(state.document?.elements)
-      : undefined;
-    const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, anchor, undefined, state.grids, undefined, connectors, getProjectUnits(state), state.disabledSnapTypes);
-    const pt = snap.point;
+    const snap = snapAt(ctx, e);
+    if (!snap) return;
     ctx.setSnap(snap);
-
-    // Vertical placement: single-click → create a spatial_line at start.xy == end.xy
-    // using start_z / end_z from drawingAttrs. Only valid for spatial_line geometry.
-    if (isVerticalMode(state.drawingAttrs)) {
-      const target = state.drawingTarget;
-      if (!target) return;
-      if (geometryTypeForTable(target.tableName) !== 'spatial_line') return;
-      createVerticalElement(ctx, state, target, pt);
-      return;
-    }
-
-    const points = state.drawingState?.points || [];
-
-    if (points.length === 0) {
-      // First click — set start point, remember the connector's port ref
-      // (if the cursor landed on one) so it can later go into pipe.from.
-      ctx.dispatch({
-        type: 'SET_DRAWING_STATE',
-        state: { points: [pt], cursor: pt, startPortRef: snap.connectorHit?.portRef },
-      });
-    } else {
-      // Second click — create element
-      const target = state.drawingTarget;
-      if (!target) return;
-
-      const start = points[0];
-      const end = pt;
-
-      const existingIds = new Set(state.document?.elements.keys() ?? []);
-      const id = generateId(target.tableName, existingIds);
-      const da = state.drawingAttrs;
-
-      // Resolve strokeWidth: walls use 'thickness', ducts/pipes use 'size_x'
-      const strokeWidth = resolveLineStrokeWidth(target.tableName, da) ?? FALLBACK_STROKE[target.tableName] ?? 0.1;
-
-      // Merge drawingAttrs into element attrs
-      const baseAttrs = defaultAttrs(target.tableName, resolveNextLevelId(state));
-      const vDefaults = variantDefaults(target.tableName, target.variantId);
-      const mergedAttrs: Record<string, string> = { ...baseAttrs, ...vDefaults, ...da, id };
-      // Strip the reserved UI flag from the persisted attrs.
-      delete mergedAttrs[VERTICAL_MODE_KEY];
-
-      // Connector wiring: when the user dropped the start or end on a
-      // connector port, attach `from` / `to` to the connector's port-ref
-      // ("host_id:port_name" or bare host_id) so the reverse-topology cascade
-      // (host move → line endpoint move) keeps the line glued to the
-      // equipment. Only applies to MEP line tables.
-      if (isMepLineTable(target.tableName)) {
-        const startRef = state.drawingState?.startPortRef;
-        const endRef = snap.connectorHit?.portRef;
-        if (startRef) mergedAttrs.from = startRef;
-        if (endRef) mergedAttrs.to = endRef;
-      }
-
-      const geo = geometryTypeForTable(target.tableName);
-      // Vertical-span tables (stair) carry their rise in base_offset/top_offset,
-      // not start_z/end_z; derive the Z span from those so they aren't flat.
-      let span = resolveVerticalSpanZ(mergedAttrs, target.tableName, state);
-      if (span) {
-        // Keep the persisted CSV start_z/end_z in sync with the derived span.
-        mergedAttrs.start_z = String(span.startZ);
-        mergedAttrs.end_z = String(span.endZ);
-      }
-      // Railings: a segment on / along a slab edge is hosted on the slab and
-      // stands on its top.
-      const railHost = target.tableName === 'railing' ? railingSegmentHost(state.document?.elements.values(), start, end) : null;
-      if (railHost) {
-        span = { startZ: railHost.z, endZ: railHost.z };
-        mergedAttrs.host_id = railHost.hostId;
-        mergedAttrs.start_z = mergedAttrs.end_z = String(railHost.z);
-      }
-      const element: CanonicalElement = geo === 'spatial_line'
-        ? {
-            id,
-            tableName: target.tableName,
-            discipline: target.discipline,
-            geometry: 'spatial_line',
-            start,
-            end,
-            startZ: span ? span.startZ : parseFloat(da.start_z ?? '0'),
-            endZ: span ? span.endZ : parseFloat(da.end_z ?? '0'),
-            strokeWidth,
-            attrs: mergedAttrs,
-          } satisfies SpatialLineElement
-        : {
-            id,
-            tableName: target.tableName,
-            discipline: target.discipline,
-            geometry: 'line',
-            start,
-            end,
-            strokeWidth,
-            attrs: mergedAttrs,
-          } satisfies LineElement;
-
-      if (railHost) element.hostId = railHost.hostId;
-
-      ctx.dispatch({ type: 'CREATE_ELEMENT', element });
-      if (target.tableName === 'railing') {
-        // Railings chain: the next segment starts here (Enter / Esc stops).
-        ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [end], cursor: end } });
-      } else {
-        ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
-        ctx.setSnap(null);
-      }
-    }
+    placeLinePoint(ctx, typedTarget(ctx, snap.point), snap.connectorHit?.portRef);
   },
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
@@ -220,15 +226,9 @@ export const drawLineTool: ToolHandler = {
       return;
     }
 
-    const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-    if (!svgPt) return;
-
     const state = ctx.getState();
-    const anchor = state.drawingState?.points[0] ?? undefined;
-    const connectors = isMepLineTable(state.drawingTarget?.tableName)
-      ? gatherConnectorSnapPoints(state.document?.elements)
-      : undefined;
-    const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, anchor, undefined, state.grids, undefined, connectors, getProjectUnits(state), state.disabledSnapTypes);
+    const snap = snapAt(ctx, e);
+    if (!snap) return;
     const pt = snap.point;
 
     if (isVerticalMode(state.drawingAttrs)) {
@@ -251,6 +251,8 @@ export const drawLineTool: ToolHandler = {
       return wallDrawTool.onKeyDown?.(ctx, e) ?? false;
     }
     if (shouldDelegateToStairTool(ctx.getState())) return drawStairTool.onKeyDown?.(ctx, e) ?? false;
+    if (isMepLineTable(ctx.getState().drawingTarget?.tableName)) return !ctx.getState().drawingState?.points.length && !isVerticalMode(ctx.getState().drawingAttrs) && needsPoint(e);
+    if (typePoint(ctx, e, p => placeLinePoint(ctx, p))) return true;
     // End a railing chain
     if (e.key === 'Enter' && ctx.getState().drawingTarget?.tableName === 'railing' && ctx.getState().drawingState?.points.length) {
       ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });

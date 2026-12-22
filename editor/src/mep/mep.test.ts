@@ -9,7 +9,7 @@ import { analyzeFittings } from './fittings.ts';
 import { insertAccessory } from './accessoryTool.ts';
 import { arrayLayout } from './arrayTool.ts';
 import { computeRunFlows, sizeDuct, sizePipe, equivalentDiameter } from './calc.ts';
-import { commitTypedLength } from './routeTool.ts';
+import { commitTyped } from './routeTool.ts';
 import { mepCrossingGaps, clipSegment } from './crossings.ts';
 import { setMepView, UNASSIGNED } from './mepView.ts';
 
@@ -67,7 +67,7 @@ describe('continuous routing', () => {
     h.pick('pipe', { start_z: '3', system_type: 'DCW' });
     h.click(0, 0);
     h.dispatch({ type: 'SET_DRAWING_STATE', state: { ...h.state.drawingState!, cursor: { x: 0, y: 7 } } });
-    commitTypedLength({ dispatch: h.dispatch, getState: () => h.state }, 2.5);
+    commitTyped({ dispatch: h.dispatch, getState: () => h.state }, '2.5');
     const p = els(h.state, 'pipe')[0] as SpatialLineElement;
     expect(p.end).toEqual({ x: 0, y: 2.5 });
   });

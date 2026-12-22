@@ -4,14 +4,13 @@
  * Click, click, click: every click ends a segment and starts the next one
  * from the same point, so a run is drawn in one go; elbows, tees and
  * reducers come from the endpoint bonding in the reducer (passive nodes) and
- * draw as real fittings. Esc / right-click ends the run; the tool stays
- * armed (a second Esc leaves it), also after a run ended by itself on a
- * port or another run.
+ * draw as real fittings. Esc / right-click ends the run and the tool stays
+ * armed; with no run in progress it leaves the tool.
  *
  * Ortho: segments are orthogonal by default (along the previous segment or
  * its perpendicular, the world axes for the first one, the port direction
- * out of a horizontal port); holding Shift draws at any angle. The toolbar
- * toggle (or F8) flips the default, then Shift locks ortho, as in Revit.
+ * out of a horizontal port). Shift locks to 0 / 45 / 90° and Alt draws at any
+ * angle, as in every drawing tool; the toolbar toggle (or F8) turns ortho off.
  * Snaps can slide a point along the ortho axis but never pull it off it; a
  * port off the axis is reached with an L.
  *
@@ -35,7 +34,11 @@ import type { EditorAction } from '../state/editorTypes.ts';
 import { generateId } from '../model/ids.ts';
 import { reservedIds } from './reservedIds.ts';
 import { defaultAttrs } from '../model/defaults.ts';
-import { snapPoint, type SnapResult } from '../utils/snap.ts';
+import type { SnapResult } from '../utils/snap.ts';
+import { drawSnap } from '../tools/drawSnap.ts';
+import { complete, resolveTypedPoint } from '../tools/typedInput.ts';
+import type { TypedInput } from '../state/editorTypes.ts';
+import type { ProjectUnit } from '../types.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
 import { resolveNextLevelId } from '../tools/levelUtil.ts';
@@ -92,8 +95,6 @@ interface Chain {
 }
 
 const chain: Chain = { z: NaN, typed: '', dir: null, portDir: null, pending: null, ids: new Set(), lastRaw: null };
-/** The last run ended by itself (on a port / run): the next Esc only acknowledges it. */
-let endedByItself = false;
 const listeners = new Set<() => void>();
 let snapshot: { z: number; typed: string } = { z: NaN, typed: '' };
 const notify = () => {
@@ -115,16 +116,6 @@ export function setTypedLength(text: string): void {
   notify();
 }
 
-/**
- * Esc after a run ended by itself: true (and the flag is cleared) when the
- * keypress should only end the run that already ended, keeping the tool.
- */
-export function consumeRouteEnded(): boolean {
-  const v = endedByItself;
-  endedByItself = false;
-  return v;
-}
-
 export function isRouting(state: Pick<RouteState, 'drawingTarget' | 'drawingState' | 'drawingAttrs'>): boolean {
   return isMepLineTable(state.drawingTarget?.tableName) && (state.drawingState?.points.length ?? 0) > 0
     && state.drawingAttrs[VERTICAL_MODE_KEY] !== 'true';
@@ -135,10 +126,9 @@ export function isRouteTool(state: Pick<RouteState, 'drawingTarget' | 'drawingAt
   return isMepLineTable(state.drawingTarget?.tableName) && state.drawingAttrs[VERTICAL_MODE_KEY] !== 'true';
 }
 
-/** Ortho for this pointer event: the default (toolbar toggle) flipped by Shift. */
-export function orthoActive(da: Record<string, string>, shift: boolean): boolean {
-  const on = da[ORTHO_KEY] !== 'false';
-  return shift ? !on : on;
+/** Ortho for this pointer event: the toolbar toggle, unless a key asks for another direction. */
+export function orthoActive(da: Record<string, string>, e: { shiftKey?: boolean; altKey?: boolean }): boolean {
+  return !e.shiftKey && !e.altKey && da[ORTHO_KEY] !== 'false';
 }
 
 // ── Remembered settings per table (re-picking the tool keeps them) ──
@@ -166,7 +156,6 @@ function remember(table: string, da: Record<string, string>): void {
 /** Tests: forget remembered settings and run state. */
 export function resetRouteMemory(): void {
   memory.clear();
-  endedByItself = false;
   resetChain(NaN);
 }
 
@@ -431,7 +420,6 @@ export function startRoute(api: RouteApi, pt: Point, portRef: string | undefined
   let at = pt;
   let startRef: string | undefined;
   resetChain(z);
-  endedByItself = false;
 
   const port = portRef ? portInfo(portRef, elements) : null;
   if (port && portRef) {
@@ -694,7 +682,6 @@ function finish(api: RouteApi, b: Builder, da: Record<string, string>, z: number
   remember(memKey(api), da);
   if (ended) {
     resetChain(NaN);
-    endedByItself = b.out.length > 0;
     api.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
   } else {
     chain.z = z;
@@ -793,18 +780,29 @@ export function wyeApproach(from: Point, hitPoint: Point, main: MepCurve): { cor
   return { corner: { x: hitPoint.x - br.x * e, y: hitPoint.y - br.y * e }, join };
 }
 
-/** Typed length: next segment of that length towards the cursor. */
-export function commitTypedLength(api: RouteApi, length: number): boolean {
+/** Typed segment: a length towards the cursor, `@3,2` or `5<45`. */
+export function typedSegment(text: string): TypedInput {
+  const polar = text.split('<'), offset = text.replace(/^@/, '').split(/[,，]/);
+  return text.startsWith('@') && polar.length === 1
+    ? { length: offset[0], angle: offset.slice(1).join(','), field: offset.length > 1 ? 'angle' : 'length', relative: true }
+    : { length: polar[0].replace(/^@/, ''), angle: polar.slice(1).join('<'), field: polar.length > 1 ? 'angle' : 'length' };
+}
+
+/** Where the typed segment ends; null while it can't be read. */
+export function typedSegmentEnd(from: Point, cursor: Point | null, text: string, unit: ProjectUnit): Point | null {
+  const t = typedSegment(text);
+  if (!complete(t) || !t.relative && !t.length) return null;
+  const at = resolveTypedPoint(from, cursor, t, unit);
+  return at && Math.hypot(at.x - from.x, at.y - from.y) > 1e-6 ? { x: round(at.x), y: round(at.y) } : null;
+}
+
+/** Enter with a typed segment: draw it. False when it can't be read. */
+export function commitTyped(api: RouteApi, text: string): boolean {
   const state = api.getState();
   const from = state.drawingState?.points[0];
-  const cursor = state.drawingState?.cursor;
-  if (!from || !(length > 0)) return false;
-  let dx = 1, dy = 0;
-  if (cursor) {
-    const l = Math.hypot(cursor.x - from.x, cursor.y - from.y);
-    if (l > 1e-6) { dx = (cursor.x - from.x) / l; dy = (cursor.y - from.y) / l; }
-  }
-  continueRoute(api, { x: from.x + dx * length, y: from.y + dy * length }, undefined);
+  const at = from && typedSegmentEnd(from, state.drawingState?.cursor ?? null, text, getProjectUnits(state));
+  if (!at) return false;
+  continueRoute(api, at, undefined);
   return true;
 }
 
@@ -819,7 +817,7 @@ function snapAt(ctx: ToolContext, e: React.PointerEvent): SnapResult | null {
   const state = ctx.getState();
   const anchor = state.drawingState?.points[0] ?? undefined;
   const connectors = gatherConnectorSnapPoints(state.document?.elements);
-  const run = (p: Point) => snapPoint(p, ctx.screenToSvg, state.document?.elements, undefined, anchor, undefined, state.grids, undefined, connectors, getProjectUnits(state), state.disabledSnapTypes);
+  const run = (dir?: Point) => drawSnap(ctx, e, { anchor, connectors, dir });
   // Clicking where the last click was (e.g. after changing the Offset) means
   // the run's current point, whatever the snaps would make of it now.
   if (anchor && chain.lastRaw) {
@@ -829,9 +827,9 @@ function snapAt(ctx: ToolContext, e: React.PointerEvent): SnapResult | null {
       return { point: { ...anchor }, snapX: null, snapY: null, guides: [] };
     }
   }
-  const raw = run(svgPt);
-  if (raw.connectorHit) return raw;
-  const ortho = !!anchor && orthoActive(state.drawingAttrs, !!e.shiftKey);
+  const raw = run();
+  if (!raw || raw.connectorHit) return raw;
+  const ortho = !!anchor && orthoActive(state.drawingAttrs, e);
   // On a run's body (same table, and the run's system once drawing): the tee
   // point wins over length / grid snaps that would stop short of the run.
   const elements = state.document?.elements;
@@ -847,11 +845,10 @@ function snapAt(ctx: ToolContext, e: React.PointerEvent): SnapResult | null {
     }
   }
   if (!anchor || !ortho) return raw;
-  const { point, axis } = constrainOrtho(anchor, svgPt);
-  const s = run(point);
-  if (s.connectorHit) return s;
-  const t = (s.point.x - anchor.x) * axis.x + (s.point.y - anchor.y) * axis.y;
-  return { ...s, point: { x: anchor.x + axis.x * t, y: anchor.y + axis.y * t } };
+  const { axis } = constrainOrtho(anchor, svgPt);
+  const s = run(axis);
+  // A port direction is one-way: never route back into the device
+  return s && orthoAxes().length === 1 && (s.point.x - anchor.x) * axis.x + (s.point.y - anchor.y) * axis.y < 0 ? { ...s, point: { ...anchor } } : s;
 }
 
 /** Pointer handling (drawLineTool delegates MEP tables here). */
@@ -863,8 +860,13 @@ export function routePointerDown(ctx: ToolContext, e: React.PointerEvent): void 
   const api: RouteApi = { dispatch: ctx.dispatch as (a: EditorAction) => void, getState: ctx.getState };
   const points = ctx.getState().drawingState?.points ?? [];
   const raw = ctx.screenToSvg(e.clientX, e.clientY);
+  if (points.length && chain.typed) {
+    // A click after typing gives the direction only
+    const at = typedSegmentEnd(points[0], snap.point, chain.typed, getProjectUnits(ctx.getState()));
+    if (at) { continueRoute(api, at, undefined); setTypedLength(''); return; }
+  }
   if (points.length === 0) startRoute(api, snap.point, snap.connectorHit?.portRef);
-  else continueRoute(api, snap.point, snap.connectorHit?.portRef, { ortho: orthoActive(ctx.getState().drawingAttrs, !!e.shiftKey) });
+  else continueRoute(api, snap.point, snap.connectorHit?.portRef, { ortho: orthoActive(ctx.getState().drawingAttrs, e) });
   chain.lastRaw = (ctx.getState().drawingState?.points.length ?? 0) > 0 && raw ? raw : null;
 }
 
@@ -884,6 +886,5 @@ export function routePointerMove(ctx: ToolContext, e: React.PointerEvent): void 
 /** Esc / right-click while a run is in progress: end it (the tool stays). */
 export function endRoute(): void {
   resetChain(NaN);
-  endedByItself = false;
   notify();
 }

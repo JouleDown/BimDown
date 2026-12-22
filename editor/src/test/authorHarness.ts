@@ -27,7 +27,7 @@ export interface Harness {
   /** Activate the placement tool for `table` (like clicking it in the toolbar). */
   pick(table: string, attrs?: Record<string, string>, variantId?: string): void;
   /** Click at model coordinates with the active placement tool. */
-  click(x: number, y: number, button?: number, mods?: { shiftKey?: boolean }): void;
+  click(x: number, y: number, button?: number, mods?: { shiftKey?: boolean; altKey?: boolean }): void;
   /** Drive this tool with `click`; `under` = the element (raw id) it finds below the pointer. */
   use(handler: ToolHandler, under?: string): void;
   /** Leave the placement tool (Esc). */
@@ -71,7 +71,7 @@ export function createHarness(levels: Level[] = [{ id: 'lv-1', number: '1', name
     },
     click(x, y, button = 0, mods = {}) {
       if (!tool) throw new Error('no tool picked');
-      const e = { clientX: x * PX, clientY: y * PX, button, shiftKey: !!mods.shiftKey, ctrlKey: false, metaKey: false, altKey: false,
+      const e = { clientX: x * PX, clientY: y * PX, button, shiftKey: !!mods.shiftKey, ctrlKey: false, metaKey: false, altKey: !!mods.altKey,
         preventDefault() {}, stopPropagation() {} } as unknown as React.PointerEvent;
       tool.onPointerMove?.(ctx, e);
       tool.onPointerDown?.(ctx, e);

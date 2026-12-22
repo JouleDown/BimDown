@@ -6,9 +6,13 @@ import { defaultAttrs } from '../model/defaults.ts';
 import { computePixelSize } from '../utils/snap.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
-import { arcLength } from '../geometry/arc.ts';
+import { arcLength, nearestPointOnArc, pointOnArc } from '../geometry/arc.ts';
 import { metre } from '../annotation/geometry.ts';
-import { fitInsert, insertSill, occupiedSpans } from './insertFit.ts';
+import { clearBeside, fitInsert, insertSill, occupiedSpans } from './insertFit.ts';
+import { drawStep } from './drawSnap.ts';
+import { parseTypedLength, typedKey } from './typedInput.ts';
+import type { DrawingState, TypedInput } from '../state/editorTypes.ts';
+import { formatLength, getProjectUnits } from '../utils/units.ts';
 import { HOST_REACH, nearestHost } from '../model/seatInsert.ts';
 import { showNotice } from '../state/modifyUi.ts';
 
@@ -38,97 +42,152 @@ function getLevelElevation(state: ToolStateSnapshot): number {
   return level?.elevation ?? 0;
 }
 
-interface HostedPlacement {
-  start: Point;
-  end: Point;
-  t: number;
-  baseOffset: number;
-  wall: LineElement;
-}
-
-/** A host was found but the insert would overlap one already on it (tools/insertFit.ts). */
-interface BlockedPlacement { blockedBy: string }
-
-/** Slide the placement to a free spot on its wall, or report what blocks it. */
-function fitOnWall(
-  p: HostedPlacement, elements: ReadonlyMap<string, CanonicalElement>,
-  width: number, sill: number, height: number,
-): HostedPlacement | BlockedPlacement {
-  const w = p.wall;
-  const len = w.arc ? arcLength(w.start, w.end, w.arc) : Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
-  const fit = fitInsert(occupiedSpans(w, elements), p.t, width, len, sill, height, 0.005 * metre());
-  if (!fit.ok) return { blockedBy: fit.blockedBy };
-  if (Math.abs(fit.position - p.t) < 1e-9) return p;
-  const { start, end } = resolveHostedGeometry(w, fit.position, width);
-  return { ...p, start, end, t: fit.position };
-}
-
 /**
- * Resolve hosted element placement from screen position.
- * Strategy:
- * 1. Try 3D scene raycast (screenToScenePoint) — directly hits wall mesh, gives exact position + elevation
- * 2. Fall back to floor-plane raycast (screenToSvg + nearestHost) for 2D mode
+ * The wall under the pointer.
+ * 1. 3D: raycast (screenToScenePoint) hits a wall mesh, which gives the position and the height
+ * 2. In plan, or when no wall is hit: the nearest wall to the point on the floor
  */
-function resolveHostedPlacement(
-  ctx: ToolContext,
-  e: React.PointerEvent,
-  state: ToolStateSnapshot,
-  hostTables: Set<string>,
-  tableName: string,
-  width: number,
-  elementHeight: number,
-  levelElevation: number,
-): HostedPlacement | null {
-  const elements = state.document?.elements;
-  if (!elements) return null;
-
-  // Try 3D scene raycast first — directly hit a wall mesh
+function hostUnder(
+  ctx: ToolContext, e: React.PointerEvent, state: ToolStateSnapshot, hostTables: Set<string>, tableName: string, elementHeight: number,
+): { wall: LineElement; t: number; baseOffset: number; side: number } | null {
+  const elements = state.document!.elements;
   const sceneHit = ctx.screenToScenePoint?.(e.clientX, e.clientY);
-  if (sceneHit) {
-    const wall = findHostById(sceneHit.elementId, elements, hostTables);
-    if (wall) {
-      const cursorOnWall: Point = { x: sceneHit.x, y: sceneHit.y };
-      const t = computeHostedPosition(wall, cursorOnWall);
-      const { start, end } = resolveHostedGeometry(wall, t, width);
+  const hitWall = sceneHit ? findHostById(sceneHit.elementId, elements, hostTables) : null;
+  if (sceneHit && hitWall) {
+    const raw = sceneHit.elevation - getLevelElevation(state) - elementHeight / 2;
+    return {
+      wall: hitWall, t: computeHostedPosition(hitWall, sceneHit), side: sideOf(hitWall, sceneHit),
+      baseOffset: tableName === 'door' ? 0 : Math.max(0, Math.round(raw * 100) / 100),
+    };
+  }
+  const p = ctx.screenToSvg(e.clientX, e.clientY);
+  const hit = p && nearestHost(p, elements, hostTables, hostReach(ctx));
+  return hit ? { ...hit, baseOffset: 0, side: sideOf(hit.wall, p) } : null;
+}
 
-      let baseOffset = 0;
-      if (tableName !== 'door') {
-        const raw = sceneHit.elevation - levelElevation - elementHeight / 2;
-        baseOffset = Math.max(0, Math.round(raw * 100) / 100);
-      }
+/** The side of `wall` the point is on: + = left of its direction. */
+function sideOf(wall: LineElement, p: Point): number {
+  if (wall.arc) {
+    const { point, t } = nearestPointOnArc(p, wall.start, wall.end, wall.arc);
+    const { tangent } = pointOnArc(wall.start, wall.end, wall.arc, t);
+    return tangent.x * (p.y - point.y) - tangent.y * (p.x - point.x);
+  }
+  const dx = wall.end.x - wall.start.x, dy = wall.end.y - wall.start.y;
+  return (dx * (p.y - wall.start.y) - dy * (p.x - wall.start.x)) / (Math.hypot(dx, dy) || 1);
+}
 
-      return { start, end, t, baseOffset, wall };
+/** Screen px within which a door goes to the middle of its stretch of wall, and the pointer keeps the swing's side. */
+const CENTER_PX = 4;
+const KEEP_SIDE_PX = 2;
+
+interface Candidate {
+  /** What a click places; null without a wall or a free spot there. */
+  element: LineElement | null;
+  /** The distance along the wall under the pointer (before rounding). */
+  host?: { id: string; t: number };
+  baseOffset?: number;
+  dims?: DrawingState['dims'];
+  note?: DrawingState['note'];
+}
+
+/** The insert a click makes on `raw`: at a round or typed distance from the nearer side, a door opening to the pointer's side. */
+function candidateOn(ctx: ToolContext, raw: { wall: LineElement; t: number; baseOffset: number; side: number }, opts: { px: number; free?: boolean; typed?: TypedInput }): Candidate {
+  const state = ctx.getState();
+  const target = state.drawingTarget!;
+  const elements = state.document!.elements;
+  const da = state.drawingAttrs;
+  const baseAttrs = defaultAttrs(target.tableName, resolveNextLevelId(state));
+  const width = parseFloat(da[widthAttrFor(target.tableName)] || '0.9');
+  // Toolbar input wins over the raycast-derived base offset (in 2D there is no Z to derive one from)
+  const baseOffsetStr = da.base_offset != null && da.base_offset !== '' ? da.base_offset : String(raw.baseOffset);
+  const { sill, height } = insertSill(target.tableName, { ...baseAttrs, ...da, base_offset: baseOffsetStr });
+  const { wall } = raw;
+  const len = wall.arc ? arcLength(wall.start, wall.end, wall.arc) : Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y);
+  const host = { id: wall.id, t: raw.t };
+  const fit = (at: number) => fitInsert(occupiedSpans(wall, elements), at, width, len, sill, height, 0.005 * metre());
+
+  let found = fit(raw.t);
+  if (!found.ok) return { element: null, host, note: overlapNote(elements, found.blockedBy) };
+  const { before, after } = clearBeside(wall, elements, found.position - width / 2, found.position + width / 2);
+  const nearStart = before <= after;
+  const unit = getProjectUnits(state);
+  const typed = opts.typed ? parseTypedLength(opts.typed.length, unit) : null;
+  const goTo = (gap: number) => found.ok && fit(nearStart ? found.position - before + gap : found.position + after - gap);
+  if (typed !== null) {
+    if (typed < 0 || typed > before + after + 1e-9) return { element: null, host, note: { key: 'notice.insertNoRoom', values: { length: formatLength(before + after, unit) }, warn: true } };
+    found = goTo(typed) || found;
+  } else if (!opts.free && !found.moved && !state.disabledSnapTypes.has('length')) {
+    if (Math.abs(before - after) / 2 <= CENTER_PX * opts.px) found = goTo((before + after) / 2) || found;
+    else {
+      const step = drawStep(opts.px, unit);
+      found = goTo(Math.round((nearStart ? before : after) / step) * step) || found;
     }
   }
+  if (!found.ok) return { element: null, host, note: overlapNote(elements, found.blockedBy) };
 
-  // Fallback: floor-plane raycast (2D mode or no wall hit in 3D)
-  const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-  if (!svgPt) return null;
-
-  const reach = hostReach(ctx);
-  const hit = nearestHost(svgPt, elements, hostTables, reach);
-  if (!hit) return null;
-
-  const { start, end } = resolveHostedGeometry(hit.wall, hit.t, width);
-  return { start, end, t: hit.t, baseOffset: 0, wall: hit.wall };
+  const { start, end } = resolveHostedGeometry(wall, found.position, width);
+  const id = generateId(target.tableName, new Set(elements.keys()));
+  const last = state.drawingState?.preview?.[0];
+  const swing: Record<string, string> = target.tableName !== 'door' ? {} : {
+    swing_side: Math.abs(raw.side) <= KEEP_SIDE_PX * opts.px && last?.hostId === wall.id ? last.attrs.swing_side : raw.side >= 0 ? 'left' : 'right',
+  };
+  const element: LineElement = {
+    id,
+    tableName: target.tableName,
+    discipline: target.discipline,
+    geometry: 'line',
+    start,
+    end,
+    strokeWidth: 0.1,
+    attrs: { ...baseAttrs, ...da, ...swing, id, host_id: wall.id, position: found.position.toFixed(3), base_offset: baseOffsetStr },
+    hostId: wall.id,
+    locationParam: found.position,
+  };
+  let dims: Candidate['dims'];
+  if (!wall.arc) {
+    const c = clearBeside(wall, elements, found.position - width / 2, found.position + width / 2);
+    const u = { x: (wall.end.x - wall.start.x) / len, y: (wall.end.y - wall.start.y) / len };
+    dims = [
+      { a: { x: start.x - u.x * c.before, y: start.y - u.y * c.before }, b: start },
+      { a: end, b: { x: end.x + u.x * c.after, y: end.y + u.y * c.after } },
+    ];
+  }
+  return { element, host, baseOffset: raw.baseOffset, dims };
 }
 
-/** Placement for the event, fitted among the wall's existing inserts. */
-function placeAt(ctx: ToolContext, e: React.PointerEvent): { placement: HostedPlacement | BlockedPlacement | null; width: number } | null {
+/** "D101 is already here", by the number people see. */
+function overlapNote(elements: ReadonlyMap<string, CanonicalElement>, id: string): DrawingState['note'] {
+  return { key: 'notice.insertOverlap', values: { id: elements.get(id)?.attrs.number || id }, warn: true };
+}
+
+function candidateAt(ctx: ToolContext, e: React.PointerEvent): Candidate | null {
   const state = ctx.getState();
   const target = state.drawingTarget;
-  if (!target || !isHostedTable(target.tableName)) return null;
-  const tables = hostTablesFor(target.tableName);
-  const da = state.drawingAttrs;
-  const width = parseFloat(da[widthAttrFor(target.tableName)] || '0.9');
-  const baseAttrs = defaultAttrs(target.tableName, resolveNextLevelId(state));
-  const elementHeight = parseFloat(da.height || baseAttrs.height || '2.1');
-  const placement = resolveHostedPlacement(ctx, e, state, tables, target.tableName, width, elementHeight, getLevelElevation(state));
   const elements = state.document?.elements;
-  if (!placement || !elements) return { placement, width };
-  const sillStr = da.base_offset != null && da.base_offset !== '' ? da.base_offset : String(placement.baseOffset);
-  const { sill, height } = insertSill(target.tableName, { ...baseAttrs, ...da, base_offset: sillStr });
-  return { placement: fitOnWall(placement, elements, width, sill, height), width };
+  if (!target || !elements || !isHostedTable(target.tableName)) return null;
+  const da = state.drawingAttrs;
+  const elementHeight = parseFloat(da.height || defaultAttrs(target.tableName, resolveNextLevelId(state)).height || '2.1');
+  const raw = hostUnder(ctx, e, state, hostTablesFor(target.tableName), target.tableName, elementHeight);
+  return raw ? candidateOn(ctx, raw, { px: pxAt(ctx, e), free: e.altKey, typed: state.drawingState?.typed }) : { element: null };
+}
+
+const pxAt = (ctx: ToolContext, e: { clientX: number; clientY: number }): number => {
+  const a = ctx.screenToSvg(e.clientX, e.clientY), b = ctx.screenToSvg(e.clientX + 1, e.clientY);
+  return (a && b && Math.hypot(b.x - a.x, b.y - a.y)) || 0.01;
+};
+
+/** The placed part of the state: `points[0]` … `cursor` is the opening's span (the 3D view draws it). */
+const shown = (c: Candidate, at: Point | null, typed: TypedInput | undefined): DrawingState => ({
+  points: c.element ? [c.element.start] : [], cursor: c.element?.end ?? at,
+  baseOffset: c.baseOffset, preview: c.element ? [c.element] : undefined, dims: c.dims, note: c.note, host: c.host, typed,
+});
+
+function place(ctx: ToolContext, c: Candidate) {
+  if (c.note) showNotice(c.note.key, c.note.values);
+  if (!c.element) return;
+  ctx.dispatch({ type: 'CREATE_ELEMENT', element: c.element });
+  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: c.element.end } });
+  ctx.setSnap(null);
 }
 
 export const drawHostedTool: ToolHandler = {
@@ -136,74 +195,29 @@ export const drawHostedTool: ToolHandler = {
 
   onPointerDown(ctx: ToolContext, e: React.PointerEvent) {
     if (e.button !== 0) return;
-
-    const state = ctx.getState();
-    const target = state.drawingTarget;
-    if (!target) return;
-
-    if (!isHostedTable(target.tableName)) return;
-    const da = state.drawingAttrs;
-    const baseAttrs = defaultAttrs(target.tableName, resolveNextLevelId(state));
-    const placed = placeAt(ctx, e);
-    const placement = placed?.placement;
-    if (!placement) return;
-    if ('blockedBy' in placement) {
-      showNotice('notice.insertOverlap', { id: placement.blockedBy });
-      return;
-    }
-
-    const elements = state.document?.elements;
-    if (!elements) return;
-
-    const existingIds = new Set(elements.keys());
-    const id = generateId(target.tableName, existingIds);
-    const position = placement.t.toFixed(3);
-
-    // Toolbar input wins over the raycast-derived base offset. In 2D the
-    // placement defaults to 0 because there's no Z component to derive from,
-    // and silently overriding the user's typed sill height makes the field
-    // look broken.
-    const baseOffsetStr = da.base_offset != null && da.base_offset !== ''
-      ? da.base_offset
-      : String(placement.baseOffset);
-    const mergedAttrs = { ...baseAttrs, ...da, id, host_id: placement.wall.id, position, base_offset: baseOffsetStr };
-
-    const element: LineElement = {
-      id,
-      tableName: target.tableName,
-      discipline: target.discipline,
-      geometry: 'line',
-      start: placement.start,
-      end: placement.end,
-      strokeWidth: 0.1,
-      attrs: mergedAttrs,
-      hostId: placement.wall.id,
-      locationParam: placement.t,
-    };
-
-    ctx.dispatch({ type: 'CREATE_ELEMENT', element });
-    ctx.setSnap(null);
+    const c = candidateAt(ctx, e);
+    if (c) place(ctx, c);
   },
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
+    const c = candidateAt(ctx, e);
+    if (c) ctx.dispatch({ type: 'SET_DRAWING_STATE', state: shown(c, ctx.screenToSvg(e.clientX, e.clientY), ctx.getState().drawingState?.typed) });
+  },
+
+  /** A typed distance from the nearer side (the smaller of the two shown); Enter places. */
+  onKeyDown(ctx: ToolContext, e: KeyboardEvent) {
     const state = ctx.getState();
-    const target = state.drawingTarget;
-    if (!target) return;
-
-    if (!isHostedTable(target.tableName)) return;
-    const placement = placeAt(ctx, e)?.placement;
-
-    if (placement && !('blockedBy' in placement)) {
-      ctx.dispatch({
-        type: 'SET_DRAWING_STATE',
-        state: { points: [placement.start], cursor: placement.end, baseOffset: placement.baseOffset },
-      });
-    } else {
-      const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-      ctx.dispatch({
-        type: 'SET_DRAWING_STATE',
-        state: { points: [], cursor: svgPt ?? { x: 0, y: 0 } },
-      });
-    }
+    const ds = state.drawingState;
+    if (!ds?.host || !state.document) return false;
+    const r = typedKey(e, ds.typed, 'number');
+    if (!r.handled || e.key === 'Tab') return r.handled;
+    e.preventDefault();
+    const wall = state.document.elements.get(ds.host.id);
+    if (!wall || wall.geometry !== 'line') return true;
+    const c = candidateOn(ctx, { wall, t: ds.host.t, baseOffset: ds.baseOffset ?? 0, side: ds.preview?.[0]?.attrs.swing_side === 'right' ? -1 : 1 },
+      { px: computePixelSize(ctx.screenToSvg), typed: r.typed });
+    if (r.commit) place(ctx, c);
+    else ctx.dispatch({ type: 'SET_DRAWING_STATE', state: shown(c, ds.cursor, r.typed) });
+    return true;
   },
 };
