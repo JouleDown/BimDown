@@ -32,7 +32,7 @@ export const hostReach = (ctx: ToolContext) =>
   Math.max(HOST_REACH * metre(), ctx.pickPx ? ctx.pickPx * computePixelSize(ctx.screenToSvg) : 0);
 
 /** Get the current level's elevation from project data. */
-export function getLevelElevation(state: ToolStateSnapshot): number {
+function getLevelElevation(state: ToolStateSnapshot): number {
   if (!state.project) return 0;
   const level = state.project.levels.find(l => l.id === state.currentLevel);
   return level?.elevation ?? 0;

@@ -9,7 +9,7 @@ import { transformElements, translation } from '../model/transform.ts';
 import { insertCenter, isInsert, nearestHost, seatOnWall, type Seat } from '../model/seatInsert.ts';
 import { projectNumbers } from '../state/levelEdits.ts';
 import { clearNotice, showNotice } from '../state/modifyUi.ts';
-import { findHostById, getLevelElevation, hostReach } from './drawHostedTool.ts';
+import { findHostById, hostReach } from './drawHostedTool.ts';
 import { getModifyOptions } from './modifyOptions.ts';
 import { firstHold } from './relocateTool.ts';
 
@@ -27,13 +27,11 @@ function resolve(ctx: ToolContext, e: React.PointerEvent): { el: LineElement; se
   // A copy keeps clear of the original too
   const moving = copies(ctx) ? { ...el, id: '' } : el;
 
-  // 3D: the wall mesh under the pointer; a window takes the height pointed at
+  // 3D: the wall mesh under the pointer. The sill height stays, as in plan
   const hit = ctx.screenToScenePoint?.(e.clientX, e.clientY);
   const wall = hit ? findHostById(hit.elementId, doc.elements, tables) : null;
   if (hit && wall) {
-    const raw = hit.elevation - getLevelElevation(state) - parseFloat(el.attrs.height || '2.1') / 2;
-    const sill = el.tableName === 'door' ? undefined : Math.max(0, Math.round(raw * 100) / 100);
-    return { el, seat: seatOnWall(moving, wall, computeHostedPosition(wall, hit), doc.elements, sill) };
+    return { el, seat: seatOnWall(moving, wall, computeHostedPosition(wall, hit), doc.elements) };
   }
 
   const p = ctx.screenToSvg(e.clientX, e.clientY);
@@ -51,7 +49,7 @@ function commitCopy(ctx: ToolContext, el: LineElement, seated: LineElement) {
   const a = insertCenter(el), b = insertCenter(seated);
   const patches = new Map<string, CanonicalElement | null>(transformElements(clones, clones.keys(), translation(b.x - a.x, b.y - a.y)));
   const id = idMap.get(el.id)!;
-  patches.set(id, { ...seated, id, attrs: { ...clones.get(id)!.attrs, host_id: seated.attrs.host_id, position: seated.attrs.position, base_offset: seated.attrs.base_offset ?? '' } });
+  patches.set(id, { ...seated, id, attrs: { ...clones.get(id)!.attrs, host_id: seated.attrs.host_id, position: seated.attrs.position } });
   ctx.dispatch({ type: 'APPLY_PATCH', description: 'Copy hosted element', patches });
   ctx.dispatch({ type: 'SELECT', ids: [s.currentLevel ? toSelectionId(s.currentLevel, id) : id] });
 }

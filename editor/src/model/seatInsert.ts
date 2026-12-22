@@ -54,18 +54,17 @@ function wallLength(w: LineElement): number {
   return w.arc ? arcLength(w.start, w.end, w.arc) : Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
 }
 
-/** `el` on `wall`, centred `t` along it (or beside what is in the way). `baseOffset`: a new sill height. */
+/** `el` on `wall`, centred `t` along it (or beside what is in the way), at its own sill height. */
 export function seatOnWall(
-  el: LineElement, wall: LineElement, t: number, elements: ReadonlyMap<string, CanonicalElement>, baseOffset?: number,
+  el: LineElement, wall: LineElement, t: number, elements: ReadonlyMap<string, CanonicalElement>,
 ): Seat {
   const width = parseFloat(el.attrs[widthAttrFor(el.tableName)] ?? '') || Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) || 0.9;
-  const attrs: Record<string, string> = { ...el.attrs, ...(baseOffset !== undefined ? { base_offset: String(baseOffset) } : {}) };
-  const { sill, height } = insertSill(el.tableName, attrs);
+  const { sill, height } = insertSill(el.tableName, el.attrs);
   const fit = fitInsert(occupiedSpans(wall, elements, el.id), t, width, wallLength(wall), sill, height, 0.005 * metre());
   if (!fit.ok) return { missed: { key: 'notice.insertOverlap', values: { id: fit.blockedBy } } };
   const { start, end } = resolveHostedGeometry(wall, fit.position, width);
   return {
-    el: { ...el, start, end, hostId: wall.id, locationParam: fit.position, attrs: { ...attrs, host_id: wall.id, position: fit.position.toFixed(3) } },
+    el: { ...el, start, end, hostId: wall.id, locationParam: fit.position, attrs: { ...el.attrs, host_id: wall.id, position: fit.position.toFixed(3) } },
   };
 }
 
