@@ -363,7 +363,7 @@
   "prop.Roof": "屋顶",
   "prop.Mesh": "网格体",
   "prop.Other": "其他",
-  "prop.lengthHint": "修改会移动终点，相连的墙跟着走",
+  "prop.lengthHint": "移动平面上标出的那一端，转角处的墙一起平移",
   "prop.elementsSelected": "已选择 {{count}} 个构件",
   "prop.mixed": "多个值",
   "prop.multipleTypes": "多种构件",

@@ -18,9 +18,11 @@ interface UiState {
   dialog: ModifyDialog | null;
   /** i18n key + values of a short message (bottom of the canvas). */
   notice: { key: string; values?: Record<string, unknown>; at: number } | null;
+  /** The wall (raw id) whose length is being typed: the plan shows which end moves. */
+  lengthOf: string | null;
 }
 
-let ui: UiState = { dialog: null, notice: null };
+let ui: UiState = { dialog: null, notice: null, lengthOf: null };
 const listeners = new Set<() => void>();
 const emit = () => { for (const l of listeners) l(); };
 
@@ -35,6 +37,11 @@ export function toggleShortcuts() {
 
 export function showNotice(key: string, values?: Record<string, unknown>) {
   ui = { ...ui, notice: { key, values, at: Date.now() } };
+  emit();
+}
+
+export function setLengthOf(lengthOf: string | null) {
+  ui = { ...ui, lengthOf };
   emit();
 }
 

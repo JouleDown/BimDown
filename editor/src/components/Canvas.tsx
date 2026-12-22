@@ -21,6 +21,7 @@ import TempHideFrame from './TempHideFrame.tsx';
 import MarqueeSelection from './MarqueeSelection.tsx';
 import DrawingOverlay from './DrawingOverlay.tsx';
 import ModifyOverlay from './ModifyOverlay.tsx';
+import WallLengthArrow from './WallLengthArrow.tsx';
 import { isPinned } from '../model/pins.ts';
 import { previewRegion } from '../tools/drawRegionTool.ts';
 import ResizeHandles from './ResizeHandles.tsx';
@@ -605,6 +606,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
         <ClashMarkers2D scale={scale} />
         <WarningMarkers2D scale={scale} />
+        <WallLengthArrow scale={scale} />
         <SnapOverlay snap={activeSnap} scale={scale} />
         {aim && <TouchCrosshair at={activeSnap?.point ?? screenToSvg(aim.x, aim.y)} px={1 / (15 * scale)} />}
 

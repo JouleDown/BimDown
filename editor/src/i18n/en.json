@@ -363,7 +363,7 @@
   "prop.Roof": "Roof",
   "prop.Mesh": "Mesh",
   "prop.Other": "Other",
-  "prop.lengthHint": "Editing moves the end point; joined walls follow",
+  "prop.lengthHint": "Moves the end marked on the plan; walls at that corner move along",
   "prop.elementsSelected": "{{count}} elements selected",
   "prop.mixed": "Mixed",
   "prop.multipleTypes": "Multiple types",
