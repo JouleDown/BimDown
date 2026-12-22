@@ -3,6 +3,7 @@ import JSZip from 'jszip';
 import { createFileSystemDataSource } from './fileSystem.ts';
 import { createMemoryDataSource } from './memory.ts';
 import { loadProjectFromZip } from './zip.ts';
+import { missingProjectFiles } from './references.ts';
 import { changedTableName } from '../hooks/useLiveProject.ts';
 
 /** Minimal in-memory stand-in for a File System Access directory handle. */
@@ -106,11 +107,33 @@ describe('createFileSystemDataSource', () => {
 });
 
 describe('zip + memory sources', () => {
+  it('keeps the bytes of anything that is not UTF-8 text', async () => {
+    const zip = new JSZip();
+    const bytes = new Uint8Array(256).map((_, i) => i);
+    for (const p of ['a.xlsx', 'scan.gif', 'underlays/p.pdf']) zip.file(p, bytes);
+    zip.file('global/level.csv', '\uFEFFid,name\nlv-1,一层');
+    const files = await loadProjectFromZip(await zip.generateAsync({ type: 'blob' }));
+    for (const p of ['a.xlsx', 'scan.gif', 'underlays/p.pdf']) expect(new Uint8Array(files.get(p) as ArrayBuffer)).toEqual(bytes);
+    expect(files.get('global/level.csv')).toBe('\uFEFFid,name\nlv-1,一层');
+  });
+
+  it('names the files the tables point at that are not there', () => {
+    const files = new Map<string, string | ArrayBuffer>([
+      ['global/underlay.csv', 'id,name,level_id,file\nul-1,"a, b",lv-1,underlays/a.png\nul-2,b,lv-1,underlays/b.pdf\n'],
+      ['lv-1/furniture.csv', 'id,mesh_file\nf-1,mesh/a.glb\nf-2,mesh/b.glb\nf-3,mesh/b.glb\nf-4,\n'],
+      ['lv-1/wall.csv', 'id,file\nw-1,nope\n'],
+      ['underlays/b.pdf', new ArrayBuffer(1)], ['mesh/a.glb', new ArrayBuffer(1)],
+    ]);
+    expect(missingProjectFiles(files)).toEqual(['underlays/a.png', 'mesh/b.glb']);
+    expect(missingProjectFiles(files, ['underlays/a.png', 'underlays/b.pdf', 'mesh/a.glb', 'mesh/b.glb'])).toEqual([]);
+  });
+
   it('unzips text and binary files and strips a single root folder', async () => {
     const zip = new JSZip();
     zip.file('proj/global/level.csv', 'id\nlv-1');
     zip.file('proj/lv-1/mesh.glb', new Uint8Array([0, 159, 146, 150]));
     zip.file('__MACOSX/proj/._level.csv', 'junk');
+    zip.file('proj/.sessions/chat.jsonl', '{}');
     const blob = await zip.generateAsync({ type: 'blob' });
 
     const files = await loadProjectFromZip(blob);

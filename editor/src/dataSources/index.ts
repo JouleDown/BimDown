@@ -6,3 +6,4 @@ export { createFileSystemDataSource, canPickDirectory, pickDirectory } from './f
 export { createMemoryDataSource } from './memory.ts';
 export type { MemoryDataSource, ProjectFileMap } from './memory.ts';
 export { loadProjectFromZip, downloadProjectAsZip, isBinaryFile } from './zip.ts';
+export { missingProjectFiles } from './references.ts';

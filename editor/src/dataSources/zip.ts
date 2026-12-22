@@ -22,16 +22,24 @@ export async function downloadProjectAsZip(
 }
 
 /** File extensions that must be read as binary (ArrayBuffer) instead of text. */
-const BINARY_EXTENSIONS = new Set(['.glb', '.gltf', '.obj', '.bin', '.png', '.jpg', '.jpeg', '.webp', '.ktx2', '.pdf', '.dxf']);
+const BINARY_EXTENSIONS = new Set(['.glb', '.gltf', '.obj', '.bin', '.png', '.jpg', '.jpeg', '.webp', '.ktx2', '.pdf', '.dxf', '.xlsx']);
 
 export function isBinaryFile(path: string): boolean {
   const ext = path.slice(path.lastIndexOf('.')).toLowerCase();
   return BINARY_EXTENSIONS.has(ext);
 }
 
+/** Text as a string; anything else as bytes, since decoding it would damage it. */
+function fileContent(path: string, bytes: Uint8Array): string | ArrayBuffer {
+  if (!isBinaryFile(path)) {
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); } catch { /* not UTF-8 text */ }
+  }
+  return bytes.slice().buffer as ArrayBuffer;
+}
+
 /**
- * Unpack a BimDown project zip: text files as strings, meshes/images as
- * ArrayBuffers. Skips macOS metadata and strips a single wrapping root folder.
+ * Unpack a BimDown project zip: text files as strings, everything else as
+ * ArrayBuffers. Skips macOS metadata and dot folders, and strips a single wrapping root folder.
  */
 export async function loadProjectFromZip(blob: Blob): Promise<ProjectFileMap> {
   const zip = await JSZip.loadAsync(blob);
@@ -40,21 +48,11 @@ export async function loadProjectFromZip(blob: Blob): Promise<ProjectFileMap> {
 
   zip.forEach((relativePath, entry) => {
     if (entry.dir) return;
-    // Skip macOS resource forks and hidden files
-    if (relativePath.startsWith('__MACOSX/') || relativePath.includes('/.__')) return;
-    if (isBinaryFile(relativePath)) {
-      promises.push(
-        entry.async('arraybuffer').then((content) => {
-          files.set(relativePath, content);
-        }),
-      );
-    } else {
-      promises.push(
-        entry.async('string').then((content) => {
-          files.set(relativePath, content);
-        }),
-      );
-    }
+    // Skip macOS resource forks and dot files (`.sessions/`, the AI conversations in older exports)
+    if (relativePath.startsWith('__MACOSX/') || relativePath.split('/').some(s => s.startsWith('.'))) return;
+    promises.push(entry.async('uint8array').then((bytes) => {
+      files.set(relativePath, fileContent(relativePath, bytes));
+    }));
   });
 
   await Promise.all(promises);

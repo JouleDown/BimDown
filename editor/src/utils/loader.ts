@@ -1,4 +1,5 @@
 import type { CsvRow, Level, FloorData, ProjectData, GridData, LayerData, ProjectMetadata, ProjectUnit, SystemDef } from '../types.ts';
+import { parseCsv } from './csv.ts';
 import { DISCIPLINE_TABLES, TABLE_TO_DISCIPLINE } from '../types.ts';
 import type { DataSource } from './dataSource.ts';
 import { TYPE_FILE_PATHS, isTypedTable, parseTypeFiles, resolveTypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
@@ -9,6 +10,8 @@ import { sheetSetFromRows, SHEET_CSV_PATH, VIEWPORT_CSV_PATH } from '../sheets/s
 import type { SheetSet } from '../sheets/sheetTypes.ts';
 import type { SectionDef, ViewsAction } from '../views/viewTypes.ts';
 import { defaultSystemColor, systemPreset } from '../mep/systemPresets.ts';
+
+export { parseCsv };
 
 const VALID_UNITS: ReadonlySet<ProjectUnit> = new Set(['m', 'ft', 'in', 'mm']);
 
@@ -45,58 +48,6 @@ export async function loadProjectMetadata(ds: DataSource): Promise<ProjectMetada
   } catch {
     return { ...DEFAULT_METADATA };
   }
-}
-
-export function parseCsv(text: string): CsvRow[] {
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 2) return [];
-  const headers = parseCsvLine(lines[0]);
-  const rows: CsvRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    const values = parseCsvLine(line);
-    const row: CsvRow = {};
-    for (let j = 0; j < headers.length; j++) {
-      // A repeated header (older editors wrote `id` twice) merges into one
-      // column, first non-empty value winning; the next save writes it once.
-      if (!row[headers[j]]) row[headers[j]] = values[j] || '';
-    }
-    rows.push(row);
-  }
-  return rows;
-}
-
-function parseCsvLine(line: string): string[] {
-  const result: string[] = [];
-  let current = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (i + 1 < line.length && line[i + 1] === '"') {
-          current += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        current += ch;
-      }
-    } else {
-      if (ch === '"') {
-        inQuotes = true;
-      } else if (ch === ',') {
-        result.push(current);
-        current = '';
-      } else {
-        current += ch;
-      }
-    }
-  }
-  result.push(current);
-  return result;
 }
 
 /** Spatial tables: geometry carries absolute Z in its coordinates (spec §4.2). */
