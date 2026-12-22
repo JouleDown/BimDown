@@ -129,8 +129,8 @@ export function ElementWarnings({ id }: { id: string }) {
 
 /**
  * Warnings panel (Revit "Review Warnings"): every level's model warnings
- * grouped by kind; a row click selects the elements and zooms to them,
- * switching level when needed.
+ * grouped by kind; a row click selects the elements and zooms to them in the
+ * plan (in 3D walls and roofs hide them), switching level when needed.
  */
 export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWarning[]; onClose: () => void }) {
   const { t } = useTranslation();
@@ -152,7 +152,7 @@ export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWa
     return KIND_ORDER.filter(k => m.has(k)).map(k => ({ kind: k, rows: m.get(k)! }));
   }, [warnings]);
 
-  // Zoom after a level switch, once the new level's document is in
+  // Zoom after a switch of view or level, once the plan and the new level's document are in
   const pending = useRef<ModelWarning | null>(null);
   const zoomTo = (w: ModelWarning, elements: ReadonlyMap<string, CanonicalElement> | undefined) => {
     let box: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
@@ -171,19 +171,20 @@ export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWa
   };
   useEffect(() => {
     const w = pending.current;
-    if (!w || state.document?.levelId !== w.levelId) return;
+    if (!w || state.viewMode !== '2d' || state.document?.levelId !== w.levelId) return;
     pending.current = null;
     dispatch({ type: 'SELECT', ids: selectIds(w).filter(id => state.document!.elements.has(id)).map(id => `${w.levelId}:${id}`) });
     zoomTo(w, state.document.elements);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.document]);
+  }, [state.document, state.viewMode]);
 
   const open = (w: ModelWarning) => {
     // global/ rows have no plan to open
     if (!state.project?.levels.some(l => l.id === w.levelId)) return;
-    if (w.levelId !== state.currentLevel) {
+    if (w.levelId !== state.currentLevel || state.viewMode !== '2d') {
       pending.current = w;
-      dispatch({ type: 'SET_LEVEL', levelId: w.levelId });
+      if (state.viewMode !== '2d') dispatch({ type: 'SET_VIEW_MODE', mode: '2d' });
+      if (w.levelId !== state.currentLevel) dispatch({ type: 'SET_LEVEL', levelId: w.levelId });
       // Fallback when the document doesn't change identity (view-only projects)
       setTimeout(() => {
         if (pending.current !== w) return;
