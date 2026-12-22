@@ -15,6 +15,7 @@
  *            cursor's side at the typed distance.
  *   paste  — the clipboard follows the cursor; click to place.
  */
+import i18next from 'i18next';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { EditorAction, ModifyState, Tool } from '../state/editorTypes.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
@@ -289,7 +290,7 @@ function arrayAt(ctx: ToolContext, p: Point) {
   const Ts = arrayTransforms(m, p);
   if (Ts.length === 0) return;
   const o = getModifyOptions();
-  const group = o.arrayGroup ? { name: nextGroupName(s.document.elements.values(), 'Array') } : undefined;
+  const group = o.arrayGroup ? { name: nextGroupName(s.document.elements.values(), i18next.t('group.array')) } : undefined;
   commit(ctx, 'Array', arrayPatch(s.document.elements, selRaw(s), Ts, group, copyNumbers(s), hostsOf(s)));
 }
 
