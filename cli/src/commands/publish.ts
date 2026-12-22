@@ -23,6 +23,8 @@ export async function publish(dir: string, opts: { expires?: string; api?: strin
   const allDirs = [
     { prefix: 'global', path: layout.globalDir },
     ...layout.levelDirs.map(d => ({ prefix: d.name, path: d.path })),
+    // Files the tables point at: mesh_file GLBs, underlay drawings
+    ...['mesh', 'underlays'].map(name => ({ prefix: name, path: resolve(absDir, name) })),
   ];
 
   const files: Record<string, Uint8Array> = {};
