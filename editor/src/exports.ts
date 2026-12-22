@@ -25,12 +25,14 @@ export type { TypeCatalog, ElementType, TypeLayer, ResolvedLayer } from './model
 export { default as EditorShell } from './components/EditorShell.tsx';
 export type { EditorState, EditorAction } from './state/editorTypes.ts';
 export { hasModelContent } from './state/startViewMode.ts';
+export { liveProject } from './state/liveProject.ts';
 export { TooltipProvider } from './components/ui/tooltip.tsx';
 
-// Export functions (lazy-loaded internally)
+// Export functions (lazy-loaded internally). They resolve to the downloaded file's
+// name, or null when there is nothing to draw
 export { exportGltf } from './export/exportGltf.ts';
 export { exportIfc } from './export/exportIfc.ts';
-export { exportPdf, suggestPlanScale, planPdfOverflow } from './export/exportPdf.ts';
+export { exportPdf, preloadPdfExport, suggestPlanScale, planPdfOverflow } from './export/exportPdf.ts';
 export type { PdfExportOptions } from './export/exportPdf.ts';
 export { exportDxf } from './export/exportDxf.ts';
 export type { DxfExportOptions } from './export/exportDxf.ts';
