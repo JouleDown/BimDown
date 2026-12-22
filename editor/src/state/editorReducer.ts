@@ -1656,9 +1656,14 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const levels = [...state.project.levels, action.level];
       levels.sort((a, b) => a.elevation - b.elevation);
       const floor = { levelId: action.level.id, levelName: action.level.name, layers: [] };
-      return pushLevelCommand(state, 'Add level',
+      const added = pushLevelCommand(state, 'Add level',
         { levels: state.project.levels, levelId: action.level.id, floor: null },
         { levels, levelId: action.level.id, floor });
+      // A new storey is drawn over the one below: show it (the view option, as if switched on)
+      if (levels[0] === action.level || state.viewOptions.showLevelBelow) return added;
+      const viewOptions = { ...state.viewOptions, showLevelBelow: true };
+      saveViewOptions(viewOptions);
+      return { ...added, viewOptions };
     }
 
     case 'REMOVE_LEVEL': {

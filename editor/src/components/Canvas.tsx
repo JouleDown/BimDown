@@ -1,4 +1,4 @@
-import { useRef, useCallback, useEffect, useState, useMemo, useImperativeHandle, forwardRef } from 'react';
+import { useRef, useCallback, useEffect, useLayoutEffect, useState, useMemo, useImperativeHandle, forwardRef } from 'react';
 import StairRepetitions2D from './StairRepetitions2D.tsx';
 import { useCoreEditorState, useSelectionState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { ProcessedLayer, EditorAction } from '../state/editorTypes.ts';
@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { finishPolygon, isDrawingPolygon } from '../tools/drawPolygonTool.ts';
 import type { ToolContext, ToolStateSnapshot, TransformAction } from '../tools/types.ts';
 import type { SnapResult } from '../utils/snap.ts';
-import { useCanvasTransform } from '../hooks/useCanvasTransform.ts';
+import { useCanvasTransform, type PlanView } from '../hooks/useCanvasTransform.ts';
 import { useCanvasKeyboard } from '../hooks/useCanvasKeyboard.ts';
 import SVGLayers from './SVGLayers.tsx';
 import SelectionOverlay from './SelectionOverlay.tsx';
@@ -83,7 +83,12 @@ interface CanvasProps {
   activeFilter: string | null;
   activeDiscipline: string | null;
   overlayItems?: import('../hooks/useOverlayItems.ts').OverlayItem[];
+  /** Keeps the view while the plan is away (3D). */
+  viewMemory: React.RefObject<PlanView | null>;
 }
+
+/** 100 % zoom, px per metre: the same picture whatever the model's extent, the level or the way back from 3D. */
+const PX_PER_M_100 = 30;
 
 type CanvasAction = EditorAction | TransformAction;
 
@@ -92,7 +97,7 @@ export interface CanvasHandle {
   getScale: () => number;
 }
 
-export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, viewBox, activeFilter, activeDiscipline, overlayItems }, ref) {
+export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, viewBox, activeFilter, activeDiscipline, overlayItems, viewMemory }, ref) {
   const state = useCoreEditorState();
   const globalDispatch = useEditorDispatch();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -100,14 +105,19 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
   // UI scale correction: SVG-units-per-pixel at scale=1.
   const uiScaleRef = useRef(1);
-  if (viewBox && containerRef.current) {
+  const measureUiScale = useCallback(() => {
+    if (!viewBox || !containerRef.current) return;
     const cw = containerRef.current.clientWidth;
     const ch = containerRef.current.clientHeight;
     if (cw > 0 && ch > 0) {
       const svgToPixel = Math.min(cw / viewBox.w, ch / viewBox.h);
       uiScaleRef.current = svgToPixel / 15;
     }
-  }
+  }, [viewBox]);
+  measureUiScale();
+  // The container has a size only after the first render: draw again with it
+  const [, setMounted] = useState(false);
+  useLayoutEffect(() => { measureUiScale(); setMounted(true); }, [measureUiScale]);
   const uiScale = uiScaleRef.current;
 
   // ────── TRANSFORM (ref-based, pan bypasses React) ──────
@@ -120,19 +130,23 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   }, [underlayStore]);
   const {
     transformRef, updateTransform,
-    applyZoomBy, applyZoomToFit, applyZoomToPercent, applyZoomToBBox,
+    applyZoomBy, applyZoomToFit, applyZoomToScale, applyZoomToBBox,
     subscribeTransform,
   } = useCanvasTransform({
     svgRef, containerRef, viewBox, currentLevel: state.currentLevel,
     contentBounds, getUnderlayBounds, userEdited: state.lastMutation !== null,
+    memory: viewMemory, project: state.modelName,
   });
+  const upm = unitsPerMetreOf(getProjectUnits(state));
+  const applyZoomToPercent = useCallback(
+    (percent: number) => applyZoomToScale(percent / 100 * PX_PER_M_100 / (15 * uiScaleRef.current * upm)), [applyZoomToScale, upm]);
 
   const getCanvasScale = useCallback(() => transformRef.current.scale * uiScaleRef.current, [transformRef]);
 
   useImperativeHandle(ref, () => ({
     zoomToFit: applyZoomToFit,
-    getScale: () => transformRef.current.scale,
-  }), [applyZoomToFit, transformRef]);
+    getScale: () => transformRef.current.scale * uiScaleRef.current * 15 * upm / PX_PER_M_100,
+  }), [applyZoomToFit, transformRef, upm]);
 
   // ────── LOCAL SNAP STATE ──────
   const [activeSnap, setActiveSnap] = useState<SnapResult | null>(null);
@@ -305,7 +319,6 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   const touchRef = useRef(nextTouch);
 
   // Drafting detail and pen widths follow the zoom (planDetail.ts)
-  const upm = unitsPerMetreOf(getProjectUnits(state));
   useEffect(() => {
     const apply = () => {
       if (svgRef.current) applyPlanDetail(svgRef.current, transformRef.current.scale * uiScaleRef.current * 15, upm);

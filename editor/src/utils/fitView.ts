@@ -67,6 +67,13 @@ export function keepInPlace(t: ViewTransform, from: Box, to: Box, size: Size): V
   };
 }
 
+/** Does any of `content` (SVG units) show on the canvas? */
+export function boxInView(content: Box, t: ViewTransform, viewBox: Box, size: Size): boolean {
+  const { s, ox, oy } = viewBoxMapping(viewBox, size);
+  const x = t.x + t.scale * (ox + (content.x - viewBox.x) * s), y = t.y + t.scale * (oy + (content.y - viewBox.y) * s);
+  return x < size.w && y < size.h && x + content.w * s * t.scale > 0 && y + content.h * s * t.scale > 0;
+}
+
 /** Smallest box around both. */
 export function unionBox(a: Box | null, b: Box | null): Box | null {
   if (!a || !b) return a ?? b;
@@ -80,17 +87,20 @@ export function sameBox(a: Box, b: Box): boolean {
 
 /**
  * When to fit the plan automatically:
- *  - a level is shown for the first time in this canvas (project open, floor
- *    switch, back from 3D) — always;
+ *  - the plan is shown for the first time (project open);
+ *  - the floor is switched, unless the new one is empty (a level just added) or
+ *    the user has zoomed or drawn and it is in view: then it keeps the view, so
+ *    the floors line up;
  *  - an empty level gets its first content (e.g. the AI builds into a blank
  *    project) — only if the user hasn't panned/zoomed or edited since.
  * Never otherwise, so the view doesn't jump under the user.
  */
 export function shouldAutoFit(
   prev: { level: string | null; hadContent: boolean },
-  next: { level: string; hasContent: boolean; userMoved: boolean; userEdited: boolean },
+  next: { level: string; hasContent: boolean; userMoved: boolean; userEdited: boolean; inView: () => boolean },
 ): boolean {
-  if (next.level !== prev.level) return true;
+  if (prev.level === null) return true;
+  if (next.level !== prev.level) return next.hasContent && !((next.userMoved || next.userEdited) && next.inView());
   return next.hasContent && !prev.hadContent && !next.userMoved && !next.userEdited;
 }
 

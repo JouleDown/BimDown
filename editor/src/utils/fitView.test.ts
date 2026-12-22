@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitTransform, insetsFromRects, keepInPlace, shouldAutoFit, unionBox, type Box, type Size } from './fitView.ts';
+import { boxInView, fitTransform, insetsFromRects, keepInPlace, shouldAutoFit, unionBox, type Box, type Size } from './fitView.ts';
 import type { ViewTransform } from '../state/editorTypes.ts';
 
 /** Screen position (container px) of an SVG point: viewBox `meet` mapping, then the canvas transform. */
@@ -66,20 +66,32 @@ describe('keepInPlace', () => {
   });
 });
 
+it('boxInView: some of the content is on the canvas', () => {
+  const vb: Box = { x: 0, y: -10, w: 10, h: 10 }, size = { w: 100, h: 100 };
+  const t = { x: 0, y: 0, scale: 1 };
+  expect(boxInView({ x: 8, y: -4, w: 9, h: 2 }, t, vb, size)).toBe(true);
+  expect(boxInView({ x: 12, y: -4, w: 9, h: 2 }, t, vb, size)).toBe(false);
+  expect(boxInView({ x: 12, y: -4, w: 9, h: 2 }, { ...t, scale: 0.5 }, vb, size)).toBe(true);
+});
+
 describe('shouldAutoFit', () => {
-  const idle = { userMoved: false, userEdited: false };
-  it('fits when a level is first shown, even after the user moved', () => {
+  const idle = { userMoved: false, userEdited: false, inView: () => true };
+  it('fits when the plan is first shown and on a floor switch, but keeps a view the user set', () => {
     expect(shouldAutoFit({ level: null, hadContent: false }, { level: 'lv-1', hasContent: true, ...idle })).toBe(true);
-    expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-2', hasContent: true, userMoved: true, userEdited: true })).toBe(true);
+    expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-2', hasContent: true, ...idle })).toBe(true);
+    expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-2', hasContent: true, ...idle, userMoved: true })).toBe(false);
+    expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-2', hasContent: true, userMoved: true, userEdited: true, inView: () => false })).toBe(true);
+    // A level just added
+    expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-2', hasContent: false, ...idle })).toBe(false);
   });
   it('fits once when an empty level gets content from outside', () => {
     expect(shouldAutoFit({ level: 'lv-1', hadContent: false }, { level: 'lv-1', hasContent: true, ...idle })).toBe(true);
     expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-1', hasContent: true, ...idle })).toBe(false);
   });
   it("doesn't fight the user", () => {
-    expect(shouldAutoFit({ level: 'lv-1', hadContent: false }, { level: 'lv-1', hasContent: true, userMoved: true, userEdited: false })).toBe(false);
+    expect(shouldAutoFit({ level: 'lv-1', hadContent: false }, { level: 'lv-1', hasContent: true, ...idle, userMoved: true })).toBe(false);
     // Drawing the first wall in an empty project
-    expect(shouldAutoFit({ level: 'lv-1', hadContent: false }, { level: 'lv-1', hasContent: true, userMoved: false, userEdited: true })).toBe(false);
+    expect(shouldAutoFit({ level: 'lv-1', hadContent: false }, { level: 'lv-1', hasContent: true, ...idle, userEdited: true })).toBe(false);
   });
 });
 

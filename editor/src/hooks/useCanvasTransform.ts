@@ -1,6 +1,9 @@
 import { useRef, useCallback, useLayoutEffect, useState } from 'react';
 import type { ViewTransform } from '../state/editorTypes.ts';
-import { MAX_SCALE, MIN_SCALE, fitTransform, keepInPlace, measureOverlayInsets, sameBox, shouldAutoFit, unionBox, type Box } from '../utils/fitView.ts';
+import { MAX_SCALE, MIN_SCALE, boxInView, fitTransform, keepInPlace, measureOverlayInsets, sameBox, shouldAutoFit, unionBox, type Box } from '../utils/fitView.ts';
+
+/** The plan's view while the plan is not on screen (3D). */
+export interface PlanView { project: string; level: string | null; hadContent: boolean; viewBox: Box; size: { w: number; h: number }; transform: ViewTransform; userMoved: boolean }
 
 export type TransformUpdater = ViewTransform | ((prev: ViewTransform) => ViewTransform);
 
@@ -15,6 +18,9 @@ interface UseCanvasTransformOptions {
   getUnderlayBounds?: () => Box | null;
   /** The user has edited this level (drawing the first wall must not refit the view) */
   userEdited: boolean;
+  /** Where the view is kept while the canvas is away, and whose it is. */
+  memory: React.RefObject<PlanView | null>;
+  project: string;
 }
 
 /**
@@ -22,7 +28,7 @@ interface UseCanvasTransformOptions {
  * Pan updates bypass React entirely — only scale changes trigger re-renders
  * for overlays that need scale-dependent stroke widths.
  */
-export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel, contentBounds, getUnderlayBounds, userEdited }: UseCanvasTransformOptions) {
+export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel, contentBounds, getUnderlayBounds, userEdited, memory, project }: UseCanvasTransformOptions) {
   const transformRef = useRef<ViewTransform>({ x: 0, y: 0, scale: 1 });
   // Set by any user pan/zoom; auto-fit leaves the view alone after that
   const userMovedRef = useRef(false);
@@ -88,21 +94,45 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
   const fitStateRef = useRef<{ level: string | null; hadContent: boolean }>({ level: null, hadContent: false });
   const prevViewBoxRef = useRef<Box | null>(null);
   const hasContent = contentBounds !== null;
+  // Back from 3D: go on from the view that was left
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  useLayoutEffect(() => {
+    const el = containerRef.current, m = memory.current;
+    if (el && m && m.project === projectRef.current && m.size.w === el.clientWidth && m.size.h === el.clientHeight) {
+      fitStateRef.current = { level: m.level, hadContent: m.hadContent };
+      prevViewBoxRef.current = m.viewBox;
+      userMovedRef.current = m.userMoved;
+      setTransform(m.transform);
+    }
+    return () => {
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- still set here, and may have been empty on mount
+      const el = containerRef.current;
+      if (!el || !prevViewBoxRef.current || !el.clientWidth) return;
+      memory.current = {
+        project: projectRef.current, ...fitStateRef.current, viewBox: prevViewBoxRef.current,
+        size: { w: el.clientWidth, h: el.clientHeight }, transform: transformRef.current, userMoved: userMovedRef.current,
+      };
+    };
+  }, [containerRef, memory, setTransform]);
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el || !viewBox) return;
     const prevViewBox = prevViewBoxRef.current;
     prevViewBoxRef.current = viewBox;
-    const levelChanged = fitStateRef.current.level !== currentLevel;
-    if (levelChanged) userMovedRef.current = false;
-    const fit = shouldAutoFit(fitStateRef.current, { level: currentLevel, hasContent, userMoved: userMovedRef.current, userEdited });
+    const size = { w: el.clientWidth, h: el.clientHeight };
+    const fit = shouldAutoFit(fitStateRef.current, {
+      level: currentLevel, hasContent, userMoved: userMovedRef.current, userEdited,
+      inView: () => !contentBounds || !prevViewBox || boxInView(contentBounds, transformRef.current, prevViewBox, size),
+    });
     fitStateRef.current = { level: currentLevel, hadContent: hasContent };
     if (fit) {
+      userMovedRef.current = false;
       fitView(false);
     } else if (prevViewBox && !sameBox(prevViewBox, viewBox)) {
-      setTransform(keepInPlace(transformRef.current, prevViewBox, viewBox, { w: el.clientWidth, h: el.clientHeight }));
+      setTransform(keepInPlace(transformRef.current, prevViewBox, viewBox, size));
     }
-  }, [viewBox, currentLevel, hasContent, userEdited, containerRef, fitView, setTransform]);
+  }, [viewBox, currentLevel, hasContent, contentBounds, userEdited, containerRef, fitView, setTransform]);
 
   // ────── ZOOM FUNCTIONS ──────
 
@@ -123,8 +153,8 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
 
   const applyZoomToFit = useCallback((animated = true) => fitView(animated), [fitView]);
 
-  const applyZoomToPercent = useCallback((percent: number) => {
-    updateTransform(prev => ({ ...prev, scale: percent / 100 }));
+  const applyZoomToScale = useCallback((scale: number) => {
+    updateTransform(prev => ({ ...prev, scale }));
   }, [updateTransform]);
 
   const applyZoomToBBox = useCallback((minX: number, minY: number, maxX: number, maxY: number) => {
@@ -157,7 +187,7 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     updateTransform,
     applyZoomBy,
     applyZoomToFit,
-    applyZoomToPercent,
+    applyZoomToScale,
     applyZoomToBBox,
     subscribeTransform,
   };

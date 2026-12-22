@@ -14,6 +14,7 @@ import type { DataSource } from '../utils/dataSource.ts';
 import { saveQueue } from '../utils/saveQueue.ts';
 import SaveNotice from './SaveNotice.tsx';
 import LeftPanel from './LeftPanel.tsx';
+import type { PlanView } from '../hooks/useCanvasTransform.ts';
 import Canvas from './Canvas.tsx';
 import type { CanvasHandle } from './Canvas.tsx';
 import FloatingToolbar from './FloatingToolbar.tsx';
@@ -411,6 +412,7 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
 
   // Canvas ref for view toolbar integration
   const canvasRef = useRef<CanvasHandle>(null);
+  const planViewRef = useRef<PlanView | null>(null);
   const [canvasScale, setCanvasScale] = useState(1);
   const handleZoomToFit2D = useCallback(() => canvasRef.current?.zoomToFit(), []);
   const handleZoomToFit3D = useCallback(() => window.dispatchEvent(new Event('zoom-to-fit-3d')), []);
@@ -467,6 +469,7 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
             viewBox={viewBox}
             activeFilter={state.activeFilter}
             activeDiscipline={activeDiscipline}
+            viewMemory={planViewRef}
           />
         )}
         {/* Elevation / section pane docked over the right of the canvas */}
