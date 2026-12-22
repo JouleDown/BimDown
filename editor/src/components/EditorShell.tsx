@@ -520,7 +520,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
           <div data-testid="selection-bar" data-bar className={cn('absolute left-1/2 top-[60px] z-30 -translate-x-1/2',
             'compact:top-[var(--bars-top)] compact:left-[calc(var(--bars-left)+52px)] compact:max-w-[calc(100%-var(--bars-left)-64px)] compact:translate-x-0 compact:overflow-x-auto compact:rounded-lg compact:[scrollbar-width:none]')}>{selectionContent}</div>
         )}
-        <div className={docked ? 'dock' : 'contents'}>
+        <div className={docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents'}>
           {!(tight && hasStarted(state)) && <DrawingHints />}
           <UnderlayHint />
           <ModifyHost covered={showSheets} />
