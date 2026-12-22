@@ -41,6 +41,18 @@ export function UnderlayProvider({ children }: { children: ReactNode }) {
     };
   }, [store]);
 
+  // Edits become undo steps of the editor's history; undo / redo come back here.
+  useEffect(() => {
+    store.setOnEdit((edit, mergeKey) => dispatch({ type: 'RECORD_UNDERLAY_EDIT', edit, mergeKey }));
+    return () => store.setOnEdit(null);
+  }, [store, dispatch]);
+  const replay = state.underlayReplay;
+  const replayedSeq = useRef(replay?.seq ?? 0);
+  useEffect(() => {
+    for (const edit of replay?.edits ?? []) if (edit.seq > replayedSeq.current) store.replay(edit);
+    replayedSeq.current = replay?.seq ?? 0;
+  }, [store, replay]);
+
   useEffect(() => { store.setLevel(state.currentLevel); }, [store, state.currentLevel]);
   const unit = getProjectUnits(state);
   useEffect(() => { store.setUnit(unit); }, [store, unit]);

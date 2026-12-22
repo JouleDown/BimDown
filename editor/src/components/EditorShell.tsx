@@ -8,7 +8,7 @@ import { persistDocument, persistLevels, persistGrids, persistGlobalLayer, persi
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { csvHeadersForTable } from '../model/tableRegistry.ts';
 import { gridsToElements, elementsToGrids } from '../utils/gridBridge.ts';
-import { isLoadedLevels } from '../utils/loader.ts';
+import { isLoadedLevels, loadTypeCatalog } from '../utils/loader.ts';
 import { useDataSource } from '../utils/DataSourceContext.tsx';
 import LeftPanel from './LeftPanel.tsx';
 import Canvas from './Canvas.tsx';
@@ -355,11 +355,21 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
   useEffect(() => {
     const types = state.project?.types;
     if (types === prevTypesRef.current) return;
-    const hadTypes = prevTypesRef.current !== undefined;
+    const before = prevTypesRef.current;
     prevTypesRef.current = types;
-    if (!types || !hadTypes || !types.saved || types.fromDisk || state.readonly) return;
-    persistTypes(types, ds).catch(err => console.error('Persist types failed:', err));
-  }, [state.project?.types, state.readonly, ds]);
+    if (!types || !before || !types.saved || types.fromDisk || state.readonly) return;
+    const save = async () => {
+      // The starter catalog's first save: type files written meanwhile (an AI
+      // run) win, the starter types they lack are added.
+      const disk = before.saved ? null : await loadTypeCatalog(ds);
+      if (!disk?.fromDisk) return persistTypes(types, ds);
+      const ids = new Set(disk.types.map(t => t.id));
+      const merged = { types: [...disk.types, ...types.types.filter(t => !ids.has(t.id))], saved: true, fromDisk: true };
+      dispatch({ type: 'SET_TYPES', types: merged });
+      await persistTypes(merged, ds);
+    };
+    save().catch(err => console.error('Persist types failed:', err));
+  }, [state.project?.types, state.readonly, ds, dispatch]);
 
   // Persist saved section views after a user edit (UPDATE_SECTIONS with persist).
   const sectionsSaveSeq = state.views.sectionsSaveSeq;

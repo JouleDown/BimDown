@@ -5,7 +5,7 @@ import { emptyHistory, pushCommand, applyUndo, applyRedo, createCommand } from '
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
 import { toElementId, toSelectionId } from '../model/ids.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
-import { globalHosts } from '../model/globalHosts.ts';
+import { globalHosts, parseLevelLayers } from '../model/globalHosts.ts';
 import { arcLength } from '../geometry/arc.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
 import { isVerticalSpanTable, lineWidthAttrForTable, pointSizeAttrsForTable } from '../model/tableRegistry.ts';
@@ -13,9 +13,13 @@ import { collectMepBranch, isMepLineTable } from '../model/mepTopology.ts';
 import { bondEndpoints } from '../model/bondEndpoints.ts';
 import { externalNodeRefs } from '../mep/externalRefs.ts';
 import { parsePortRef } from '../utils/portRef.ts';
-import { serializeToGeoJson, groupByLayer, cleanNumber } from '../model/serialize.ts';
-import type { EditCommand, LevelSnapshot } from '../model/history.ts';
-import { parseLayer } from '../model/parse.ts';
+import { serializeToGeoJson, cleanNumber } from '../model/serialize.ts';
+import { currentFloor } from './liveProject.ts';
+import type { EditCommand, LevelSnapshot, UnderlayEdit } from '../model/history.ts';
+import { parseLayer, seatHosted } from '../model/parse.ts';
+import { createDocument, type DocumentState } from '../model/document.ts';
+import { gridsToElements } from '../utils/gridBridge.ts';
+import { TABLE_TO_DISCIPLINE } from '../types.ts';
 import type { LayerData } from '../types.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { portRefTargetsHost } from '../utils/portRef.ts';
@@ -253,7 +257,7 @@ function cleanupOrphanMepNodes(
 const MUTATION_ACTIONS: Set<string> = new Set([
   'CREATE_ELEMENT', 'CREATE_ELEMENTS', 'DELETE_ELEMENTS', 'MOVE_ELEMENTS', 'RESIZE_ELEMENT',
   'UPDATE_ATTRS', 'UPDATE_ATTRS_MANY', 'COMMIT_PREVIEW', 'CANCEL_PREVIEW', 'DUPLICATE_ELEMENTS', 'APPLY_PATCH',
-  'UNDO', 'REDO', 'ADD_LEVEL', 'REMOVE_LEVEL', 'RENAME_LEVEL',
+  'UNDO', 'REDO', 'RECORD_UNDERLAY_EDIT', 'ADD_LEVEL', 'REMOVE_LEVEL', 'RENAME_LEVEL',
   'UPDATE_TYPES', 'SET_ELEMENT_TYPE',
   'DUPLICATE_LEVEL', 'COPY_TO_LEVELS', 'APPLY_LEVEL_EDITS', 'START_GROUP_EDIT', 'FINISH_GROUP_EDIT', 'CANCEL_GROUP_EDIT',
 ]);
@@ -443,7 +447,14 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
 
       if (keepLevel) {
         currentLevel = state.currentLevel;
-        visibleLayers = state.visibleLayers;
+        visibleLayers = new Set(state.visibleLayers);
+        // Layers that came with the reload show (as in UPDATE_LAYER)
+        for (const [id, floor] of project.floors) {
+          const had = new Set(state.project?.floors.get(id)?.layers.map(l => l.tableName));
+          for (const l of floor.layers) {
+            if (!had.has(l.tableName) && !HIDDEN_BY_DEFAULT.has(l.tableName)) visibleLayers.add(`${l.discipline}/${l.tableName}`);
+          }
+        }
         activeDiscipline = state.activeDiscipline;
       } else if (project.floors.size > 0) {
         const startId = pickStartLevel(project) || project.levels.find(l => project.floors.has(l.id))?.id;
@@ -468,7 +479,19 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       if (state.floor3DMode === 'all') addAllFloorLayers(visibleLayers, project.floors);
 
       const views = model === state.modelName ? state.views : initialViewsState;
-      const loaded = { ...state, modelName: model, project, grids, loading: false, currentLevel, visibleLayers, activeDiscipline, views };
+      // The open document follows the reload: left as it was, its next save (or
+      // the switch to 3D) would put old elements and grids back over the new ones.
+      const open = state.document && keepLevel && state.document.levelId === currentLevel;
+      const document: DocumentState | null = open
+        ? createDocument(currentLevel, [...parseLevelLayers(project, project.floors.get(currentLevel)?.layers ?? []), ...gridsToElements(grids)])
+        : null;
+      const drawingAttrs = state.drawingTarget
+        ? reresolveTypeAttrs(state.drawingTarget.tableName, state.drawingAttrs, state.project?.types, project.types)
+        : state.drawingAttrs;
+      const loaded = {
+        ...state, modelName: model, project, grids, loading: false, currentLevel, visibleLayers, activeDiscipline, views, drawingAttrs,
+        document, documentVersion: open ? state.documentVersion + 1 : state.documentVersion,
+      };
       // First load of a model picks its view; reloads keep the current one
       if (state.project && model === state.modelName) return loaded;
       return applyViewMode(loaded, action.viewMode ?? startViewMode(project, state.viewModePref ?? null));
@@ -477,8 +500,19 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'SET_LOADING':
       return { ...state, loading: action.loading };
 
-    case 'UPDATE_GRIDS':
-      return { ...state, grids: action.grids };
+    case 'UPDATE_GRIDS': {
+      if (!action.external) return { ...state, grids: action.grids };
+      const visibleLayers = action.grids.length > 0 ? new Set([...state.visibleLayers, 'reference/grid']) : state.visibleLayers;
+      if (!state.document) return { ...state, grids: action.grids, visibleLayers };
+      const elements = [...state.document.elements.values()].filter(e => e.tableName !== 'grid');
+      return {
+        ...state,
+        grids: action.grids,
+        visibleLayers,
+        document: createDocument(state.document.levelId, [...elements, ...gridsToElements(action.grids)]),
+        documentVersion: state.documentVersion + 1,
+      };
+    }
 
     case 'UPDATE_MEP_SYSTEMS': {
       if (!state.project) return state;
@@ -1396,11 +1430,27 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       };
     }
 
+    case 'RECORD_UNDERLAY_EDIT': {
+      const { edit, mergeKey } = action;
+      const top = state.history.undoStack.at(-1);
+      const merged = mergeKey && top?.underlay && top.mergeKey === mergeKey ? top.underlay : null;
+      const history = merged ? { ...state.history, undoStack: state.history.undoStack.slice(0, -1) } : state.history;
+      const underlay = merged ? { before: merged.before, after: edit.after } : edit;
+      return { ...state, history: pushCommand(history, { ...createCommand('Edit underlay', new Map(), new Map()), underlay, mergeKey }) };
+    }
+
     case 'UNDO': {
       if (state.history.undoStack.length === 0) return state;
       const cmd = state.history.undoStack[state.history.undoStack.length - 1];
       if (cmd.level) return undoLevelCommand(state, cmd);
       if (cmd.multi) return undoMulti(state, cmd, openLevel);
+      if (cmd.underlay) {
+        return {
+          ...state,
+          history: { undoStack: state.history.undoStack.slice(0, -1), redoStack: [...state.history.redoStack, cmd] },
+          underlayReplay: queueUnderlayReplay(state, { before: cmd.underlay.after, after: cmd.underlay.before }),
+        };
+      }
       if (!state.document) return state;
       const result = applyUndo(state.history, state.document.elements);
       if (!result) return state;
@@ -1422,6 +1472,13 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const cmd = state.history.redoStack[state.history.redoStack.length - 1];
       if (cmd.level) return redoLevelCommand(state, cmd);
       if (cmd.multi) return redoMulti(state, cmd, openLevel);
+      if (cmd.underlay) {
+        return {
+          ...state,
+          history: { undoStack: [...state.history.undoStack, cmd], redoStack: state.history.redoStack.slice(0, -1) },
+          underlayReplay: queueUnderlayReplay(state, cmd.underlay),
+        };
+      }
       if (!state.document) return state;
       const result = applyRedo(state.history, state.document.elements);
       if (!result) return state;
@@ -1477,30 +1534,32 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     }
 
     case 'EXTERNAL_LAYER_UPDATE': {
-      if (!state.document) return state;
-      // Only merge into document if the update is for the currently viewed level
-      if (action.levelId !== state.document.levelId) return state;
-
-      const incomingById = new Map(action.elements.map(el => [el.id, el]));
-      // Determine which layers are being updated (by discipline/tableName)
-      const incomingLayerKeys = new Set(action.elements.map(el => `${el.discipline}/${el.tableName}`));
-
-      const next = new Map(state.document.elements);
-      // Remove elements from the affected layers that are no longer present
-      for (const [id, el] of next) {
-        const key = `${el.discipline}/${el.tableName}`;
-        if (incomingLayerKeys.has(key) && !incomingById.has(id)) {
-          next.delete(id);
+      if (!state.project) return state;
+      const { levelId, tableName, layer } = action;
+      let base = state;
+      if (layer) base = editorReducer(state, { type: 'UPDATE_LAYER', levelId, layer });
+      else {
+        const floor = state.project.floors.get(levelId);
+        if (floor) {
+          const floors = new Map(state.project.floors);
+          floors.set(levelId, { ...floor, layers: floor.layers.filter(l => l.tableName !== tableName) });
+          base = { ...state, project: { ...state.project, floors } };
         }
       }
-      // Add/replace with incoming elements
-      for (const el of action.elements) {
-        next.set(el.id, el);
-      }
+      // Only merge into document if the update is for the currently viewed level
+      if (!state.document || levelId !== state.document.levelId) return base;
+
+      const key = `${TABLE_TO_DISCIPLINE[tableName]}/${tableName}`;
+      // Hosted elements are copied: seatHosted moves them onto the walls as they are now
+      const elements = [...state.document.elements.values()]
+        .filter(el => `${el.discipline}/${el.tableName}` !== key)
+        .map(el => (el.hostId ? { ...el } : el));
+      if (layer) elements.push(...parseLayer(layer));
+      seatHosted(elements, globalHosts(base.project));
 
       return {
-        ...state,
-        document: { ...state.document, elements: next },
+        ...base,
+        document: createDocument(levelId, elements),
         documentVersion: state.documentVersion + 1,
         // Don't set lastMutation — this is not a user edit, should not trigger auto-persist
       };
@@ -1689,20 +1748,6 @@ function expandGroupSelection(state: EditorState, ids: string[]): string[] {
 
 // ─── Level commands (undoable add / remove / rename) ─────────────────────────
 
-/** The level's content as a FloorData; for the open level, from the live document. */
-function currentFloor(state: EditorState, levelId: string): import('../types.ts').FloorData | null {
-  const floor = state.project?.floors.get(levelId) ?? null;
-  const doc = state.document;
-  if (!doc || doc.levelId !== levelId) return floor;
-  const levelName = state.project?.levels.find(l => l.id === levelId)?.name || levelId;
-  const layers: LayerData[] = [];
-  for (const [key, els] of groupByLayer([...doc.elements.values()].filter(e => e.tableName !== 'grid'))) {
-    const [discipline, tableName] = key.split('/');
-    layers.push({ tableName, discipline, geojsonContent: serializeToGeoJson(els), csvRows: new Map(els.map(e => [e.id, e.attrs])) });
-  }
-  return { levelId, levelName, layers };
-}
-
 /** Put the project's levels (and the affected floor) into `snap`'s shape. */
 function applyLevelSnapshot(state: EditorState, snap: LevelSnapshot): EditorState {
   if (!state.project) return state;
@@ -1758,6 +1803,12 @@ function redoLevelCommand(state: EditorState, cmd: EditCommand): EditorState {
     ...next,
     history: { undoStack: [...state.history.undoStack, undoCmd], redoStack: state.history.redoStack.slice(0, -1) },
   };
+}
+
+/** Several undos can land before the store reads them: queue, don't overwrite. */
+function queueUnderlayReplay(state: EditorState, edit: UnderlayEdit): EditorState['underlayReplay'] {
+  const seq = (state.underlayReplay?.seq ?? 0) + 1;
+  return { seq, edits: [...(state.underlayReplay?.edits ?? []).slice(-99), { ...edit, seq }] };
 }
 
 /** A module's `autoFillOnPlace` defaults for the next placement of `tableName`. */

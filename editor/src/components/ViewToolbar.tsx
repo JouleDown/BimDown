@@ -43,7 +43,7 @@ export default function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
       {/* 2D-only: scale display */}
       {viewMode === '2d' && scale != null && (
         <span className="px-1 text-[10px] tabular-nums text-muted-foreground phone:hidden">
-          {(scale * 100).toFixed(0)}%
+          {(scale * 100).toFixed(scale < 0.01 ? 1 : 0)}%
         </span>
       )}
 

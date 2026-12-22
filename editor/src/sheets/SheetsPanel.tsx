@@ -82,6 +82,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   const [confirmDelete, setConfirmDelete] = useState<SheetDef | null>(null);
   const [busy, setBusy] = useState<'pdf' | 'dxf' | null>(null);
   const [error, setError] = useState('');
+  const [exported, setExported] = useState('');
 
   // Model drawings are cached per model state, not per sheet edit: moving a viewport never re-renders it
   const drawings = useMemo(() => project && new SheetDrawings({ project, grids: state.grids, lang, date: new Date() }),
@@ -151,14 +152,15 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
     if (!project || !drawings) return;
     setBusy(kind);
     setError('');
+    setExported('');
     try {
       const name = project.metadata.project_name || state.modelName || 'project';
       const opts = { grids: state.grids, lang, drawings };
-      if (kind === 'pdf') await exportSheetSetPdf(project, name, opts);
-      else await exportSheetSetDxf(project, name, opts);
+      const file = kind === 'pdf' ? await exportSheetSetPdf(project, name, opts) : await exportSheetSetDxf(project, name, opts);
+      if (file) setExported(file);
     } catch (err) {
       console.error('Sheet export failed:', err);
-      setError(t('sheets.exportFailed'));
+      setError(`${t('sheets.exportFailed')}: ${(err as Error)?.message || String(err)}`);
     } finally {
       setBusy(null);
     }
@@ -202,6 +204,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
         )}
         {readonly && <span className="text-[10px] text-muted-foreground">{t('sheets.readonly')}</span>}
         <div className="ml-auto flex items-center gap-1">
+          {exported && <span className="text-[10px] text-muted-foreground" role="status" data-testid="sheets-exported">{t('sheets.exported', { file: exported })}</span>}
           {error && <span className="text-[10px] text-destructive">{error}</span>}
           <button className={BTN} disabled={!set.sheets.length || !!busy} onClick={() => runExport('pdf')} data-testid="sheets-export-pdf">
             {busy === 'pdf' ? t('sheets.exporting') : t('sheets.exportPdf')}

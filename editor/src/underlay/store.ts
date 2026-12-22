@@ -7,11 +7,12 @@ import type { Point } from '../model/elements.ts';
 import type { DataSource } from '../utils/dataSource.ts';
 import { fetchBinaryFile } from '../utils/dataSource.ts';
 import type { ProjectUnit } from '../types.ts';
+import type { UnderlayEdit } from '../model/history.ts';
 import type { TypedInput } from '../state/editorTypes.ts';
 import type { ExternalSnapTarget } from '../utils/snap.ts';
 import { IMAGE_MIME, MAX_UNDERLAY_BYTES, UNDERLAY_CSV, underlayKind, type Underlay, type UnderlayKind } from './types.ts';
 import { nextUnderlayId, parseUnderlayCsv, serializeUnderlayCsv, underlayFileName } from './csv.ts';
-import { calibrate, localToWorld, moveBy, placeInView, rotateAbout, sweepDeg, type Bounds } from './transform.ts';
+import { calibrate, localToWorld, moveBy, placeInView, rotateAbout, sweepDeg, worldBounds, type Bounds, type Placement } from './transform.ts';
 import type { DxfDrawing } from './dxf.ts';
 import { dxfUnitToMeters } from './dxfUnits.ts';
 import { SegmentIndex } from './snapIndex.ts';
@@ -105,6 +106,13 @@ export class UnderlayStore {
   private unit: ProjectUnit = 'm';
   /** Visible plan rectangle, supplied by the 2D canvas (for placing imports). */
   private viewport: (() => Bounds | null) | null = null;
+  /** Zoom to fit on the 2D canvas (after a rescale). */
+  private fitView: (() => void) | null = null;
+  private onEdit: ((edit: UnderlayEdit, mergeKey?: string) => void) | null = null;
+  /** Rows and files deleted this session, for undo; their ids and names stay taken. */
+  private readonly deletedRows = new Map<string, Underlay>();
+  private readonly deletedFiles = new Map<string, ArrayBuffer>();
+  private fileOps: Promise<void> = Promise.resolve();
 
   constructor(ds: DataSource, isReadonly = false) {
     this.ds = ds;
@@ -133,8 +141,30 @@ export class UnderlayStore {
     this.unit = unit;
   }
 
-  setViewport(fn: (() => Bounds | null) | null) {
+  setViewport(fn: (() => Bounds | null) | null, fitView: (() => void) | null = null) {
     this.viewport = fn;
+    this.fitView = fitView;
+  }
+
+  /** Told of every scale / move / rotate / delete, to record an undo step. */
+  setOnEdit(fn: ((edit: UnderlayEdit, mergeKey?: string) => void) | null) {
+    this.onEdit = fn;
+  }
+
+  /** Plan extent of the current level's visible underlays (Zoom to Fit). */
+  visibleBounds(): Bounds | null {
+    let out: Bounds | null = null;
+    for (const u of this.snap.underlays) {
+      const asset = u.levelId === this.levelId && u.visible ? this.snap.assets.get(assetKey(u)) : undefined;
+      const local = asset && localBounds(asset);
+      if (!local) continue;
+      const b = worldBounds(u, local);
+      out = out ? {
+        minX: Math.min(out.minX, b.minX), minY: Math.min(out.minY, b.minY),
+        maxX: Math.max(out.maxX, b.maxX), maxY: Math.max(out.maxY, b.maxY),
+      } : b;
+    }
+    return out;
   }
 
   /** A provider mounted with this store. */
@@ -183,7 +213,7 @@ export class UnderlayStore {
   pruneLevels(levelIds: ReadonlySet<string>) {
     if (this.isReadonly || levelIds.size === 0) return;
     const gone = this.snap.underlays.filter(u => !levelIds.has(u.levelId));
-    for (const u of gone) this.remove(u.id);
+    for (const u of gone) this.drop(u.id);
   }
 
   /** Load assets for the current level's underlays (lazily, once). */
@@ -284,7 +314,8 @@ export class UnderlayStore {
     this.set({ importing: true });
     try {
       const data = await file.arrayBuffer();
-      const taken = new Set(this.snap.underlays.map(u => u.file));
+      const known = [...this.snap.underlays, ...this.deletedRows.values()];
+      const taken = new Set(known.map(u => u.file));
       const path = underlayFileName(file.name, taken);
       const draft = { file: path, page: 1 };
       let asset: AssetState;
@@ -296,7 +327,7 @@ export class UnderlayStore {
       const placement = this.initialPlacement(kind, asset);
       await this.ds.saveBinary!(path, data);
       const u: Underlay = {
-        id: nextUnderlayId(this.snap.underlays),
+        id: nextUnderlayId(known),
         name: file.name.replace(/\.[^.]+$/, ''),
         levelId: this.levelId,
         file: path,
@@ -342,6 +373,14 @@ export class UnderlayStore {
     this.schedulePersist();
   }
 
+  /** Change the placement as an undo step. */
+  private place(id: string, placement: Placement, mergeKey?: string) {
+    const before = this.snap.underlays.find(u => u.id === id);
+    if (!before) return;
+    this.update(id, placement);
+    this.onEdit?.({ before, after: { ...before, ...placement } }, mergeKey);
+  }
+
   /** Set the rotation, turning about the underlay's visual center. */
   setRotation(id: string, deg: number) {
     const u = this.snap.underlays.find(x => x.id === id);
@@ -349,12 +388,30 @@ export class UnderlayStore {
     const b = asset && localBounds(asset);
     if (!u || !b) return;
     const center = localToWorld(u, { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 });
-    this.update(id, rotateAbout(u, center, deg - u.rotation));
+    this.place(id, rotateAbout(u, center, deg - u.rotation), `underlay-rotation:${id}`);
   }
 
   remove(id: string) {
+    const u = this.drop(id);
+    if (u) this.onEdit?.({ before: u, after: null });
+  }
+
+  /** Replay an undone / redone edit (`before` is the state now, `after` the one to go to). */
+  replay({ before, after }: UnderlayEdit) {
+    if (!after) {
+      if (before) this.drop(before.id);
+    } else if (!before) {
+      this.restore(after);
+    } else {
+      const { x, y, rotation, scale } = after;
+      this.update(after.id, { x, y, rotation, scale });
+      if (scale !== before.scale) this.fitView?.();
+    }
+  }
+
+  private drop(id: string): Underlay | undefined {
     const u = this.snap.underlays.find(x => x.id === id);
-    if (!u) return;
+    if (!u) return undefined;
     const underlays = this.snap.underlays.filter(x => x.id !== id);
     this.indexes.delete(id);
     this.set({
@@ -366,10 +423,38 @@ export class UnderlayStore {
     if (this.persistTimer) clearTimeout(this.persistTimer);
     this.persistTimer = null;
     void this.writeCsv();
-    if (!underlays.some(x => x.file === u.file)) {
-      this.bytes.delete(u.file);
-      this.ds.deleteFile?.(u.file).catch(err => console.error('Delete underlay file failed:', err));
-    }
+    this.deletedRows.set(u.id, u);
+    this.queueFileOp(() => this.deleteUnusedFile(u.file));
+    return u;
+  }
+
+  private restore(u: Underlay) {
+    if (this.snap.underlays.some(x => x.id === u.id)) return;
+    this.deletedRows.delete(u.id);
+    this.set({ underlays: [...this.snap.underlays, u], selectedId: u.levelId === this.levelId ? u.id : this.snap.selectedId });
+    this.queueFileOp(async () => {
+      const data = this.deletedFiles.get(u.file);
+      if (data) await this.ds.saveBinary?.(u.file, data);
+      this.deletedFiles.delete(u.file);
+      this.ensureAssets();
+    });
+    this.schedulePersist();
+  }
+
+  /** Deletes and restores of files run one after the other. */
+  private queueFileOp(op: () => Promise<void>) {
+    this.fileOps = this.fileOps.then(op).catch(err => console.error('Underlay file change failed:', err));
+  }
+
+  private async deleteUnusedFile(file: string) {
+    const inUse = () => this.snap.underlays.some(x => x.file === file);
+    if (inUse()) return;
+    const data = this.bytes.get(file) ?? await fetchBinaryFile(this.ds, file);
+    // Unreadable (offline?): an orphan file is better than one undo can't bring back
+    if (!data || inUse()) return;
+    this.deletedFiles.set(file, data);
+    this.bytes.delete(file);
+    await this.ds.deleteFile?.(file);
   }
 
   select(id: string | null) {
@@ -430,7 +515,7 @@ export class UnderlayStore {
       case 'move': {
         if (!mode.base) { this.set({ mode: { ...mode, base: p }, typed: undefined }); return false; }
         this.set({ mode: null, cursor: null, typed: undefined });
-        this.update(u.id, moveBy(u, p.x - mode.base.x, p.y - mode.base.y));
+        this.place(u.id, moveBy(u, p.x - mode.base.x, p.y - mode.base.y));
         return true;
       }
       case 'rotate': {
@@ -441,13 +526,23 @@ export class UnderlayStore {
           return false;
         }
         this.set({ mode: null, cursor: null });
-        this.update(u.id, rotateAbout(u, mode.center, sweepDeg(mode.center, mode.ref, p)));
+        this.place(u.id, rotateAbout(u, mode.center, sweepDeg(mode.center, mode.ref, p)));
         return true;
       }
     }
   }
 
-  /** Apply the pending two-point calibration with the real distance. */
+  /** Longest side of the pending calibration's drawing if the picks are `distance` apart (project units). */
+  calibratedSize(distance: number): number | null {
+    const cal = this.snap.calibration;
+    const u = cal && this.snap.underlays.find(x => x.id === cal.id);
+    const asset = u && this.snap.assets.get(assetKey(u));
+    const b = asset && localBounds(asset);
+    const next = cal && u && calibrate(u, cal.p1, cal.p2, distance);
+    return b && next ? Math.max(b.maxX - b.minX, b.maxY - b.minY) * next.scale : null;
+  }
+
+  /** Apply the pending two-point calibration with the real distance (project units), and show the result. */
   applyCalibration(distance: number): boolean {
     const cal = this.snap.calibration;
     const u = cal && this.snap.underlays.find(x => x.id === cal.id);
@@ -455,7 +550,8 @@ export class UnderlayStore {
     const next = calibrate(u, cal.p1, cal.p2, distance);
     if (!next) return false;
     this.set({ calibration: null });
-    this.update(u.id, next);
+    this.place(u.id, next);
+    this.fitView?.();
     return true;
   }
 

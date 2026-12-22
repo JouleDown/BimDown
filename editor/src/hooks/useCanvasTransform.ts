@@ -1,6 +1,6 @@
 import { useRef, useCallback, useLayoutEffect, useState } from 'react';
 import type { ViewTransform } from '../state/editorTypes.ts';
-import { fitTransform, keepInPlace, measureOverlayInsets, sameBox, shouldAutoFit, type Box } from '../utils/fitView.ts';
+import { MAX_SCALE, MIN_SCALE, fitTransform, keepInPlace, measureOverlayInsets, sameBox, shouldAutoFit, unionBox, type Box } from '../utils/fitView.ts';
 
 export type TransformUpdater = ViewTransform | ((prev: ViewTransform) => ViewTransform);
 
@@ -11,6 +11,8 @@ interface UseCanvasTransformOptions {
   currentLevel: string;
   /** Current level's content extent (SVG units, grids excluded); null when the level is empty */
   contentBounds: Box | null;
+  /** Extent of the visible underlays, read when fitting (they load after the level) */
+  getUnderlayBounds?: () => Box | null;
   /** The user has edited this level (drawing the first wall must not refit the view) */
   userEdited: boolean;
 }
@@ -20,7 +22,7 @@ interface UseCanvasTransformOptions {
  * Pan updates bypass React entirely — only scale changes trigger re-renders
  * for overlays that need scale-dependent stroke widths.
  */
-export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel, contentBounds, userEdited }: UseCanvasTransformOptions) {
+export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel, contentBounds, getUnderlayBounds, userEdited }: UseCanvasTransformOptions) {
   const transformRef = useRef<ViewTransform>({ x: 0, y: 0, scale: 1 });
   // Set by any user pan/zoom; auto-fit leaves the view alone after that
   const userMovedRef = useRef(false);
@@ -63,8 +65,9 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
   const fitView = useCallback((animated: boolean) => {
     const el = containerRef.current;
     if (!el || !viewBox) return;
-    const next = contentBounds
-      ? fitTransform(contentBounds, viewBox, { w: el.clientWidth, h: el.clientHeight }, measureOverlayInsets(el))
+    const bounds = unionBox(contentBounds, getUnderlayBounds?.() ?? null);
+    const next = bounds
+      ? fitTransform(bounds, viewBox, { w: el.clientWidth, h: el.clientHeight }, measureOverlayInsets(el))
       : { x: 0, y: 0, scale: 1 };
     if (!animated) { setTransform(next); return; }
     if (svgRef.current) {
@@ -76,7 +79,7 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
         svgRef.current.style.transition = 'none';
       }
     }, 300);
-  }, [containerRef, viewBox, contentBounds, svgRef, setTransform]);
+  }, [containerRef, viewBox, contentBounds, getUnderlayBounds, svgRef, setTransform]);
 
   // ────── AUTO-FIT ──────
   // Fit on project open / floor switch, and once when an empty level first
@@ -105,7 +108,7 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
 
   const applyZoomBy = useCallback((delta: number, centerX?: number, centerY?: number) => {
     updateTransform(prev => {
-      const newScale = Math.min(Math.max(prev.scale * delta, 0.05), 100);
+      const newScale = Math.min(Math.max(prev.scale * delta, MIN_SCALE), MAX_SCALE);
       if (centerX !== undefined && centerY !== undefined) {
         const ratio = newScale / prev.scale;
         return {
@@ -118,7 +121,7 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     });
   }, [updateTransform]);
 
-  const applyZoomToFit = useCallback(() => fitView(true), [fitView]);
+  const applyZoomToFit = useCallback((animated = true) => fitView(animated), [fitView]);
 
   const applyZoomToPercent = useCallback((percent: number) => {
     updateTransform(prev => ({ ...prev, scale: percent / 100 }));

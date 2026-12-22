@@ -96,15 +96,14 @@ export function buildPlanDxfFiles(project: ProjectData, modelName: string, opts:
   return files;
 }
 
-export async function exportDxf(project: ProjectData, modelName: string, opts: DxfExportOptions = {}): Promise<void> {
+export async function exportDxf(project: ProjectData, modelName: string, opts: DxfExportOptions = {}): Promise<string | null> {
   const files = buildPlanDxfFiles(project, modelName, opts);
-  if (!files.length) return;
+  if (!files.length) return null;
   if (files.length === 1) {
-    triggerDownload(new Blob([files[0][1]], { type: 'application/dxf' }), files[0][0]);
-    return;
+    return triggerDownload(new Blob([files[0][1]], { type: 'application/dxf' }), files[0][0]);
   }
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   for (const [name, content] of files) zip.file(name, content);
-  triggerDownload(await zip.generateAsync({ type: 'blob' }), `${safeName(modelName)}-dxf.zip`);
+  return triggerDownload(await zip.generateAsync({ type: 'blob' }), `${safeName(modelName)}-dxf.zip`);
 }

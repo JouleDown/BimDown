@@ -78,23 +78,20 @@ export function buildSheetDxfFiles(project: ProjectData, modelName: string, opts
   });
 }
 
-export async function exportSheetSetPdf(project: ProjectData, modelName: string, opts: SheetExportOptions = {}): Promise<boolean> {
+export async function exportSheetSetPdf(project: ProjectData, modelName: string, opts: SheetExportOptions = {}): Promise<string | null> {
   const r = await buildSheetSetPdf(project, modelName, opts);
-  if (!r) return false;
-  triggerDownload(new Blob([r.bytes], { type: 'application/pdf' }), `${safeName(modelName)}-sheets.pdf`);
-  return true;
+  if (!r) return null;
+  return triggerDownload(new Blob([r.bytes], { type: 'application/pdf' }), `${safeName(modelName)}-sheets.pdf`);
 }
 
-export async function exportSheetSetDxf(project: ProjectData, modelName: string, opts: SheetExportOptions = {}): Promise<boolean> {
+export async function exportSheetSetDxf(project: ProjectData, modelName: string, opts: SheetExportOptions = {}): Promise<string | null> {
   const files = buildSheetDxfFiles(project, modelName, opts);
-  if (!files.length) return false;
+  if (!files.length) return null;
   if (files.length === 1) {
-    triggerDownload(new Blob([files[0][1]], { type: 'application/dxf' }), files[0][0]);
-    return true;
+    return triggerDownload(new Blob([files[0][1]], { type: 'application/dxf' }), files[0][0]);
   }
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   for (const [name, content] of files) zip.file(name, content);
-  triggerDownload(await zip.generateAsync({ type: 'blob' }), `${safeName(modelName)}-sheets-dxf.zip`);
-  return true;
+  return triggerDownload(await zip.generateAsync({ type: 'blob' }), `${safeName(modelName)}-sheets-dxf.zip`);
 }

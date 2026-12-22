@@ -15,6 +15,7 @@ import type { IconName } from './Icons.tsx';
 import { cn } from '../lib/utils';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { stepBack } from '../tools/drawingControl.ts';
+import ToolScroller from './ToolScroller.tsx';
 import ModifyToolsGroup from './ModifyToolsGroup.tsx';
 import AnnotationTools from './AnnotationTools.tsx';
 import LibraryButton from '../library/LibraryPanel.tsx';
@@ -446,9 +447,9 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
   }
 
   return (
-    <div data-tour="toolbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 left-[calc(296px+(100%-308px)/2)] z-30 flex max-w-[calc(100%-308px)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto [scrollbar-width:thin] compact:inset-x-3 compact:mx-auto compact:w-fit compact:max-w-[calc(100%-1.5rem)] compact:translate-x-0 compact:overflow-x-auto compact:overscroll-x-contain pointer-coarse:scroll-pr-28 compact:[scrollbar-width:none] compact:[&>*]:shrink-0 short:static short:mx-0 short:min-w-0 short:max-w-none short:shrink glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
-      {/* General tools */}
-      <div className="flex items-center gap-0.5">
+    <div data-tour="toolbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 left-[calc(340px+(100%-352px)/2)] z-30 flex max-w-[calc(100%-352px)] -translate-x-1/2 items-center gap-0.5 compact:inset-x-3 compact:mx-auto compact:w-fit compact:max-w-[calc(100%-1.5rem)] compact:translate-x-0 short:static short:mx-0 short:min-w-0 short:max-w-none short:shrink glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
+      {/* General tools (always in view, like undo / redo; the rest scrolls when it doesn't fit) */}
+      <div className="flex shrink-0 items-center gap-0.5">
         {tools.map(tool => (
           <Tooltip key={tool.tool}>
             <TooltipTrigger
@@ -477,6 +478,7 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
         ))}
       </div>
 
+      <ToolScroller>
       {/* Dimension / text / tag — every discipline */}
       <AnnotationTools />
 
@@ -597,12 +599,13 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
 
       {/* Wall modify tools (trim / extend / split) */}
       {state.viewMode === '2d' && (activeDiscipline === 'architecture' || activeDiscipline === 'structure') && <ModifyToolsGroup />}
+      </ToolScroller>
 
       {/* Separator */}
       <Separator orientation="vertical" className="mx-1 self-stretch" />
 
-      {/* Undo/Redo: stay in view while the tools scroll on a touch screen */}
-      <div className="flex items-center gap-0.5 pointer-coarse:sticky pointer-coarse:right-0 pointer-coarse:bg-card pointer-coarse:shadow-[8px_0_0_var(--card),-8px_0_8px_-6px_rgba(0,0,0,0.25)]">
+      {/* Undo/Redo */}
+      <div className="flex shrink-0 items-center gap-0.5">
         <Tooltip>
           <TooltipTrigger
             className={cn(

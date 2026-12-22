@@ -416,7 +416,12 @@ export function parseFloorLayers(layers: LayerData[], fallbackHosts?: Iterable<C
   for (const layer of layers) {
     elements.push(...parseLayer(layer));
   }
+  seatHosted(elements, fallbackHosts);
+  return elements;
+}
 
+/** Put doors / windows / openings on their walls and stair railings on their stairs (in place). */
+export function seatHosted(elements: CanonicalElement[], fallbackHosts?: Iterable<CanonicalElement>): void {
   const wallMap = new Map<string, LineElement>();
   for (const el of elements) {
     if (el.geometry === 'line' && (el.tableName === 'wall' || el.tableName === 'structure_wall' || el.tableName === 'curtain_wall')) {
@@ -455,6 +460,4 @@ export function parseFloorLayers(layers: LayerData[], fallbackHosts?: Iterable<C
     const st = stairs.get(el.hostId);
     if (st) { (el as LineElement).start = { ...st.start }; (el as LineElement).end = { ...st.end }; }
   }
-
-  return elements;
 }

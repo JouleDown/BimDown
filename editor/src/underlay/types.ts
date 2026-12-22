@@ -1,7 +1,8 @@
 // Underlays: reference drawings (image, PDF page, DXF) placed under a level
 // for tracing. Stored as files in `underlays/` plus one row each in
 // `global/underlay.csv` (spec: csv-schema/underlay.yaml). Not building
-// elements — they live outside the document model and its undo history.
+// elements: they live outside the document model; scale, move, rotate and
+// delete are recorded in its undo history (RECORD_UNDERLAY_EDIT).
 
 export type UnderlayKind = 'image' | 'pdf' | 'dxf';
 
