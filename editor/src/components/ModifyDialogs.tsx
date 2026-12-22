@@ -150,8 +150,8 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
       <p className="mb-3 text-[11px] text-muted-foreground">{t('levels.duplicateHint', { name: src?.name || levelId })}</p>
       <Label className={label}>{t('dialog.name')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)} autoFocus data-testid="dup-name" />
-      <Label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>
-      <LengthInput unit={unit} className="h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="dup-elevation" />
+      <Label className={label}>{t('dialog.elevation')} <span className="normal-case">({shownUnitLabel(unit, 'elevation')})</span></Label>
+      <LengthInput unit={unit} className="h-7 text-[12px]" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="dup-elevation" />
       <Buttons onClose={onClose} onOk={ok} okLabel={t('levels.duplicate')} />
     </Modal>
   );
@@ -180,8 +180,8 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={ev => setName(ev.target.value)} autoFocus />
       <Label className={label}>{t('levels.number')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={number} onChange={ev => setNumber(ev.target.value)} />
-      <Label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>
-      <LengthInput unit={unit} className="mb-2 h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="level-elevation" />
+      <Label className={label}>{t('dialog.elevation')} <span className="normal-case">({shownUnitLabel(unit, 'elevation')})</span></Label>
+      <LengthInput unit={unit} className="mb-2 h-7 text-[12px]" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="level-elevation" />
       {changed && (
         <label className="mb-1 flex cursor-pointer items-start gap-2 text-[11px] text-muted-foreground">
           <input type="checkbox" className="mt-0.5" checked={moveAbove} onChange={ev => setMoveAbove(ev.target.checked)} data-testid="move-above" />

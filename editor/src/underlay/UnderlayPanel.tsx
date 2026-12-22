@@ -186,16 +186,13 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
       <div className="flex items-center gap-2">
         <span className="w-12 shrink-0">{t('underlay.rotation')}</span>
         {canTransform ? (
-          <NumberInput
+          <><NumberInput
             value={String(Math.round(u.rotation * 100) / 100)}
             step={0.5}
-            onChange={v => {
-              const n = Number(v);
-              if (!Number.isFinite(n)) return;
-              store.setRotation(u.id, normalizeDeg(n));
-            }}
+            onCommit={v => store.setRotation(u.id, normalizeDeg(Number(v)))}
             className="h-6 flex-1 text-[10px]"
-          />
+            testId="underlay-angle"
+          /><span>°</span></>
         ) : (
           <span className="tabular-nums">{Math.round(u.rotation * 100) / 100}°</span>
         )}

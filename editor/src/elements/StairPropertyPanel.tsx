@@ -28,7 +28,12 @@ const ROW = 'flex items-center gap-2 px-3 py-[3px] text-[11px]';
 const LABEL = 'w-[76px] shrink-0 text-[10px] text-muted-foreground';
 const VALUE = 'whitespace-nowrap tabular-nums';
 const INPUT = 'h-6 w-14 rounded-md border border-input bg-transparent px-1.5 text-right text-[11px] tabular-nums';
+const UNIT = 'text-[9px] text-muted-foreground select-none';
 const NONE = '__none';
+const MAX_RISERS = 500;
+/** Treads and risers beyond these are typing slips (the calculator warns well before). */
+const goingLimit = (upm: number) => ({ positive: true, min: 0.05 * upm, max: 2 * upm });
+const riserLimit = (upm: number) => ({ positive: true, min: 0.05 * upm, max: 0.5 * upm });
 
 /** A length in metres, as the rest of the screen shows lengths. */
 const mm = (m: number) => formatLength(m * metre(), annotationUnits());
@@ -109,12 +114,9 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
           <div className={ROW}>
             <Label className={LABEL}>{t('stair.calc.risers')}</Label>
             {single && editable ? (
-              <NumberInput className={INPUT} value={String(calc.risers)} testId="stair-risers"
-                onCommit={v => {
-                  const n = Math.round(parseFloat(v));
-                  // Same run length: the going follows the riser count
-                  if (n >= 1 && n !== calc.risers) dispatch({ type: 'UPDATE_ATTRS', id: element.id, attrs: { step_count: String(n) } });
-                }} />
+              <NumberInput className={INPUT} value={String(calc.risers)} testId="stair-risers" integer min={1} max={MAX_RISERS}
+                // Same run length: the going follows the riser count
+                onCommit={v => dispatch({ type: 'UPDATE_ATTRS', id: element.id, attrs: { step_count: v } })} />
             ) : <span className={VALUE}>{calc.risers}</span>}
             <span className={VALUE}>× {mm(calc.riser)}</span>
           </div>
@@ -126,7 +128,7 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
             <Label className={LABEL}>{t('stair.calc.going')}</Label>
             {single && editable ? (
               <>
-                <LengthInput unit={project} className={INPUT} value={fmtProject(calc.going * upm)} testId="stair-going"
+                <LengthInput unit={project} className={INPUT} value={fmtProject(calc.going * upm)} testId="stair-going" limit={goingLimit(upm)}
                   title={t('stair.calc.goingEditTip')}
                   onCommit={v => reshape(calc.risers, parseFloat(v) / upm, 'Stair going')} />
                 <span className="text-[10px] text-muted-foreground">{shownUnitLabel(project)}</span>
@@ -166,11 +168,8 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
             <div key={r.id} className={ROW}>
               <Label className={LABEL} title={t('stair.risersUnit')}>{t('stair.run', { n: i + 1 })}</Label>
               {editable ? (
-                <NumberInput className={INPUT} value={String(r.stepCount)} min={1} step={1}
-                  onChange={v => {
-                    const n = Math.round(parseFloat(v));
-                    if (Number.isFinite(n) && n >= 1 && n !== r.stepCount) dispatch({ type: 'UPDATE_ATTRS', id: r.id, attrs: { step_count: String(n) } });
-                  }} />
+                <NumberInput className={INPUT} value={String(r.stepCount)} integer min={1} max={MAX_RISERS} step={1}
+                  onCommit={v => dispatch({ type: 'UPDATE_ATTRS', id: r.id, attrs: { step_count: v } })} />
               ) : <span className="tabular-nums">{r.stepCount}</span>}
               <span className="whitespace-nowrap text-[10px] text-muted-foreground tabular-nums">× {mm(r.length / r.stepCount / upmOf(getProjectUnits(state)))}</span>
             </div>
@@ -264,16 +263,19 @@ export function StairDrawHint() {
     <div className="contents" data-testid="stair-draw-calc">
       <div className="flex items-center gap-1.5">
       <Label className="text-[10px] text-muted-foreground" title={t('stair.calc.riserTip')}>{t('stair.calc.riserLabel')}</Label>
-      <LengthInput unit={project} className={cn(BAR_INPUT, !c.riserOk && 'border-amber-500')} value={fmtLen(c.riser)} testId="stair-draw-riser"
+      <LengthInput unit={project} className={cn(BAR_INPUT, !c.riserOk && 'border-amber-500')} value={fmtLen(c.riser)} testId="stair-draw-riser" limit={riserLimit(c.upm)}
         title={c.riserOk ? undefined : t('stair.calc.riserWarn', { value: mm(c.riser), min: mm(L.riserMin), max: mm(L.riserMax) })}
         onCommit={v => set({ step_count: String(Math.max(1, Math.round(c.rise / (parseFloat(v) / c.upm)))) })} />
+      <span className={UNIT}>{shownUnitLabel(project)}</span>
       </div>
       <div className="flex items-center gap-1.5">
       <Label className="text-[10px] text-muted-foreground" title={t('stair.calc.goingTip')}>{t('stair.calc.going')}</Label>
       <LengthInput unit={project} className={cn(BAR_INPUT, !c.goingOk && 'border-amber-500')} value={da[STAIR_GOING_KEY] ?? ''} allowEmpty
         placeholder={c.going !== null && !(parseFloat(da[STAIR_GOING_KEY] ?? '') > 0) ? fmtLen(c.going) : t('stair.calc.auto')}
         testId="stair-draw-going" title={t('stair.calc.goingTip')}
+        limit={goingLimit(c.upm)}
         onCommit={v => set({ [STAIR_GOING_KEY]: v })} />
+      <span className={UNIT}>{shownUnitLabel(project)}</span>
       </div>
       <span className={cn('text-[10px] tabular-nums', ok ? 'text-muted-foreground' : warn)} data-testid="stair-draw-hint" data-ok={ok ? 'true' : 'false'}
         title={[

@@ -47,8 +47,12 @@ export interface StairFacts {
 
 const CSV_HEADERS = ['number', 'base_offset', 'top_level_id', 'top_offset', 'start_z', 'end_z', 'width', 'step_count', 'stair_type', 'material', 'multistory_top_level_id'];
 
+/** Double return has no layout of its own yet (it came out as one straight run): offered only where a stair has it. */
+const stairTypeOptions = (attrs: Record<string, string>) =>
+  STAIR_TYPE_OPTIONS!.filter(o => o.value !== 'double_return' || attrs.stair_type === 'double_return');
+
 const DRAWING_FIELDS = [
-  { key: 'stair_type', label: 'Type', type: 'select' as const, options: STAIR_TYPE_OPTIONS },
+  { key: 'stair_type', label: 'Type', type: 'select' as const, options: STAIR_TYPE_OPTIONS, optionsFor: stairTypeOptions },
   { key: 'width', label: 'Width', type: 'number' as const, unit: 'm', min: 0.3, step: 0.1 },
   { key: 'step_count', label: 'Steps', type: 'number' as const, min: 1, step: 1 },
   {

@@ -10,7 +10,7 @@ import { generateId, toElementId } from '../model/ids.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { ANNOTATION_DISCIPLINE, isAnnotationTable } from '../annotation/model.ts';
-import { pickReference, chainDirection, chainRows, wallRunPicks, dimensionElements, type PickedRef, type DimMode } from '../annotation/pick.ts';
+import { pickReference, pickReferences, chainDirection, chainRows, wallRunPicks, dimensionElements, type PickedRef, type DimMode } from '../annotation/pick.ts';
 import { thicknessOf, sub, mul, dot, len, add, draft } from '../annotation/geometry.ts';
 
 export const annotationToolState = {
@@ -18,6 +18,10 @@ export const annotationToolState = {
   picks: [] as PickedRef[],
   /** Dimension tool: reference under the cursor. */
   hover: null as PickedRef | null,
+  /** Dimension tool: every reference at the cursor; Tab goes through them. */
+  candidates: [] as PickedRef[],
+  /** The reference Tab chose, kept while the cursor stays on it. */
+  tabbed: null as string | null,
   /** Text tool: where the text box is open (model + screen coords). */
   pendingText: null as { point: Point; client: { x: number; y: number } } | null,
   /** Tag tool: taggable element under the cursor. */
@@ -25,10 +29,21 @@ export const annotationToolState = {
   reset() {
     this.picks = [];
     this.hover = null;
+    this.candidates = [];
+    this.tabbed = null;
     this.pendingText = null;
     this.hoverTagId = null;
   },
 };
+
+/** References at the cursor: the one Tab chose, else the best. */
+function aim(p: Point, elements: Iterable<CanonicalElement>, tol: number, lookup: (id: string) => CanonicalElement | undefined): PickedRef | null {
+  const s = annotationToolState;
+  s.candidates = pickReferences(p, elements, tol, lookup);
+  const kept = s.tabbed === null ? undefined : s.candidates.find(c => c.ref === s.tabbed);
+  if (!kept) s.tabbed = null;
+  return s.hover = kept ?? s.candidates[0] ?? null;
+}
 
 /** Model units per screen pixel. */
 function pxToModel(ctx: ToolContext, e: React.PointerEvent): number {
@@ -114,7 +129,8 @@ export const drawDimensionTool: ToolHandler = {
     }
     if ((state.drawingState?.points.length ?? 0) === 0) annotationToolState.picks = [];
     const picks = annotationToolState.picks;
-    const hover = pickReference(p, state.document.elements.values(), tol, lookupFor(ctx));
+    const hover = aim(p, state.document.elements.values(), tol, lookupFor(ctx));
+    annotationToolState.tabbed = null;
     if (hover) {
       if (!picks.some(k => k.ref === hover.ref && len(sub(k.point, hover.point)) < 1e-6)) picks.push(hover);
     } else if (picks.length >= 2) {
@@ -136,10 +152,23 @@ export const drawDimensionTool: ToolHandler = {
     const els = state.drawingAttrs.dim_mode === 'wall_run'
       ? [...state.document.elements.values()].filter(x => ['wall', 'structure_wall', 'curtain_wall'].includes(x.tableName))
       : state.document.elements.values();
-    annotationToolState.hover = pickReference(p, els, tol, lookupFor(ctx));
+    aim(p, els, tol, lookupFor(ctx));
     // Picks reset by Esc / right-click (drawing state cleared) → forget them
     if ((state.drawingState?.points.length ?? 0) === 0 && annotationToolState.picks.length > 0) annotationToolState.picks = [];
     refresh(ctx, p);
+  },
+
+  // Tab: the next reference at this spot (wall centre, its faces, the grid line on it)
+  onKeyDown(ctx, e) {
+    const s = annotationToolState;
+    const state = ctx.getState();
+    if (e.key !== 'Tab' || !s.hover || s.candidates.length < 2 || state.drawingAttrs.dim_mode === 'wall_run') return false;
+    e.preventDefault();
+    const at = s.candidates.findIndex(c => c.ref === s.hover!.ref);
+    s.hover = s.candidates[(at + (e.shiftKey ? -1 : 1) + s.candidates.length) % s.candidates.length];
+    s.tabbed = s.hover.ref;
+    refresh(ctx, state.drawingState?.cursor ?? null);
+    return true;
   },
 
   onPointerCancel() {

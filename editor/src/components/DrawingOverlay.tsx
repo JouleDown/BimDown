@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
+import { getRouteSnapshot, subscribeRoute } from '../mep/routeTool.ts';
 import type { DrawingState, Tool } from '../state/editorTypes.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
@@ -13,6 +16,14 @@ import { typedOffsetPoint } from '../tools/drawPointTool.ts';
 import { pointSizeAttrsForTable } from '../model/tableRegistry.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { mepDrawingPreview } from '../mep/MepDrawingPreview.tsx';
+
+/** The segment length being typed for a duct or pipe run (kept by the route tool). */
+function RouteTyped({ at, scale, unit }: { at: Point; scale: number; unit: ProjectUnit }) {
+  const { t } = useTranslation();
+  const { typed } = useSyncExternalStore(subscribeRoute, getRouteSnapshot, getRouteSnapshot);
+  if (!typed) return null;
+  return <g transform="scale(1,-1)"><TypedBadge at={at} typed={{ length: typed, angle: '', field: 'length' }} scale={scale} unit={unit} labels={[t('drawing.typedLength'), '']} /></g>;
+}
 
 /** Length label positioned at the midpoint of a line, offset perpendicular to it */
 function LengthLabel({ from, to, scale, projectUnit }: { from: Point; to: Point; scale: number; projectUnit: ProjectUnit }) {
@@ -261,6 +272,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
           <circle cx={points[0].x} cy={points[0].y} r={0.45 / scale} fill="#4fc3f7" />
           <circle cx={cursor.x} cy={cursor.y} r={0.3 / scale} fill="#4fc3f7" opacity="0.6" />
           <LengthLabel from={points[0]} to={cursor} scale={scale} projectUnit={projectUnit} />
+          <RouteTyped at={cursor} scale={scale} unit={projectUnit ?? 'm'} />
         </g>
       );
     }
@@ -356,7 +368,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
           <circle cx={cursor.x} cy={cursor.y} r={0.3 / scale} fill="#ffa726" opacity="0.6" />
           <LengthLabel from={points[0]} to={cursor} scale={scale} projectUnit={projectUnit} />
           {drawingState.typed && (
-            <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={drawingState.typed} scale={scale} labels={['L', '∠']} /></g>
+            <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} labels={['L', '∠']} /></g>
           )}
         </g>
       );
@@ -424,10 +436,10 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
       <g className="drawing-overlay" transform="scale(1,-1)">
         <line x1={ref.x} y1={ref.y} x2={at!.x} y2={at!.y} stroke="#ffa726" strokeWidth={0.06 / scale} strokeDasharray={`${0.4 / scale},${0.2 / scale}`} />
         <circle cx={ref.x} cy={ref.y} r={0.3 / scale} fill="#ffa726" />
-        <g transform="scale(1,-1)"><TypedBadge at={ref} typed={typed} scale={scale} labels={['ΔX', 'ΔY']} /></g>
+        <g transform="scale(1,-1)"><TypedBadge at={ref} typed={typed} scale={scale} unit={projectUnit ?? 'm'} lengths labels={['ΔX', 'ΔY']} /></g>
       </g>
     ) : (
-      <g className="drawing-overlay" transform="scale(1,-1)"><g transform="scale(1,-1)"><TypedBadge at={cursor} typed={typed} scale={scale} labels={['X', 'Y']} /></g></g>
+      <g className="drawing-overlay" transform="scale(1,-1)"><g transform="scale(1,-1)"><TypedBadge at={cursor} typed={typed} scale={scale} unit={projectUnit ?? 'm'} lengths labels={['X', 'Y']} /></g></g>
     )) : null;
     if (at && Preview) {
       return <>{typedLayer}<Preview cursor={at} rotation={drawingState.rotation} attrs={drawingAttrs} scale={scale} /></>;
@@ -549,7 +561,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
         )}
         {/* Typed vertex: X / Y (first), length / angle or ΔX / ΔY from the last vertex */}
         {drawingState.typed && (cursor || points.length > 0) && (
-          <g transform="scale(1,-1)"><TypedBadge at={points.length ? points[points.length - 1] : cursor!} typed={drawingState.typed} scale={scale}
+          <g transform="scale(1,-1)"><TypedBadge at={points.length ? points[points.length - 1] : cursor!} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} lengths={points.length === 0 || drawingState.typed.relative}
             labels={points.length === 0 ? ['X', 'Y'] : drawingState.typed.relative ? ['ΔX', 'ΔY'] : ['L', '∠']} /></g>
         )}
       </g>

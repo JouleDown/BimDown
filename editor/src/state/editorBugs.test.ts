@@ -146,11 +146,13 @@ describe('B12 multi-selection edit', () => {
     expect(['w-1', 'w-2', 'w-3'].map(id => byId(h.state, id).attrs.thickness)).toEqual(['0.2', '0.2', '0.2']);
   });
 
-  it('typing a value (several edits of the same field) is still one undo step', () => {
+  it('two edits of the same field are two undo steps (a box hands over once per edit)', () => {
     const h = houseWithDoor();
     const ids = ['lv-1:w-1', 'lv-1:w-2'];
-    for (const v of ['0', '0.3', '0.35']) h.dispatch({ type: 'UPDATE_ATTRS_MANY', ids, attrs: { thickness: v } });
+    for (const v of ['0.3', '0.35']) h.dispatch({ type: 'UPDATE_ATTRS_MANY', ids, attrs: { thickness: v } });
     expect(byId(h.state, 'w-2').attrs.thickness).toBe('0.35');
+    h.dispatch({ type: 'UNDO' });
+    expect(['w-1', 'w-2'].map(id => byId(h.state, id).attrs.thickness)).toEqual(['0.3', '0.3']);
     h.dispatch({ type: 'UNDO' });
     expect(['w-1', 'w-2'].map(id => byId(h.state, id).attrs.thickness)).toEqual(['0.2', '0.2']);
     expect(els(h.state, 'door')).toHaveLength(1); // the door placed before is not undone

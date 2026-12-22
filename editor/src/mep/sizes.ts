@@ -5,6 +5,7 @@
  * these helpers only convert for display and pick lists.
  */
 import type { ProjectUnit } from '../types.ts';
+import { convertLength, readLength } from '../utils/units.ts';
 
 /** Rectangular duct sides, mm (50 mm steps to 500, then 100 / 200). */
 export const RECT_DUCT_MM = [100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000, 1200, 1400, 1600, 1800, 2000];
@@ -93,18 +94,20 @@ export function sizeFromDisplay(d: number, unit: ProjectUnit | undefined): numbe
  */
 export function parseSizeText(raw: string, unit: ProjectUnit | undefined): number | null {
   let s = raw.trim().toLowerCase().replace(/^(dn|de|ø|⌀|d)\s*/, '').replace(/\s*mm$/, '');
-  const inches = s.endsWith('"') || s.endsWith('in');
-  s = s.replace(/("|in)$/, '').trim();
+  const inches = !s.includes("'") && (s.endsWith('"') || s.endsWith('in'));
+  if (inches) s = s.replace(/("|in)$/, '').trim();
   let n: number | null = null;
+  const disp = sizeDisplayUnit(unit);
   const frac = s.match(/^(\d+)(?:[- ](\d+)\/(\d+))?$|^(\d+)\/(\d+)$/);
   if (frac && (frac[2] || frac[4])) {
     n = frac[4] ? parseInt(frac[4]) / parseInt(frac[5]) : parseInt(frac[1]) + parseInt(frac[2]) / parseInt(frac[3]);
   } else {
-    const f = parseFloat(s);
-    n = Number.isFinite(f) ? f : null;
+    // Other units may follow the number (20cm, 0.2m); inches are handled below
+    const r = readLength(s, disp);
+    // 0.2 can't be millimetres: metres
+    n = r && (r.bare && !inches && disp === 'mm' && r.value < 1 ? r.value * 1000 : convertLength(r.value, r.unit, disp));
   }
-  if (n === null || !(n > 0)) return null;
-  const disp = sizeDisplayUnit(unit);
+  if (n === null || !(n > 0) || n > (disp === 'mm' ? 5000 : 200)) return null;
   if (inches && disp === 'mm') return Math.round(n * 25.4);
   // NPS typed in an imperial project for a pipe size is in inches already.
   return n;

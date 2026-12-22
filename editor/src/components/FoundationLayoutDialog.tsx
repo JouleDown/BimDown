@@ -15,6 +15,7 @@ import { Input } from './ui/input';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { LengthInput } from './LengthInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
+import { lengthLimitOf } from '../utils/lengthText.ts';
 import { cn } from '../lib/utils';
 
 const LABEL = 'mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground';
@@ -129,7 +130,8 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
   const num = (key: string, label: string, step = 0.001) => (
     <div className="min-w-0" key={key} data-testid={`fdn-${key}`}>
       <Label className={LABEL}>{label} <span className="normal-case">({unit})</span></Label>
-      <LengthInput unit={project} className={cn(CELL, 'text-right')} value={v[key] ?? ''} onChange={val => set(key, val)} step={step} min={0} />
+      <LengthInput unit={project} className={cn(CELL, 'text-right')} value={v[key] ?? ''} onCommit={val => set(key, val)} step={step} min={0}
+        limit={key === 'cap_thickness' ? lengthLimitOf('slab', 'thickness', project) : lengthLimitOf('foundation', key, project)} />
     </div>
   );
 

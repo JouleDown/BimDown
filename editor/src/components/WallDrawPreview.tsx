@@ -9,7 +9,9 @@ import type { DrawingState, TypedInput } from '../state/editorTypes.ts';
 import type { Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
 import { tessellateArc, pointOnArc } from '../geometry/arc.ts';
+import { textWidth } from '../annotation/geometry.ts';
 import { formatLength } from '../utils/units.ts';
+import { typedUnit } from '../utils/lengthText.ts';
 import { wallDrawOptions } from '../tools/wallDrawTool.ts';
 
 const C = '#4fc3f7';
@@ -37,13 +39,19 @@ function footprint(span: NonNullable<DrawingState['ghost']>[number], t: number):
 }
 
 /** Typed length / angle readout next to the cursor (also used by Move / Copy). */
-export function TypedBadge({ at, typed, scale, labels }: {
-  at: Point; typed: TypedInput; scale: number; labels: [string, string];
+export function TypedBadge({ at, typed, scale, labels, unit, lengths }: {
+  at: Point; typed: TypedInput; scale: number; /** The second is empty where the tool takes one value. */
+  labels: [string, string]; unit: ProjectUnit;
+  /** Both values are lengths (else the second is an angle). */
+  lengths?: boolean;
 }) {
   const fs = 0.9 / scale;
   const caret = (f: TypedInput['field']) => (typed.field === f ? '▏' : '');
-  const text = `${labels[0]} ${typed.length}${caret('length')}   ${labels[1]} ${typed.angle}${caret('angle')}`;
-  const w = Math.max(6, text.length * 0.62) * fs;
+  // The unit the number is read in; typed after it, it shows already
+  const after = (raw: string) => { const u = typedUnit(raw, unit); return u && ` ${u}`; };
+  const text = `${labels[0]} ${typed.length}${caret('length')}${after(typed.length)}`
+    + (labels[1] ? `   ${labels[1]} ${typed.angle}${caret('angle')}${lengths ? after(typed.angle) : '°'}` : '');
+  const w = Math.max(6 * fs, textWidth(text, fs) + 0.8 * fs);
   // SVG (y-down) coordinates, just below-right of the cursor.
   const x = at.x + 0.8 / scale, y = -at.y + 2.2 / scale;
   return (
@@ -108,7 +116,7 @@ export default function WallDrawPreview({ drawingState, drawingAttrs, thickness,
         </text>
       )}
       {typed && cursor && (
-        <TypedBadge at={cursor} typed={typed} scale={scale}
+        <TypedBadge at={cursor} typed={typed} scale={scale} unit={projectUnit} lengths={mode === 'rect'}
           labels={mode === 'rect'
             ? [t('drawing.typedWidth', 'W'), t('drawing.typedHeight', 'H')]
             : [t('drawing.typedLength', 'L'), t('drawing.typedAngle', '∠')]} />

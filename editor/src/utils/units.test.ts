@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { convertLength, formatElevation, parseLength } from './units.ts';
+import { convertLength, formatElevation, parseLength, readLength, readNumber } from './units.ts';
 
 describe('formatElevation', () => {
   it('keeps one unit and precision for every floor', () => {
@@ -29,7 +29,15 @@ describe('parseLength', () => {
   });
 
   it('rejects what is not a positive length', () => {
-    for (const bad of ['', '0', '-3', 'abc', '12 km', '3,5', '1.2.3']) expect(parseLength(bad, 'm')).toBeNull();
+    for (const bad of ['', '0', '-3', 'abc', '12 km', '1.2.3', '1,2,3', '12,00,000', '3 4']) expect(parseLength(bad, 'm')).toBeNull();
+  });
+
+  it('reads a decimal comma, thousands, a sign and full-width digits', () => {
+    expect([readNumber('1,2'), readNumber('0,125'), readNumber('12,000'), readNumber('1,234.5'), readNumber('-45'), readNumber('12.5')]).toEqual([1.2, 0.125, 12000, 1234.5, -45, 12.5]);
+    expect(readNumber('２００')).toBe(200);
+    expect([readNumber('-'), readNumber('.'), readNumber('5e3'), readNumber('2x')]).toEqual([null, null, null, null]);
+    expect(readLength('-20cm', 'm')).toEqual({ value: -200, unit: 'mm', bare: false });
+    expect(readLength(`5'6`, 'ft')).toEqual({ value: 5.5, unit: 'ft', bare: false });
   });
 
   it('converts between units', () => {

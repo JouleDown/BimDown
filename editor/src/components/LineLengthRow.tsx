@@ -11,7 +11,7 @@ import { idOnLevel } from '../model/ids.ts';
 import { wallLengthEdit } from '../model/wallLength.ts';
 import { setLengthOf } from '../state/modifyUi.ts';
 import { isJoinable, wallLength } from '../geometry/wallJoins.ts';
-import { formatLength, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { formatLength, getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import { Label } from './ui/label';
 import { LengthInput } from './LengthInput.tsx';
 
@@ -40,8 +40,8 @@ export default function LineLengthRow({ id, editable, inputClass }: { id: string
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
           {canEdit ? (
             <>
-              <LengthInput unit={unit} className={inputClass} value={String(Number(len.toFixed(6)))} onCommit={onCommit} step={0.01} min={0.01} />
-              <span className="w-3 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{shownUnitLabel(unit)}</span>
+              <LengthInput unit={unit} className={inputClass} value={String(Number(len.toFixed(6)))} onCommit={onCommit} step={0.01} min={0.01} limit={{ min: 0.001 * unitsPerMetreOf(unit), positive: true }} />
+              <span className="w-4 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{shownUnitLabel(unit)}</span>
             </>
           ) : (
             <span className="truncate px-1.5 text-right text-[11px] tabular-nums text-foreground/70">{formatLength(len, unit)}</span>

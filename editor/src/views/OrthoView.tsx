@@ -230,7 +230,7 @@ function Interaction({ onPick }: { onPick: (id: string | null, additive: boolean
 export default function OrthoView({ view }: { view: OpenView }) {
   const state = useCoreEditorState();
   const dispatch = useEditorDispatch();
-  const unit = getProjectUnits(state), shown = useDisplayUnit(unit);
+  const unit = getProjectUnits(state), shown = useDisplayUnit(unit, 'elevation');
   const [bridge] = useState<Bridge>(() => ({ frame: null, extents: null, svg: null }));
   const lang = drawingLang();
   const levels = useMemo(() => levelLines(state.project?.levels ?? [], lang), [state.project?.levels, lang]);

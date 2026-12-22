@@ -4,6 +4,7 @@ import { useUnderlaySnapshot, useUnderlayStore } from './UnderlayContext.tsx';
 import { assetKey, localBounds } from './store.ts';
 import { localToWorld } from './transform.ts';
 import { TypedBadge } from '../components/WallDrawPreview.tsx';
+import { getProjectUnits } from '../utils/units.ts';
 
 const ACCENT = '#f97316';
 
@@ -14,7 +15,8 @@ const ACCENT = '#f97316';
 export default function UnderlayToolOverlay({ scale }: { scale: number }) {
   const store = useUnderlayStore();
   const snap = useUnderlaySnapshot();
-  const { currentLevel } = useCoreEditorState();
+  const state = useCoreEditorState();
+  const { currentLevel } = state;
   if (!store) return null;
   const selected = snap.underlays.find(u => u.id === snap.selectedId && u.levelId === currentLevel);
   const sw = 0.12 / scale;
@@ -67,7 +69,7 @@ export default function UnderlayToolOverlay({ scale }: { scale: number }) {
         </g>
       ))}
       {mode?.kind === 'move' && mode.base && cursor && snap.typed && (
-        <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={snap.typed} scale={scale} labels={['L', '∠']} /></g>
+        <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={snap.typed} scale={scale} unit={getProjectUnits(state)} labels={['L', '∠']} /></g>
       )}
     </g>
   );

@@ -9,6 +9,7 @@ import { useModifyOptions, setModifyOptions } from '../tools/modifyOptions.ts';
 import { pickRotateCenter } from '../tools/modifyTools.ts';
 import { NumberInput } from './NumberInput.tsx';
 import { LengthInput } from './LengthInput.tsx';
+import { lengthLimitOf, typedUnit } from '../utils/lengthText.ts';
 import { Separator } from './ui/separator';
 import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { cn } from '../lib/utils.ts';
@@ -86,8 +87,8 @@ export default function ModifyOptionsBar() {
             {t('modify.radial')}
           </button>
           <span className="text-[11px] text-muted-foreground">{t('modify.count')}</span>
-          <NumberInput className={fieldClass} value={String(o.arrayCount)} step={1} min={2} max={500}
-            onChange={v => { const n = parseInt(v, 10); if (n >= 2) setModifyOptions({ arrayCount: n }); }} />
+          <NumberInput className={fieldClass} value={String(o.arrayCount)} integer step={1} min={2} max={500}
+            onCommit={v => setModifyOptions({ arrayCount: Number(v) })} />
           {o.arrayMode === 'linear' ? (
             <>
               <button type="button" className={cn(chip, !o.arrayFit ? on : off)} data-testid="array-spacing" onClick={() => setModifyOptions({ arrayFit: false })}>{t('modify.spacing')}</button>
@@ -97,20 +98,21 @@ export default function ModifyOptionsBar() {
             <>
               <span className="text-[11px] text-muted-foreground">{t('modify.angle')}</span>
               <NumberInput className={fieldClass} value={String(o.arrayAngle)} step={15} min={-360} max={360}
-                onChange={v => { const n = parseFloat(v); if (Number.isFinite(n) && n !== 0) setModifyOptions({ arrayAngle: n }); }} />
+                onCommit={v => { if (Number(v) !== 0) setModifyOptions({ arrayAngle: Number(v) }); }} />
+              <span className="text-[9px] text-muted-foreground select-none">°</span>
             </>
           )}
           <Toggle checked={o.arrayGroup} onChange={v => setModifyOptions({ arrayGroup: v })} label={t('modify.groupCopies')} testId="array-group" />
           {!o.arrayGroup && <Toggle checked={o.renumberCopies} onChange={v => setModifyOptions({ renumberCopies: v })} label={t('modify.renumber')} testId="renumber-copies" />}
-          {typed && <span className="rounded-md border border-border px-2 py-1 text-[11px] tabular-nums text-foreground" data-testid="array-typed">{t('modify.distance')} {typed}</span>}
+          {typed && <span className="rounded-md border border-border px-2 py-1 text-[11px] tabular-nums text-foreground" data-testid="array-typed">{t('modify.distance')} {typed} {typedUnit(typed, unit)}</span>}
         </>
       )}
       {tool === 'offset' && (
         <>
           <span className="text-[11px] text-muted-foreground">{t('modify.distance')}</span>
-          {typed ? <span className="rounded-md border border-border px-2 py-1 text-[11px] tabular-nums text-foreground">{typed}</span> : <LengthInput unit={unit} className={fieldClass} value={String(o.offsetDistance)} step={0.05} min={0.001}
-            onChange={v => { const n = parseFloat(v); if (n > 0) setModifyOptions({ offsetDistance: n }); }} />}
-          <span className="text-[9px] text-muted-foreground select-none">{shownUnitLabel(unit)}</span>
+          {typed ? <span className="rounded-md border border-border px-2 py-1 text-[11px] tabular-nums text-foreground">{typed}</span> : <LengthInput limit={lengthLimitOf('offset', 'distance', unit)} unit={unit} className={fieldClass} value={String(o.offsetDistance)} step={0.05} min={0.001}
+            onCommit={v => setModifyOptions({ offsetDistance: Number(v) })} />}
+          <span className="text-[9px] text-muted-foreground select-none">{typed ? typedUnit(typed, unit) : shownUnitLabel(unit)}</span>
           <Toggle checked={o.offsetCopy} onChange={v => setModifyOptions({ offsetCopy: v })} label={t('modify.copy')} testId="offset-copy" />
         </>
       )}

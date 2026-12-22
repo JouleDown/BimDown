@@ -106,11 +106,18 @@ describe('one history for the whole project', () => {
     expect(modelOf(s).elements).toEqual(modelOf((await ProjectShell.open(files())).state).elements);
   });
 
-  it('typing in a field of the same wall id on another level is another step', async () => {
+  it('each number set is one step, also for the same wall id after a level switch', async () => {
     const p = await ProjectShell.open(files());
-    const type = (thickness: string): EditorAction => ({ type: 'UPDATE_ATTRS_MANY', ids: ['w-3'], attrs: { thickness } });
-    await p.dispatch(type('0.4'), type('0.45'), { type: 'SET_LEVEL', levelId: 'lv-2' }, type('0.5'));
-    expect(p.state.history.undoStack).toHaveLength(2);
+    const set = (thickness: string): EditorAction => ({ type: 'UPDATE_ATTRS_MANY', ids: ['w-3'], attrs: { thickness } });
+    const thickness = () => p.state.document!.elements.get('w-3')!.attrs.thickness;
+    const old = thickness();
+    await p.dispatch(set('0.4'), set('0.45'), { type: 'SET_LEVEL', levelId: 'lv-2' });
+    const old2 = thickness();
+    await p.dispatch(set('0.5'));
+    expect(p.state.history.undoStack).toHaveLength(3);
+    const seen: unknown[] = [];
+    for (let i = 0; i < 3; i++) { await p.dispatch({ type: 'UNDO' }); seen.push([p.state.currentLevel, thickness()]); }
+    expect(seen).toEqual([['lv-2', old2], ['lv-1', '0.4'], ['lv-1', old]]);
   });
 });
 

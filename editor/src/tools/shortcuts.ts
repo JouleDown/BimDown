@@ -11,6 +11,7 @@ import { placementTypeForTable } from '../model/elements.ts';
 import { enterModifyTool } from './wallModifyTools.ts';
 import { enterMatchType } from './matchTypeTool.ts';
 import { enterModifyToolFor } from './modifyTools.ts';
+import { typesAtCursor } from './drawingControl.ts';
 import { startRelocate } from './relocateHostedTool.ts';
 import { createGroup, selectAllInstances, selectedGroup, setPinned, ungroup } from '../state/selectionOps.ts';
 import { openDialog, showNotice, toggleShortcuts } from '../state/modifyUi.ts';
@@ -199,7 +200,7 @@ export function createSequence() {
   return {
     onKey(key: string, state: EditorState, now = Date.now()): { shortcut: Shortcut; before: { tool: Tool; selection: Set<string> } } | null {
       const k = key.toUpperCase();
-      if (!/^[A-Z]$/.test(k) || claimedKeys(state).has(k)) { first = null; return null; }
+      if (!/^[A-Z]$/.test(k) || claimedKeys(state).has(k) || typesAtCursor(key, state.drawingState)) { first = null; return null; }
       if (first && now - first.at <= WINDOW_MS) {
         const hit = BY_KEYS.get(first.key + k);
         if (hit) {

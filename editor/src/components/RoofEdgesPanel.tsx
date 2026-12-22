@@ -88,11 +88,9 @@ export default function RoofEdgesPanel({ element, editable }: PropertyPanelProps
               </label>
               {on && editable ? (
                 <NumberInput className={INPUT} value={String(slopes[i])} step={0.5} min={0.1} max={80}
-                  onChange={v => {
-                    const n = parseFloat(v);
-                    if (!Number.isFinite(n)) return;
+                  onCommit={v => {
                     const next = [...slopes];
-                    next[i] = Math.max(0, n);
+                    next[i] = Number(v);
                     write(next);
                   }} />
               ) : (
