@@ -20,7 +20,7 @@ import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
 import RenumberDialog from './RenumberDialog.tsx';
 import { FLOOR_SLAB_TABLES } from '../state/levelEdits.ts';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel } from '../model/ids.ts';
 import { cn } from '../lib/utils';
 import { levelLabel, typedLevelName } from '../model/displayNames.ts';
 
@@ -73,7 +73,7 @@ function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () =
   // Copying floor slabs to the top level: offer to make them roof slabs.
   const topId = levels[0]?.id;
   const hasFloorSlabs = mode === 'copy' && [...state.selectedIds].some(sid => {
-    const el = state.document?.elements.get(toElementId(sid));
+    const el = state.document?.elements.get(idOnLevel(sid, state.document.levelId));
     return !!el && FLOOR_SLAB_TABLES.has(el.tableName) && (el.attrs.function || 'floor') === 'floor';
   });
   const ok = async () => {
@@ -153,8 +153,8 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
       <p className="mb-3 text-[11px] text-muted-foreground">{t('levels.duplicateHint', { name: srcName })}</p>
       <Label className={label}>{t('dialog.name')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)} autoFocus data-testid="dup-name" />
-      <Label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>
-      <LengthInput unit={unit} className="h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="dup-elevation" />
+      <Label className={label}>{t('dialog.elevation')} <span className="normal-case">({shownUnitLabel(unit, 'elevation')})</span></Label>
+      <LengthInput unit={unit} className="h-7 text-[12px]" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="dup-elevation" />
       <Buttons onClose={onClose} onOk={ok} okLabel={t('levels.duplicate')} />
     </Modal>
   );
@@ -183,8 +183,8 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={ev => setName(ev.target.value)} autoFocus />
       <Label className={label}>{t('levels.number')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={number} onChange={ev => setNumber(ev.target.value)} />
-      <Label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>
-      <LengthInput unit={unit} className="mb-2 h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="level-elevation" />
+      <Label className={label}>{t('dialog.elevation')} <span className="normal-case">({shownUnitLabel(unit, 'elevation')})</span></Label>
+      <LengthInput unit={unit} className="mb-2 h-7 text-[12px]" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="level-elevation" />
       {changed && (
         <label className="mb-1 flex cursor-pointer items-start gap-2 text-[11px] text-muted-foreground">
           <input type="checkbox" className="mt-0.5" checked={moveAbove} onChange={ev => setMoveAbove(ev.target.checked)} data-testid="move-above" />

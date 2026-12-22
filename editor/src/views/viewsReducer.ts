@@ -1,5 +1,9 @@
 import type { EditorState } from '../state/editorTypes.ts';
 import type { ViewsAction } from './viewTypes.ts';
+import { editPart, setPart } from '../state/projectParts.ts';
+
+/** Reads of these files again (without `persist`): someone else's change. */
+export const PART_ACTIONS = new Set<string>(['UPDATE_SECTIONS', 'UPDATE_SHEETS', 'UPDATE_VIEW_ANNOTATIONS', 'UPDATE_METADATA']);
 
 const VIEW_ACTIONS = new Set<string>([
   'OPEN_VIEW', 'TOGGLE_VIEW_PANE_MAX', 'SET_SECTION_BOX', 'SET_PLAN_CUT',
@@ -36,31 +40,14 @@ export function viewsReducer(state: EditorState, action: ViewsAction): EditorSta
       return { ...state, views: { ...views, aboveCut: action.style } };
     case 'TOGGLE_RCP':
       return { ...state, views: { ...views, rcp: !views.rcp } };
-    case 'UPDATE_SECTIONS': {
-      if (!state.project) return state;
-      // Close the pane if its section was deleted.
-      const open = views.open?.kind === 'section' && !action.sections.some(s => s.id === (views.open as { id: string }).id)
-        ? null : views.open;
-      if (action.persist && state.readonly) return state;
-      const sectionsSaveSeq = views.sectionsSaveSeq + (action.persist ? 1 : 0);
-      return { ...state, project: { ...state.project, sections: action.sections }, views: { ...views, open, sectionsSaveSeq } };
-    }
+    case 'UPDATE_SECTIONS':
+      return action.persist ? editPart(state, 'sections', action.sections, 'Edit sections') : setPart(state, 'sections', action.sections, false);
     case 'SET_PLAN_SCALE':
       return action.scale > 0 ? { ...state, views: { ...views, planScale: action.scale } } : state;
-    case 'UPDATE_SHEETS': {
-      if (!state.project || (action.persist && state.readonly)) return state;
-      return {
-        ...state, project: { ...state.project, sheets: action.sheets },
-        views: { ...views, sheetsSaveSeq: views.sheetsSaveSeq + (action.persist ? 1 : 0) },
-      };
-    }
-    case 'UPDATE_VIEW_ANNOTATIONS': {
-      if (!state.project || (action.persist && state.readonly)) return state;
-      return {
-        ...state, project: { ...state.project, viewAnnotations: action.layers },
-        views: { ...views, viewAnnotationsSaveSeq: views.viewAnnotationsSaveSeq + (action.persist ? 1 : 0) },
-      };
-    }
+    case 'UPDATE_SHEETS':
+      return action.persist ? editPart(state, 'sheets', action.sheets, 'Edit sheets') : setPart(state, 'sheets', action.sheets, false);
+    case 'UPDATE_VIEW_ANNOTATIONS':
+      return action.persist ? editPart(state, 'viewAnnotations', action.layers, 'Edit view annotations') : setPart(state, 'viewAnnotations', action.layers, false);
     case 'SET_NUMBERING': {
       if (!state.project || (action.persist && state.readonly)) return state;
       return {
@@ -75,10 +62,7 @@ export function viewsReducer(state: EditorState, action: ViewsAction): EditorSta
         const key = k as keyof typeof action.fields;
         if (v && v.trim()) metadata[key] = v.trim(); else delete metadata[key];
       }
-      return {
-        ...state, project: { ...state.project, metadata },
-        views: { ...views, metadataSaveSeq: views.metadataSaveSeq + (action.persist ? 1 : 0) },
-      };
+      return action.persist ? editPart(state, 'metadata', metadata, 'Edit project information') : setPart(state, 'metadata', metadata, false);
     }
   }
 }

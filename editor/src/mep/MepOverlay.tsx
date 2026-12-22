@@ -4,8 +4,10 @@
  * towards the cursor, Backspace to edit, Esc to cancel); while placing a
  * terminal array, the spacing and the "with pipe" option.
  */
-import { parseTypedLength } from '../tools/typedInput.ts';
-import { formatElevation, getProjectUnits } from '../utils/units.ts';
+import { parseTypedLength, typesInto } from '../tools/typedInput.ts';
+import { lengthLimitOf, typedUnit } from '../utils/lengthText.ts';
+import { isTyping } from '../utils/typing.ts';
+import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { LengthInput } from '../components/LengthInput.tsx';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,10 +43,9 @@ export default function MepOverlay() {
   useEffect(() => {
     if (!routing) return;
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const typed = getRouteSnapshot().typed;
-      if (/^[0-9.]$/.test(e.key)) {
+      if (typed ? typesInto(typed, e.key) : /^[0-9.]$/.test(e.key)) {
         setTypedLength(typed + e.key);
       } else if (e.key === 'Backspace' && typed) {
         setTypedLength(typed.slice(0, -1));
@@ -52,8 +53,8 @@ export default function MepOverlay() {
         const v = parseTypedLength(typed, getProjectUnits(stateRef.current));
         if (v !== null && v > 0) {
           commitTypedLength({ dispatch: dispatch as (a: EditorAction) => void, getState: () => stateRef.current }, v);
+          setTypedLength('');
         }
-        setTypedLength('');
       } else if (e.key === 'Escape' && typed) {
         setTypedLength('');
       } else {
@@ -82,7 +83,8 @@ export default function MepOverlay() {
       <div data-dock className="absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-array-hud">
         <span className="text-muted-foreground">{tt('mep.array.hint')}</span>
         <label className="flex items-center gap-1 text-[10px] text-muted-foreground">{t('mep.array.spacing')}
-          <LengthInput unit={unit} className="h-6 w-14 rounded px-1 text-right text-[10px]" value={da[SPACING_KEY] ?? '3'} onChange={v => set(SPACING_KEY, v)} step={0.1} min={0.1} />
+          <LengthInput unit={unit} className="h-6 w-14 rounded px-1 text-right text-[10px]" value={da[SPACING_KEY] ?? '3'} onCommit={v => set(SPACING_KEY, v)} step={0.1} min={0.1} limit={lengthLimitOf('terminal', 'spacing', unit)} />
+          <span>{shownUnitLabel(unit)}</span>
         </label>
         <label className="flex cursor-pointer items-center gap-1 text-[10px] text-muted-foreground">
           <input type="checkbox" checked={da[ARRAY_PIPE_KEY] !== 'false'} onChange={e => set(ARRAY_PIPE_KEY, e.target.checked ? 'true' : 'false')} />
@@ -108,7 +110,7 @@ export default function MepOverlay() {
       {pending && <span className="tabular-nums text-amber-600">{wanted > route.z ? t('mep.route.rise', { z: formatElevation(wanted, unit) }) : t('mep.route.drop', { z: formatElevation(wanted, unit) })}</span>}
       {target?.tableName === 'pipe' && slope !== 0 && <span className="tabular-nums text-muted-foreground">{t('mep.route.slope', { s: slope })}</span>}
       {routing
-        ? <span className="tabular-nums text-foreground pointer-coarse:hidden">{route.typed ? t('mep.route.typed', { l: route.typed }) : t('mep.route.typeHint')}</span>
+        ? <span className="tabular-nums text-foreground pointer-coarse:hidden">{route.typed ? t('mep.route.typed', { l: `${route.typed} ${typedUnit(route.typed, unit)}`.trim() }) : t('mep.route.typeHint')}</span>
         : <span className="text-muted-foreground pointer-coarse:hidden">{t('mep.route.startHint')}</span>}
     </div>
   );

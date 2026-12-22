@@ -1,36 +1,54 @@
-import { useCallback, useRef, useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDraft } from '../hooks/useDraft.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
+import { showNotice } from '../state/modifyUi.ts';
+import type { FieldMessage } from '../utils/lengthText.ts';
+import { readNumber } from '../utils/units.ts';
 import { Input } from './ui/input';
 import { Tooltip, TooltipTrigger, TooltipContent } from './ui/tooltip';
 import { cn } from '../lib/utils';
-import { parseImperialLength } from '../utils/units';
+
+/** What a text means to the field: the value to hand over (`shown`: as the box writes it), or why not. */
+export type FieldReading = { value: string; shown: string; note?: FieldMessage } | { error: FieldMessage };
 
 interface NumberInputProps {
+  /** As shown in the box. */
   value: string;
-  /** Live: every valid keystroke (properties, drawing bar). */
-  onChange?: (value: string) => void;
-  /** Commit mode instead: Enter / blur commits (Esc reverts), for values that
-   *  drive geometry (typing "2.4" must not apply 2, then 2.4). Commits finite
-   *  numbers > 0, or '' with `allowEmpty`. */
-  onCommit?: (value: string) => void;
+  /** Gets the value once, on Enter or when the box is left; never a half-typed one. */
+  onCommit: (value: string) => void;
+  /** An emptied box hands over ''; without it, it takes its value back. */
   allowEmpty?: boolean;
+  /** Whole numbers only (counts). */
+  integer?: boolean;
+  /** Refuses 0 and below. */
+  positive?: boolean;
+  /** Range of the field; the wheel and the arrow keys stop there too. */
+  min?: number;
+  max?: number;
+  step?: number;
+  /** Reads the text instead of the rules above (LengthInput). `exact`: stepped, not typed. */
+  read?: (text: string, exact: boolean) => FieldReading;
   disabled?: boolean;
   title?: string;
   testId?: string;
-  step?: number;
-  min?: number;
-  max?: number;
   className?: string;
-  /** When set, accept imperial notation (`5'-6"`, `6"`, `5'`) on top of decimal
-   *  input. The parsed decimal value is in the chosen unit (`'ft'` or `'in'`),
-   *  matching the project unit so we never convert behind the user's back. */
-  parseImperial?: 'ft' | 'in';
   placeholder?: string;
-  /** Hand over what was typed on blur / Enter instead of every keystroke: the value
-   *  comes back converted, which would rewrite the text under the cursor. */
-  deferred?: boolean;
 }
+
+/** Reads a plain number under the field's rules. */
+export function readNumberField(text: string, { integer, positive, min, max }: Pick<NumberInputProps, 'integer' | 'positive' | 'min' | 'max'>): FieldReading {
+  const n = readNumber(text);
+  if (n === null) return { error: { key: 'input.notNumber' } };
+  if (integer && !Number.isInteger(n)) return { error: { key: 'input.integer' } };
+  if (positive && n <= 0) return { error: { key: 'input.positive' } };
+  if (min !== undefined && n < min) return { error: min === 0 ? { key: 'input.notNegative' } : { key: 'input.tooSmall', values: { min: String(min) } } };
+  if (max !== undefined && n > max) return { error: { key: 'input.tooLarge', values: { max: String(max) } } };
+  return { value: String(n), shown: String(n) };
+}
+
+/** How long a note stays under its box. */
+const NOTE_MS = 4000;
 
 /** Digits after the decimal point (at most MAX_DECIMALS; float noise ignored). */
 const MAX_DECIMALS = 6;
@@ -60,46 +78,67 @@ export function formatForDisplay(raw: string): string {
   return String(Number(n.toFixed(MAX_DECIMALS)));
 }
 
-export function NumberInput({ value, onChange: onLive, onCommit, allowEmpty, disabled, title, testId, step = 1, min, max, className, parseImperial, placeholder, deferred }: NumberInputProps) {
-  const commitMode = !!onCommit;
-  // Commit mode: a value only reaches the model through `commitValue`.
-  const commitValue = useCallback((raw: string) => {
-    if (!onCommit) return;
-    const d = raw.trim();
-    if (d === value.trim()) return;
-    if (d === '') { if (allowEmpty) onCommit(''); return; }
-    const n = Number(d.replace(',', '.'));
-    if (Number.isFinite(n) && n > 0) onCommit(String(n));
-  }, [onCommit, value, allowEmpty]);
-  const onChange = useCallback((v: string) => { if (onCommit) commitValue(v); else onLive?.(v); }, [onCommit, commitValue, onLive]);
+/**
+ * The number box of the editor. What is typed is a draft (hooks/useDraft.ts):
+ * the model gets one value per edit, so one undo step. A text it can't take
+ * stays in the box on Enter with the reason under it.
+ */
+export function NumberInput({ value, onCommit, allowEmpty, integer, positive, min, max, step = 1, read, disabled, title, testId, className, placeholder }: NumberInputProps) {
   const { t } = useTranslation();
   const touch = useTouchInput();
   const ref = useRef<HTMLInputElement>(null);
-  const debounceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [pendingValue, setPendingValue] = useState<string | null>(null);
-  const [focused, setFocused] = useState(false);
+  const [message, setMessage] = useState<(FieldMessage & { error: boolean }) | null>(null);
+  const reading = (text: string, exact: boolean) => (read ? read(text, exact) : readNumberField(text, { integer, positive, min, max }));
+  const shown = formatForDisplay(value);
 
-  const nudge = useCallback((delta: number) => {
-    // Read from pending (local) value if mid-scroll, otherwise from prop
-    const base = pendingValue != null ? pendingValue : value;
-    const current = parseFloat(base) || 0;
-    const next = clampAndRound(current + delta * step, step, min, max, current);
-    const nextStr = String(next);
+  /** The draft came from the wheel or the arrow keys, not from typing. */
+  const stepped = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const commit = (raw: string, how: 'enter' | 'leave'): boolean => {
+    clearTimeout(timer.current);
+    const text = raw.trim();
+    setMessage(null);
+    if (text === shown || (text === '' && !allowEmpty)) return true;
+    if (text === '') { onCommit(''); return true; }
+    const r = reading(text, stepped.current);
+    const said = 'error' in r ? { ...r.error, error: true } : r.note && { ...r.note, error: false };
+    // The box may be gone once it is left: then the notice line says it
+    if (said) { if (how === 'enter') setMessage(said); else showNotice(said.key, said.values); }
+    if ('error' in r) return false;
+    if (r.shown !== shown) onCommit(r.value);
+    return true;
+  };
+  const { draft, focused, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, commit);
 
-    // Update local display immediately
-    setPendingValue(nextStr);
+  useEffect(() => {
+    if (!message || message.error) return;
+    // Until the next thing the user does, or a few seconds
+    const clear = () => setMessage(null);
+    const id = setTimeout(clear, NOTE_MS);
+    window.addEventListener('pointerdown', clear, true);
+    window.addEventListener('keydown', clear, true);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener('pointerdown', clear, true);
+      window.removeEventListener('keydown', clear, true);
+    };
+  }, [message]);
 
-    // Debounce the expensive upstream onChange
-    clearTimeout(debounceTimer.current);
-    debounceTimer.current = setTimeout(() => {
-      onChange(nextStr);
-      setPendingValue(null);
-    }, 150);
-  }, [pendingValue, value, onChange, step, min, max]);
-
-  // Stable ref for nudge to avoid re-attaching wheel listener
+  // Steps in a row are one edit: handed over when they pause
+  const commitRef = useRef(commit);
+  const nudge = (delta: number) => {
+    const typed = draft !== null && !stepped.current ? reading(draft, false) : null;
+    const current = parseFloat(typed ? ('shown' in typed ? typed.shown : shown) : draft ?? shown) || 0;
+    stepped.current = true;
+    const next = String(clampAndRound(current + delta * step, step, min, max, current));
+    setDraft(next);
+    setMessage(null);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => { if (commitRef.current(next, 'enter')) setDraft(null); }, 150);
+  };
   const nudgeRef = useRef(nudge);
-  nudgeRef.current = nudge;
+  useEffect(() => { commitRef.current = commit; nudgeRef.current = nudge; });
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   // Native wheel listener with { passive: false } so preventDefault works
   useEffect(() => {
@@ -115,71 +154,38 @@ export function NumberInput({ value, onChange: onLive, onCommit, allowEmpty, dis
     return () => el.removeEventListener('wheel', handler);
   }, []);
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowUp') { e.preventDefault(); nudge(1); }
-    if (e.key === 'ArrowDown') { e.preventDefault(); nudge(-1); }
-    if (!commitMode && (deferred || parseImperial) && e.key === 'Enter') e.currentTarget.blur();
-    if (commitMode) {
-      e.stopPropagation();
-      if (e.key === 'Enter') e.currentTarget.blur();
-      if (e.key === 'Escape') { setPendingValue(null); e.currentTarget.blur(); }
-    }
-  }, [nudge, commitMode, deferred, parseImperial]);
-
-  const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const v = e.target.value;
-    if (parseImperial || commitMode || deferred) {
-      // Defer parse to blur so the user can keep typing `5'-6"` without us
-      // rejecting intermediate states. Pending string drives the display.
-      setPendingValue(v);
-      return;
-    }
-    if (v === '' || v === '-' || !isNaN(Number(v))) onChange(v);
-  }, [onChange, parseImperial, commitMode, deferred]);
-
-  const handleBlur = useCallback(() => {
-    setFocused(false);
-    if (commitMode && !parseImperial) {
-      if (pendingValue != null) commitValue(pendingValue);
-      setPendingValue(null);
-      return;
-    }
-    if ((parseImperial || deferred) && pendingValue != null) {
-      const text = pendingValue.trim();
-      const parsed = parseImperial ? parseImperialLength(text, parseImperial) : text === '' ? null : Number(text.replace(',', '.'));
-      // Unchanged text writes nothing: the shown value is rounded
-      if (text === '' && deferred && value !== '') onChange('');
-      else if (parsed != null && Number.isFinite(parsed) && !(deferred && parsed === Number(value) && value !== '')) onChange(String(parsed));
-      setPendingValue(null);
-    }
-  }, [parseImperial, deferred, pendingValue, value, onChange, commitMode, commitValue]);
-
-  // While editing (focused), show whatever the user has typed verbatim;
-  // otherwise drop float artifacts (never round to the step).
-  const displayValue = pendingValue ?? (focused ? value : formatForDisplay(value));
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); nudgeRef.current(e.key === 'ArrowUp' ? 1 : -1); return; }
+    if (e.key === 'Escape') { clearTimeout(timer.current); setMessage(null); }
+    onKeyDown(e);
+  };
 
   return (
-    <Tooltip open={focused}>
+    <Tooltip open={!!message || (focused && !touch)}>
       <TooltipTrigger
         render={
           <Input
             ref={ref}
-            className={cn('tabular-nums', className)}
+            className={cn('tabular-nums', className, message?.error && 'border-destructive text-destructive ring-1 ring-destructive/40')}
             type="text"
-            inputMode="decimal"
-            value={displayValue}
+            inputMode={integer ? 'numeric' : 'decimal'}
+            autoComplete="off"
+            value={draft ?? shown}
             placeholder={placeholder}
             disabled={disabled}
             title={title}
+            aria-invalid={message?.error || undefined}
             data-testid={testId}
-            onChange={handleChange}
+            onChange={e => { stepped.current = false; clearTimeout(timer.current); setMessage(null); setDraft(e.target.value); }}
             onKeyDown={handleKeyDown}
-            onFocus={() => setFocused(true)}
-            onBlur={handleBlur}
+            onFocus={onFocus}
+            onBlur={onBlur}
           />
         }
       />
-      {!touch && <TooltipContent side="top">{t('input.scrollToAdjust')}</TooltipContent>}
+      {message
+        ? <TooltipContent side="bottom" className="pointer-events-none" role={message.error ? 'alert' : 'status'} data-testid="input-message">{t(message.key, message.values)}</TooltipContent>
+        : <TooltipContent side="top">{t('input.scrollToAdjust')}</TooltipContent>}
     </Tooltip>
   );
 }

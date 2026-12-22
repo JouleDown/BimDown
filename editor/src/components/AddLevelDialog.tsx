@@ -83,8 +83,8 @@ export default function AddLevelDialog({ open, onClose, onConfirm, defaultName, 
           autoFocus
         />
 
-        <Label className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>
-        <LengthInput unit={unit} className="mb-4 h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="add-level-elevation" />
+        <Label className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t('dialog.elevation')} <span className="normal-case">({shownUnitLabel(unit, 'elevation')})</span></Label>
+        <LengthInput unit={unit} className="mb-4 h-7 text-[12px]" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="add-level-elevation" />
 
         <div className="flex justify-end gap-2">
           <button

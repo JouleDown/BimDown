@@ -1,17 +1,15 @@
 import { Label } from './ui/label';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import i18next from 'i18next';
 import type { Level, CsvRow } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { getElementModule } from '../elements/registry.ts';
-import { PROPERTY_GROUPS, type PropertyField } from '../elements/_propertyFields.ts';
+import { PROPERTY_GROUPS, isCount, type PropertyField } from '../elements/_propertyFields.ts';
 import { MepSizeInput, isMepSizeField } from '../mep/MepSizeInput.tsx';
 import { systemFitsTable } from '../model/mepTopology.ts';
-import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import type { ProjectUnit } from '../types.ts';
-import { Input } from './ui/input';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from './ui/collapsible';
 import { Button } from './ui/button';
@@ -19,7 +17,10 @@ import { Icon } from './Icons.tsx';
 import { ChevronRight, Pencil, RotateCcw } from 'lucide-react';
 import { LevelSelect } from './LevelSelect.tsx';
 import { NumberField } from './LengthInput.tsx';
+import { TextInput } from './TextInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
+import type { LengthLimit } from '../utils/lengthText.ts';
+import { fieldLimit } from '../model/fieldLimits.ts';
 import { ScrollArea } from './ui/scroll-area';
 import { cn } from '../lib/utils';
 import LineLengthRow from './LineLengthRow.tsx';
@@ -31,10 +32,9 @@ import QuantitiesSection from './QuantitiesSection.tsx';
 import { selectedElsewhere } from '../state/selectionOps.ts';
 import ModulePropertyPanel from './ModulePropertyPanel.tsx';
 import { levelLabel } from '../model/displayNames.ts';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel, toElementId, toLevelId } from '../model/ids.ts';
 import { ElementWarnings } from './WarningsPanel.tsx';
-import { NON_NEGATIVE_FIELDS, POSITIVE_FIELDS, numericFieldError } from '../geometry/modelChecks.ts';
-import { showNotice } from '../state/modifyUi.ts';
+import { NON_NEGATIVE_FIELDS, POSITIVE_FIELDS } from '../geometry/modelChecks.ts';
 
 // Shared input styling so number / text / select / level controls read as one
 // system: transparent until interaction, soft fill on hover, accent border on
@@ -87,8 +87,8 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
   // Multi-selection: a field shows its value when every element agrees,
   // otherwise blank ("Mixed"); editing sets it on all of them (one undo step).
   const csv: CsvRow = isSingleSelection ? firstData.csv : commonValues([...selectedData.values()].map(d => d.csv));
-  // Only elements of the open level's document can be edited.
-  const editableSelection = [...selectedData.keys()].every(sid => state.document?.elements.has(sid.slice(sid.indexOf(':') + 1)));
+  // Each element is edited on its own level; those of global/ stand on several.
+  const editableSelection = [...selectedData.keys()].every(sid => toLevelId(sid) !== 'global');
 
   const handleChange = (key: string, value: string) => {
     if (isSingleSelection) dispatch({ type: 'UPDATE_ATTRS', id: firstId, attrs: { [key]: value } });
@@ -129,6 +129,14 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
       return f;
     });
   })();
+
+  /** A field takes what every selected element can (a door: its own wall). */
+  const limitOf = (f: PropertyField): LengthLimit | undefined => {
+    if (f.type !== 'number') return undefined;
+    if (f.unit !== 'm') return POSITIVE_FIELDS.has(f.key) ? { positive: true } : undefined;
+    const elements = [...selectedData.keys()].flatMap(sid => state.document?.elements.get(idOnLevel(sid, state.document.levelId)) ?? []);
+    return fieldLimit(f.key, [...tables], elements, state, projectUnit);
+  };
 
   const grouped: { labelKey: string; fields: PropertyField[] }[] = [];
   const fieldsByGroup = new Map<string, PropertyField[]>();
@@ -189,6 +197,9 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
         >
           &#x2715;
         </Button>
+        {!editableSelection && !readonly && (
+          <div className="mt-1 text-[10px] text-muted-foreground" data-testid="prop-global">{t('notice.globalElement')}</div>
+        )}
         {(selectedData.size > 1 || elsewhere > 0) && (
           <div className="mt-1 text-[10px] text-muted-foreground" data-testid="prop-selected-count">
             {elsewhere > 0
@@ -211,7 +222,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
               rememberDrawingType(firstData.tableName, id);
             }}
             triggerClassName={cn(FIELD_SELECT, 'text-left')}
-            disabled={readonly}
+            disabled={readonly || !editableSelection}
           />
           {!readonly && (
             <Button variant="ghost" size="icon-xs" className="size-5 shrink-0 text-muted-foreground"
@@ -278,6 +289,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
                         t={(key: string, fallback?: string) => t(key, { defaultValue: fallback }) as string}
                         table={firstData.tableName}
                         rowAttrs={csv}
+                        limit={limitOf(f)}
                       />
                     ))}
                   </div>
@@ -305,6 +317,9 @@ function commonValues(rows: CsvRow[]): CsvRow {
 
 // ─── Property Row ────────────────────────────────────────────────────────────
 
+/** Without these an element has no size: an emptied box takes its value back. */
+const NEEDED_FIELDS = new Set(['thickness', 'width', 'height', 'size_x', 'position', 'step_count']);
+
 function PropertyRow({
   field: f,
   value,
@@ -317,6 +332,7 @@ function PropertyRow({
   t,
   table,
   rowAttrs,
+  limit,
 }: {
   field: PropertyField;
   value: string;
@@ -332,34 +348,15 @@ function PropertyRow({
   /** Table and values of the (first) selected row, for MEP size fields. */
   table?: string;
   rowAttrs?: Record<string, string>;
+  /** What a number field takes. */
+  limit?: LengthLimit;
 }) {
   const label = t(`field.${f.label}`, f.label);
   // Length fields are tagged with `unit: 'm'` in the registry; substitute the
   // display unit at render time (LengthInput converts; what is stored stays in
   // the project's unit). Non-length units (°, etc.) pass through unchanged.
-  const renderedUnit = f.unit === 'm' ? shownUnitLabel(projectUnit) : f.unit;
+  const renderedUnit = f.unit === 'm' ? shownUnitLabel(projectUnit, f.kind) : f.unit;
   const mixedLabel = t('prop.mixed', 'Mixed');
-  // Sign rules (thickness, widths… > 0, geometry/modelChecks.ts, as `bimdown
-  // validate`): a breaking value stays a local draft, shown in red, and is
-  // dropped when the field loses focus — it never reaches the model.
-  const [draft, setDraft] = useState<string | null>(null);
-  const draftRef = useRef<string | null>(null);
-  const draftError = draft !== null ? numericFieldError(f.key, draft) : null;
-  const setNumber = (v: string) => {
-    // Breaking values, and half-typed ones ("-", "."), stay local until they are valid
-    const partial = v.trim() !== '' && !Number.isFinite(Number(v));
-    if (numericFieldError(f.key, v) || (partial && (POSITIVE_FIELDS.has(f.key) || NON_NEGATIVE_FIELDS.has(f.key)))) { draftRef.current = v; setDraft(v); return; }
-    draftRef.current = null;
-    setDraft(null);
-    onChange(f.key, v);
-  };
-  const dropDraft = () => {
-    if (draftRef.current === null) return;
-    const err = numericFieldError(f.key, draftRef.current);
-    if (err) showNotice(`field.error.${err}`, { field: label });
-    draftRef.current = null;
-    setDraft(null);
-  };
 
   return (
     <div className="-mx-1 flex items-center gap-2 rounded-md px-1 py-[3px] transition-colors hover:bg-foreground/[0.03]">
@@ -388,7 +385,7 @@ function PropertyRow({
           />
         ) : f.type === 'readonly' || !editable ? (
           <span className="truncate px-1.5 text-right text-[11px] tabular-nums text-foreground/70">
-            {value !== '' ? (f.unit === 'm' ? toShown(value, projectUnit) : value) : <span className="text-muted-foreground/40">{mixed ? mixedLabel : <>&mdash;</>}</span>}
+            {value !== '' ? (f.unit === 'm' ? toShown(value, projectUnit, f.kind) : value) : <span className="text-muted-foreground/40">{mixed ? mixedLabel : <>&mdash;</>}</span>}
           </span>
         ) : f.type === 'select' && f.options ? (
           <Select value={value} onValueChange={(v) => { if (v) onChange(f.key, v); }}>
@@ -414,26 +411,31 @@ function PropertyRow({
           <MepSizeInput table={table!} sizeKey={f.key} attrs={rowAttrs ?? {}} value={value} unit={projectUnit}
             onChange={v => onChange(f.key, v)} className={FIELD_INPUT} />
         ) : f.type === 'number' ? (
-          <div className="contents" onBlur={dropDraft} title={draftError ? i18next.t(`field.error.${draftError}`, { field: label }) : undefined}>
+          <>
             <NumberField unit={f.unit === 'm' ? projectUnit : undefined}
-              className={cn(FIELD_INPUT, draftError && 'border-destructive text-destructive ring-1 ring-destructive/40')}
+              kind={f.kind}
+              className={FIELD_INPUT}
               // An unset offset is 0 (base / top / height offsets), shown as such
-              value={draft ?? (value === '' && !mixed && /_offset$/.test(f.key) ? '0' : value)}
-              onChange={setNumber}
+              value={value === '' && !mixed && /_offset$/.test(f.key) ? '0' : value}
+              onCommit={v => onChange(f.key, v)}
+              allowEmpty={!NEEDED_FIELDS.has(f.key)}
+              limit={limit}
+              integer={isCount(f)}
+              testId={`prop-${f.key}`}
               placeholder={mixed ? mixedLabel : undefined}
               step={f.step}
-              min={f.min}
+              min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min ?? (NON_NEGATIVE_FIELDS.has(f.key) ? 0 : undefined)}
               max={f.max}
             />
-            <span className="w-3 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{renderedUnit ?? ''}</span>
-          </div>
+            <span className="w-4 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{renderedUnit ?? ''}</span>
+          </>
         ) : (
-          <Input
+          <TextInput
             className={FIELD_INPUT}
-            type="text"
             value={value}
             placeholder={mixed ? mixedLabel : undefined}
-            onChange={e => onChange(f.key, e.target.value)}
+            onCommit={v => onChange(f.key, v)}
+            data-testid={`prop-${f.key}`}
           />
         )}
       </div>

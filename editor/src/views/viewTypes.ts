@@ -43,6 +43,7 @@ export interface ViewsState {
   sheetsSaveSeq: number;
   viewAnnotationsSaveSeq: number;
   metadataSaveSeq: number;
+  mepSystemsSaveSeq: number;
 }
 
 export const PLAN_SCALES = [20, 50, 100, 200, 500] as const;
@@ -75,6 +76,7 @@ export const initialViewsState: ViewsState = {
   sheetsSaveSeq: 0,
   viewAnnotationsSaveSeq: 0,
   metadataSaveSeq: 0,
+  mepSystemsSaveSeq: 0,
 };
 
 export type ViewsAction =

@@ -2,7 +2,7 @@ import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState } from '../state/EditorContext.tsx';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel } from '../model/ids.ts';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { elementQuantities } from '../schedule/quantities.ts';
 import { cellInUnit, formatCell, unitSuffix, type ColumnKind } from '../schedule/schedules.ts';
@@ -29,7 +29,7 @@ export default function QuantitiesSection({ selectionId }: { selectionId: string
     const doc = state.document;
     const project = state.project;
     if (!doc || !project) return [];
-    const el = doc.elements.get(toElementId(selectionId));
+    const el = doc.elements.get(idOnLevel(selectionId, doc.levelId));
     const level = project.levels.find(l => l.id === doc.levelId);
     if (!el || !level) return [];
     if (el.tableName === 'dimension') {

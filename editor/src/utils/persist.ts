@@ -33,6 +33,7 @@ export async function persistDocument(
 
   for (const key of keysToProcess) {
     if (changedKeys && !changedKeys.has(key)) continue;
+    if (key.startsWith('__global__/')) continue; // persistGlobalLayer writes those, not this level
 
     const groupElements = groups.get(key) || [];
     const [, tableName] = key.split('/');
@@ -102,6 +103,10 @@ export async function persistGlobalLayer(
   ds: DataSource,
   types?: TypeCatalog,
 ): Promise<void> {
+  if (layer.csvRows.size === 0 && ds.deleteFile) {
+    await Promise.all(['csv', 'geojson'].map(ext => ds.deleteFile!(`global/${layer.tableName}.${ext}`)));
+    return;
+  }
   const elements = parseLayerToElements(layer);
   const saves: Promise<void>[] = [];
 

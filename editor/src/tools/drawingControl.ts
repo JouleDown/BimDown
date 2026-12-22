@@ -7,6 +7,7 @@ import { flushSync } from 'react-dom';
 import type { DrawingState, EditorAction, EditorState } from '../state/editorTypes.ts';
 import type { LineElement, Point, SpatialLineElement } from '../model/elements.ts';
 import { annotationToolState } from './annotationTools.ts';
+import { typesInto } from './typedInput.ts';
 import { isDrawingPolygon } from './drawPolygonTool.ts';
 import { isWallDrawTable, wallDrawOptions } from './wallDrawTool.ts';
 import { getRouteSnapshot, isRouting } from '../mep/routeTool.ts';
@@ -56,6 +57,13 @@ export function typedEntry(s: DrawState): TypedEntry | null {
 export function hasTyped(ds: DrawingState | null): boolean {
   const t = ds?.typed ?? getActiveUnderlayStore()?.getSnapshot().typed;
   return !!(t && (t.length || t.angle)) || !!getRouteSnapshot().typed;
+}
+
+/** The key goes on the value being typed at the cursor ("200m" + "m"): no shortcut may take it. */
+export function typesAtCursor(key: string, ds: DrawingState | null): boolean {
+  const t = ds?.typed ?? getActiveUnderlayStore()?.getSnapshot().typed;
+  const cur = t ? t[t.field] : getRouteSnapshot().typed;
+  return !!cur && typesInto(cur, key);
 }
 
 /** What a field of the entry accepts, as the tools read it. */

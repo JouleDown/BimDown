@@ -1,4 +1,5 @@
-import { useDisplayUnit } from '../utils/displayUnit.ts';
+import type { ProjectUnit } from '../types.ts';
+import { exportUnitOf, useDisplayUnit } from '../utils/displayUnit.ts';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectName } from '../state/projectName.ts';
@@ -87,21 +88,24 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
     return s ? t(`display.${s.displayName}`) : table;
   };
 
-  const rows = useMemo(() => {
+  const stored = useMemo(() => {
     if (!state.project) return [];
-    return rowsInUnit(scheduleRows(cat, state.project, project, displayName, state.document?.levelId, state.document?.elements), cat, project, unit);
+    return scheduleRows(cat, state.project, project, displayName, state.document?.levelId, state.document?.elements);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cat, state.project, state.document, state.documentVersion, project, unit, t]);
+  }, [cat, state.project, state.document, state.documentVersion, project, t]);
+  const rows = useMemo(() => rowsInUnit(stored, cat, project, unit), [stored, cat, project, unit]);
 
   const columns = cat.columns.filter(c => config.columns.includes(c.key));
-  const groups = scheduleGroups(rows, columns, config.groupBy, config.sort, config.itemize);
+  const grouping = (of: ScheduleRow[]) => scheduleGroups(of, columns, config.groupBy, config.sort, config.itemize);
+  const groups = grouping(rows);
   // Group headers and subtotals only when itemized (collapsed groups are one row each)
   const grouped = !!config.groupBy && config.itemize;
   const grand = totalsOf(rows, columns);
-  const header = columns.map(c => {
-    const u = unitSuffix(c.kind, unit);
+  const headerIn = (to: ProjectUnit) => columns.map(c => {
+    const u = unitSuffix(c.kind, to);
     return u ? `${t(c.label)} (${u})` : t(c.label);
   });
+  const header = headerIn(unit);
 
   const select = (sid: string, levelId: string, sids: string[] = [sid]) => {
     const raw = toElementId(sid);
@@ -136,13 +140,14 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   const selectRow = (r: ScheduleRow) => select(r.sid, r.levelId, r.members?.filter(m => m.levelId === r.levelId).map(m => m.sid) ?? [r.sid]);
 
   const exportCsv = () => {
-    const csv = scheduleCsv(groups, columns, header, t('schedule.total'), unit);
+    const to = exportUnitOf(project);
+    const csv = scheduleCsv(grouping(rowsInUnit(stored, cat, project, to)), columns, headerIn(to), t('schedule.total'), to);
     triggerDownload(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${fileSafe(projectName)}-${cat.key}.csv`);
   };
   const exportXlsx = async () => {
     // One sheet per schedule with the user's columns / grouping for each
     if (!state.project) return;
-    const sheets = scheduleWorkbook(state.project, project, t, { configs, showIn: unit, live: { levelId: state.document?.levelId, elements: state.document?.elements } });
+    const sheets = scheduleWorkbook(state.project, project, t, { configs, showIn: exportUnitOf(project), live: { levelId: state.document?.levelId, elements: state.document?.elements } });
     if (sheets.length === 0) return;
     triggerDownload(await buildXlsx(sheets), `${fileSafe(projectName)}-schedules.xlsx`);
   };

@@ -9,6 +9,7 @@
  * RightPanel injects level options for `top_level_id` at render time.
  */
 import type { DrawingField } from '../model/tableRegistry.ts';
+import type { LengthKind } from '../utils/displayUnit.ts';
 import {
   MATERIAL_OPTIONS,
   SHAPE_OPTIONS,
@@ -44,9 +45,14 @@ export interface PropertyField {
   max?: number;
   step?: number;
   group: PropertyGroup;
+  /** A level-relative height (shown as an elevation), not a size. */
+  kind?: LengthKind;
   /** See DrawingField.optionsFor. */
   optionsFor?: DrawingField['optionsFor'];
 }
+
+/** Fields of whole numbers (steps, grids). */
+export const isCount = (f: { key: string }): boolean => /(^|_)count$/.test(f.key);
 
 // ─── Global property field definitions ───────────────────────────────────────
 
@@ -64,8 +70,8 @@ export const PROPERTY_FIELD_DEFS: Record<string, PropertyField> = {
   height:          { key: 'height',          label: 'Height',          type: 'number', unit: 'm', min: 0.1, step: 0.1, group: 'geometry' },
   size_x:          { key: 'size_x',          label: 'Size X',          type: 'number', unit: 'm', min: 0.01, step: 0.05, group: 'geometry' },
   size_y:          { key: 'size_y',          label: 'Size Y',          type: 'number', unit: 'm', min: 0.01, step: 0.05, group: 'geometry' },
-  start_z:         { key: 'start_z',         label: 'Start Z',         type: 'number', unit: 'm', step: 0.1, group: 'geometry' },
-  end_z:           { key: 'end_z',           label: 'End Z',           type: 'number', unit: 'm', step: 0.1, group: 'geometry' },
+  start_z:         { key: 'start_z',         label: 'Start Z',         type: 'number', unit: 'm', kind: 'elevation', step: 0.1, group: 'geometry' },
+  end_z:           { key: 'end_z',           label: 'End Z',           type: 'number', unit: 'm', kind: 'elevation', step: 0.1, group: 'geometry' },
   position:        { key: 'position',        label: 'Position',        type: 'number', unit: 'm', min: 0, step: 0.05, group: 'geometry' },
   shape:           { key: 'shape',           label: 'Shape',           type: 'select', options: SHAPE_OPTIONS, group: 'geometry' },
   height_offset:   { key: 'height_offset',   label: 'Drop',            type: 'number', unit: 'm', step: 0.05, group: 'geometry' },
@@ -121,7 +127,7 @@ export const PROPERTY_FIELD_DEFS: Record<string, PropertyField> = {
 
   // Roof
   roof_type:       { key: 'roof_type',       label: 'Roof Type',       type: 'select', options: ROOF_TYPE_OPTIONS, group: 'roof' },
-  slope:           { key: 'slope',           label: 'Slope',           type: 'number', unit: '°', min: 0, max: 60, step: 5, group: 'roof' },
+  slope:           { key: 'slope',           label: 'Slope',           type: 'number', unit: '°', min: 0, max: 80, step: 5, group: 'roof' },
   edge_slopes:     { key: 'edge_slopes',     label: 'Edge Slopes',     type: 'text',   group: 'roof' },
   profile:         { key: 'profile',         label: 'Profile',         type: 'text',   group: 'roof' },
 
@@ -185,6 +191,7 @@ export function resolvePropertyFields(
         if (drawing.max !== undefined) resolved.max = drawing.max;
         if (drawing.step !== undefined) resolved.step = drawing.step;
         if (drawing.unit) resolved.unit = drawing.unit;
+        if (drawing.kind) resolved.kind = drawing.kind;
         if (drawing.optionsFor) resolved.optionsFor = drawing.optionsFor;
       }
       fields.push(resolved);

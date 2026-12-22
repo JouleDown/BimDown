@@ -10,7 +10,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { toSelectionId } from '../model/ids.ts';
-import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
+import { NumberInput, type FieldReading } from '../components/NumberInput.tsx';
+import { convertLength, getProjectUnits, readLength, unitsPerMetreOf } from '../utils/units.ts';
 import { cn } from '../lib/utils.ts';
 import { detectClashes, clashCounts, type Clash, type ClashSeverity } from './clash.ts';
 import { buildClashModel } from './clashModel.ts';
@@ -18,6 +19,15 @@ import { clashSectionBox, loadClashSettings, saveClashSettings, setClashView, us
 
 const btn = 'cursor-pointer rounded border border-border bg-transparent px-1.5 py-[1px] text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40';
 const input = 'h-5 w-12 rounded border border-input bg-transparent px-1 text-right text-[10px] tabular-nums';
+/** Tolerance and clearance are kept in mm; other units are read as such, 1 m at most. */
+const readMm = (text: string): FieldReading => {
+  const r = readLength(text, 'mm');
+  if (!r) return { error: { key: 'input.notNumber' } };
+  const mm = Math.round(convertLength(r.value, r.unit, 'mm') * 10) / 10;
+  if (mm < 0) return { error: { key: 'input.notNegative' } };
+  if (mm > 1000) return { error: { key: 'input.tooLarge', values: { max: '1000 mm' } } };
+  return { value: String(mm), shown: String(mm) };
+};
 const SEVERITIES: ClashSeverity[] = ['high', 'medium', 'low'];
 
 export default function ClashTab() {
@@ -91,11 +101,11 @@ export default function ClashTab() {
       <div className="flex flex-wrap items-center gap-1.5 px-1 text-[10px] text-muted-foreground">
         <label className="flex items-center gap-1" title={t('mep.clash.toleranceTip')}>
           {t('mep.clash.tolerance')}
-          <input className={input} value={tolerance} inputMode="decimal" onChange={e => update({ tolerance: e.target.value })} data-testid="clash-tolerance" />
+          <NumberInput className={input} value={tolerance} step={5} min={0} max={1000} read={readMm} onCommit={v => update({ tolerance: v })} testId="clash-tolerance" />
         </label>
         <label className="flex items-center gap-1" title={t('mep.clash.clearanceTip')}>
           {t('mep.clash.clearance')}
-          <input className={input} value={clearance} inputMode="decimal" onChange={e => update({ clearance: e.target.value })} data-testid="clash-clearance" />
+          <NumberInput className={input} value={clearance} step={5} min={0} max={1000} read={readMm} onCommit={v => update({ clearance: v })} testId="clash-clearance" />
         </label>
         <button type="button" className={cn(btn, 'ml-auto font-semibold text-foreground')} onClick={run} disabled={!elements} data-testid="clash-run">
           {clashes ? t('mep.clash.rerun') : t('mep.clash.run')}

@@ -223,6 +223,9 @@ describe('levels', () => {
     expect(num('lv-3', 'window')).toEqual(['W301']);
     // Copied again: the next free in the level's range, never a number in use
     h.dispatch({ type: 'COPY_TO_LEVELS', ids: ['w-3'], levelIds: ['lv-2'] });
+    expect([num('lv-2', 'window'), h.state.refusal?.key]).toEqual([['W201'], 'notice.alreadyThere']);
+    h.dispatch({ type: 'MOVE_ELEMENTS', ids: ['w-3'], dx: 0, dy: 1 });
+    h.dispatch({ type: 'COPY_TO_LEVELS', ids: ['w-3'], levelIds: ['lv-2'] });
     expect(num('lv-2', 'window')).toEqual(['W201', 'W202']);
   });
 

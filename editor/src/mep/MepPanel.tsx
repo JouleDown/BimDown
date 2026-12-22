@@ -5,6 +5,7 @@
  * selected devices, loads), and flow / size of the selected run.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { NumberInput } from '../components/NumberInput.tsx';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch, useSelectionState } from '../state/EditorContext.tsx';
 import type { CanonicalElement, LineElement, PointElement, SpatialLineElement } from '../model/elements.ts';
@@ -256,8 +257,8 @@ function CheckTab({ problems, fills, readonly, onSelect, onCap, onTransition, on
             <span className="flex-1">{t('mep.check.trayFill')}</span>
             <label className="flex items-center gap-1 font-normal text-muted-foreground" title={t('mep.check.trayLimitTip')}>
               {t('mep.check.trayLimit')}
-              <input type="number" min={5} max={100} step={5} value={view.trayFillLimit} data-testid="mep-tray-limit"
-                onChange={e => { const v = parseFloat(e.target.value); if (v > 0) setMepView({ trayFillLimit: v }); }}
+              <NumberInput min={5} max={100} step={5} value={String(view.trayFillLimit)} testId="mep-tray-limit"
+                onCommit={v => setMepView({ trayFillLimit: Number(v) })}
                 className="h-[18px] w-11 rounded border border-border bg-transparent px-1 text-[10px] tabular-nums" />%
             </label>
           </div>

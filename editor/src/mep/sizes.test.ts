@@ -28,6 +28,9 @@ describe('MEP sizes', () => {
     expect(sizeFromDisplay(parseSizeText('Ø250', 'mm')!, 'mm')).toBe(250);
     expect(parseSizeText('1-1/2"', 'in')).toBe(1.5);
     expect(parseSizeText('abc', 'm')).toBeNull();
+    // Units after the number, a decimal comma, metres typed out of habit; nothing absurd
+    expect(['200mm', '20cm', '0.2m', '0.2', '1,5m', '6"'].map(s => parseSizeText(s, 'm'))).toEqual([200, 200, 200, 200, 1500, 152]);
+    expect(['40000', '0', '-5', '1.2.3'].map(s => parseSizeText(s, 'm'))).toEqual([null, null, null, null]);
   });
 
   it('offer the standard series by table, shape and material', () => {

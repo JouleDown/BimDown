@@ -42,6 +42,9 @@ export function UnderlayProvider({ children }: { children: ReactNode }) {
     };
   }, [store]);
 
+  // (before a replay below: undo can open the underlay's level)
+  useEffect(() => { store.setLevel(state.currentLevel); }, [store, state.currentLevel]);
+
   // Edits become undo steps of the editor's history; undo / redo come back here.
   useEffect(() => {
     store.setOnEdit((edit, mergeKey) => dispatch({ type: 'RECORD_UNDERLAY_EDIT', edit, mergeKey }));
@@ -54,7 +57,6 @@ export function UnderlayProvider({ children }: { children: ReactNode }) {
     replayedSeq.current = replay?.seq ?? 0;
   }, [store, replay]);
 
-  useEffect(() => { store.setLevel(state.currentLevel); }, [store, state.currentLevel]);
   const unit = getProjectUnits(state);
   useEffect(() => { store.setUnit(unit); }, [store, unit]);
 

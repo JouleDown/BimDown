@@ -36,17 +36,19 @@ function segDistance(p: Point, a: Point, b: Point): { d: number; t: number } {
   return { d: len(sub(p, add(a, mul(ab, t)))), t };
 }
 
-/**
- * Best reference within `tol` model units of `p`. Openings beat walls (they
- * sit on them), end points beat faces/centre lines, faces vs centre line is
- * whichever is closer.
- */
+/** The best reference at `p` (see `pickReferences`). */
 export function pickReference(p: Point, elements: Iterable<CanonicalElement>, tol: number, lookup: Lookup): PickedRef | null {
-  let best: { pick: PickedRef; score: number } | null = null;
-  const offer = (pick: PickedRef, dist: number, priority: number) => {
-    const score = dist - priority * tol;
-    if (!best || score < best.score) best = { pick, score };
-  };
+  return pickReferences(p, elements, tol, lookup)[0] ?? null;
+}
+
+/**
+ * References within `tol` model units of `p`, best first. Openings beat walls
+ * (they sit on them), end points beat faces/centre lines, faces vs centre line
+ * is whichever is closer.
+ */
+export function pickReferences(p: Point, elements: Iterable<CanonicalElement>, tol: number, lookup: Lookup): PickedRef[] {
+  const found: { pick: PickedRef; score: number }[] = [];
+  const offer = (pick: PickedRef, dist: number, priority: number) => { found.push({ pick, score: dist - priority * tol }); };
 
   for (const el of elements) {
     if (!referenceable(el)) continue;
@@ -87,18 +89,18 @@ export function pickReference(p: Point, elements: Iterable<CanonicalElement>, to
       const s = dot(sub(p, ln.start), n); // signed distance from the centre line
       const options: [DimensionAnchor, number][] = [['', Math.abs(s)]];
       if (half > 0.01) options.push(['left', Math.abs(s - half)], ['right', Math.abs(s + half)]);
-      options.sort((a, b) => a[1] - b[1]);
-      const [anchor, dist] = options[0];
-      const shift = anchor === 'left' ? half : anchor === 'right' ? -half : 0;
-      const a = add(ln.start, mul(n, shift)), b = add(ln.end, mul(n, shift));
-      offer({ ref: formatRef(el.id, anchor), point: projectOntoLine(p, a, b), dir: u, elementId: el.id }, dist, 1);
+      for (const [anchor, dist] of options) {
+        const shift = anchor === 'left' ? half : anchor === 'right' ? -half : 0;
+        const a = add(ln.start, mul(n, shift)), b = add(ln.end, mul(n, shift));
+        offer({ ref: formatRef(el.id, anchor), point: projectOntoLine(p, a, b), dir: u, elementId: el.id }, dist, 1);
+      }
     } else if (el.geometry === 'point') {
       const r = Math.max(el.width, el.height) / 2;
       const d = len(sub(p, el.position));
       if (d <= r + tol) offer({ ref: el.id, point: el.position, elementId: el.id }, Math.max(0, d - r), 1);
     }
   }
-  return best ? (best as { pick: PickedRef }).pick : null;
+  return found.sort((a, b) => a.score - b.score).map(f => f.pick);
 }
 
 export type DimMode = 'aligned' | 'linear';

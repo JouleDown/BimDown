@@ -1,6 +1,6 @@
 import { Suspense, useRef, useState } from 'react';
-import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
-import { fromShown, toShown } from '../utils/displayUnit.ts';
+import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
+import { LengthInput } from '../components/LengthInput.tsx';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { ElevationDir, SectionDef } from './viewTypes.ts';
@@ -87,20 +87,15 @@ export default function ViewPane() {
             />
             <label className="flex items-center gap-0.5 text-[10px] text-muted-foreground" title={t('views.depthTitle')}>
               {t('views.depth')}
-              <input
-                key={`${section.id}-depth-${shownUnitLabel(unit)}`}
-                type="number" min={0} step="any"
-                className="h-6 w-12 rounded-md border border-transparent bg-transparent px-1 text-right text-[11px] tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)]"
-                defaultValue={toShown(String(section.depth ?? ''), unit)}
-                placeholder="∞"
-                onBlur={e => {
-                  if (e.target.value === toShown(String(section.depth ?? ''), unit)) return;
-                  const v = parseFloat(fromShown(e.target.value, unit));
-                  const depth = Number.isFinite(v) && v > 0 ? v : undefined;
-                  if (depth !== section.depth) updateSection({ ...section, depth });
-                }}
-                onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+              <LengthInput
+                key={section.id} unit={unit} allowEmpty min={0} step={0.5 * unitsPerMetreOf(unit)}
+                limit={{ positive: true, min: 0.001 * unitsPerMetreOf(unit) }}
+                className="h-6 w-14 rounded-md border border-transparent bg-transparent px-1 text-right text-[11px] tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)]"
+                value={section.depth === undefined ? '' : String(section.depth)}
+                placeholder="∞" testId="section-depth"
+                onCommit={v => updateSection({ ...section, depth: v === '' ? undefined : Number(v) })}
               />
+              <span>{shownUnitLabel(unit)}</span>
             </label>
             <button className={BTN} title={t('views.flip')}
               onClick={() => updateSection({ ...section, start: section.end, end: section.start })}>

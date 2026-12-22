@@ -20,7 +20,7 @@ import type { EditorAction, ModifyState, Tool } from '../state/editorTypes.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
-import { toElementId, toSelectionId } from '../model/ids.ts';
+import { toElementId, toSelectionId, idOnLevel } from '../model/ids.ts';
 import { parseTypedLength, typedKey, resolveTypedPoint } from './typedInput.ts';
 import { getModifyOptions, setModifyOptions } from './modifyOptions.ts';
 import { expandCopySet } from '../model/copySet.ts';
@@ -31,6 +31,7 @@ import {
   radialArrayTransforms, selectionCenter, transformedCopies, transformPatch, type AlignLine,
 } from '../model/modifyOps.ts';
 import { nextGroupName, GROUP_TABLE } from '../model/groups.ts';
+import { withoutStacked } from '../model/stacked.ts';
 import { pasteElements, pasteNeedsTypesSaved, type ClipboardPayload } from '../model/clipboard.ts';
 import { withGlobalHosts } from '../model/globalHosts.ts';
 import { isInsert, missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
@@ -47,7 +48,7 @@ export const SELECTION_TOOLS: ReadonlySet<Tool> = new Set(['rotate', 'mirror', '
 function selRaw(state: ToolStateSnapshot): string[] {
   const doc = state.document;
   if (!doc) return [];
-  return [...state.selectedIds].map(toElementId).filter(id => doc.elements.has(id));
+  return [...state.selectedIds].map(id => idOnLevel(id, doc.levelId)).filter(id => doc.elements.has(id));
 }
 
 /** Enter a modify tool from the toolbar, a shortcut or the selection bar. */
@@ -59,7 +60,7 @@ export function enterModifyToolFor(
 ): boolean {
   if (opts?.mirrorMode) setModifyOptions({ mirrorMode: opts.mirrorMode });
   const doc = state.document;
-  const ids = doc ? [...state.selectedIds].map(toElementId).filter(id => doc.elements.has(id)) : [];
+  const ids = doc ? [...state.selectedIds].map(id => idOnLevel(id, doc.levelId)).filter(id => doc.elements.has(id)) : [];
   if (SELECTION_TOOLS.has(tool) && ids.length === 0) return false;
   const modify: ModifyState = {};
   if (tool === 'rotate' && doc) modify.center = selectionCenter(doc.elements, expandCopySet(doc.elements, ids)) ?? undefined;
@@ -500,9 +501,11 @@ export const pasteTool: ToolHandler = {
     const at = p && pastePoint(ctx, e, p);
     if (!p || !at || !s.document || !s.project) return;
     const { elements, selected } = pasteElements(p, s.currentLevel, s.project.levels, takenIdsFor(s), { x: at.x - p.base.x, y: at.y - p.base.y }, s.project.types, copyNumbers(s), new Set(s.grids.map(g => g.number)));
-    const seated = seatLoose(elements, hostsOf(s), hostReach(ctx));
+    const fresh = withoutStacked(elements, s.document.elements.values());
+    const seated = seatLoose(fresh.elements, hostsOf(s), hostReach(ctx));
     if (seated.elements.length && pasteNeedsTypesSaved(p, s.project.types)) ctx.dispatch({ type: 'SET_TYPES', types: { ...s.project.types!, saved: true, fromDisk: false } });
-    commit(ctx, 'Paste', { patch: new Map(seated.elements.map(el => [el.id, el])), select: selected.filter(id => !seated.dropped.has(id)), missed: seated.missed });
+    commit(ctx, 'Paste', { patch: new Map(seated.elements.map(el => [el.id, el])), select: selected.filter(id => !seated.dropped.has(id)).map(id => fresh.same.get(id) ?? id), missed: seated.missed });
+    if (fresh.same.size > 0 && seated.missed.length === 0) showNotice('notice.alreadyThere');
     // Nothing placed: the copy stays on the cursor for another try
     if (seated.elements.length) pasting.payload = null;
   },

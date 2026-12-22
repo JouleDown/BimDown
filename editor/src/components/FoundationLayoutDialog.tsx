@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel } from '../model/ids.ts';
 import { autoNumberCreated } from '../state/numbering.ts';
 import type { CanonicalElement, PolygonElement } from '../model/elements.ts';
 import { typesOfTable, typeValues, type ElementType } from '../model/types/catalog.ts';
@@ -15,6 +15,7 @@ import { Input } from './ui/input';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { LengthInput } from './LengthInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
+import { lengthLimitOf } from '../utils/lengthText.ts';
 import { cn } from '../lib/utils';
 
 const LABEL = 'mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground';
@@ -49,7 +50,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
   const selected: CanonicalElement[] = useMemo(() => {
     const doc = state.document;
     if (!doc) return [];
-    return [...state.selectedIds].map(id => doc.elements.get(toElementId(id))).filter((e): e is CanonicalElement => !!e);
+    return [...state.selectedIds].map(id => doc.elements.get(idOnLevel(id, doc.levelId))).filter((e): e is CanonicalElement => !!e);
   }, [state.selectedIds, state.document]);
   const columns = selected.filter(e => (e.tableName === 'structure_column' || e.tableName === 'column') && e.geometry === 'point');
   const cap = selected.find(e => e.tableName === 'foundation' && e.attrs.kind === 'pile_cap' && e.geometry === 'polygon') as PolygonElement | undefined;
@@ -129,7 +130,8 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
   const num = (key: string, label: string, step = 0.001) => (
     <div className="min-w-0" key={key} data-testid={`fdn-${key}`}>
       <Label className={LABEL}>{label} <span className="normal-case">({unit})</span></Label>
-      <LengthInput unit={project} className={cn(CELL, 'text-right')} value={v[key] ?? ''} onChange={val => set(key, val)} step={step} min={0} />
+      <LengthInput unit={project} className={cn(CELL, 'text-right')} value={v[key] ?? ''} onCommit={val => set(key, val)} step={step} min={0}
+        limit={key === 'cap_thickness' ? lengthLimitOf('slab', 'thickness', project) : lengthLimitOf('foundation', key, project)} />
     </div>
   );
 

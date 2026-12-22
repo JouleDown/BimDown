@@ -3,7 +3,7 @@ import type { EditorAction } from '../state/editorTypes.ts';
 import type { CanonicalElement, LineElement } from '../model/elements.ts';
 import { hostTablesFor } from '../model/elements.ts';
 import { computeHostedPosition } from '../geometry/hosted.ts';
-import { toElementId, toSelectionId } from '../model/ids.ts';
+import { idOnLevel, toSelectionId } from '../model/ids.ts';
 import { cloneElements, expandCopySet } from '../model/copySet.ts';
 import { transformElements, translation } from '../model/transform.ts';
 import { insertCenter, isInsert, nearestHost, seatOnWall, type Seat } from '../model/seatInsert.ts';
@@ -22,7 +22,7 @@ function resolve(ctx: ToolContext, e: React.PointerEvent): { el: LineElement; se
   const state = ctx.getState();
   const doc = state.document;
   if (!doc || state.selectedIds.size !== 1) return null;
-  const el = doc.elements.get(toElementId([...state.selectedIds][0]));
+  const el = doc.elements.get(idOnLevel([...state.selectedIds][0], doc.levelId));
   if (!isInsert(el)) return null;
   const tables = hostTablesFor(el.tableName);
   const hosts = withGlobalHosts(state.project, state.currentLevel, doc.elements);
@@ -93,11 +93,11 @@ export const relocateHostedTool: ToolHandler = {
 
 /** Start Move / Copy of the selection (selection bar, MV / CO). A door or window alone goes along the walls. */
 export function startRelocate(
-  state: { selectedIds: Set<string>; document: { elements: ReadonlyMap<string, CanonicalElement> } | null },
+  state: { selectedIds: Set<string>; document: { elements: ReadonlyMap<string, CanonicalElement>; levelId: string } | null },
   dispatch: (a: EditorAction) => void,
   mode: 'move' | 'copy',
 ) {
-  const one = state.selectedIds.size === 1 ? state.document?.elements.get(toElementId([...state.selectedIds][0])) : undefined;
+  const one = state.selectedIds.size === 1 ? state.document?.elements.get(idOnLevel([...state.selectedIds][0], state.document.levelId)) : undefined;
   dispatch({ type: 'SET_TOOL', tool: isInsert(one) ? 'relocate_hosted' : 'relocate' });
   dispatch({ type: 'SET_DRAWING_TARGET', target: { tableName: mode, discipline: '' } });
   const hold = isInsert(one) ? null : firstHold(state);

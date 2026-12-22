@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import '../elements/registerAll.ts';
 import { rootReducer } from '../state/EditorContext.tsx';
 import type { EditorState } from '../state/editorTypes.ts';
-import type { LineElement } from '../model/elements.ts';
+import type { CanonicalElement, LineElement } from '../model/elements.ts';
 import { load } from '../test/annotationFixture.ts';
-import { pickReference, chainDirection, chainRows, wallRunPicks, dimensionElements } from './pick.ts';
+import { pickReference, pickReferences, chainDirection, chainRows, wallRunPicks, dimensionElements } from './pick.ts';
 import { tempDimsFor } from './tempDims.ts';
 import { resolveDimension } from './geometry.ts';
 import { tagAllElements } from '../tools/annotationTools.ts';
@@ -24,6 +24,28 @@ describe('dimension tool picking', () => {
     expect(pick(10.0, 0.05)).toMatch(/^w-[12]:(start|end)$/);
     expect(pick(1.56, 0.02)).toBe('d-1:start');  // door jamb beats the host wall
     expect(pick(5, 2.5)).toBeUndefined();        // room interior: nothing
+  });
+
+  it('a grid line is one reference: a pixel off still measures 7200', async () => {
+    const { state } = await load();
+    const grid = (id: string, x: number) => ({ geometry: 'line', id, tableName: 'grid', discipline: 'reference', start: { x, y: 20 }, end: { x, y: 40 }, strokeWidth: 0.06, attrs: { number: id } }) as LineElement;
+    const all = new Map<string, CanonicalElement>([...els(state), ['g-1', grid('g-1', 0)], ['g-2', grid('g-2', 7.2)]]);
+    const look = (id: string) => all.get(id);
+    for (const [a, b] of [[0.03, 7.23], [-0.03, 7.17], [0.05, 7.15]]) {
+      const picks = [a, b].map(x => pickReference({ x, y: 30 }, all.values(), 0.15, look)!);
+      expect(picks.map(p => p.ref)).toEqual(['g-1', 'g-2']);
+      const rows = chainRows(picks, { x: 3, y: 35 }, chainDirection(picks, { x: 3, y: 35 }, 'aligned'));
+      expect(resolveDimension(dimensionElements(rows, [])[0], look)!.value).toBeCloseTo(7.2, 9);
+    }
+    // One drawn on a "face" of the grid before reads right too
+    const old = dimensionElements([{ p1: { x: 0.03, y: 30 }, p2: { x: 7.17, y: 30 }, ref1: 'g-1:right', ref2: 'g-2:left', direction: 0, offset: 1 }], [])[0];
+    expect(resolveDimension(old, look)!.value).toBeCloseTo(7.2, 9);
+  });
+
+  it('Tab has the wall centre and both faces to go through, nearest first', async () => {
+    const { state } = await load();
+    const refs = pickReferences({ x: 9.91, y: 3 }, els(state).values(), 0.15, lookup(state)).map(p => p.ref);
+    expect(refs).toEqual(['w-2:left', 'w-2', 'w-2:right']);
   });
 
   it('chains references perpendicular to the first wall, sorted along the line', async () => {

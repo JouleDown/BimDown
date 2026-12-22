@@ -1,7 +1,7 @@
 import type { Level, ProjectData, GridData, FloorData, LayerData, SystemDef } from '../types.ts';
 import type { DocumentState } from '../model/document.ts';
 import type { CanonicalElement } from '../model/elements.ts';
-import type { HistoryState, UnderlayEdit } from '../model/history.ts';
+import type { EditCommand, HistoryState, UnderlayEdit } from '../model/history.ts';
 import type { SnapType } from '../utils/snap.ts';
 import type { WallJoin } from '../geometry/wallJoins.ts';
 import type { ArcParams } from '../geometry/arc.ts';
@@ -89,6 +89,10 @@ export interface EditorState {
   floorWrites?: FloorWrites;
   /** Underlay edits undone / redone, for the underlay store to replay (UnderlayProvider). */
   underlayReplay?: { seq: number; edits: (UnderlayEdit & { seq: number })[] };
+  /** The last undo / redo, for the notice that says what it did (ModifyHost). `moved`: it opened another level. */
+  historyStep?: { seq: number; undo: boolean; cmd: EditCommand; moved: boolean };
+  /** Why the last edit did less than asked, for the notice (ModifyHost). */
+  refusal?: { seq: number; key: string; values?: Record<string, unknown> };
   /** Model group being edited (its members select one by one; Finish propagates). */
   groupEdit?: GroupEdit | null;
   /** Named selections saved for this session. */
@@ -198,7 +202,7 @@ export type EditorAction =
   | { type: 'CREATE_ELEMENT'; element: CanonicalElement }
   | { type: 'CREATE_ELEMENTS'; elements: CanonicalElement[]; description?: string; selectPrimary?: boolean }
   | { type: 'APPLY_PATCH'; description: string; patches: Map<string, CanonicalElement | null>; before?: Map<string, CanonicalElement | null> }
-  | { type: 'DELETE_ELEMENTS'; ids: string[] }
+  | { type: 'DELETE_ELEMENTS'; ids: string[]; /** Only what the clipboard took: the open level's */ cut?: true }
   | { type: 'UPDATE_ATTRS'; id: string; attrs: Record<string, string> }
   /** Same attrs on several elements, one undo step (multi-selection edit). */
   | { type: 'UPDATE_ATTRS_MANY'; ids: string[]; attrs: Record<string, string> }

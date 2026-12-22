@@ -1,0 +1,94 @@
+import '../elements/registerAll.ts';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import i18next from 'i18next';
+import { exportUnitOf, setDisplayUnit, toShown } from './displayUnit.ts';
+import { formatElevation, formatLength } from './units.ts';
+import { lengthLimitOf, readLengthField, typedUnit } from './lengthText.ts';
+import { parseTypedLength, typedKey } from '../tools/typedInput.ts';
+import { readNumberField } from '../components/NumberInput.tsx';
+import type { TypedInput } from '../state/editorTypes.ts';
+
+beforeAll(() => i18next.init({ lng: 'en', resources: {} }));
+afterEach(async () => { setDisplayUnit(null); await i18next.changeLanguage('en'); });
+
+const thickness = lengthLimitOf('wall', 'thickness', 'm');
+const value = (raw: string, limit = thickness) => { const r = readLengthField(raw, 'm', limit); return 'error' in r ? r.error.key : [r.value, r.note?.key]; };
+
+describe('Chinese defaults', () => {
+  it('lengths in mm, elevations in m; files and other languages as before', async () => {
+    await i18next.changeLanguage('zh-CN');
+    expect([formatLength(8, 'm'), toShown('0.2', 'm'), formatElevation(3.6, 'm'), formatElevation(3600, 'mm')]).toEqual(['8000 mm', '200', '3.600 m', '3.600 m']);
+    expect(exportUnitOf('m')).toBe('m');
+    expect(formatLength(8, 'ft')).toBe('8.00 ft');
+    setDisplayUnit('m');
+    expect([formatLength(8, 'm'), formatElevation(3.6, 'm')]).toEqual(['8.000 m', '3.600 m']);
+    setDisplayUnit(null);
+    await i18next.changeLanguage('en');
+    expect([formatLength(8, 'm'), formatElevation(3.6, 'm')]).toEqual(['8.000 m', '3.600 m']);
+  });
+});
+
+describe('a typed length', () => {
+  it('takes a unit whatever is shown', () => {
+    expect([value('200mm'), value('0.2m'), value('20cm'), value('0,2')]).toEqual([[0.2, undefined], [0.2, undefined], [0.2, undefined], [0.2, undefined]]);
+    setDisplayUnit('mm');
+    expect([value('200'), value('0.2m')]).toEqual([[0.2, undefined], [0.2, undefined]]);
+  });
+
+  it('that the field cannot hold is read in the other metric unit, and says so', () => {
+    expect(value('200')).toEqual([0.2, 'input.readAs']);
+    expect(value('3500', {})).toEqual([3.5, 'input.readAs']);
+    setDisplayUnit('mm');
+    expect(value('0.2')).toEqual([0.2, 'input.readAs']);
+    expect(value('2.5', lengthLimitOf('door', 'height', 'm'))).toEqual([2.5, 'input.readAs']);
+  });
+
+  it('is refused with a reason when no reading fits', () => {
+    expect([value('200m'), value('0'), value('-1'), value('1.2.3'), value('abc')]).toEqual(['input.tooLarge', 'input.positive', 'input.positive', 'input.notLength', 'input.notLength']);
+    expect(value('20', { positive: true, min: 0.1, max: 12, tooLarge: 'input.tooLongForWall' })).toBe('input.tooLongForWall');
+    setDisplayUnit('ft');
+    expect(value('200')).toBe('input.tooLarge');
+  });
+
+  it('steps of the wheel are never re-read', () => {
+    expect(readLengthField('1000', 'm', {}, undefined, true)).toEqual({ value: 1000 });
+  });
+});
+
+describe('a typed number', () => {
+  it('keeps whole numbers whole and ranges closed', () => {
+    const key = (raw: string, rules: Parameters<typeof readNumberField>[1]) => { const r = readNumberField(raw, rules); return 'error' in r ? r.error.key : r.value; };
+    expect([key('2.85', { integer: true }), key('18', { integer: true, min: 1 }), key('0', { min: 1 }), key('-3', { min: 0 }), key('90', { max: 80 }), key('-45', {}), key('12,5', {})])
+      .toEqual(['input.integer', '18', 'input.tooSmall', 'input.notNegative', 'input.tooLarge', '-45', '12.5']);
+  });
+});
+
+describe('typing at the cursor', () => {
+  const type = (keys: string) => [...keys].reduce<TypedInput | undefined>((t, key) => typedKey({ key } as KeyboardEvent, t).typed, undefined);
+  it('takes units and a decimal comma, and leaves other letters to the shortcuts', () => {
+    expect([type('200mm')!.length, type('20cm')!.length, type('3.5m')!.length, type('1,2')!.length]).toEqual(['200mm', '20cm', '3.5m', '1,2']);
+    expect(parseTypedLength('1,2', 'm')).toBe(1.2);
+    expect(typedKey({ key: 'd' } as KeyboardEvent, type('200')).handled).toBe(false);
+  });
+  it('reads 3500 as millimetres and names the unit', () => {
+    expect([parseTypedLength('3500', 'm'), parseTypedLength('3500m', 'm'), parseTypedLength('12', 'm')]).toEqual([3.5, 3500, 12]);
+    expect([typedUnit('12', 'm'), typedUnit('3500', 'm'), typedUnit('20cm', 'm'), typedUnit('', 'm')]).toEqual(['m', 'mm', '', 'm']);
+  });
+  it('reads 3.6 as metres where millimetres are shown', () => {
+    setDisplayUnit('mm');
+    expect([parseTypedLength('3.6', 'm'), parseTypedLength('3600', 'm'), parseTypedLength('3.6mm', 'm')]).toEqual([3.6, 3.6, 0.0036]);
+    const offset = lengthLimitOf('wall', 'base_offset', 'm');
+    expect([value('0.5', offset), value('-0.15', offset), value('12.5', offset), value('5', offset)]).toEqual([[0.5, 'input.readAs'], [-0.15, 'input.readAs'], [0.0125, undefined], [0.005, undefined]]);
+  });
+  it('never stores a size of 1.5 mm where millimetres are shown', () => {
+    setDisplayUnit('mm');
+    for (const [table, key] of [['foundation', 'width'], ['column', 'size_x'], ['wall', 'distance'], ['beam', 'height']]) {
+      expect(value('1.5', lengthLimitOf(table, key, 'm'))).toEqual([1.5, 'input.readAs']);
+    }
+    expect(value('5', lengthLimitOf('wall', 'distance', 'm'))).toEqual([0.005, undefined]);
+    expect(value('8.5', lengthLimitOf('column', 'web', 'm'))).toEqual([0.0085, undefined]);
+  });
+  it('Enter does nothing on half a number', () => {
+    expect(typedKey({ key: 'Enter' } as KeyboardEvent, { length: '1.2.3', angle: '45', field: 'length' }).commit).toBe(false);
+  });
+});

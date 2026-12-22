@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createHarness, saveHarness } from '../test/authorHarness.ts';
-import { pickAt, buildPick } from '../tools/drawPickTool.ts';
+import { drawPickTool, pickAt, buildPick } from '../tools/drawPickTool.ts';
 import type { CanonicalElement, LineElement, PolygonElement } from './elements.ts';
 import type { EditorState } from '../state/editorTypes.ts';
 
@@ -96,5 +96,19 @@ describe('floors / roofs follow the walls they were picked from (N3)', () => {
     h.dispatch({ type: 'UPDATE_ATTRS', id: 'w-2', attrs: { thickness: '0.4' } });
     expect(bounds(el())).toEqual([-o, -o - 0.1, 10 + o, 7 + o]);
     expect(el().vertices).toHaveLength(6);
+  });
+
+  it.each([['slab', '__face'], ['roof', '__overhang'], ['ceiling', '']])('a second pick of the same walls selects the %s there instead of stacking another', table => {
+    const h = createHarness();
+    h.pick('wall');
+    for (const [x, y] of [[0, 0], [10, 0], [10, 8], [0, 8], [0, 0]]) h.click(x!, y!);
+    h.done();
+    h.pick(table, {}, table === 'ceiling' ? 'by_room' : 'by_walls');
+    h.use(drawPickTool);
+    const all = () => [...h.state.document!.elements.values()].filter(e => e.tableName === table);
+    h.click(3, 3);
+    const steps = h.state.history.undoStack.length;
+    h.click(6, 5);
+    expect([all().length, h.state.history.undoStack.length, [...h.state.selectedIds]]).toEqual([1, steps, [`lv-1:${all()[0]!.id}`]]);
   });
 });

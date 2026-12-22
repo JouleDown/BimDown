@@ -6,7 +6,7 @@ import { settledDocument } from '../state/editorReducer.ts';
 import { getProcessedLayers, getProcessedLayersFromDocument, getComputedViewBox, getLayerGroups, getSelectedElementData } from '../state/selectors.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
 import { createDocument } from '../model/document.ts';
-import { persistDocument, persistLevels, persistGrids, persistGlobalLayer, persistTypes, stampSpatialZMarker, removeLevelFiles, restoreLevelFiles, persistSections, persistSheets, persistMetadataFields } from '../utils/persist.ts';
+import { persistDocument, persistLevels, persistGrids, persistGlobalLayer, persistTypes, stampSpatialZMarker, removeLevelFiles, restoreLevelFiles, persistSections, persistSheets, persistMetadataFields, persistMepSystems } from '../utils/persist.ts';
 import { csvHeadersForTable } from '../model/tableRegistry.ts';
 import { gridsToElements, elementsToGrids } from '../utils/gridBridge.ts';
 import { isLoadedLevels, loadTypeCatalog } from '../utils/loader.ts';
@@ -120,8 +120,8 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
 
   // Sheets view: toggled from the top bar or by the host app (window event)
   const [showSheets, setShowSheets] = useState(false);
-  // Sheets draw from project.floors: bring the open level's edits in first
-  useEffect(() => { if (showSheets) dispatch({ type: 'SYNC_DOCUMENT' }); }, [showSheets, dispatch]);
+  // Sheets draw from project.floors: bring the open level's edits in first, and an undo made while they are open
+  useEffect(() => { if (showSheets) dispatch({ type: 'SYNC_DOCUMENT' }); }, [showSheets, state.historyStep, state.document?.levelId, dispatch]);
   useEffect(() => {
     const toggle = (e: Event) => {
       const open = (e as CustomEvent<{ open?: boolean }>).detail?.open;
@@ -158,6 +158,9 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
     lastProcessedVersion.current = unsaved.version;
   });
 
+  /** Layers saved on a level while the files of its undone removal are not back yet: they are newer. */
+  const writtenSinceRemoval = useRef(new Map<string, string[]>());
+
   // Hand every unsaved edit to the save queue, all at once: from here on
   // whatever is read from outside has them in it (utils/saveQueue.ts).
   const saveEdits = useRef((to: DataSource) => {
@@ -169,6 +172,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
     pendingKeys.current.clear();
     // No document: its level was just removed, nothing of it may be written.
     if (!doc || keys.size === 0) return;
+    writtenSinceRemoval.current.get(doc.levelId)?.push(...keys);
     // Spatial Z goes back to absolute using the level elevation
     const elevation = project?.levels.find(l => l.id === doc.levelId)?.elevation ?? 0;
     const writes = [persistDocument(doc, to, keys, elevation, project?.types)];
@@ -247,8 +251,9 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
     if (!state.currentLevel) return;
     const floor = state.project?.floors.get(state.currentLevel);
     const elements = floor ? parseLevelLayers(state.project, floor.layers) : [];
-    // Inject grid elements from global state
-    const gridElements = gridsToElements(state.grids);
+    // The grids as the level left behind has them (the sync above has not reached `state` yet)
+    const left = state.documentVersion > 0 ? settledDocument(state) : null;
+    const gridElements = gridsToElements(left ? elementsToGrids([...left.elements.values()]) : state.grids);
     const doc = createDocument(state.currentLevel, [...elements, ...gridElements]);
     // The new document counts versions from 0 again: forget the old level's
     // last version, or its first edits here would be skipped and never saved.
@@ -297,17 +302,33 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
     if (levels.length === 0) levelFileOps.current = levelFileOps.current.then(saveLevels);
     for (const { id } of levels) {
       if (was.has(id)) continue;
+      writtenSinceRemoval.current.set(id, []);
       levelFileOps.current = levelFileOps.current
         .then(async () => {
           const files = removedLevelFiles.current.get(id);
           removedLevelFiles.current.delete(id);
-          if (files) await restoreLevelFiles(ds, files);
+          const newer = new Set(writtenSinceRemoval.current.get(id));
+          writtenSinceRemoval.current.delete(id);
+          if (!files) return;
+          await restoreLevelFiles(ds, files);
+          if (newer.size > 0) saveLevelLayers.current(id, newer);
         });
     }
   }, [state.project?.levels, state.readonly, ds]);
 
+  // Write layers of any level as they are now
+  const saveLevelLayers = useRef((levelId: string, keys: Set<string>) => {
+    const s = stateRef.current;
+    const level = s.project?.levels.find(l => l.id === levelId);
+    if (!level) return; // removed: it has no folder
+    const floor = s.project?.floors.get(levelId);
+    const doc = s.document?.levelId === levelId ? settledDocument(s)! : createDocument(levelId, floor ? parseLevelLayers(s.project, floor.layers) : []);
+    persistDocument(doc, dsRef.current, keys, level.elevation, s.project?.types)
+      .catch(err => console.error('Persist levels\' layers failed:', err));
+  });
+
   // Layers of other levels changed by a multi-level edit (copy to levels,
-  // duplicate level, elevation change, group edit).
+  // duplicate level, elevation change, group edit) or an undo on another level.
   const floorWritesSeen = useRef(state.floorWrites?.seq ?? 0);
   useEffect(() => {
     const fw = state.floorWrites;
@@ -320,15 +341,11 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
       w.keys.forEach(k => s.add(k));
       byLevel.set(w.levelId, s);
     }
-    const s = stateRef.current;
     for (const [levelId, keys] of byLevel) {
-      const level = s.project?.levels.find(l => l.id === levelId);
-      // The open level saves through its document; a removed level has no folder.
-      if (!level || s.document?.levelId === levelId) continue;
-      const floor = s.project?.floors.get(levelId);
-      const doc = createDocument(levelId, floor ? parseLevelLayers(s.project, floor.layers) : []);
-      persistDocument(doc, dsRef.current, keys, level.elevation, s.project?.types)
-        .catch(err => console.error('Persist levels\' layers failed:', err));
+      // The open level saves through its document
+      if (stateRef.current.document?.levelId === levelId) continue;
+      writtenSinceRemoval.current.get(levelId)?.push(...keys);
+      saveLevelLayers.current(levelId, keys);
     }
   }, [state.floorWrites, state.readonly]);
 
@@ -388,6 +405,11 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
     const { project_name = '', project_number = '', client = '', address = '' } = meta;
     persistMetadataFields({ project_name, project_number, client, address }, ds, meta.numbering ?? {}).catch(err => console.error('Persist metadata failed:', err));
   }, [metadataSaveSeq, ds]);
+  const mepSystemsSaveSeq = state.views.mepSystemsSaveSeq;
+  useEffect(() => {
+    if (mepSystemsSaveSeq === 0 || stateRef.current.readonly) return;
+    persistMepSystems(stateRef.current.project?.mepSystems ?? [], ds).catch(err => console.error('Persist MEP systems failed:', err));
+  }, [mepSystemsSaveSeq, ds]);
 
   // Use document model for rendering when available
   const processedLayers = useMemo(
@@ -498,10 +520,10 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
           <div data-testid="selection-bar" data-bar className={cn('absolute left-1/2 top-[60px] z-30 -translate-x-1/2',
             'compact:top-[var(--bars-top)] compact:left-[calc(var(--bars-left)+52px)] compact:max-w-[calc(100%-var(--bars-left)-64px)] compact:translate-x-0 compact:overflow-x-auto compact:rounded-lg compact:[scrollbar-width:none]')}>{selectionContent}</div>
         )}
-        <div className={docked ? 'dock' : 'contents'}>
+        <div className={docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents'}>
           {!(tight && hasStarted(state)) && <DrawingHints />}
           <UnderlayHint />
-          <ModifyHost />
+          <ModifyHost covered={showSheets} />
           {!state.readonly && <MepOverlay />}
           {!state.readonly && (!drawBar || snapOpen) && <SnapSettingsPanel />}
           {!state.readonly && (!tight || optionsOpen) && <DrawingPropertiesBar />}

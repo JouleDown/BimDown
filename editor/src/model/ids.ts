@@ -62,6 +62,12 @@ export function toLevelId(selectionId: string): string | null {
   return i >= 0 ? selectionId.slice(0, i) : null;
 }
 
+/** The raw id of a selected element on `levelId`; '' when it is on another level, where the same raw id is another element. */
+export function idOnLevel(selectionId: string, levelId: string | undefined): string {
+  const lv = toLevelId(selectionId);
+  return lv === null || lv === levelId ? toElementId(selectionId) : '';
+}
+
 export function findMaxIdCounters(elements: Map<string, CanonicalElement>): Map<string, number> {
   const counters = new Map<string, number>();
   for (const [id] of elements) {

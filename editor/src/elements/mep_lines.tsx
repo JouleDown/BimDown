@@ -16,9 +16,9 @@ import type { ToolbarVariant } from './archetypes.ts';
 import { SLOPE_KEY, rememberedRouteAttrs } from '../mep/routeTool.ts';
 
 /** Run height while routing; a change mid-run inserts a rise / drop. */
-const OFFSET_FIELD = { key: 'start_z', label: 'Offset', type: 'number', unit: 'm', step: 0.1 };
+const OFFSET_FIELD = { key: 'start_z', label: 'Run Height', type: 'number', unit: 'm', kind: 'elevation' as const, step: 0.1 };
 /** Top of a vertical segment (Vertical mode). */
-const RISER_TOP_FIELD = { key: 'end_z', label: 'Riser Top', type: 'number', unit: 'm', step: 0.1 };
+const RISER_TOP_FIELD = { key: 'end_z', label: 'Riser Top', type: 'number', unit: 'm', kind: 'elevation' as const, step: 0.1 };
 import {
   mepLineGeometry, mepLineDraw2D, mepLineDraw3D, type MepLineFacts,
 } from './_mepLineShared.tsx';

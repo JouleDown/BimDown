@@ -5,7 +5,9 @@
  * series in a pick list. The stored value stays in project units.
  */
 import { fromShown, toShown, useDisplayUnit } from '../utils/displayUnit.ts';
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDraft } from '../hooks/useDraft.ts';
+import { showNotice } from '../state/modifyUi.ts';
 import { useTranslation } from 'react-i18next';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
@@ -51,36 +53,39 @@ export function MepSizeInput({ value, onChange, unit, ...rest }: MepSizeInputPro
 function SizeInput({ table, sizeKey, attrs, value, onChange, unit, className, placeholder }: MepSizeInputProps) {
   const { t } = useTranslation();
   const shown = sizeFieldText(table, sizeKey, attrs, value, unit);
-  const [text, setText] = useState(shown);
-  const [editing, setEditing] = useState(false);
-  useEffect(() => { if (!editing) setText(shown); }, [shown, editing]);
   const shape = attrs.shape || (table === 'duct' || table === 'cable_tray' ? 'rect' : 'round');
   const options = sizeOptions(table, sizeKey, shape, attrs.material, unit);
-  const commit = () => {
-    setEditing(false);
+  const ref = useRef<HTMLInputElement>(null);
+  const [refused, setRefused] = useState(false);
+  const { draft, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, (text, how) => {
+    if (text.trim() === shown || text.trim() === '') return true;
     const d = parseSizeText(text, unit);
-    if (d === null) { setText(shown); return; }
+    if (d === null) {
+      setRefused(how === 'enter');
+      showNotice('input.notSize');
+      return false;
+    }
+    setRefused(false);
     const v = String(sizeFromDisplay(d, unit));
     if (v !== value) onChange(v);
-  };
+    return true;
+  });
   const suffix = table === 'pipe' && sizeKey === 'size_x' ? '' : sizeDisplayUnit(unit);
   const current = parseFloat(value);
   const selected = options.find(o => Math.abs(o.value - current) <= Math.max(1e-6, Math.abs(current) * 1e-3));
   return (
     <div className="flex items-center gap-0.5" data-testid={`mep-size-${sizeKey}`}>
       <Input
-        className={cn(className, 'text-right')}
+        ref={ref}
+        className={cn(className, 'text-right', refused && 'border-destructive text-destructive ring-1 ring-destructive/40')}
         type="text"
-        value={text}
+        value={draft ?? shown}
         placeholder={placeholder}
-        onFocus={() => setEditing(true)}
-        onChange={e => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={e => {
-          if (e.key === 'Enter') { (e.target as HTMLInputElement).blur(); }
-          else if (e.key === 'Escape') { setText(shown); setEditing(false); (e.target as HTMLInputElement).blur(); }
-          e.stopPropagation();
-        }}
+        aria-invalid={refused || undefined}
+        onFocus={onFocus}
+        onChange={e => { setRefused(false); setDraft(e.target.value); }}
+        onBlur={() => { onBlur(); setRefused(false); }}
+        onKeyDown={onKeyDown}
         title={t('mep.size.tip')}
       />
       {suffix && <span className="select-none text-[9px] text-muted-foreground">{suffix}</span>}

@@ -308,7 +308,8 @@ export function getSelectedElementData(state: EditorState): Map<string, { tableN
     const rawId = colonIdx >= 0 ? sid.slice(colonIdx + 1) : sid;
     const levelId = colonIdx >= 0 ? sid.slice(0, colonIdx) : null;
 
-    if (state.document) {
+    // (the same raw id on another level is another element)
+    if (state.document && (levelId === null || levelId === state.document.levelId)) {
       const el = state.document.elements.get(rawId);
       if (el) {
         // Spatial lines keep their Z in the geometry (level-relative); show it
@@ -341,7 +342,7 @@ export function getSelectedElementData(state: EditorState): Map<string, { tableN
       }
     }
 
-    const floor = getVisibleFloor(state);
+    const floor = levelId === null ? getVisibleFloor(state) : undefined;
     if (floor) {
       for (const layer of floor.layers) {
         const csv = layer.csvRows.get(rawId);

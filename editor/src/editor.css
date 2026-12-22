@@ -32,6 +32,8 @@
   gap: 6px;
   pointer-events: none;
 }
+/* Not drawing: the view bar is in the row above the tool bar */
+.dock-over-view-bar { bottom: max(80px, var(--bars-bottom), calc(var(--keyboard, 0px) + 8px)); }
 .dock > * { pointer-events: auto; }
 .dock > .pointer-events-none { pointer-events: none; }
 .dock > [data-dock] {

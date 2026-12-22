@@ -1,4 +1,4 @@
-import { DISPLAY_UNITS, setDisplayUnit, useDisplayUnit } from '../utils/displayUnit.ts';
+import { DISPLAY_UNITS, defaultUnitOf, setDisplayUnit, useDisplayUnit } from '../utils/displayUnit.ts';
 import type { ProjectUnit } from '../types.ts';
 import { SHEETS_TOGGLE_EVENT } from '../sheets/events.ts';
 import { useTranslation } from 'react-i18next';
@@ -73,7 +73,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
       <Separator orientation="vertical" className="mx-0.5 self-stretch phone:hidden" />
 
       {/* Unit lengths are shown and typed in; the files keep the project's (last on phones, where the bar scrolls) */}
-      <Select value={unit} onValueChange={v => { if (v) setDisplayUnit(v === projectUnit ? null : v as ProjectUnit); }}>
+      <Select value={unit} onValueChange={v => { if (v) setDisplayUnit(v === defaultUnitOf(projectUnit) ? null : v as ProjectUnit); }}>
         <SelectTrigger aria-label={`${t('topbar.unit')}: ${unit}`} title={t('topbar.unit')} data-testid="project-unit"
           className="h-8 shrink-0 gap-1 border-none bg-transparent px-2 text-[11px] font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground phone:order-last phone:px-1.5">
           <span>{unit}</span>

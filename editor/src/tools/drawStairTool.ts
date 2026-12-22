@@ -9,7 +9,7 @@
  *   - curved / spiral           → 3 clicks: centre, a point on the walking
  *     line (radius, start), a point giving the direction; the sweep is
  *     risers × going on the walking line (layoutCurvedStair)
- *   - double_return → 2-click straight fallback.
+ *   - double_return isn't offered: it has no layout yet (elements/stair.tsx).
  * The "Sketch" variant (tools/stairSketchTool.ts) draws boundary + risers.
  *
  * One placement creates, as one undo step (geometry/stair.ts layoutStair):
@@ -41,7 +41,6 @@ export function clicksRequired(stairType: string | undefined): number {
     case 'curved':
     case 'spiral':       return 3;
     case 'half_turn':    return 4;
-    // straight / double_return → 2-click fallback
     default:             return 2;
   }
 }

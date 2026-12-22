@@ -8,6 +8,7 @@ import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { formatSlopeArrow, parseSlopeArrow, slopeDegrees, slopePlane } from '../geometry/slabSlope.ts';
 import { startSlopeArrow } from '../tools/slopeArrowTool.ts';
 import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { lengthLimitOf } from '../utils/lengthText.ts';
 import { LengthInput } from './LengthInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
 
@@ -39,7 +40,7 @@ export default function SlabSlopePanel({ element, editable }: PropertyPanelProps
                 <span className="w-[76px] shrink-0 text-muted-foreground">{t(end === 'tail' ? 'slab.tailHeight' : 'slab.headHeight')}</span>
                 {editable ? (
                   <LengthInput unit={unit} className={INPUT} value={String(arrow[end].z)} step={unit === 'mm' ? 10 : 0.01}
-                    onChange={v => setZ(end, v)} />
+                    limit={lengthLimitOf('slab', 'base_offset', unit)} onCommit={v => setZ(end, v)} />
                 ) : <span className="w-[64px] text-right tabular-nums">{toShown(String(arrow[end].z), unit)}</span>}
                 <span className="text-[9px] text-muted-foreground/60">{shownUnitLabel(unit)}</span>
               </div>

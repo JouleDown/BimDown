@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useDraft } from '../hooks/useDraft.ts';
+import { showNotice } from '../state/modifyUi.ts';
+import { typedUnit } from '../utils/lengthText.ts';
+import { isTyping } from '../utils/typing.ts';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import { toElementId, generateId } from '../model/ids.ts';
 import { ANNOTATION_DISCIPLINE, fmtCoord } from '../annotation/model.ts';
 import {
-  showDimension, parseShownDimension, thicknessOf, sub, add, mul, len, mid, readableAngle,
+  annotationUnits, parseRef, textWidth, showDimension, parseShownDimension, thicknessOf, sub, add, mul, len, mid, readableAngle,
   type Lookup,
 } from '../annotation/geometry.ts';
 import { chainDirection, chainRows, dimensionElements, type PickedRef, type DimMode, type DimRowDraft } from '../annotation/pick.ts';
@@ -122,7 +126,7 @@ export default function AnnotationOverlay({ scale }: Props) {
   useEffect(() => {
     if (state.activeTool !== 'draw_dimension') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || (e.target as HTMLElement).tagName === 'INPUT') return;
+      if (e.key !== 'Enter' || isTyping(e.target)) return;
       const cursor = state.drawingState?.cursor;
       if (!cursor || annotationToolState.picks.length < 2) return;
       placeDimensions(dispatch, state.document?.elements, (state.drawingAttrs.dim_mode || 'aligned') as DimMode, cursor);
@@ -157,6 +161,10 @@ export default function AnnotationOverlay({ scale }: Props) {
       }
     } else {
       if (hover) overlay.push(<RefMark key="hover" pick={hover} lookup={lookup} color={TEMP} px={px} />);
+      if (hover && cursor) {
+        const more = annotationToolState.candidates.length > 1 && !isTouchInput() ? `  ·  ${t('annot.tabRef')}` : '';
+        overlay.push(<RefName key="name" at={cursor} text={refName(t, hover, elements.get(hover.elementId)) + more} px={px} />);
+      }
       picks.forEach((p, i) => overlay.push(<RefMark key={`p${i}`} pick={p} lookup={lookup} color={PICK} px={px} />));
       if (cursor && picks.length >= 2) {
         const mode = (state.drawingAttrs.dim_mode || 'aligned') as DimMode;
@@ -223,6 +231,29 @@ export default function AnnotationOverlay({ scale }: Props) {
   );
 }
 
+/** What a click here takes: the grid line, the wall's centre, its face… */
+function refName(t: (k: string) => string, pick: PickedRef, el: CanonicalElement | undefined): string {
+  const { anchor } = parseRef(pick.ref);
+  const table = el?.tableName ?? '';
+  if (table === 'grid') return `${t('annot.ref.grid')} ${el!.attrs.number || el!.attrs.name || ''}`.trim();
+  if (pick.opening) return t(anchor ? 'annot.ref.jamb' : 'annot.ref.openingCentre');
+  if (anchor === 'start' || anchor === 'end') return t('annot.ref.end');
+  const wall = WALL_TABLES.has(table);
+  if (anchor === 'left' || anchor === 'right') return t(wall ? 'annot.ref.wallFace' : 'annot.ref.face');
+  return t(wall ? 'annot.ref.wallCentre' : el?.geometry === 'point' ? 'annot.ref.centre' : 'annot.ref.centreLine');
+}
+
+function RefName({ at, text, px }: { at: Point; text: string; px: number }) {
+  const fs = 11 * px;
+  const w = textWidth(text, fs) * 0.92 + 12 * px;
+  return (
+    <g transform={`translate(${at.x + 14 * px},${at.y - 18 * px}) scale(1,-1)`} data-testid="ref-name" pointerEvents="none">
+      <rect x={0} y={-8 * px} width={w} height={16 * px} rx={4 * px} fill="#0b1724" fillOpacity={0.85} />
+      <text x={6 * px} y={0} dominantBaseline="central" fontSize={fs} fontFamily="Inter, sans-serif" fill="#fff">{text}</text>
+    </g>
+  );
+}
+
 function rowLine(r: DimRowDraft): { p1: Point; p2: Point; value: number } | null {
   let u: Point;
   if (r.direction === null) {
@@ -244,6 +275,17 @@ function TempDimEditor({ dim, rect, onApply, onPin, onClose, pinLabel }: {
   dim: TempDim; rect: Editing['rect']; onApply: (v: string) => void; onPin: () => void; onClose: () => void; pinLabel: string;
 }) {
   const ref = useRef<HTMLInputElement>(null);
+  const { t } = useTranslation();
+  const [refused, setRefused] = useState('');
+  const shown = showDimension(dim.value);
+  const { draft, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, (text, how) => {
+    if (text.trim() === shown) return true;
+    const v = parseShownDimension(text);
+    if (v !== null && v >= 0) { onApply(text); return true; }
+    const why = v === null ? 'input.notLength' : 'input.notNegative';
+    if (how === 'enter') setRefused(why); else showNotice(why);
+    return false;
+  });
   useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
   return (
     <div className="fixed z-[60] flex items-center gap-1 rounded-md border border-border bg-background p-1 shadow-lg"
@@ -254,14 +296,17 @@ function TempDimEditor({ dim, rect, onApply, onPin, onClose, pinLabel }: {
           ref={ref}
           data-testid="temp-dim-input"
           className="h-6 w-20 rounded border border-input bg-transparent px-1.5 text-right text-[12px] tabular-nums outline-none focus:border-[var(--color-accent)]"
-          defaultValue={showDimension(dim.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter') onApply((e.target as HTMLInputElement).value);
-            if (e.key === 'Escape') onClose();
-            e.stopPropagation();
-          }}
-          onBlur={onClose}
+          value={draft ?? shown}
+          aria-invalid={!!refused || undefined}
+          onChange={e => { setRefused(''); setDraft(e.target.value); }}
+          onKeyDown={onKeyDown}
+          onFocus={onFocus}
+          onBlur={() => { onBlur(); onClose(); }}
         />
+      )}
+      {dim.apply && <span className="text-[10px] text-muted-foreground select-none">{typedUnit(draft ?? shown, annotationUnits())}</span>}
+      {refused && (
+        <div role="alert" className="absolute left-0 top-full mt-1 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[11px] text-background">{t(refused)}</div>
       )}
       {dim.row && (
         <button

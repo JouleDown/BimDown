@@ -4,7 +4,7 @@ import { ghosts } from './modifyTools.ts';
 import { translation } from '../model/transform.ts';
 import { computePixelSize, snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel, toElementId } from '../model/ids.ts';
 import { typedKey, resolveTypedPoint } from './typedInput.ts';
 
 /** Strip the `level:` prefix from selection ids so they match the raw keys
@@ -18,8 +18,8 @@ function toRawIdSet(ids: Set<string>): Set<string> {
 /** The points a selection is held by: ends and middles of lines, corners, positions. */
 function holdPoints(state: HoldState): Point[] {
   const out: Point[] = [];
-  for (const id of toRawIdSet(state.selectedIds)) {
-    const el = state.document?.elements.get(id);
+  for (const id of state.selectedIds) {
+    const el = state.document?.elements.get(idOnLevel(id, state.document.levelId));
     if (!el) continue;
     if (el.geometry === 'point') out.push(el.position);
     else if (el.geometry === 'polygon') out.push(...el.vertices);
@@ -28,7 +28,7 @@ function holdPoints(state: HoldState): Point[] {
   return out;
 }
 
-type HoldState = { selectedIds: Set<string>; document: { elements: ReadonlyMap<string, CanonicalElement> } | null };
+type HoldState = { selectedIds: Set<string>; document: { elements: ReadonlyMap<string, CanonicalElement>; levelId: string } | null };
 
 /** What a move starts from before the pointer is over the plan (a length can be typed first). */
 export const firstHold = (state: HoldState): Point | null => holdPoints(state)[0] ?? null;

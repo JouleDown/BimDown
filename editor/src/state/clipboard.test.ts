@@ -57,10 +57,10 @@ describe('clipboard', () => {
     const p = clipboardFromSelection(h.state)!;
     expect(pasteAligned(h.state, h.dispatch, p, { levels: ['lv-2'] })).toBeNull();
     expect(tables(h.state, 'lv-2')).toEqual(['column', 'door', 'wall', 'wall', 'wall', 'wall', 'window']);
-    // Same place on the source level: a second copy there
-    expect(pasteAligned(h.state, h.dispatch, p, 'same')).toBeNull();
-    expect(tables(h.state, 'lv-1').filter(t => t === 'wall')).toHaveLength(8);
-    h.dispatch({ type: 'UNDO' });
+    // Same place on the source level: they are there already, never a second set on top
+    expect(pasteAligned(h.state, h.dispatch, p, 'same')).toBe('notice.alreadyThere');
+    expect(tables(h.state, 'lv-1').filter(t => t === 'wall')).toHaveLength(4);
+    expect([...h.state.selectedIds].sort()).toEqual(['lv-1:c-1', 'lv-1:w-1', 'lv-1:w-2', 'lv-1:w-3', 'lv-1:w-4']);
     h.dispatch({ type: 'UNDO' });
     expect(levelElements(h.state, 'lv-2').size).toBe(0);
     expect(tables(h.state, 'lv-1').filter(t => t === 'wall')).toHaveLength(4);
