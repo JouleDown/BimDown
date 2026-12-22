@@ -5,7 +5,7 @@ import { emptyHistory, pushCommand, applyUndo, applyRedo, createCommand } from '
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
 import { toElementId, toSelectionId } from '../model/ids.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
-import { globalHosts } from '../model/globalHosts.ts';
+import { globalHosts, parseLevelLayers } from '../model/globalHosts.ts';
 import { arcLength } from '../geometry/arc.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
 import { isVerticalSpanTable, lineWidthAttrForTable, pointSizeAttrsForTable } from '../model/tableRegistry.ts';
@@ -15,7 +15,10 @@ import { externalNodeRefs } from '../mep/externalRefs.ts';
 import { parsePortRef } from '../utils/portRef.ts';
 import { serializeToGeoJson, groupByLayer, cleanNumber } from '../model/serialize.ts';
 import type { EditCommand, LevelSnapshot } from '../model/history.ts';
-import { parseLayer } from '../model/parse.ts';
+import { parseLayer, seatHosted } from '../model/parse.ts';
+import { createDocument, type DocumentState } from '../model/document.ts';
+import { gridsToElements } from '../utils/gridBridge.ts';
+import { TABLE_TO_DISCIPLINE } from '../types.ts';
 import type { LayerData } from '../types.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { portRefTargetsHost } from '../utils/portRef.ts';
@@ -443,7 +446,14 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
 
       if (keepLevel) {
         currentLevel = state.currentLevel;
-        visibleLayers = state.visibleLayers;
+        visibleLayers = new Set(state.visibleLayers);
+        // Layers that came with the reload show (as in UPDATE_LAYER)
+        for (const [id, floor] of project.floors) {
+          const had = new Set(state.project?.floors.get(id)?.layers.map(l => l.tableName));
+          for (const l of floor.layers) {
+            if (!had.has(l.tableName) && !HIDDEN_BY_DEFAULT.has(l.tableName)) visibleLayers.add(`${l.discipline}/${l.tableName}`);
+          }
+        }
         activeDiscipline = state.activeDiscipline;
       } else if (project.floors.size > 0) {
         const startId = pickStartLevel(project) || project.levels.find(l => project.floors.has(l.id))?.id;
@@ -468,7 +478,19 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       if (state.floor3DMode === 'all') addAllFloorLayers(visibleLayers, project.floors);
 
       const views = model === state.modelName ? state.views : initialViewsState;
-      const loaded = { ...state, modelName: model, project, grids, loading: false, currentLevel, visibleLayers, activeDiscipline, views };
+      // The open document follows the reload: left as it was, its next save (or
+      // the switch to 3D) would put old elements and grids back over the new ones.
+      const open = state.document && keepLevel && state.document.levelId === currentLevel;
+      const document: DocumentState | null = open
+        ? createDocument(currentLevel, [...parseLevelLayers(project, project.floors.get(currentLevel)?.layers ?? []), ...gridsToElements(grids)])
+        : null;
+      const drawingAttrs = state.drawingTarget
+        ? reresolveTypeAttrs(state.drawingTarget.tableName, state.drawingAttrs, state.project?.types, project.types)
+        : state.drawingAttrs;
+      const loaded = {
+        ...state, modelName: model, project, grids, loading: false, currentLevel, visibleLayers, activeDiscipline, views, drawingAttrs,
+        document, documentVersion: open ? state.documentVersion + 1 : state.documentVersion,
+      };
       // First load of a model picks its view; reloads keep the current one
       if (state.project && model === state.modelName) return loaded;
       return applyViewMode(loaded, action.viewMode ?? startViewMode(project, state.viewModePref ?? null));
@@ -477,8 +499,19 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'SET_LOADING':
       return { ...state, loading: action.loading };
 
-    case 'UPDATE_GRIDS':
-      return { ...state, grids: action.grids };
+    case 'UPDATE_GRIDS': {
+      if (!action.external) return { ...state, grids: action.grids };
+      const visibleLayers = action.grids.length > 0 ? new Set([...state.visibleLayers, 'reference/grid']) : state.visibleLayers;
+      if (!state.document) return { ...state, grids: action.grids, visibleLayers };
+      const elements = [...state.document.elements.values()].filter(e => e.tableName !== 'grid');
+      return {
+        ...state,
+        grids: action.grids,
+        visibleLayers,
+        document: createDocument(state.document.levelId, [...elements, ...gridsToElements(action.grids)]),
+        documentVersion: state.documentVersion + 1,
+      };
+    }
 
     case 'UPDATE_MEP_SYSTEMS': {
       if (!state.project) return state;
@@ -1465,30 +1498,32 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     }
 
     case 'EXTERNAL_LAYER_UPDATE': {
-      if (!state.document) return state;
-      // Only merge into document if the update is for the currently viewed level
-      if (action.levelId !== state.document.levelId) return state;
-
-      const incomingById = new Map(action.elements.map(el => [el.id, el]));
-      // Determine which layers are being updated (by discipline/tableName)
-      const incomingLayerKeys = new Set(action.elements.map(el => `${el.discipline}/${el.tableName}`));
-
-      const next = new Map(state.document.elements);
-      // Remove elements from the affected layers that are no longer present
-      for (const [id, el] of next) {
-        const key = `${el.discipline}/${el.tableName}`;
-        if (incomingLayerKeys.has(key) && !incomingById.has(id)) {
-          next.delete(id);
+      if (!state.project) return state;
+      const { levelId, tableName, layer } = action;
+      let base = state;
+      if (layer) base = editorReducer(state, { type: 'UPDATE_LAYER', levelId, layer });
+      else {
+        const floor = state.project.floors.get(levelId);
+        if (floor) {
+          const floors = new Map(state.project.floors);
+          floors.set(levelId, { ...floor, layers: floor.layers.filter(l => l.tableName !== tableName) });
+          base = { ...state, project: { ...state.project, floors } };
         }
       }
-      // Add/replace with incoming elements
-      for (const el of action.elements) {
-        next.set(el.id, el);
-      }
+      // Only merge into document if the update is for the currently viewed level
+      if (!state.document || levelId !== state.document.levelId) return base;
+
+      const key = `${TABLE_TO_DISCIPLINE[tableName]}/${tableName}`;
+      // Hosted elements are copied: seatHosted moves them onto the walls as they are now
+      const elements = [...state.document.elements.values()]
+        .filter(el => `${el.discipline}/${el.tableName}` !== key)
+        .map(el => (el.hostId ? { ...el } : el));
+      if (layer) elements.push(...parseLayer(layer));
+      seatHosted(elements, globalHosts(base.project));
 
       return {
-        ...state,
-        document: { ...state.document, elements: next },
+        ...base,
+        document: createDocument(levelId, elements),
         documentVersion: state.documentVersion + 1,
         // Don't set lastMutation — this is not a user edit, should not trigger auto-persist
       };

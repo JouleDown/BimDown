@@ -205,10 +205,12 @@ export type EditorAction =
   | { type: 'SET_DRAWING_ATTRS'; attrs: Record<string, string> }
   | { type: 'DUPLICATE_ELEMENTS'; ids: string[]; offset: { dx: number; dy: number } }
   | { type: 'RELOAD_ELEMENTS'; elements: CanonicalElement[] }
-  | { type: 'EXTERNAL_LAYER_UPDATE'; levelId: string; elements: CanonicalElement[] }
+  /** A level's layer read again after an external write (null: its files are gone), in the project and the open document. */
+  | { type: 'EXTERNAL_LAYER_UPDATE'; levelId: string; tableName: string; layer: LayerData | null }
   | { type: 'UNDO' }
   | { type: 'REDO' }
-  | { type: 'UPDATE_GRIDS'; grids: GridData[] }
+  /** `external`: read from disk, so the open document's grids are replaced too. */
+  | { type: 'UPDATE_GRIDS'; grids: GridData[]; external?: boolean }
   | { type: 'UPDATE_MEP_SYSTEMS'; mepSystems: SystemDef[] }
   /** Edit the element types (Edit Type dialog): undoable; every following element updates. */
   | { type: 'UPDATE_TYPES'; types: TypeCatalog; description?: string }
