@@ -43,7 +43,7 @@ function wallUnder(p: Point, walls: LineElement[], tol: number): LineElement | n
   return best;
 }
 
-/** Merge consecutive collinear edges on the same wall (face tracing splits at T-junctions). */
+/** Drop the points in the middle of a straight side. */
 function mergeCollinear(outline: Point[]): Point[] {
   const out = [...outline];
   let changed = true;
@@ -57,6 +57,25 @@ function mergeCollinear(outline: Point[]): Point[] {
     }
   }
   return out;
+}
+
+/**
+ * The ring's edges with their walls, those in line on the same wall merged
+ * (face tracing splits at T-junctions). Two walls in one line stay two edges:
+ * merged, the side would lie on neither and lose its face.
+ */
+function loopEdges(ring: Point[], walls: LineElement[]): RoomEdge[] {
+  const edges = matchRoomEdges(ring, walls);
+  for (let i = 0; i < edges.length && edges.length > 3;) {
+    const j = (i + 1) % edges.length, e = edges[i], f = edges[j];
+    const ux = e.b.x - e.a.x, uy = e.b.y - e.a.y, vx = f.b.x - f.a.x, vy = f.b.y - f.a.y;
+    if (e.wall === f.wall && Math.abs(ux * vy - uy * vx) < 1e-9 && ux * vx + uy * vy > 0) {
+      edges[i] = { ...e, b: f.b };
+      edges.splice(j, 1);
+      if (j < i) i--;
+    } else i++;
+  }
+  return edges;
 }
 
 /**
@@ -90,9 +109,8 @@ export function pickLoop(p: Point, walls: LineElement[], opts: { allowOuter?: bo
   }
   if (!outline) outline = findSpaceBoundary(getSpaceFaceGraph(walls), p);
   if (!outline || outline.length < 3) return null;
-  let ring = mergeCollinear(outline);
-  if (signedArea(ring) < 0) ring = ring.slice().reverse();
-  return { outline: ring, edges: matchRoomEdges(ring, walls), outer };
+  const ring = signedArea(outline) < 0 ? outline.slice().reverse() : outline;
+  return { outline: mergeCollinear(ring), edges: loopEdges(ring, walls), outer };
 }
 
 function pointInLoop(p: Point, poly: Point[]): boolean {
@@ -228,9 +246,8 @@ export function loopOfWalls(walls: LineElement[], seed: Point | null): PickedLoo
     outer = true;
   }
   if (!outline || outline.length < 3) return null;
-  let ring = mergeCollinear(outline);
-  if (signedArea(ring) < 0) ring = ring.slice().reverse();
-  return { outline: ring, edges: matchRoomEdges(ring, walls), outer };
+  const ring = signedArea(outline) < 0 ? outline.slice().reverse() : outline;
+  return { outline: mergeCollinear(ring), edges: loopEdges(ring, walls), outer };
 }
 
 /** Default face of a wall-bounded table. */

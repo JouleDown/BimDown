@@ -1,7 +1,7 @@
 import type { EditorState, EditorAction, ViewMode } from './editorTypes.ts';
 import type { SnapType } from '../utils/snap.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, PolygonElement } from '../model/elements.ts';
-import { emptyHistory, pushCommand, applyUndo, applyRedo, createCommand } from '../model/history.ts';
+import { emptyHistory, pushCommand, pushedCommand, applyUndo, applyRedo, createCommand } from '../model/history.ts';
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
 import { toElementId, toSelectionId } from '../model/ids.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
@@ -364,9 +364,8 @@ function stepTypes(state: EditorState, cmd: EditCommand, from: TypeCatalog, to: 
  * undo step (model/beamSystem.ts). Undo / redo replay the stored patch.
  */
 function cascadeBeamSystems(prev: EditorState, next: EditorState, action: EditorAction): EditorState {
-  if (action.type === 'UNDO' || action.type === 'REDO' || next.history === prev.history || !next.document || !prev.document) return next;
-  if (next.document.levelId !== prev.document.levelId) return next;
-  const cmd = next.history.undoStack[next.history.undoStack.length - 1];
+  if (!next.document || next.document.levelId !== prev.document?.levelId) return next;
+  const cmd = pushedCommand(prev.history, next.history, action);
   if (!cmd || cmd.multi || cmd.level) return next;
   const touched = touchedBeamSystems(cmd.before, cmd.after);
   if (touched.length === 0) return next;
@@ -403,9 +402,8 @@ function cascadeBeamSystems(prev: EditorState, next: EditorState, action: Editor
  * step (model/boundaryCascade.ts); undo / redo replay the stored patch.
  */
 function cascadeBoundaryWalls(prev: EditorState, next: EditorState, action: EditorAction): EditorState {
-  if (action.type === 'UNDO' || action.type === 'REDO' || next.history === prev.history || !next.document || !prev.document) return next;
-  if (next.document.levelId !== prev.document.levelId) return next;
-  const cmd = next.history.undoStack[next.history.undoStack.length - 1];
+  if (!next.document || next.document.levelId !== prev.document?.levelId) return next;
+  const cmd = pushedCommand(prev.history, next.history, action);
   if (!cmd || cmd.multi || cmd.level) return next;
   const patch = followBoundaryWalls(cmd.before, cmd.after, next.document.elements, next.project?.types);
   if (patch.size === 0) return next;
@@ -1322,7 +1320,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       // Typing "0.35" edits the field three times: keep it one undo step.
       const mergeKey = `${[...action.ids].sort().join(',')}|${Object.keys(action.attrs).sort().join(',')}`;
       const prev = kept[kept.length - 1];
-      if (prev?.mergeKey === mergeKey) {
+      if (prev?.mergeKey === mergeKey && !prev.external) {
         for (const [id, el] of prev.before) before.set(id, el);
         kept = kept.slice(0, -1);
       }

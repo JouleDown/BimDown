@@ -336,9 +336,9 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
       const ids = new Set(disk.types.map(t => t.id));
       const merged = { types: [...disk.types, ...types.types.filter(t => !ids.has(t.id))], saved: true, fromDisk: true };
       dispatch({ type: 'SET_TYPES', types: merged });
-      await persistTypes(merged, ds);
+      await persistTypes(merged, ds, disk);
     };
-    if (before.saved) persistTypes(types, ds).catch(err => console.error('Persist types failed:', err));
+    if (before.saved) persistTypes(types, ds, before).catch(err => console.error('Persist types failed:', err));
     else void saveQueue(ds).run(save);
   }, [state.project?.types, state.readonly, ds, dispatch]);
 

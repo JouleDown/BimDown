@@ -148,9 +148,10 @@ export async function persistMepSystems(systems: SystemDef[], ds: DataSource): P
   await ds.saveFile('global/mep_system.csv', [header, ...rows].join('\n') + '\n');
 }
 
-/** Write every type file (global/*_type.csv + type_layer.csv) from the catalog. */
-export async function persistTypes(types: TypeCatalog, ds: DataSource): Promise<void> {
-  await Promise.all(Object.entries(serializeTypeFiles(types)).map(([path, content]) => ds.saveFile(path, content)));
+/** Write the type files (global/*_type.csv + type_layer.csv): all of them, or those that differ from `before`. */
+export async function persistTypes(types: TypeCatalog, ds: DataSource, before?: TypeCatalog): Promise<void> {
+  const old = before ? serializeTypeFiles(before) : {};
+  await Promise.all(Object.entries(serializeTypeFiles(types)).map(([path, content]) => (content === old[path] ? undefined : ds.saveFile(path, content))));
 }
 
 /** Write the saved section views back to global/view.csv. */

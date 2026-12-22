@@ -75,4 +75,26 @@ describe('floors / roofs follow the walls they were picked from (N3)', () => {
     expect(files['lv-1/slab.csv']).toMatch(/boundary_walls/);
     expect(files['lv-1/slab.csv']).toMatch(/w-\d;w-\d;w-\d;w-\d,centerline/);
   });
+
+  it.each(['slab', 'roof'])('a side of two walls in one line keeps its face, also when they differ (%s)', table => {
+    const h = createHarness(LEVELS);
+    h.pick('wall', { thickness: '0.2' });
+    for (const [x, y] of [[0, 0], [4, 0], [10, 0], [10, 6], [0, 6], [0, 0]]) h.click(x, y);
+    h.done();
+    h.pick(table, table === 'roof' ? { __overhang: '0.5', roof_type: 'flat', slope: '0' } : { __face: 'exterior' }, 'by_walls');
+    const patch = buildPick(h.state as never, pickAt(h.state as never, { x: 7, y: 0 })!)!;
+    h.dispatch({ type: 'APPLY_PATCH', description: 'by walls', patches: patch as Map<string, CanonicalElement | null> });
+    h.done();
+    const el = () => of(h.state, table)[0] as PolygonElement;
+    const o = table === 'roof' ? 0.6 : 0.1;
+    expect(el().attrs.boundary_walls.split(';')).toHaveLength(5);
+    expect(bounds(el())).toEqual([-o, -o, 10 + o, 6 + o]);
+    expect(el().vertices).toHaveLength(4);
+    h.dispatch({ type: 'MOVE_ELEMENTS', ids: ['w-4'], dx: 0, dy: 1 });
+    expect(bounds(el())).toEqual([-o, -o, 10 + o, 7 + o]);
+    // One of the two made thicker: a step where they meet
+    h.dispatch({ type: 'UPDATE_ATTRS', id: 'w-2', attrs: { thickness: '0.4' } });
+    expect(bounds(el())).toEqual([-o, -o - 0.1, 10 + o, 7 + o]);
+    expect(el().vertices).toHaveLength(6);
+  });
 });

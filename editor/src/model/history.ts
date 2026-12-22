@@ -123,6 +123,18 @@ export function applyRedo(
 }
 
 /**
+ * The command a user's own edit just pushed, else null: what followers of an
+ * edit (floors on their walls, beam systems, dimensions and tags) go by. Not
+ * undo or redo, which replay what was stored, and not a change from outside:
+ * that comes complete, and deriving from it would write over it.
+ */
+export function pushedCommand(prev: HistoryState, next: HistoryState, action: { type: string }): EditCommand | null {
+  if (action.type === 'UNDO' || action.type === 'REDO') return null;
+  const top = next.undoStack[next.undoStack.length - 1];
+  return top && !top.external && !prev.undoStack.includes(top) ? top : null;
+}
+
+/**
  * Create a command from before/after element snapshots.
  */
 export function createCommand(

@@ -19,6 +19,7 @@
  */
 import type { EditorState, EditorAction } from '../state/editorTypes.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
+import { pushedCommand } from '../model/history.ts';
 import { isAnnotationTable, isTagPinned, syncAnnotationAttrs, fmtCoord, type TagElement } from './model.ts';
 import { parseRef, resolveDimension, resolveRefPoint, tagDefaultPosition, sub, add, len, dot, type Lookup } from './geometry.ts';
 
@@ -153,11 +154,9 @@ export function syncAnnotations(prev: EditorState, next: EditorState, action: Ed
 
   let elements = doc.elements;
   let result = next;
-  const top = next.history.undoStack[next.history.undoStack.length - 1];
-  const prevTop = prev.history.undoStack[prev.history.undoStack.length - 1];
-  const pushed = top && top !== prevTop && action.type !== 'UNDO' && action.type !== 'REDO';
+  const top = pushedCommand(prev.history, next.history, action);
 
-  if (pushed && prev.document) {
+  if (top && prev.document) {
     const patches = annotationPatches(elements, top.before, top.after, prev.document.elements);
     if (patches.size > 0) {
       elements = new Map(elements);
