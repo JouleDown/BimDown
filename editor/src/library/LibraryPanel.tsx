@@ -4,6 +4,8 @@
  * starts placement in the `furniture` table; while placing, R / Shift+R rotate
  * by 90° and M mirrors.
  */
+import { isTyping } from '../utils/typing.ts';
+import { typesAtCursor } from '../tools/drawingControl.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -70,12 +72,12 @@ export function FamilyThumb({ family, size = 44 }: { family: FurnitureFamily; si
  *  the canvas shortcuts — R = room — don't fire). */
 function usePlacementKeys(active: boolean, fixture = false) {
   const dispatch = useEditorDispatch();
-  const attrs = useEditorState().drawingAttrs;
+  const { drawingAttrs: attrs, drawingState: ds } = useEditorState();
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typesAtCursor(e.key, ds)) return;
       const k = e.key.toLowerCase();
       // A fixture rotates with R (no mirror)
       if (fixture ? k !== 'r' : !getElementModule(TABLE)?.placeKeys?.includes(k.toUpperCase())) return;
@@ -91,7 +93,7 @@ function usePlacementKeys(active: boolean, fixture = false) {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [active, fixture, attrs, dispatch]);
+  }, [active, fixture, attrs, ds, dispatch]);
 }
 
 export default function LibraryButton({ disciplineColor }: { disciplineColor: string }) {

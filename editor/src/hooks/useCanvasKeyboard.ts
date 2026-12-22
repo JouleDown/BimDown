@@ -8,6 +8,7 @@ import { finishPolygon, isDrawingPolygon } from '../tools/drawPolygonTool.ts';
 import { MODIFY_TOOL_SHORTCUTS, enterModifyTool } from '../tools/wallModifyTools.ts';
 import { consumeRouteEnded, isRouteTool } from '../mep/routeTool.ts';
 import { startDrawing } from '../tools/startDrawing.ts';
+import { isTyping, usesKey } from '../utils/typing.ts';
 import { rotatePlacement } from '../tools/placementRotate.ts';
 
 const PLACEMENT_TO_TOOL: Record<string, Tool> = {
@@ -34,7 +35,7 @@ export function useCanvasKeyboard({
     let spaceTap: { at: number; tool: Tool; panned: boolean } | null = null;
     const onPointerDown = () => { if (spaceTap) spaceTap.panned = true; };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
+      if (isTyping(e.target) || usesKey(e.target, e.key)) return;
       if (!stateRef.current.readonly && onToolKeyDown?.(e)) return;
 
       switch (e.key) {

@@ -1,8 +1,10 @@
+import { isTyping } from '../utils/typing.ts';
 import { useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { Tool } from '../state/editorTypes.ts';
 import { ANNOTATION_DISCIPLINE } from '../annotation/model.ts';
+import { typesAtCursor } from '../tools/drawingControl.ts';
 import { annotationToolState, tagAllElements } from '../tools/annotationTools.ts';
 import { Tooltip, TooltipTrigger, TooltipContent } from './ui/tooltip';
 import { Separator } from './ui/separator';
@@ -40,14 +42,14 @@ export default function AnnotationTools() {
   useEffect(() => {
     if (state.readonly || state.viewMode !== '2d') return;
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement).tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || typesAtCursor(e.key, state.drawingState)) return;
       const entry = ANNOTATION_ENTRIES.find(x => x.shortcut === e.key.toUpperCase());
       if (entry) activate(entry.tool, entry.table);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activate, state.readonly, state.viewMode]);
+  }, [activate, state.readonly, state.viewMode, state.drawingState]);
 
   if (state.viewMode !== '2d') return null;
 

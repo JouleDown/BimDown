@@ -14,15 +14,10 @@ import { clipboardFromSelection, copySelection, pasteAtCursor } from '../state/c
 import { parseClipboard, rememberClipboard, rememberedClipboard, serializeClipboard } from '../model/clipboard.ts';
 import { createSequence } from '../tools/shortcuts.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
+import { isTyping } from '../utils/typing.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
 import ModifyDialogs from './ModifyDialogs.tsx';
-
-function typingInField(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el) return false;
-  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable;
-}
 
 /** Text the user selected on the page (then Ctrl+C copies that, not elements). */
 function pageTextSelected(): boolean {
@@ -35,7 +30,7 @@ function useClipboard(stateRef: React.MutableRefObject<EditorState>, dispatch: R
   useEffect(() => {
     const usable = (e: Event) => {
       const s = stateRef.current;
-      return s.viewMode === '2d' && !typingInField(e.target) && !pageTextSelected();
+      return s.viewMode === '2d' && !isTyping(e.target) && !pageTextSelected();
     };
     const active = (e: Event) => usable(e) && !stateRef.current.readonly;
     const onCopy = (e: ClipboardEvent) => {
@@ -109,7 +104,7 @@ function useShortcuts(stateRef: React.MutableRefObject<EditorState>, dispatch: R
   useEffect(() => {
     const seq = createSequence();
     const onKey = (e: KeyboardEvent) => {
-      if (typingInField(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const s = stateRef.current;
       if (e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); toggleShortcuts(); seq.reset(); return; }
       if (s.readonly || s.viewMode !== '2d') return;
