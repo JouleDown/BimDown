@@ -1,4 +1,5 @@
-import { Line, Html } from '@react-three/drei';
+import { Html } from '@react-three/drei';
+import { Line } from '../primitives/Line.tsx';
 import type { SnapResult, SnapType } from '../../utils/snap.ts';
 
 interface SnapOverlay3DProps {
@@ -114,7 +115,6 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
               dashSize={0.3}
               gapSize={0.2}
               opacity={0.7}
-              transparent
               depthTest={false}
               renderOrder={RENDER_ORDER}
             />
@@ -134,7 +134,6 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
               dashSize={0.3}
               gapSize={0.2}
               opacity={0.7}
-              transparent
               depthTest={false}
               renderOrder={RENDER_ORDER}
             />
@@ -160,7 +159,6 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
               color={EDGE_COLOR}
               lineWidth={2}
               opacity={0.5}
-              transparent
               depthTest={false}
               renderOrder={RENDER_ORDER}
             />
@@ -180,7 +178,6 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
                 dashSize={0.3}
                 gapSize={0.2}
                 opacity={0.6}
-                transparent
                 depthTest={false}
                 renderOrder={RENDER_ORDER}
               />

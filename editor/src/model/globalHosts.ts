@@ -17,7 +17,7 @@ import { MEP_LINE_TABLES } from './mepTopology.ts';
 export const WALL_HOST_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall']);
 /** Global line tables that matter on a level: hosts and room bounds. */
 const GLOBAL_LINE_TABLES = new Set([...WALL_HOST_TABLES, 'room_separator']);
-const HOSTED_TABLES = new Set(['door', 'window', 'opening']);
+export const HOSTED_TABLES = new Set(['door', 'window', 'opening']);
 const ABSOLUTE_Z = new Set<string>([...MEP_LINE_TABLES, 'beam', 'brace', 'mesh']);
 
 const linesCache = new WeakMap<LayerData[], LineElement[]>();
@@ -45,6 +45,7 @@ export function globalHosts(project: Pick<ProjectData, 'globalLayers'> | null | 
   return globalLines(project).filter(el => WALL_HOST_TABLES.has(el.tableName));
 }
 
+const NONE: LineElement[] = [];
 const onLevelCache = new WeakMap<LineElement[], { levels: unknown; byLevel: Map<string, LineElement[]> }>();
 
 /** Global lines standing on a level (they bound its rooms and host its doors). */
@@ -53,7 +54,7 @@ export function globalLinesOnLevel(
   levelId: string,
 ): LineElement[] {
   const all = globalLines(project);
-  if (all.length === 0 || !project) return [];
+  if (all.length === 0 || !project) return NONE;
   let hit = onLevelCache.get(all);
   if (!hit || hit.levels !== project.levels) onLevelCache.set(all, hit = { levels: project.levels, byLevel: new Map() });
   let out = hit.byLevel.get(levelId);
@@ -142,9 +143,25 @@ export function foreignHostedIndex(
   const hit = indexCache.get(project);
   if (hit && hit.sources.length === sources.length && hit.sources.every((s, i) => s === sources[i])) return hit.index;
 
+  const byLevel = new Map<string, Iterable<CanonicalElement>>();
+  for (const [levelId, floor] of project.floors) {
+    if (live && levelId === live.levelId) continue;
+    byLevel.set(levelId, floor.layers.filter(l => relevant(l.tableName)).flatMap(parsedHosted));
+  }
+  if (live) byLevel.set(live.levelId, live.elements.values());
+  const index = buildForeignHosted(project, byLevel);
+  indexCache.set(project, { sources, index });
+  return index;
+}
+
+/** The index over elements already at hand, by level. */
+export function buildForeignHosted(
+  project: Pick<ProjectData, 'globalLayers' | 'levels'>, byLevel: ReadonlyMap<string, Iterable<CanonicalElement>>,
+): ForeignHostedIndex {
+  const hosts = new Set(globalHosts(project).map(el => el.id));
   const elevations = new Map(project.levels.map(l => [l.id, l.elevation] as const));
   const byHost = new Map<string, ForeignHosted[]>();
-  const scan = (levelId: string, elements: Iterable<CanonicalElement>) => {
+  for (const [levelId, elements] of byLevel) {
     const list = [...elements];
     const local = new Set(list.filter(e => WALL_HOST_TABLES.has(e.tableName)).map(e => e.id));
     const elevation = elevations.get(levelId) ?? 0;
@@ -156,18 +173,9 @@ export function foreignHostedIndex(
       if (!arr) byHost.set(host, arr = []);
       arr.push({ el, levelId, elevation });
     }
-  };
-  for (const [levelId, floor] of project.floors) {
-    if (live && levelId === live.levelId) continue;
-    const els: CanonicalElement[] = [];
-    for (const layer of floor.layers) if (relevant(layer.tableName)) els.push(...parsedHosted(layer));
-    scan(levelId, els);
   }
-  if (live) scan(live.levelId, live.elements.values());
-  const index: ForeignHostedIndex = id => {
+  return id => {
     const i = id.indexOf(':');
     return byHost.get(i >= 0 ? id.slice(i + 1) : id) ?? [];
   };
-  indexCache.set(project, { sources, index });
-  return index;
 }

@@ -14,7 +14,7 @@
  * and T-junctions show as thin vertical slits beside the openings.
  *
  * Returns null for cases the CSG path handles instead (arc walls, round /
- * arched or overlapping openings, unusual footprints).
+ * arched openings, unusual footprints).
  */
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three';
 import type { Point } from '../../model/elements.ts';
@@ -59,10 +59,8 @@ export function buildStraightWallSolid(w: WallSolidInput): BufferGeometry | null
   const cuts = [...w.openings]
     .map(o => ({ lo: o.position - o.width / 2, hi: o.position + o.width / 2, y0: o.sillHeight, y1: o.sillHeight + o.height, shape: o.shape }))
     .sort((a, b) => a.lo - b.lo);
-  for (let i = 0; i < cuts.length; i++) {
-    const c = cuts[i];
+  for (const c of cuts) {
     if (c.shape !== 'rect' || !(c.hi - c.lo > EPS) || !(c.y1 - c.y0 > EPS)) return null;
-    if (i > 0 && c.lo < cuts[i - 1].hi - EPS) return null;
   }
 
   const tOf = (p: Point) => (p.x - w.start.x) * ux + (p.y - w.start.y) * uy;
@@ -81,19 +79,24 @@ export function buildStraightWallSolid(w: WallSolidInput): BufferGeometry | null
       const poly = clipToSpan(pc.poly, tOf, lo, hi);
       if (poly.length >= 3) spans.push({ lo, hi, poly, solid: solid(poly) });
     };
-    let cursor = tMin;
-    for (const c of cuts) {
-      add(cursor, Math.min(c.lo, tMax), () => [{ y0: 0, y1: pc.top }]);
-      add(Math.max(c.lo, tMin), Math.min(c.hi, tMax), span => {
-        const top = topAt(span);
-        return [
-          ...(c.y0 > 0 ? [{ y0: 0, y1: Math.min(c.y0, top) }] : []),
-          ...(c.y1 < top ? [{ y0: Math.max(c.y1, 0), y1: pc.top }] : []),
-        ];
+    // Cut at every opening's sides, so openings may overlap (one dragged over another)
+    const sides = [...new Set([tMin, ...cuts.flatMap(c => [c.lo, c.hi]).filter(t => t > tMin && t < tMax), tMax])].sort((p, q) => p - q);
+    for (let i = 0; i + 1 < sides.length; i++) {
+      const mid = (sides[i] + sides[i + 1]) / 2;
+      const here = cuts.filter(c => c.lo < mid && c.hi > mid).sort((p, q) => p.y0 - q.y0);
+      add(sides[i], sides[i + 1], span => {
+        const top = here.length ? topAt(span) : Infinity;
+        const solid: Range[] = [];
+        let y = 0;
+        for (const c of here) {
+          if (c.y0 >= top) break;
+          if (c.y0 > y) solid.push({ y0: y, y1: c.y0 });
+          y = Math.max(y, c.y1);
+        }
+        if (y < top) solid.push({ y0: y, y1: pc.top });
+        return solid;
       });
-      cursor = Math.max(cursor, c.hi);
     }
-    add(cursor, tMax, () => [{ y0: 0, y1: pc.top }]);
     spans.forEach((s, i) => {
       const prev = spans[i - 1]?.hi === s.lo ? spans[i - 1].solid : null, next = spans[i + 1]?.lo === s.hi ? spans[i + 1].solid : null;
       const at = (p: Point): Range[] | null => {

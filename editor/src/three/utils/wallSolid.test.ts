@@ -125,9 +125,22 @@ describe('direct wall solid', () => {
     expect(tJunctions(direct)).toBe(0);
   });
 
-  it('leaves round / overlapping openings to CSG', () => {
+  it('cuts openings that overlap, as while one is dragged over another', () => {
+    for (const openings of [
+      [opening(2, 1, 2), opening(2.5, 1, 2)],
+      [opening(2, 1.5, 1, 1), opening(2.2, 0.8, 2.2), opening(3, 0.9, 1.2, 0.5)],
+      [opening(2, 2, 2), opening(2, 1, 1, 0.5)],
+    ]) {
+      const f = facts(start, end, footprint, openings);
+      const direct = buildStraightWallSolid({ start, end, footprint, thickness: 0.2, height: f.height, baseY: f.baseY, openings })!;
+      expect(volume(direct)).toBeCloseTo(volume(extrudeWallWithCsg(f)), 3);
+      expect(openEdges(direct)).toEqual([]);
+      expect(tJunctions(direct)).toBe(0);
+    }
+  });
+
+  it('leaves round openings to CSG', () => {
     const base = { start, end, footprint, thickness: 0.2, height: 3, baseY: 0 };
     expect(buildStraightWallSolid({ ...base, openings: [opening(2, 1, 1, 1, 'round')] })).toBeNull();
-    expect(buildStraightWallSolid({ ...base, openings: [opening(2, 1, 2), opening(2.5, 1, 2)] })).toBeNull();
   });
 });

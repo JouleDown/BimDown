@@ -1,20 +1,24 @@
-import { memo, useMemo, useLayoutEffect, useRef, useState, Suspense } from 'react';
-import { Group } from 'three';
+import { memo, useCallback, useMemo, useLayoutEffect, useRef, useState, Suspense } from 'react';
+import { Group, type Object3D } from 'three';
 import { createPortal } from '@react-three/fiber';
-import { useEditorState, useSelectionState } from '../state/EditorContext.tsx';
+import { useCoreEditorState, useEditorState, useSelectionState } from '../state/EditorContext.tsx';
 import { isElementVisibleInView } from '../state/selectors.ts';
 import type { CanonicalElement, LineElement } from '../model/elements.ts';
 import type { Level } from '../types.ts';
 import { parseFloorLayers } from '../model/parse.ts';
-import { foreignHostedIndex, globalElementBase, globalLinesOnLevel, parseLevelLayers, type ForeignHostedIndex } from '../model/globalHosts.ts';
+import { buildForeignHosted, globalElementBase, globalHosts, globalLinesOnLevel, HOSTED_TABLES, parseLevelLayers, WALL_HOST_TABLES, type ForeignHostedIndex } from '../model/globalHosts.ts';
+import { settledDocument } from '../state/editorReducer.ts';
+import { toSelectionId } from '../model/ids.ts';
+import { sameItems } from '../utils/sameData.ts';
+import { keepElements } from './keepElements.ts';
 import MeshInstances from './layers/MeshInstances.tsx';
 import { reportMeshIssue, type MeshIssueReason } from './meshIssues.ts';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
 import { ElementNode3D, ElementHighlight3D } from '../adapters/r3f/ElementNode3D.tsx';
 import type { GeometryContext } from '../elements/archetypes.ts';
-import { buildStaticBatch, releaseStaticBatch } from './staticBatch.ts';
-import { crossLevelIndex, type CrossLevelIndex } from '../model/crossLevel.ts';
+import { buildStaticBatch, hideInBatch, releaseStaticBatch } from './staticBatch.ts';
+import { CROSS_LEVEL_TABLES, crossLevelOf, type CrossLevelIndex } from '../model/crossLevel.ts';
 
 interface FloorRenderData {
   levelId: string;
@@ -24,89 +28,84 @@ interface FloorRenderData {
 
 interface FloorCacheEntry {
   source: unknown;
-  visibleLayers: Set<string>;
-  discipline: string | null;
-  archContext: boolean;
-  viewOptions: unknown;
-  /** Current level when the layer filter depends on it (all-floors pane), else ''. */
-  layerScope: string;
-  elevation: number;
+  /** Every element of the level, hidden ones too. */
+  all: CanonicalElement[];
+  /** The element as the 3D view draws it: its id names its level. */
+  drawn: WeakMap<CanonicalElement, CanonicalElement>;
   data: FloorRenderData | null;
 }
 
+/** The last value for as long as `sources` are the same objects. */
+function useKept<T>(sources: readonly unknown[], make: () => T): T {
+  const [kept] = useState<{ sources?: readonly unknown[]; value?: T }>(() => ({}));
+  if (!kept.sources || !sameItems(kept.sources, sources)) Object.assign(kept, { sources, value: make() });
+  return kept.value as T;
+}
+
+const GLOBAL = '__global__';
+
 /** Parse all floors, filter by discipline + layer visibility.
- *  For the current level, use the live document model so 3D reflects edits immediately.
- *  Each floor's result is kept until its source (floor data or document) or the
- *  visibility settings change, so switching level or editing one floor doesn't
- *  rebuild the others. `allFloors` (elevation / section pane): see `layerOn`. */
-function useAllFloorsElements(allFloors: boolean): FloorRenderData[] {
+ *  For the current level, use the live document model so 3D reflects edits immediately
+ *  (a drag in progress is drawn by LivePreview; here its elements stay as they were).
+ *  An element keeps its object until its content changes, and a floor until one of
+ *  its elements does: opening a level or a click on one draws nothing again.
+ *  `allFloors` (elevation / section pane): see `layerOn`. */
+function useAllFloorsElements(allFloors: boolean): { floors: FloorRenderData[]; all: ReadonlyMap<string, CanonicalElement[]> } {
   const state = useEditorState();
-  const { project, visibleLayers, document: doc, documentVersion, currentLevel } = state;
+  const { project, visibleLayers, document: doc, preview, currentLevel } = state;
   // Mutable per-component cache (a stable Map, not React state).
   const [cache] = useState(() => new Map<string, FloorCacheEntry>());
 
   return useMemo(() => {
-    if (!project) return [];
-    const result: FloorRenderData[] = [];
-    const seen = new Set<string>();
+    const floors: FloorRenderData[] = [];
+    const all = new Map<string, CanonicalElement[]>();
+    if (!project) return { floors, all };
 
     // allFloors (elevation / section pane): every floor's layers count, minus the
     // ones the user switched off on the current floor's layer list.
     const currentKeys = new Set(project.floors.get(currentLevel)?.layers.map(l => `${l.discipline}/${l.tableName}`));
     const layerOn = (key: string) => visibleLayers.has(key) || (allFloors && !currentKeys.has(key));
-    const isVisible = (el: CanonicalElement) =>
-      isElementVisibleInView(el, state) && layerOn(`${el.discipline}/${el.tableName}`);
-    const layerScope = allFloors ? currentLevel : '';
 
-    const floorData = (levelId: string, elevation: number, source: unknown, parse: () => CanonicalElement[]) => {
-      seen.add(levelId);
+    const add = (levelId: string, elevation: number, source: unknown, parse: () => CanonicalElement[]) => {
       const hit = cache.get(levelId);
-      if (hit && hit.source === source && hit.visibleLayers === visibleLayers && hit.elevation === elevation
-        && hit.discipline === state.activeDiscipline && hit.archContext === state.showArchContext
-        && hit.viewOptions === state.viewOptions && hit.layerScope === layerScope) {
-        return hit.data;
+      const elements = hit && hit.source === source ? hit.all : keepElements(hit?.all, parse());
+      const drawn = hit?.drawn ?? new WeakMap<CanonicalElement, CanonicalElement>();
+      const shown: CanonicalElement[] = [];
+      for (const el of elements) {
+        if (!layerOn(`${el.discipline}/${el.tableName}`) || !isElementVisibleInView(el, state)) continue;
+        let out = drawn.get(el);
+        if (!out) drawn.set(el, out = { ...el, id: `${levelId === GLOBAL ? 'global' : levelId}:${el.id}` });
+        shown.push(out);
       }
-      const filtered = parse().filter(isVisible);
-      const data = filtered.length > 0
-        ? { levelId, elevation, elements: filtered.map(el => ({ ...el, id: `${levelId === '__global__' ? 'global' : levelId}:${el.id}` })) }
-        : null;
-      cache.set(levelId, {
-        source, visibleLayers, elevation, data,
-        discipline: state.activeDiscipline, archContext: state.showArchContext, viewOptions: state.viewOptions, layerScope,
-      });
-      return data;
+      const same = hit?.data && hit.data.elevation === elevation && sameItems(hit.data.elements, shown);
+      const data = same ? hit.data : shown.length > 0 ? { levelId, elevation, elements: shown } : null;
+      cache.set(levelId, { source, all: elements, drawn, data });
+      all.set(levelId, elements);
+      if (data) floors.push(data);
     };
 
     // Collect all level IDs (from floors + current level if it has a document)
     const levelIds = new Set(project.floors.keys());
-    if (doc && currentLevel) levelIds.add(currentLevel);
+    if (doc && doc.levelId === currentLevel) levelIds.add(currentLevel);
 
     for (const levelId of levelIds) {
       const elevation = project.levels.find(l => l.id === levelId)?.elevation ?? 0;
-
-      // For current level with a live document, use document elements directly
-      let data: FloorRenderData | null;
-      if (levelId === currentLevel && doc) {
-        data = floorData(levelId, elevation, doc.elements,
-          () => Array.from(doc.elements.values()).filter(el => el.tableName !== 'grid'));
+      // The open level's document (just after a switch it still is the last level's)
+      if (levelId === currentLevel && doc?.levelId === levelId) {
+        const elements = settledDocument({ document: doc, preview })!.elements;
+        add(levelId, elevation, elements, () => Array.from(elements.values()).filter(el => el.tableName !== 'grid'));
       } else {
         const floor = project.floors.get(levelId);
-        if (!floor) continue;
-        data = floorData(levelId, elevation, floor, () => parseLevelLayers(project, floor.layers));
+        if (floor) add(levelId, elevation, floor, () => parseLevelLayers(project, floor.layers));
       }
-      if (data) result.push(data);
     }
     // Global layers (e.g. mesh) — not tied to a specific floor, always visible
-    if (project.globalLayers.length > 0) {
-      const data = floorData('__global__', 0, project.globalLayers, () => parseFloorLayers(project.globalLayers));
-      if (data) result.push(data);
-    }
-    for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);
-
-    return result;
-  // state includes activeDiscipline + showArchContext + viewOptions used by isLayerVisibleInView
+    if (project.globalLayers.length > 0) add(GLOBAL, 0, project.globalLayers, () => parseFloorLayers(project.globalLayers));
+    for (const id of cache.keys()) if (!all.has(id)) cache.delete(id);
+    return { floors, all };
+  // state includes activeDiscipline + showArchContext + viewOptions used by isElementVisibleInView
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, visibleLayers, state.activeDiscipline, state.showArchContext, state.viewOptions, doc, documentVersion, currentLevel, allFloors]);
+  }, [project, visibleLayers, state.activeDiscipline, state.showArchContext, state.viewOptions, doc, preview, currentLevel, allFloors]);
 }
 
 /** Compute which levels are visible based on floor3DMode. */
@@ -134,24 +133,22 @@ function useVisibleLevels(allFloors: boolean): Set<string> {
 
 /** `allFloors`: ignore the 3D floor mode and show the whole building (elevation / section pane). */
 export default function FloorGroup({ allFloors: forceAll = false }: { allFloors?: boolean }) {
-  const allFloors = useAllFloorsElements(forceAll);
+  const { floors: allFloors, all } = useAllFloorsElements(forceAll);
   const visibleLevels = useVisibleLevels(forceAll);
   const editorState = useEditorState();
-  const { project, document: liveDoc, currentLevel } = editorState;
+  const { project } = editorState;
   const unitsPerMetre = unitsPerMetreOf(getProjectUnits(editorState));
   const mepSystems = project?.mepSystems;
-  // Roofs / slabs / shafts of every level: wall tops attach across levels.
-  const liveElements = liveDoc?.elements;
-  const crossLevel = useMemo(
-    () => crossLevelIndex(project, liveElements && currentLevel ? { levelId: currentLevel, elements: liveElements } : null),
-    [project, liveElements, currentLevel],
-  );
   const types = project?.types;
+  const byLevel = [...all].filter(([id]) => id !== GLOBAL);
+  const relevant = (on: (table: string) => boolean) => byLevel.flatMap(([id, els]) => [id, ...els.filter(el => on(el.tableName))]);
+  // Roofs / slabs / shafts of every level: wall tops attach across levels.
+  const crossLevel = useKept([project?.levels, ...relevant(t => CROSS_LEVEL_TABLES.has(t))],
+    () => (project ? crossLevelOf(project.levels, new Map(byLevel)) : undefined));
   // Doors / windows of the levels cut into the multi-storey walls of global/.
-  const foreignHosted = useMemo(
-    () => foreignHostedIndex(project, liveElements && currentLevel ? { levelId: currentLevel, elements: liveElements } : null),
-    [project, liveElements, currentLevel],
-  );
+  const hasGlobalHosts = globalHosts(project).length > 0;
+  const foreignHosted = useKept([project?.levels, project?.globalLayers, ...(hasGlobalHosts ? relevant(t => HOSTED_TABLES.has(t) || WALL_HOST_TABLES.has(t)) : [])],
+    () => (project && hasGlobalHosts ? buildForeignHosted(project, new Map(byLevel)) : undefined));
 
   // Keyed on content, so a new floors array with the same elevations keeps
   // every floor's geometry context (and its batch) intact.
@@ -170,7 +167,7 @@ export default function FloorGroup({ allFloors: forceAll = false }: { allFloors?
   return (
     <group>
       {allFloors.map(({ levelId, elevation, elements }) => {
-        const isVisible = levelId === '__global__' || visibleLevels.has(levelId);
+        const isVisible = levelId === GLOBAL || visibleLevels.has(levelId);
 
         return (
           <group key={levelId} visible={isVisible}>
@@ -183,9 +180,9 @@ export default function FloorGroup({ allFloors: forceAll = false }: { allFloors?
               types={types}
               crossLevel={crossLevel}
               unitsPerMetre={unitsPerMetre}
-              meshLevels={levelId === '__global__' ? visibleLevels : undefined}
-              levelGlobals={levelId === '__global__' ? undefined : globalLinesOnLevel(project, levelId)}
-              foreignHostedOf={levelId === '__global__' ? foreignHosted : undefined}
+              meshLevels={levelId === GLOBAL ? visibleLevels : undefined}
+              levelGlobals={levelId === GLOBAL ? undefined : globalLinesOnLevel(project, levelId)}
+              foreignHostedOf={levelId === GLOBAL ? foreignHosted : undefined}
             />
           </group>
         );
@@ -233,8 +230,14 @@ const RenderElements = memo(function RenderElements({ elements, levelId, levelEl
       return c;
     };
   }, [levelId, levelElevations, allElements, mepSystems, types, crossLevel, levelGlobals, foreignHostedOf]);
+  // The same surroundings with some elements moved (a drag in progress)
+  const ctxWith = useCallback((moved: Map<string, CanonicalElement>) => buildGeometryContext({
+    level: { id: levelId, number: '', name: '', elevation: levelElevation },
+    allLevels: Array.from(levelElevations.entries()).map(([id, elevation]) => ({ id, number: '', name: '', elevation })),
+    allElements: moved, mepSystems, types, crossLevel, levelGlobals, foreignHostedOf,
+  }), [levelId, levelElevation, levelElevations, mepSystems, types, crossLevel, levelGlobals, foreignHostedOf]);
   const v2Ctx = useMemo(() => ctxAt(levelElevation), [ctxAt, levelElevation]);
-  const ctxOf = useMemo(() => (levelId === '__global__'
+  const ctxOf = useMemo(() => (levelId === GLOBAL
     ? (el: CanonicalElement) => ctxAt(globalElementBase(el, levelElevations))
     : () => v2Ctx), [levelId, ctxAt, v2Ctx, levelElevations]);
 
@@ -270,12 +273,14 @@ const RenderElements = memo(function RenderElements({ elements, levelId, levelEl
   // R3F objects are in place.
   const source = useMemo(() => new Group(), []);
   const batchRef = useRef<Group>(null);
+  const [batch, setBatch] = useState<readonly Object3D[]>([]);
   useLayoutEffect(() => {
     const root = batchRef.current;
     if (!root) return;
-    const batch = buildStaticBatch(source);
-    for (const o of batch.objects) root.add(o);
-    return () => releaseStaticBatch(batch);
+    const built = buildStaticBatch(source);
+    for (const o of built.objects) root.add(o);
+    setBatch(built.objects);
+    return () => releaseStaticBatch(built);
   }, [source, v2Elements, v2Ctx]);
 
   return (
@@ -286,7 +291,8 @@ const RenderElements = memo(function RenderElements({ elements, levelId, levelEl
         source,
       )}
       <group ref={batchRef} />
-      <FloorHighlights elements={v2Elements} ctxOf={ctxOf} />
+      <FloorHighlights levelId={levelId} elements={v2Elements} ctxOf={ctxOf} />
+      <LivePreview levelId={levelId} elements={allElements} batch={batch} ctxWith={ctxWith} />
       {meshElements.length > 0 && (
         <Suspense fallback={null}>
           <MeshInstances elements={meshElements} levelElevation={levelElevation}
@@ -298,19 +304,61 @@ const RenderElements = memo(function RenderElements({ elements, levelId, levelEl
 });
 
 /** Selected / hovered elements of one floor, drawn over the batched meshes. */
-function FloorHighlights({ elements, ctxOf }: { elements: CanonicalElement[]; ctxOf: (el: CanonicalElement) => GeometryContext }) {
-  const { selectedIds, hoveredId } = useSelectionState();
+function FloorHighlights({ levelId, elements, ctxOf }: { levelId: string; elements: CanonicalElement[]; ctxOf: (el: CanonicalElement) => GeometryContext }) {
+  const selection = useSelectionState();
+  const { currentLevel, preview } = useCoreEditorState();
   const byId = useMemo(() => new Map(elements.map(el => [el.id, el])), [elements]);
-  const ids: string[] = [];
-  for (const id of selectedIds) if (byId.has(id)) ids.push(id);
-  if (hoveredId && !selectedIds.has(hoveredId) && byId.has(hoveredId)) ids.push(hoveredId);
-  if (ids.length === 0) return null;
+  // Commands of the plan (select all, similar) name the open level's elements without their level
+  const onLevel = (id: string) => (id.includes(':') || levelId !== currentLevel ? id : toSelectionId(levelId, id));
+  const moving = levelId === currentLevel ? preview : null;
+  const drawn = (id: string) => byId.has(id) && !moving?.has(id.slice(levelId.length + 1));
+  const selected = new Set([...selection.selectedIds].map(onLevel));
+  const hovered = selection.hoveredId && onLevel(selection.hoveredId);
   return (
     <group>
-      {ids.map(id => (
-        <ElementHighlight3D key={id} element={byId.get(id)!} ctx={ctxOf(byId.get(id)!)}
-          selected={selectedIds.has(id)} hovered={hoveredId === id} />
+      {[...selected].filter(drawn).map(id => (
+        <ElementHighlight3D key={id} element={byId.get(id)!} ctx={ctxOf(byId.get(id)!)} look="selected" />
       ))}
+      {hovered && !selected.has(hovered) && drawn(hovered) && (
+        <ElementHighlight3D key={hovered} element={byId.get(hovered)!} ctx={ctxOf(byId.get(hovered)!)} look="hovered" />
+      )}
+    </group>
+  );
+}
+
+/**
+ * What a drag has changed so far (state.preview), where it is now: the dragged
+ * elements and what follows them, taken out of the floor's batch so that only
+ * they are drawn again as the pointer moves.
+ */
+function LivePreview({ levelId, elements, batch, ctxWith }: {
+  levelId: string;
+  elements: Map<string, CanonicalElement>;
+  batch: readonly Object3D[];
+  ctxWith: (moved: Map<string, CanonicalElement>) => GeometryContext;
+}) {
+  const { preview, document: doc, selectedIds } = useCoreEditorState();
+  const changed = preview && doc?.levelId === levelId
+    ? [...preview.keys()].map(id => toSelectionId(levelId, id)).filter(id => elements.has(id)) : [];
+  // A door or window takes its hole in the wall along
+  const hosts = changed.map(id => elements.get(id)!).map(el => toSelectionId(levelId, el.attrs.host_id || el.hostId || '')).filter(id => elements.has(id));
+  const ids = [...new Set([...changed, ...hosts])];
+  const key = ids.join('|');
+  useLayoutEffect(() => (key ? hideInBatch(batch, new Set(key.split('|'))) : undefined), [key, batch]);
+  if (!doc || ids.length === 0) return null;
+  const now = new Map(elements);
+  const moving: CanonicalElement[] = [];
+  for (const id of ids) {
+    const el = doc.elements.get(id.slice(levelId.length + 1));
+    if (!el) { now.delete(id); continue; }
+    const at = preview?.has(el.id) ? { ...el, id } : elements.get(id)!;
+    now.set(id, at);
+    if (el.tableName !== 'mesh' && !el.attrs.mesh_file) moving.push(at);
+  }
+  const ctx = ctxWith(now);
+  return (
+    <group>
+      {moving.map(el => <ElementHighlight3D key={el.id} element={el} ctx={ctx} look={selectedIds.has(el.id) ? 'selected' : 'plain'} />)}
     </group>
   );
 }

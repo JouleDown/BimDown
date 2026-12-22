@@ -24,6 +24,8 @@ export interface BatchUserData {
   vertexStarts: Uint32Array;
   /** Element id of each range (null when the source had none). */
   ids: (string | null)[];
+  /** Index buffer position each range starts at, and the end of the last one. */
+  indexStarts: Uint32Array;
 }
 
 interface Source {
@@ -150,6 +152,31 @@ export function releaseStaticBatch(batch: StaticBatch): void {
   }
 }
 
+/** Leave the elements `ids` out of a built batch (they are drawn elsewhere, following the pointer); returns how to bring them back. */
+export function hideInBatch(objects: readonly Object3D[], ids: ReadonlySet<string>): () => void {
+  const undo: (() => void)[] = [];
+  for (const o of objects) {
+    const ud = o.userData as Partial<BatchUserData> & { elementId?: string };
+    if (!ud.batch || !ud.ids || !ud.indexStarts) {
+      if (ud.elementId && ids.has(ud.elementId) && o.visible) { o.visible = false; undo.push(() => { o.visible = true; }); }
+      continue;
+    }
+    const index = (o as Mesh).geometry.index!;
+    const array = index.array as Uint16Array | Uint32Array;
+    const { ids: owners, indexStarts } = ud;
+    let touched = false;
+    owners.forEach((id, i) => {
+      if (!id || !ids.has(id)) return;
+      const was = array.slice(indexStarts[i], indexStarts[i + 1]);
+      array.fill(0, indexStarts[i], indexStarts[i + 1]);
+      undo.push(() => { array.set(was, indexStarts[i]); });
+      touched = true;
+    });
+    if (touched) { index.needsUpdate = true; undo.push(() => { index.needsUpdate = true; }); }
+  }
+  return () => { for (const f of undo) f(); };
+}
+
 const _v = new Vector3();
 const _n = new Vector3();
 const _nm = new Matrix3();
@@ -168,6 +195,7 @@ function mergeSources(g: Group): Mesh {
   const index = vertexCount > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
   const vertexStarts = new Uint32Array(g.sources.length);
   const ids: (string | null)[] = [];
+  const indexStarts = new Uint32Array(g.sources.length + 1);
 
   let vo = 0, io = 0;
   g.sources.forEach((s, si) => {
@@ -176,6 +204,7 @@ function mergeSources(g: Group): Mesh {
     const nor = geo.attributes.normal;
     const n = pos.count;
     vertexStarts[si] = vo;
+    indexStarts[si] = io;
     ids.push(s.elementId);
     _nm.getNormalMatrix(s.matrix);
     for (let i = 0; i < n; i++) {
@@ -204,6 +233,7 @@ function mergeSources(g: Group): Mesh {
     }
     vo += n;
   });
+  indexStarts[g.sources.length] = io;
 
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(position, 3));
@@ -215,7 +245,7 @@ function mergeSources(g: Group): Mesh {
   geo.computeBoundingSphere();
 
   const mesh = new Mesh(geo, g.material);
-  const userData: BatchUserData = { batch: true, vertexStarts, ids };
+  const userData: BatchUserData = { batch: true, vertexStarts, ids, indexStarts };
   mesh.userData = userData as unknown as Record<string, unknown>;
   mesh.raycast = batchRaycast;
   return mesh;
