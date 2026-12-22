@@ -15,10 +15,12 @@ export interface RenderedPage {
 type PdfJs = typeof import('pdfjs-dist');
 let pdfjsPromise: Promise<PdfJs> | null = null;
 
+// The legacy build carries its own polyfills: the modern one needs Promise.try
+// and newer, which Safari before 18.2 lacks (a PDF then never opened).
 function loadPdfJs(): Promise<PdfJs> {
   pdfjsPromise ??= Promise.all([
-    import('pdfjs-dist'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+    import('pdfjs-dist/legacy/build/pdf.mjs') as Promise<PdfJs>,
+    import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
   ]).then(([pdfjs, worker]) => {
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
     return pdfjs;
