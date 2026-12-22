@@ -66,7 +66,7 @@ describe('SaveQueue', () => {
     expect([q.status(), files['a.csv']]).toEqual(['ok', 'newer']);
   });
 
-  it.each([401, 403, 413])('a refusal (%i) is not repeated by itself, the edit stays', async status => {
+  it.each([403, 413])('a refusal (%i) is not repeated by itself, the edit stays', async status => {
     const ds = queuedDataSource(source());
     const q = saveQueue(ds);
     failure = status;
@@ -224,5 +224,69 @@ describe('SaveQueue', () => {
     expect([tries, ready, q.status()]).toEqual([1, true, 'stopped']);
     q.discard();
     expect(unsavedQueues()).toEqual([]);
+  });
+});
+
+describe('signed out (401)', () => {
+  /** A source whose reads are refused too, as the real one. */
+  function open() {
+    const raw = source();
+    const read = raw.fetchText;
+    const list = raw.listFiles!;
+    const refuse = () => { if (failure === 401) throw Object.assign(new Error('401'), { status: 401 }); };
+    raw.fetchText = async p => { refuse(); return read(p); };
+    raw.listFiles = async () => { refuse(); return list(); };
+    return queuedDataSource(raw);
+  }
+
+  it('holds every write without asking again, and sends them once released', async () => {
+    const ds = open();
+    await ds.fetchText('a.csv');
+    failure = 401;
+    await ds.saveFile('a.csv', 'one');
+    const q = saveQueue(ds);
+    expect(q.status()).toBe('held');
+    failure = null; // signed in again, not known here yet
+    await ds.saveFile('a.csv', 'two');
+    q.retry();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(writes).toEqual(['a.csv']);
+    expect(files['a.csv']).toBe('old');
+    expect(await q.changedOutside()).toBe(false);
+    q.release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(files['a.csv']).toBe('two');
+    expect([q.waiting, q.status()]).toEqual([false, 'ok']);
+  });
+
+  it('knows a file changed elsewhere meanwhile, but not from a write of its own whose answer got lost', async () => {
+    const ds = open();
+    await ds.fetchText('a.csv');
+    failure = 401;
+    await ds.saveFile('a.csv', 'one');
+    await ds.saveFile('a.csv', 'two');
+    failure = null;
+    files['b.csv'] = 'theirs'; // not a file that waits
+    expect(await saveQueue(ds).changedOutside()).toBe(false);
+    files['a.csv'] = 'one';
+    expect(await saveQueue(ds).changedOutside()).toBe(false);
+    files['a.csv'] = 'theirs';
+    expect(await saveQueue(ds).changedOutside()).toBe(true);
+    files['a.csv'] = 'two'; // the same edit
+    expect(await saveQueue(ds).changedOutside()).toBe(false);
+  });
+
+  it('a step works on what was last read; its writes wait as data', async () => {
+    const ds = open();
+    for (const p of await ds.listFiles!()) await ds.fetchText(p);
+    failure = 401;
+    const q = saveQueue(ds);
+    await q.run(async () => { for (const p of await ds.listFiles!()) if (await ds.fetchText(p) !== null) await ds.deleteFile!(p); });
+    await q.update('a.csv', text => `${text}+`);
+    expect(await q.unsent()).toEqual([
+      { path: 'a.csv', text: 'null+', base: ['old'] },
+      { path: 'b.csv', text: null, base: ['b'] },
+    ]);
+    expect(files).toEqual({ 'a.csv': 'old', 'b.csv': 'b' });
   });
 });

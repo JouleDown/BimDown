@@ -7,11 +7,15 @@ import { fetchBinaryFile, type DataSource } from './dataSource.ts';
  * version over an edit. One write per file: a newer one replaces a waiting one.
  * A queue with something waiting outlives its editor: a project opened again
  * goes on with it (queuedDataSource), and the host can show it (unsavedQueues).
+ *
+ * A source that answers 401 (signed out) puts the queue on hold: nothing is
+ * sent any more, reads give what was last read, edits go on waiting. The host
+ * signs the user in again, asks `changedOutside`, then calls `release` or `discard`.
  */
 interface Entry {
   send: () => Promise<void>;
   /** What the file holds once this is written (null: deleted), from what is on the server. */
-  file?: { read: (server: () => Promise<string | null>) => Promise<string | null>; deletes: boolean; bytes?: ArrayBuffer };
+  file?: { read: (server: () => Promise<string | null>) => Promise<string | null>; deletes: boolean; bytes?: ArrayBuffer; merges?: boolean };
   running?: Promise<void>;
   timer?: ReturnType<typeof setTimeout>;
   tries: number;
@@ -21,8 +25,25 @@ interface Entry {
   done: () => void;
 }
 
-/** `retrying` / `stopped`: something could not be saved, and is / isn't tried again by itself. */
-export type SaveStatus = 'ok' | 'retrying' | 'stopped';
+/** `retrying` / `stopped`: something could not be saved, and is / isn't tried again by itself. `held`: it waits for a sign-in. */
+export type SaveStatus = 'ok' | 'retrying' | 'stopped' | 'held';
+
+/** A waiting write as data, for a host that keeps it over a reload. */
+export interface UnsentFile {
+  path: string;
+  /** null: deleted */
+  text: string | null;
+  /** What the server may hold without anybody else having changed the file (null: never read). */
+  base: (string | null)[] | null;
+}
+
+/** Whether writing `file` would replace a change made elsewhere, the server holding `now`. */
+export function changedSince({ text, base }: Omit<UnsentFile, 'path'>, now: string | null): boolean {
+  if (now === text) return false;
+  return base ? !base.includes(now) : now !== null && text !== null;
+}
+
+const signedOut = (err: unknown) => (err as { status?: unknown } | null)?.status === 401;
 
 const FIRST_RETRY_MS = 500;
 const MAX_RETRY_MS = 30_000;
@@ -43,6 +64,10 @@ export class SaveQueue {
   /** The source as last opened. */
   ds: DataSource;
   private steps = 0;
+  /** Per file: what the server holds as far as known here, and what was sent since without an answer. */
+  private readonly known = new Map<string, (string | null)[]>();
+  private listed: string[] | undefined;
+  private held = false;
   /** Hands over edits still waiting for the autosave (EditorShell). */
   flushEdits: () => void = () => {};
 
@@ -51,11 +76,11 @@ export class SaveQueue {
   }
 
   save(path: string, content: string): Promise<void> {
-    return this.add(path, () => this.ds.saveFile(path, content), { read: async () => content, deletes: false });
+    return this.add(path, () => this.write(path, content), { read: async () => content, deletes: false });
   }
 
   delete(path: string): Promise<void> {
-    return this.add(path, () => this.ds.deleteFile!(path), { read: async () => null, deletes: true });
+    return this.add(path, () => this.write(path, null), { read: async () => null, deletes: true });
   }
 
   /**
@@ -76,9 +101,9 @@ export class SaveQueue {
     const read: NonNullable<Entry['file']>['read'] = async server => change(await before(server));
     return this.add(path, async () => {
       let server: string | null = null;
-      const next = (await read(async () => (server = await this.ds.fetchText(path))))!;
-      if (next !== server) await this.ds.saveFile(path, next);
-    }, { read, deletes: false });
+      const next = (await read(async () => (server = await this.server(path))))!;
+      if (next !== server) await this.write(path, next);
+    }, { read, deletes: false, merges: true });
   }
 
   /** A step that reads and writes several files: repeated as a whole until it succeeds. */
@@ -88,7 +113,7 @@ export class SaveQueue {
 
   /** The text of `path` with a waiting write in it. */
   read(path: string): Promise<string | null> {
-    const server = () => this.ds.fetchText(path);
+    const server = () => this.server(path);
     return this.entries.get(path)?.file?.read(server) ?? server();
   }
 
@@ -99,12 +124,93 @@ export class SaveQueue {
   }
 
   async list(): Promise<string[]> {
-    const paths = new Set(await this.ds.listFiles!());
+    const paths = new Set(await this.serverList());
     for (const [path, e] of this.entries) {
       if (e.file?.deletes) paths.delete(path);
       else if (e.file) paths.add(path);
     }
     return [...paths];
+  }
+
+  private async server(path: string): Promise<string | null> {
+    const before = this.known.get(path);
+    if (this.held && before) return before[0]!;
+    try {
+      const text = await this.ds.fetchText(path);
+      if (this.known.get(path) === before) this.known.set(path, [text]); // (not written meanwhile)
+      return text;
+    } catch (err) {
+      if (signedOut(err)) this.hold();
+      if (this.held && before) return before[0]!;
+      throw err;
+    }
+  }
+
+  private async serverList(): Promise<string[]> {
+    if (this.held && this.listed) return this.listed;
+    try {
+      return this.listed = await this.ds.listFiles!();
+    } catch (err) {
+      if (signedOut(err)) this.hold();
+      if (this.held && this.listed) return this.listed;
+      throw err;
+    }
+  }
+
+  private async write(path: string, text: string | null): Promise<void> {
+    // The answer can get lost with the write done
+    const before = this.known.get(path);
+    if (before && !before.includes(text)) this.known.set(path, [...before, text]);
+    await (text === null ? this.ds.deleteFile!(path) : this.ds.saveFile(path, text));
+    this.known.set(path, [text]);
+    if (this.listed) this.listed = [...this.listed.filter(p => p !== path), ...(text === null ? [] : [path])];
+  }
+
+  private hold() {
+    if (this.held) return;
+    this.held = true;
+    held.add(this);
+    this.changed();
+  }
+
+  /** Signed in again: send what waits. */
+  release = (): void => {
+    this.held = false;
+    held.delete(this);
+    this.retry();
+  };
+
+  /** Whether a waiting write would replace a change made elsewhere. */
+  async changedOutside(): Promise<boolean> {
+    const asked = new Set<string>();
+    for (;;) {
+      const files = [...this.entries].filter(([path, e]) => e.file && !e.file.bytes && !e.file.merges && !asked.has(path));
+      if (files.length === 0) return false;
+      const changed = await Promise.all(files.map(async ([path, e]) => {
+        asked.add(path);
+        const base = this.known.get(path) ?? null;
+        if (e.file!.deletes && !base) return false; // (never read as text: an underlay's file)
+        const now = await this.ds.fetchText(path);
+        return changedSince({ text: await e.file!.read(async () => now), base }, now);
+      }));
+      if (changed.includes(true)) return true;
+    }
+  }
+
+  /** The waiting writes as data. Steps and raw bytes are not among them. */
+  async unsent(): Promise<UnsentFile[]> {
+    const out: UnsentFile[] = [];
+    for (const [path, { file }] of [...this.entries]) {
+      const base = this.known.get(path) ?? null;
+      if (!file || file.bytes || (file.merges && !base)) continue;
+      out.push({ path, text: await file.read(async () => base?.[0] ?? null), base });
+    }
+    return out;
+  }
+
+  /** Something waits that did not go through at once. */
+  get stuck(): boolean {
+    return this.waiting && (this.held || [...this.entries.values()].some(e => e.tries > 0));
   }
 
   /** Resolves once no step is under way: the files between its reads and writes make no sense. */
@@ -120,6 +226,7 @@ export class SaveQueue {
 
   /** Try everything that waits now, refused writes included. */
   retry = (): void => {
+    if (this.held) return;
     for (const e of this.entries.values()) {
       if (e.running) continue;
       clearTimeout(e.timer);
@@ -134,14 +241,21 @@ export class SaveQueue {
   discard = (): void => {
     for (const e of this.entries.values()) clearTimeout(e.timer);
     this.entries.clear();
+    this.held = false;
+    held.delete(this);
     this.changed();
   };
+
+  get size(): number {
+    return this.entries.size;
+  }
 
   get waiting(): boolean {
     return this.entries.size > 0;
   }
 
   status = (): SaveStatus => {
+    if (this.held && this.waiting) return 'held';
     let out: SaveStatus = 'ok';
     for (const e of this.entries.values()) {
       if (e.stopped) return 'stopped';
@@ -179,6 +293,13 @@ export class SaveQueue {
     const key = [...this.entries].find(([, x]) => x === e)?.[0];
     if (key === undefined) return; // replaced meanwhile
     const current = () => this.entries.get(key) === e;
+    if (this.held && e.file && !e.file.bytes) {
+      e.stopped = true;
+      e.done();
+      this.changed();
+      return;
+    }
+    const heldBefore = this.held;
     const run = async () => {
       try {
         await e.send();
@@ -186,6 +307,9 @@ export class SaveQueue {
         e.done();
       } catch (err) {
         console.error(`Save failed (${key}):`, err);
+        if (signedOut(err)) this.hold();
+        // A step goes on with what was last read: its writes then wait as files
+        if (this.held && !heldBefore && !e.file && current()) { e.running = undefined; this.start(e); return; }
         e.tries++;
         e.stopped = !retryable(err, e.tries);
         if (current() && !e.stopped) {
@@ -203,6 +327,9 @@ export class SaveQueue {
 // ── Queues with something waiting, editor open or not ──
 
 let unsaved: readonly SaveQueue[] = [];
+const held = new Set<SaveQueue>();
+/** The queues on hold until the user has signed in again. */
+export const heldQueues = (): SaveQueue[] => [...held];
 const unsavedListeners = new Set<() => void>();
 const retryAll = () => { for (const q of unsaved) q.retry(); };
 const holdPage = (e: Event) => { e.preventDefault(); };
