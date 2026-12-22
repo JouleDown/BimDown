@@ -102,10 +102,12 @@ function seatAlone(
 }
 
 /** The elements `ids` as `T` leaves them (previews): doors on their walls, or out where there is none. */
-export function transformedCopies(elements: ReadonlyMap<string, CanonicalElement>, ids: Iterable<string>, T: Xform): Map<string, CanonicalElement> {
+export function transformedCopies(
+  elements: ReadonlyMap<string, CanonicalElement>, ids: Iterable<string>, T: Xform, hosts: ReadonlyMap<string, CanonicalElement> = elements,
+): Map<string, CanonicalElement> {
   const set = [...ids];
   const out = transformElements(elements, set, T);
-  seatAlone(elements, set, T, elements, out);
+  seatAlone(elements, set, T, hosts, out);
   return out;
 }
 
@@ -120,12 +122,14 @@ export function transformPatch(
   T: Xform,
   copy: boolean,
   numbers?: NumberPool,
+  /** `elements` and the multi-storey walls on the level (globalHosts.ts withGlobalHosts) */
+  hosts: ReadonlyMap<string, CanonicalElement> = elements,
 ): { patch: Patch; select: string[]; missed: Missed[] } {
   const selected = [...ids].filter(id => elements.has(id));
   if (!copy) {
     const set = movingSet(elements, selected);
     const moved = transformElements(elements, set, T);
-    const missed = seatAlone(elements, set, T, elements, moved);
+    const missed = seatAlone(elements, set, T, hosts, moved);
     const patch: Patch = new Map(moved);
     // Walls joined to moved walls keep their corners / tees
     const next = new Map(elements);
@@ -144,11 +148,11 @@ export function transformPatch(
     return { patch, select: selected.filter(id => set.has(id) || isPinned(elements.get(id))), missed };
   }
   const set = expandCopySet(elements, selected);
-  const taken = new Set(elements.keys());
-  const { clones, idMap } = cloneElements(elements, set, { taken, keepOutsideRefs: true, numbers });
+  const taken = new Set(hosts.keys());
+  const { clones, idMap } = cloneElements(hosts, set, { taken, keepOutsideRefs: true, numbers });
   dropUnhosted(elements, set, clones, idMap);
   const placed = transformElements(clones, clones.keys(), T);
-  const missed = seatAlone(clones, clones.keys(), T, elements, placed);
+  const missed = seatAlone(clones, clones.keys(), T, hosts, placed);
   const patch: Patch = new Map(placed);
   swapEndAnchors(clones, reversedIds(clones, placed, T), patch);
   const select = selected.map(id => idMap.get(id)).filter((x): x is string => !!x && placed.has(x));
@@ -174,6 +178,7 @@ export function arrayPatch(
   transforms: readonly Xform[],
   group?: { name: string },
   numbers?: NumberPool,
+  hosts: ReadonlyMap<string, CanonicalElement> = elements,
 ): { patch: Patch; select: string[]; missed: Missed[] } {
   let source: Map<string, CanonicalElement> = new Map(elements);
   const patch: Patch = new Map();
@@ -191,10 +196,10 @@ export function arrayPatch(
   const names = gridNames(source.values()); // copies 2, 3, 4 of grid 1
   const select: string[] = [];
   const missed: Missed[] = [];
-  const all = new Map(source); // with the copies so far, so doors don't land on each other
+  const all = new Map([...hosts, ...source]); // with the copies so far, so doors don't land on each other
   for (const T of transforms) {
     // Group instances stay identical in shape; each takes its own door / window / room marks
-    const { clones, idMap } = cloneElements(source, set, { taken, keepOutsideRefs: true, numbers, gridNames: names });
+    const { clones, idMap } = cloneElements(all, set, { taken, keepOutsideRefs: true, numbers, gridNames: names });
     dropUnhosted(source, set, clones, idMap);
     const placed = transformElements(clones, clones.keys(), T);
     missed.push(...seatAlone(clones, clones.keys(), T, all, placed));

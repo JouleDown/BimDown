@@ -32,6 +32,7 @@ import {
 } from '../model/modifyOps.ts';
 import { nextGroupName, GROUP_TABLE } from '../model/groups.ts';
 import { pasteElements, pasteNeedsTypesSaved, type ClipboardPayload } from '../model/clipboard.ts';
+import { withGlobalHosts } from '../model/globalHosts.ts';
 import { isInsert, missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
 import { hostReach } from './drawHostedTool.ts';
 import { clearNotice, showNotice } from '../state/modifyUi.ts';
@@ -94,14 +95,18 @@ function setModify(ctx: ToolContext, patch: Partial<ModifyState>, cursor?: Point
   });
 }
 
+/** The level's elements and the multi-storey walls on it: what a door or window can go on. */
+const hostsOf = (s: ToolStateSnapshot) => withGlobalHosts(s.project, s.currentLevel, s.document!.elements);
+
 /** Ghosts of the selection under each transform. */
 export function ghosts(state: ToolStateSnapshot, transforms: readonly Xform[]): CanonicalElement[] {
   const doc = state.document;
   if (!doc) return [];
   const set = [...expandCopySet(doc.elements, selRaw(state))].slice(0, PREVIEW_CAP);
+  const hosts = hostsOf(state);
   const out: CanonicalElement[] = [];
   for (const T of transforms) {
-    for (const el of transformedCopies(doc.elements, set, T).values()) {
+    for (const el of transformedCopies(doc.elements, set, T, hosts).values()) {
       out.push(el);
       if (out.length >= PREVIEW_CAP) return out;
     }
@@ -145,7 +150,7 @@ function rotateBy(ctx: ToolContext, angle: number) {
   const s = ctx.getState();
   const c = s.drawingState?.modify?.center;
   if (!s.document || !c || Math.abs(angle) < 1e-9) return;
-  commit(ctx, 'Rotate', transformPatch(s.document.elements, selRaw(s), rotationAbout(c, angle), getModifyOptions().rotateCopy, copyNumbers(s)));
+  commit(ctx, 'Rotate', transformPatch(s.document.elements, selRaw(s), rotationAbout(c, angle), getModifyOptions().rotateCopy, copyNumbers(s), hostsOf(s)));
 }
 
 export const rotateTool: ToolHandler = {
@@ -221,7 +226,7 @@ function mirrorBy(ctx: ToolContext, axis: { start: Point; end: Point }) {
   const s = ctx.getState();
   if (!s.document) return;
   if (Math.hypot(axis.end.x - axis.start.x, axis.end.y - axis.start.y) < 1e-6) return;
-  commit(ctx, 'Mirror', transformPatch(s.document.elements, selRaw(s), mirrorOf(axis), getModifyOptions().mirrorCopy, copyNumbers(s)));
+  commit(ctx, 'Mirror', transformPatch(s.document.elements, selRaw(s), mirrorOf(axis), getModifyOptions().mirrorCopy, copyNumbers(s), hostsOf(s)));
 }
 
 export const mirrorTool: ToolHandler = {
@@ -284,7 +289,7 @@ function arrayAt(ctx: ToolContext, p: Point) {
   if (Ts.length === 0) return;
   const o = getModifyOptions();
   const group = o.arrayGroup ? { name: nextGroupName(s.document.elements.values(), 'Array') } : undefined;
-  commit(ctx, 'Array', arrayPatch(s.document.elements, selRaw(s), Ts, group, copyNumbers(s)));
+  commit(ctx, 'Array', arrayPatch(s.document.elements, selRaw(s), Ts, group, copyNumbers(s), hostsOf(s)));
 }
 
 export const arrayTool: ToolHandler = {
@@ -486,7 +491,7 @@ export const pasteTool: ToolHandler = {
     const at = p && pastePoint(ctx, e, p);
     const doc = ctx.getState().document;
     if (!p || !at || !doc) return;
-    setModify(ctx, { preview: pastePreview(p, at, doc.elements, hostReach(ctx)) }, at);
+    setModify(ctx, { preview: pastePreview(p, at, hostsOf(ctx.getState()), hostReach(ctx)) }, at);
   },
   onPointerDown(ctx, e) {
     if (e.button !== 0) return;
@@ -495,7 +500,7 @@ export const pasteTool: ToolHandler = {
     const at = p && pastePoint(ctx, e, p);
     if (!p || !at || !s.document || !s.project) return;
     const { elements, selected } = pasteElements(p, s.currentLevel, s.project.levels, takenIdsFor(s), { x: at.x - p.base.x, y: at.y - p.base.y }, s.project.types, copyNumbers(s), new Set(s.grids.map(g => g.number)));
-    const seated = seatLoose(elements, s.document.elements, hostReach(ctx));
+    const seated = seatLoose(elements, hostsOf(s), hostReach(ctx));
     if (seated.elements.length && pasteNeedsTypesSaved(p, s.project.types)) ctx.dispatch({ type: 'SET_TYPES', types: { ...s.project.types!, saved: true, fromDisk: false } });
     commit(ctx, 'Paste', { patch: new Map(seated.elements.map(el => [el.id, el])), select: selected.filter(id => !seated.dropped.has(id)), missed: seated.missed });
     // Nothing placed: the copy stays on the cursor for another try

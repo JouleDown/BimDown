@@ -6,7 +6,7 @@ import { emptyHistory, pushCommand, pushedCommand, applyUndo, applyRedo, createC
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
 import { toElementId, toSelectionId } from '../model/ids.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
-import { globalHosts, parseLevelLayers } from '../model/globalHosts.ts';
+import { globalHosts, parseLevelLayers, withGlobalHosts } from '../model/globalHosts.ts';
 import { arcLength } from '../geometry/arc.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
 import { isVerticalSpanTable, lineWidthAttrForTable, pointSizeAttrsForTable } from '../model/tableRegistry.ts';
@@ -1144,7 +1144,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const set = expandCopySet(elements, selected);
       const taken = new Set(elements.keys());
       const numbers = getModifyOptions().renumberCopies ? projectNumbers(state) : undefined;
-      const { clones, idMap } = cloneElements(elements, set, { taken, keepOutsideRefs: true, numbers });
+      const { clones, idMap } = cloneElements(withGlobalHosts(state.project, state.document.levelId, elements), set, { taken, keepOutsideRefs: true, numbers });
       const moved = transformElements(clones, clones.keys(), translation(offset.dx, offset.dy));
       const next = new Map(elements);
       const before = new Map<string, CanonicalElement | null>();
@@ -1155,8 +1155,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         let cloned = (el.hostId && !set.has(el.hostId) ? undefined : moved.get(newId)) ?? clones.get(newId)!;
         if (el.hostId && !set.has(el.hostId)) {
           // Copied without its host: on the wall it lands on, else slid along its own.
-          const seat = isInsert(cloned) ? seatTransformed(cloned, translation(offset.dx, offset.dy), next) : null;
-          cloned = seat && 'el' in seat ? seat.el : slideOnHost(clones.get(newId)!, el, elements.get(el.hostId), offset);
+          const seat = isInsert(cloned) ? seatTransformed(cloned, translation(offset.dx, offset.dy), withGlobalHosts(state.project, state.document.levelId, next)) : null;
+          cloned = seat && 'el' in seat ? seat.el : slideOnHost(clones.get(newId)!, el, elements.get(el.hostId) ?? globalHostOf(state, el.hostId), offset);
         }
         next.set(newId, cloned);
         before.set(newId, null);

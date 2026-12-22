@@ -1,0 +1,91 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createHarness, type Harness } from '../test/authorHarness.ts';
+import { memoryDataSource } from '../test/memoryDataSource.ts';
+import { loadProject } from '../utils/loader.ts';
+import { createDocument } from '../model/document.ts';
+import { parseLevelLayers } from '../model/globalHosts.ts';
+import type { LineElement } from '../model/elements.ts';
+import { clipboardFromSelection, copyToLevels, pasteAligned, pasteAtCursor } from './clipboardCommands.ts';
+import { levelElements } from './levelEdits.ts';
+import { setModifyOptions } from '../tools/modifyOptions.ts';
+import { enterModifyToolFor, mirrorTool, pasteTool } from '../tools/modifyTools.ts';
+import { relocateHostedTool, startRelocate } from '../tools/relocateHostedTool.ts';
+
+const line = (id: string, a: number[], b: number[]) => ({ type: 'Feature', properties: { id }, geometry: { type: 'LineString', coordinates: [a, b] } });
+const fc = (...features: object[]) => JSON.stringify({ type: 'FeatureCollection', features });
+
+/** w-90 (12 m, y = 0) in global/ stands on lv-1 and lv-2, not on lv-3; w-1 across it at x = 6 on lv-1 only. wn-1 and d-1 of lv-1 sit on w-90. */
+let h: Harness;
+beforeEach(async () => {
+  const project = await loadProject(memoryDataSource({
+    'project_metadata.json': JSON.stringify({ format_version: '3.0', units: 'm', spatial_z: 'absolute' }),
+    'global/level.csv': 'id,number,name,elevation\nlv-1,1,L1,0\nlv-2,2,L2,3\nlv-3,3,L3,6\n',
+    'global/wall.csv': 'id,number,thickness,base_level_id,top_level_id,height\nw-90,90,0.3,lv-1,lv-3,\n',
+    'global/wall.geojson': fc(line('w-90', [0, 0], [12, 0])),
+    'lv-1/wall.csv': 'id,number,thickness,base_offset,height\nw-1,1,0.2,0,3\n',
+    'lv-1/wall.geojson': fc(line('w-1', [6, 0], [6, 5])),
+    'lv-1/window.csv': 'id,number,host_id,position,width,height,base_offset\nwn-1,1,w-90,2,1.2,1.5,0.9\n',
+    'lv-1/door.csv': 'id,number,host_id,position,width,height,base_offset,operation,hinge_position,swing_side\nd-1,1,w-90,4,0.9,2.1,0,single_swing,start,left\n',
+  }));
+  h = createHarness();
+  h.dispatch({ type: 'SET_PROJECT', model: 'test', project, grids: [] });
+  h.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' });
+  h.dispatch({ type: 'INIT_DOCUMENT', document: createDocument('lv-1', parseLevelLayers(project, project.floors.get('lv-1')!.layers)) });
+});
+afterEach(() => setModifyOptions({ mirrorMode: 'pick', mirrorCopy: true }));
+
+const select = (...ids: string[]) => h.dispatch({ type: 'SELECT', ids: ids.map(i => `lv-1:${i}`) });
+const on = (level: string, table: string) => [...levelElements(h.state, level).values()].filter(e => e.tableName === table) as LineElement[];
+const place = (e: LineElement) => [e.attrs.host_id, +(+e.attrs.position).toFixed(3)];
+
+describe('doors and windows on a multi-storey wall', () => {
+  it('Copy to levels puts them on it where it stands, and says what was left out elsewhere', () => {
+    select('wn-1');
+    expect(copyToLevels(h.state, h.dispatch, ['lv-2'])).toBeNull();
+    expect(on('lv-2', 'window').map(place)).toEqual([['w-90', 2]]);
+    expect(copyToLevels(h.state, h.dispatch, ['lv-3'])).toBe('notice.insertsLeftOut');
+    expect(on('lv-3', 'window')).toEqual([]);
+  });
+
+  it('Paste Aligned and Paste find it', () => {
+    select('wn-1');
+    const p = clipboardFromSelection(h.state)!;
+    expect(pasteAligned(h.state, h.dispatch, p, { levels: ['lv-2'] })).toBeNull();
+    expect(on('lv-2', 'window').map(place)).toEqual([['w-90', 2]]);
+    pasteAtCursor(h.state, h.dispatch, p);
+    h.use(pasteTool);
+    h.click(9, 0);
+    expect(on('lv-1', 'window').map(place)).toEqual([['w-90', 2], ['w-90', 9]]);
+  });
+
+  it('Mirror keeps the door on it, hinged on the other side', () => {
+    select('d-1');
+    enterModifyToolFor(h.dispatch, h.state, 'mirror', { mirrorMode: 'pick' });
+    h.use(mirrorTool, 'lv-1:w-1');
+    h.click(6, 3);
+    const doors = on('lv-1', 'door');
+    expect(doors.map(place)).toEqual([['w-90', 4], ['w-90', 8]]);
+    expect(doors[1].attrs).toMatchObject({ hinge_position: 'end', swing_side: 'left' });
+    // The wall itself stays in global/
+    expect(on('lv-1', 'wall').map(w => w.id)).toEqual(['w-1']);
+  });
+
+  it('Copy, Move and Duplicate go along it', () => {
+    select('wn-1');
+    startRelocate(h.state, h.dispatch, 'copy');
+    h.use(relocateHostedTool);
+    h.click(8, 0);
+    expect(on('lv-1', 'window').map(place)).toEqual([['w-90', 2], ['w-90', 8]]);
+    startRelocate(h.state, h.dispatch, 'move');
+    h.click(10, 0);
+    expect(on('lv-1', 'window').map(place)).toEqual([['w-90', 2], ['w-90', 10]]);
+    h.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: ['wn-1'], offset: { dx: 5, dy: 0 } });
+    expect(on('lv-1', 'window').map(place)).toEqual([['w-90', 2], ['w-90', 10], ['w-90', 7]]);
+  });
+
+  it('Duplicate level: they stay on it when it stands on the new level', () => {
+    h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', level: { id: 'lv-4', number: '4', name: 'Mezzanine', elevation: 1.5 } });
+    expect(on('lv-4', 'window').map(place)).toEqual([['w-90', 2]]);
+    expect(on('lv-4', 'door').map(place)).toEqual([['w-90', 4]]);
+  });
+});

@@ -25,6 +25,7 @@ import { useDataSource } from '../utils/DataSourceContext.tsx';
 import { persistMepSystems } from '../utils/persist.ts';
 import UnderlayPanel from '../underlay/UnderlayPanel.tsx';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
+import { copyToLevels } from '../state/clipboardCommands.ts';
 import { keyText } from '../utils/keyText.ts';
 import { levelLabel, typedLevelName } from '../model/displayNames.ts';
 
@@ -543,7 +544,7 @@ export default function LeftPanel({
           onRename={() => openDialog({ kind: 'editLevel', levelId: contextMenu.level.id })}
           onDuplicate={() => openDialog({ kind: 'duplicateLevel', levelId: contextMenu.level.id })}
           onCopyHere={selectedIds.size > 0 && contextMenu.level.id !== currentLevel
-            ? () => { dispatch({ type: 'COPY_TO_LEVELS', ids: [...selectedIds], levelIds: [contextMenu.level.id] }); showNotice('notice.copiedToLevels', { count: 1 }); }
+            ? () => showNotice(copyToLevels(editorState, dispatch, [contextMenu.level.id]) ?? 'notice.copiedToLevels', { count: 1 })
             : undefined}
           onDelete={() => setDeleteTarget(contextMenu.level)}
           onClose={() => setContextMenu(null)}

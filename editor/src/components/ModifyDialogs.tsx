@@ -4,15 +4,13 @@
  * (name, number, elevation, move the levels above), selection filter, save
  * selection, and the keyboard shortcut cheat sheet.
  */
-import { isInsert, type Missed } from '../model/seatInsert.ts';
-import { copyToLevelsPatches } from '../state/levelEdits.ts';
 import { Label } from './ui/label';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { openDialog, showNotice, useModifyUi, type ModifyDialog } from '../state/modifyUi.ts';
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
-import { pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
+import { copyToLevels, pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { keyText } from '../utils/keyText.ts';
@@ -79,12 +77,7 @@ function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () =
   const ok = async () => {
     const ids = [...picked];
     if (mode === 'copy') {
-      dispatch({ type: 'COPY_TO_LEVELS', ids: [...state.selectedIds], levelIds: ids, roofOnTop: hasFloorSlabs && roofOnTop });
-      const missed: Missed[] = [];
-      const source = state.document?.elements;
-      const raw = [...state.selectedIds].map(toElementId);
-      if (source && raw.some(id => isInsert(source.get(id)))) copyToLevelsPatches(state, source, raw, state.currentLevel, ids, undefined, undefined, false, missed);
-      showNotice(missed.length ? 'notice.insertsLeftOut' : 'notice.copiedToLevels', { count: ids.length });
+      showNotice(copyToLevels(state, dispatch, ids, hasFloorSlabs && roofOnTop) ?? 'notice.copiedToLevels', { count: ids.length });
       return;
     }
     const p = await readClipboard();

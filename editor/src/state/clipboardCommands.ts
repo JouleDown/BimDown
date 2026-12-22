@@ -11,8 +11,9 @@ import {
   buildClipboard, parseClipboard, pasteElements, pasteNeedsTypesSaved, rememberClipboard, rememberedClipboard, serializeClipboard, type ClipboardPayload,
 } from '../model/clipboard.ts';
 import { startPaste } from '../tools/modifyTools.ts';
-import { levelElements, projectNumbers, takenIds, type LevelPatches } from './levelEdits.ts';
-import { missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
+import { copyToLevelsPatches, levelCopyIds, levelElements, projectNumbers, takenIds, type LevelPatches } from './levelEdits.ts';
+import { isInsert, missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
+import { withGlobalHosts } from '../model/globalHosts.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
 
 type Dispatch = (a: EditorAction) => void;
@@ -90,7 +91,7 @@ export function pasteAligned(state: EditorState, dispatch: Dispatch, p: Clipboar
   for (const levelId of levels) {
     if (!project.levels.some(l => l.id === levelId)) continue;
     const { elements, selected } = pasteElements(p, levelId, project.levels, takenIds(state, levelId), { x: 0, y: 0 }, project.types, numbers, gridNames);
-    const seated = seatLoose(elements, levelElements(state, levelId));
+    const seated = seatLoose(elements, withGlobalHosts(project, levelId, levelElements(state, levelId)));
     missed.push(...seated.missed);
     if (seated.elements.length === 0) continue;
     patches.set(levelId, new Map(seated.elements.map(el => [el.id, el])));
@@ -103,4 +104,15 @@ export function pasteAligned(state: EditorState, dispatch: Dispatch, p: Clipboar
   if (pasteNeedsTypesSaved(p, project.types)) dispatch({ type: 'SET_TYPES', types: { ...project.types!, saved: true, fromDisk: false } });
   dispatch({ type: 'APPLY_LEVEL_EDITS', description: 'Paste aligned', patches, select });
   return left?.key ?? null;
+}
+
+/** Copy the selection to other levels. Returns a message (i18n key) when doors or windows were left out. */
+export function copyToLevels(state: EditorState, dispatch: Dispatch, levelIds: string[], roofOnTop = false): string | null {
+  const source = state.document?.elements;
+  if (!source) return null;
+  const ids = levelCopyIds(state, [...state.selectedIds].map(toElementId));
+  const missed: Missed[] = [];
+  if (ids.some(id => isInsert(source.get(id)))) copyToLevelsPatches(state, source, ids, state.currentLevel, levelIds, undefined, undefined, false, missed);
+  dispatch({ type: 'COPY_TO_LEVELS', ids: [...state.selectedIds], levelIds, roofOnTop });
+  return missed.length ? 'notice.insertsLeftOut' : null;
 }

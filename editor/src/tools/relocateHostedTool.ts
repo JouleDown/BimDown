@@ -7,6 +7,7 @@ import { toElementId, toSelectionId } from '../model/ids.ts';
 import { cloneElements, expandCopySet } from '../model/copySet.ts';
 import { transformElements, translation } from '../model/transform.ts';
 import { insertCenter, isInsert, nearestHost, seatOnWall, type Seat } from '../model/seatInsert.ts';
+import { withGlobalHosts } from '../model/globalHosts.ts';
 import { projectNumbers } from '../state/levelEdits.ts';
 import { clearNotice, showNotice } from '../state/modifyUi.ts';
 import { findHostById, hostReach } from './drawHostedTool.ts';
@@ -24,20 +25,21 @@ function resolve(ctx: ToolContext, e: React.PointerEvent): { el: LineElement; se
   const el = doc.elements.get(toElementId([...state.selectedIds][0]));
   if (!isInsert(el)) return null;
   const tables = hostTablesFor(el.tableName);
+  const hosts = withGlobalHosts(state.project, state.currentLevel, doc.elements);
   // A copy keeps clear of the original too
   const moving = copies(ctx) ? { ...el, id: '' } : el;
 
   // 3D: the wall mesh under the pointer. The sill height stays, as in plan
   const hit = ctx.screenToScenePoint?.(e.clientX, e.clientY);
-  const wall = hit ? findHostById(hit.elementId, doc.elements, tables) : null;
+  const wall = hit ? findHostById(hit.elementId, hosts, tables) : null;
   if (hit && wall) {
-    return { el, seat: seatOnWall(moving, wall, computeHostedPosition(wall, hit), doc.elements) };
+    return { el, seat: seatOnWall(moving, wall, computeHostedPosition(wall, hit), hosts) };
   }
 
   const p = ctx.screenToSvg(e.clientX, e.clientY);
   if (!p) return null;
-  const near = nearestHost(p, doc.elements, tables, hostReach(ctx));
-  return { el, seat: near ? seatOnWall(moving, near.wall, near.t, doc.elements) : { missed: { key: 'notice.insertNoWall' } } };
+  const near = nearestHost(p, hosts, tables, hostReach(ctx));
+  return { el, seat: near ? seatOnWall(moving, near.wall, near.t, hosts) : { missed: { key: 'notice.insertNoWall' } } };
 }
 
 function commitCopy(ctx: ToolContext, el: LineElement, seated: LineElement) {

@@ -22,7 +22,7 @@ import type { CanonicalElement } from '../model/elements.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
 import { stepPatch, type EditCommand } from '../model/history.ts';
 import { rebaseList } from '../model/rebase.ts';
-import { parseLevelLayers } from '../model/globalHosts.ts';
+import { parseLevelLayers, withGlobalHosts } from '../model/globalHosts.ts';
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberPool } from '../model/copySet.ts';
 import type { ProjectData } from '../types.ts';
@@ -322,7 +322,7 @@ export function copyToLevelsPatches(
       patch.set(id, attrs === el.attrs ? el : { ...el, attrs });
     }
     // Doors and windows copied without their wall go on the one below / above it
-    const seated = seatLoose([...patch.values()].filter(el => el !== null), levelElements(state, to));
+    const seated = seatLoose([...patch.values()].filter(el => el !== null), withGlobalHosts(state.project, to, levelElements(state, to)));
     missed.push(...seated.missed);
     out.set(to, new Map(seated.elements.map(el => [el.id, el])));
   }
@@ -344,5 +344,8 @@ export function duplicateLevelPatches(state: EditorState, levelId: string, targe
     const attrs = retargetLevelAttrs(el.attrs, levelId, target.id, levels);
     patch.set(id, attrs === el.attrs ? el : { ...el, attrs });
   }
+  // Doors and windows on a multi-storey wall that also stands on the new level stay on it
+  const hosts = withGlobalHosts({ globalLayers: state.project?.globalLayers ?? [], levels }, target.id, new Map());
+  if (hosts.size) for (const el of seatLoose([...patch.values()].filter(el => el !== null), hosts).elements) patch.set(el.id, el);
   return new Map([[target.id, patch]]);
 }

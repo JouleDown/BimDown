@@ -66,6 +66,19 @@ export function globalLinesOnLevel(
   return out;
 }
 
+/** What a door / window can sit on at a level: its own elements and the global walls standing there. */
+export function withGlobalHosts(
+  project: Pick<ProjectData, 'globalLayers' | 'levels'> | null | undefined,
+  levelId: string,
+  elements: ReadonlyMap<string, CanonicalElement>,
+): ReadonlyMap<string, CanonicalElement> {
+  const hosts = globalLinesOnLevel(project, levelId).filter(el => WALL_HOST_TABLES.has(el.tableName) && !elements.has(el.id));
+  if (hosts.length === 0) return elements;
+  const out = new Map(elements);
+  for (const el of hosts) out.set(el.id, el);
+  return out;
+}
+
 /** A level's elements, doors on global walls resolved against them. */
 export function parseLevelLayers(project: Pick<ProjectData, 'globalLayers'> | null | undefined, layers: LayerData[]): CanonicalElement[] {
   return parseFloorLayers(layers, globalHosts(project));
