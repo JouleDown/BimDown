@@ -3,8 +3,8 @@
  * point; when linework is in the way (walls, doors, stairs, other labels) it
  * moves inside the room, wraps its name or shrinks a little, whichever costs
  * least. A room too full for any label (a narrow stair) is labelled beside the
- * building with a leader, and only when there is no space there either the
- * label stays on the linework, over a white mask.
+ * building with a leader; shut in on all sides, it shows only its number, and
+ * failing that the label stays on the linework over a white mask.
  */
 import type { Point } from '../../model/elements.ts';
 import type { Box, DrawItem } from './types.ts';
@@ -207,15 +207,19 @@ export function placeRoomLabels(rooms: RoomLabel[], items: DrawItem[], pm: numbe
       if (inside(room.boundary, p)) centres.push({ p, move: (Math.hypot(p.x - room.anchor.x, p.y - room.anchor.y) / pm) * MOVE_COST });
     }
     centres.sort((p, q) => p.move - q.move);
-    let best = { cost: Infinity, l: layouts[0], p: room.anchor };
-    for (const l of layouts) {
-      for (const { p, move } of centres) {
-        const base = l.cost + move;
-        if (base >= best.cost) break;
-        const cost = base + costAt(l, p, own, texts, best.cost - base);
-        if (cost < best.cost) best = { cost, l, p };
+    const cheapest = (of: Layout[]) => {
+      let best = { cost: Infinity, l: of[0], p: room.anchor };
+      for (const l of of) {
+        for (const { p, move } of centres) {
+          const base = l.cost + move;
+          if (base >= best.cost) break;
+          const cost = base + costAt(l, p, own, texts, best.cost - base);
+          if (cost < best.cost) best = { cost, l, p };
+        }
       }
-    }
+      return best;
+    };
+    const best = cheapest(layouts);
     if (best.cost < HARD_COST) { placed(put(best.l, best.p), null, false); continue; }
 
     // No free spot in the room: beside the building, with a leader to the seed
@@ -245,7 +249,12 @@ export function placeRoomLabels(rooms: RoomLabel[], items: DrawItem[], pm: numbe
       const hw = l.w / 2 + 0.8 * pm, hh = l.h / 2 + 0.8 * pm;
       const t = Math.min(Math.abs(dx) > 1e-9 ? hw / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-9 ? hh / Math.abs(dy) : Infinity, 1);
       placed(r, [{ x: p.x - dx * t, y: p.y - dy * t }, room.anchor], false);
-    } else placed(put(best.l, best.p), null, true);
+      continue;
+    }
+    // Shut in on all sides: the number alone, which the room schedule explains
+    const number = room.name && room.number ? cheapest(SCALES.map(k => layout({ ...room, name: '', area: '' }, pm, k, false)!)) : null;
+    if (number && number.cost < HARD_COST) placed(put(number.l, number.p), null, false);
+    else placed(put(best.l, best.p), null, true);
   }
   return out;
 }

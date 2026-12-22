@@ -4,7 +4,7 @@ import { loadProject, loadGrids } from '../utils/loader.ts';
 import { memoryDataSource, fc } from '../test/memoryDataSource.ts';
 import { parseCsv } from '../utils/loader.ts';
 import { sheetSetFromRows, sheetsToCsv, viewportsToCsv, nextSheetNumber, newSheet } from './sheetsIO.ts';
-import { composeSheet, flattenSheet, SheetDrawings, viewPlacements, wrapText } from '../export/drawing/sheetCompose.ts';
+import { composeSheet, flattenSheet, placeViewport, SheetDrawings, viewPlacements, wrapText } from '../export/drawing/sheetCompose.ts';
 import { buildSheetDxfFiles } from '../export/exportSheets.ts';
 import { textNoteSize } from '../annotation/model.ts';
 import { drawAnnotations } from '../export/annotationExport.ts';
@@ -104,6 +104,22 @@ describe('sheets', () => {
     const p = await loadProject(memoryDataSource(files));
     const c = composeSheet(p.sheets!.sheets[0], p.sheets!, new SheetDrawings({ project: p, grids: [], lang: 'en', date: new Date(2026, 10, 7) }));
     expect(c.overlaps.sort()).toEqual(['vp-1', 'vp-2']);
+  });
+
+  it.each([['dropped on the middle of the sheet', { x: 160, y: 150 }], ['double-clicked', null]])('places views at a standard scale that fits, clear of each other (%s)', async (_how, at) => {
+    const files = project();
+    // An 8 × 6 m house: 1:20 filled the sheet and the next view landed on it
+    files['lv-1/wall.geojson'] = files['lv-1/wall.geojson'].replace(/\[4,/g, '[8,').replace(/,3\]/g, ',6]');
+    files['global/sheet_viewport.csv'] = VIEWPORTS.split('\n')[0] + '\n';
+    const p = await loadProject(memoryDataSource(files));
+    const drawings = new SheetDrawings({ project: p, grids: [], lang: 'en', date: new Date(2026, 10, 7) });
+    const set = { ...p.sheets!, viewports: [...p.sheets!.viewports] };
+    const blank = { sheetId: 'sh-1', levelId: '', viewId: '', schedule: '', discipline: 'architecture' as const, scale: 100, x: 0, y: 0, title: '' };
+    set.viewports.push(placeViewport({ ...blank, id: 'a', type: 'plan', levelId: 'lv-1' }, at, set, drawings));
+    set.viewports.push(placeViewport({ ...blank, id: 'b', type: 'elevation', viewId: 'south' }, at, set, drawings));
+    expect(set.viewports[0].scale).toBe(50);
+    const c = composeSheet(set.sheets[0], set, drawings);
+    expect([c.outside, c.overlaps, c.clipped]).toEqual([[], [], []]);
   });
 
   it('prints door schedules by type with counts, and writes one DXF per sheet in mm', async () => {

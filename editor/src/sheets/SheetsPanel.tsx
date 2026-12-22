@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { SCHEDULES } from '../schedule/schedules.ts';
 import { drawingLabel, drawingLang } from '../export/drawing/labels.ts';
-import { composeSheet, sheetFrame, SheetDrawings, type PlacedViewport } from '../export/drawing/sheetCompose.ts';
+import { composeSheet, placeViewport, SheetDrawings, type PlacedViewport } from '../export/drawing/sheetCompose.ts';
 import { exportSheetSetPdf, exportSheetSetDxf } from '../export/exportSheets.ts';
 import type { DrawingDiscipline } from '../export/drawing/types.ts';
 import { hasPlan } from '../export/drawing/plan.ts';
@@ -29,7 +29,7 @@ import {
 } from './sheetTypes.ts';
 
 const DRAG_MIME = 'application/x-bimdown-view';
-const SCALES = [20, 50, 100, 200, 500, 1000];
+const SCALES = [20, 50, 100, 150, 200, 300, 500, 1000];
 const DISCIPLINES: DrawingDiscipline[] = ['architecture', 'structure', 'mep', 'all'];
 const ELEVATIONS = ['north', 'south', 'east', 'west'] as const;
 
@@ -114,26 +114,16 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
     if (currentId === s.id) setCurrentId(set.sheets.find(x => x.id !== s.id)?.id ?? null);
   };
 
-  /** Place a view: plans / sections / elevations at the largest standard scale that fits the free area. */
-  const place = (spec: ViewSpec, x: number, y: number) => {
+  /** Place a view near a point of the sheet, or wherever there is space. */
+  const place = (spec: ViewSpec, at: { x: number; y: number } | null) => {
     if (!sheet || !drawings || readonly) return;
-    const F = sheetFrame(sheet.paper);
-    const vp: ViewportDef = {
+    const vp = placeViewport({
       id: nextViewportId(set), sheetId: sheet.id, type: spec.type, levelId: spec.levelId, viewId: spec.viewId,
-      schedule: spec.schedule, discipline: spec.discipline, scale: 100,
-      x: Math.round(x), y: Math.round(y), title: '',
-    };
-    if (spec.type === 'plan' || spec.type === 'section' || spec.type === 'elevation') {
-      vp.scale = drawings.fitScale(vp, { w: F.area.w * 0.92, h: F.area.h * 0.85 });
-    }
+      schedule: spec.schedule, discipline: spec.discipline, scale: 100, x: 0, y: 0, title: '',
+    }, at, set, drawings);
     update({ ...set, viewports: [...set.viewports, vp] });
     setSelectedVp(vp.id);
     setDrawer(null);
-  };
-  const placeCentred = (spec: ViewSpec) => {
-    if (!sheet) return;
-    const F = sheetFrame(sheet.paper);
-    place(spec, F.area.x + F.area.w / 2, F.area.y + F.area.h / 2);
   };
 
   // Delete removes the selected viewport
@@ -293,7 +283,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
               onSelect={setSelectedVp}
               onTouch={() => setDrawer(null)}
               onMove={(id, x, y) => updateVp(id, { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 })}
-              onDrop={(spec, x, y) => place(spec, x, y)}
+              onDrop={(spec, x, y) => place(spec, { x, y })}
             />
           ) : (
             <div className="flex h-full items-center justify-center px-6 text-center text-[12px] text-muted-foreground">{tt('sheets.empty')}</div>
@@ -369,8 +359,8 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
                     return (
                       <div key={it.testId} draggable={!readonly && !!sheet && !touchInput} data-testid={it.testId}
                         onDragStart={e => { e.dataTransfer.setData(DRAG_MIME, JSON.stringify(it.spec)); e.dataTransfer.effectAllowed = 'copy'; }}
-                        onDoubleClick={() => { if (!touchInput) placeCentred(it.spec); }}
-                        onClick={() => { if (touchInput) placeCentred(it.spec); }}
+                        onDoubleClick={() => { if (!touchInput) place(it.spec, null); }}
+                        onClick={() => { if (touchInput) place(it.spec, null); }}
                         className={cn('flex cursor-grab items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-[11px] hover:border-border hover:bg-accent active:cursor-grabbing',
                           (readonly || !sheet) && 'cursor-default opacity-60')}>
                         <span className="truncate">{it.label}</span>
