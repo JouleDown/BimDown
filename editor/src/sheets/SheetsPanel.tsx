@@ -18,6 +18,10 @@ import type { DrawingDiscipline } from '../export/drawing/types.ts';
 import { hasPlan } from '../export/drawing/plan.ts';
 import ConfirmDialog from '../components/ConfirmDialog.tsx';
 import { cn } from '../lib/utils';
+import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
+import { useTouchInput } from '../hooks/useTouchInput.ts';
+import { useTouchText } from '../hooks/useTouchText.ts';
+import { useTouchGesture } from '../hooks/useTouchGesture.ts';
 import { DrawingItemsSvg } from './DrawingSvg.tsx';
 import { newSheet, nextViewportId } from './sheetsIO.ts';
 import {
@@ -32,6 +36,8 @@ const ELEVATIONS = ['north', 'south', 'east', 'west'] as const;
 type ViewSpec = Pick<ViewportDef, 'type' | 'levelId' | 'viewId' | 'schedule' | 'discipline'>;
 
 const BTN = 'flex h-7 cursor-pointer items-center gap-1 rounded-md border-none bg-transparent px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-40';
+/** A side column on a phone */
+const DRAWER = 'phone:absolute phone:inset-y-0 phone:z-10 phone:w-[min(300px,85%)] phone:bg-[var(--bg-canvas)] phone:shadow-[var(--shadow-panel)]';
 const INPUT = 'h-6 w-full rounded-md border border-border bg-[var(--bg-input)] px-1.5 text-[11px] disabled:opacity-60';
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
@@ -58,6 +64,10 @@ function TextField({ label, value, onCommit, disabled, hint, testId, placeholder
 
 export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   const { t, i18n } = useTranslation();
+  const tt = useTouchText();
+  const touchInput = useTouchInput();
+  // Phone: the side columns are drawers over the sheet. An empty set starts with the list.
+  const phone = usePhoneLayout();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const project = state.project;
@@ -67,6 +77,8 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   const [currentId, setCurrentId] = useState<string | null>(set.sheets[0]?.id ?? null);
   const sheet = set.sheets.find(s => s.id === currentId) ?? set.sheets[0] ?? null;
   const [selectedVp, setSelectedVp] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState<'list' | 'views' | null>(set.sheets.length ? null : 'list');
+  const toggleDrawer = (d: 'list' | 'views') => setDrawer(cur => (cur === d ? null : d));
   const [confirmDelete, setConfirmDelete] = useState<SheetDef | null>(null);
   const [busy, setBusy] = useState<'pdf' | 'dxf' | null>(null);
   const [error, setError] = useState('');
@@ -94,6 +106,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
     update({ ...set, sheets: [...set.sheets, s] });
     setCurrentId(s.id);
     setSelectedVp(null);
+    setDrawer('views');
   };
   const deleteSheet = (s: SheetDef) => {
     update({ sheets: set.sheets.filter(x => x.id !== s.id), viewports: set.viewports.filter(v => v.sheetId !== s.id) });
@@ -114,6 +127,12 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
     }
     update({ ...set, viewports: [...set.viewports, vp] });
     setSelectedVp(vp.id);
+    setDrawer(null);
+  };
+  const placeCentred = (spec: ViewSpec) => {
+    if (!sheet) return;
+    const F = sheetFrame(sheet.paper);
+    place(spec, F.area.x + F.area.w / 2, F.area.y + F.area.h / 2);
   };
 
   // Delete removes the selected viewport
@@ -174,7 +193,13 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
       className="absolute inset-3 z-40 flex flex-col overflow-hidden rounded-xl border border-border bg-[var(--bg-canvas)] shadow-[var(--shadow-panel)] animate-in fade-in duration-150">
       {/* Header */}
       <div className="glass-panel flex shrink-0 items-center gap-1 border-b border-border/60 px-2 py-1.5">
-        <span className="mr-2 text-[12px] font-semibold">{t('sheets.title')}</span>
+        <span className="mr-2 text-[12px] font-semibold phone:hidden">{t('sheets.title')}</span>
+        {phone && (
+          <>
+            <button className={cn(BTN, drawer === 'list' && 'bg-[var(--accent-dim)] text-[var(--color-accent)]')} aria-pressed={drawer === 'list'} onClick={() => toggleDrawer('list')} data-testid="sheets-list-toggle">{t('sheets.title')}</button>
+            <button className={cn(BTN, drawer === 'views' && 'bg-[var(--accent-dim)] text-[var(--color-accent)]')} aria-pressed={drawer === 'views'} onClick={() => toggleDrawer('views')} data-testid="sheets-views-toggle">{t(vp ? 'sheets.viewport' : 'sheets.views')}</button>
+          </>
+        )}
         {readonly && <span className="text-[10px] text-muted-foreground">{t('sheets.readonly')}</span>}
         <div className="ml-auto flex items-center gap-1">
           {error && <span className="text-[10px] text-destructive">{error}</span>}
@@ -190,27 +215,27 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         {/* Sheet list + project info */}
-        <div className="flex w-56 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border/60 p-2">
+        <div className={cn('flex w-56 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border/60 p-2', DRAWER, 'phone:left-0', drawer !== 'list' && 'phone:hidden')}>
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('sheets.title')}</span>
             {!readonly && <button className={BTN} onClick={createSheet} data-testid="sheets-new">+ {t('sheets.new')}</button>}
           </div>
-          {!set.sheets.length && <p className="px-1 text-[11px] text-muted-foreground">{t('sheets.empty')}</p>}
+          {!set.sheets.length && <p className="px-1 text-[11px] text-muted-foreground">{tt('sheets.empty')}</p>}
           <div className="flex flex-col gap-0.5" data-testid="sheet-list">
             {set.sheets.map(s => (
               <div key={s.id} className="group flex items-center">
                 <button
                   className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border-none px-2 py-1 text-left text-[11px]',
                     s.id === sheet?.id ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]' : 'bg-transparent hover:bg-accent')}
-                  onClick={() => { setCurrentId(s.id); setSelectedVp(null); }} data-testid={`sheet-${s.number}`}>
+                  onClick={() => { setCurrentId(s.id); setSelectedVp(null); setDrawer(null); }} data-testid={`sheet-${s.number}`}>
                   <span className="shrink-0 font-semibold tabular-nums">{s.number}</span>
                   <span className="truncate text-muted-foreground">{s.name}</span>
                   <span className="ml-auto shrink-0 text-[9px] text-muted-foreground">{s.paper}</span>
                 </button>
                 {!readonly && (
-                  <button className="ml-0.5 hidden size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground hover:text-destructive group-hover:flex"
+                  <button className="ml-0.5 hidden size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground hover:text-destructive group-hover:flex pointer-coarse:flex"
                     title={t('sheets.delete')} onClick={() => setConfirmDelete(s)}>×</button>
                 )}
               </div>
@@ -263,16 +288,17 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
               selected={selectedVp}
               readonly={readonly}
               onSelect={setSelectedVp}
+              onTouch={() => setDrawer(null)}
               onMove={(id, x, y) => updateVp(id, { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 })}
               onDrop={(spec, x, y) => place(spec, x, y)}
             />
           ) : (
-            <div className="flex h-full items-center justify-center px-6 text-center text-[12px] text-muted-foreground">{t('sheets.empty')}</div>
+            <div className="flex h-full items-center justify-center px-6 text-center text-[12px] text-muted-foreground">{tt('sheets.empty')}</div>
           )}
         </div>
 
         {/* Views palette / viewport properties */}
-        <div className="flex w-60 shrink-0 flex-col gap-2 overflow-y-auto border-l border-border/60 p-2">
+        <div className={cn('flex w-60 shrink-0 flex-col gap-2 overflow-y-auto border-l border-border/60 p-2', DRAWER, 'phone:right-0', drawer !== 'views' && 'phone:hidden')}>
           {vp && sheet ? (
             <div className="flex flex-col gap-1.5" data-testid="viewport-props">
               <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('sheets.viewport')}</span>
@@ -330,7 +356,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
           <>
               <div className={cn(vp && sheet && 'mt-1 border-t border-border/60 pt-2')} data-testid="views-palette">
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('sheets.views')}</span>
-                <p className="text-[10px] text-muted-foreground">{t('sheets.viewsHint')}</p>
+                <p className="text-[10px] text-muted-foreground">{tt('sheets.viewsHint')}</p>
               </div>
               {palette.map(g => (
                 <div key={g.group} className="flex flex-col gap-0.5">
@@ -338,9 +364,10 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
                   {g.items.map(it => {
                     const on = placedOn(it.spec);
                     return (
-                      <div key={it.testId} draggable={!readonly && !!sheet} data-testid={it.testId}
+                      <div key={it.testId} draggable={!readonly && !!sheet && !touchInput} data-testid={it.testId}
                         onDragStart={e => { e.dataTransfer.setData(DRAG_MIME, JSON.stringify(it.spec)); e.dataTransfer.effectAllowed = 'copy'; }}
-                        onDoubleClick={() => { if (sheet) { const F = sheetFrame(sheet.paper); place(it.spec, F.area.x + F.area.w / 2, F.area.y + F.area.h / 2); } }}
+                        onDoubleClick={() => { if (!touchInput) placeCentred(it.spec); }}
+                        onClick={() => { if (touchInput) placeCentred(it.spec); }}
                         className={cn('flex cursor-grab items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-[11px] hover:border-border hover:bg-accent active:cursor-grabbing',
                           (readonly || !sheet) && 'cursor-default opacity-60')}>
                         <span className="truncate">{it.label}</span>
@@ -369,12 +396,13 @@ interface CanvasProps {
   selected: string | null;
   readonly: boolean;
   onSelect: (id: string | null) => void;
+  onTouch: () => void;
   onMove: (id: string, x: number, y: number) => void;
   onDrop: (spec: ViewSpec, x: number, y: number) => void;
 }
 
 /** The sheet at paper proportions: zoom with the wheel, pan by dragging the background, drag viewports to move them. */
-function SheetCanvas({ composed, selected, readonly, onSelect, onMove, onDrop }: CanvasProps) {
+function SheetCanvas({ composed, selected, readonly, onSelect, onTouch, onMove, onDrop }: CanvasProps) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const { w: PW, h: PH } = composed.frame.paper;
@@ -412,7 +440,38 @@ function SheetCanvas({ composed, selected, readonly, onSelect, onMove, onDrop }:
     setView({ zoom, x: px - (px - view.x) * (zoom / view.zoom), y: py - (py - view.y) * (zoom / view.zoom) });
   };
 
+  // Fingers: drag the selected viewport, pan with the rest, pinch to zoom, tap to select
+  const pressed = useRef<{ id: string | null; x: number; y: number }>({ id: null, x: 0, y: 0 });
+  const offset = (p: { x: number; y: number }) => ({ id: pressed.current.id!, dx: (p.x - pressed.current.x) / view.zoom, dy: -(p.y - pressed.current.y) / view.zoom });
+  const touch = useTouchGesture({
+    press: p => {
+      onTouch();
+      const id = document.elementFromPoint(p.x, p.y)?.closest<SVGElement>('[data-vp]')?.dataset.vp ?? null;
+      pressed.current = { id, ...p };
+      return id && id === selected && !readonly ? 'drag' : 'pan';
+    },
+    tap: () => onSelect(pressed.current.id),
+    drag: p => setDrag(offset(p)),
+    dragEnd: p => {
+      const { id, dx, dy } = offset(p);
+      const vp = composed.viewports.find(v => v.vp.id === id)?.vp;
+      if (vp) onMove(vp.id, vp.x + dx, vp.y + dy);
+      setDrag(null);
+    },
+    dragCancel: () => setDrag(null),
+    view: (dx, dy, k, mid) => {
+      const r = ref.current!.getBoundingClientRect();
+      const px = mid.x - r.left, py = mid.y - r.top;
+      setView(v => {
+        const zoom = Math.max(0.2, Math.min(40, v.zoom * k)), f = zoom / v.zoom;
+        return { zoom, x: px - (px - v.x - dx) * f, y: py - (py - v.y - dy) * f };
+      });
+    },
+  });
+
   const onPointerDown = (e: React.PointerEvent, id?: string) => {
+    // A finger on a viewport is left to the sheet around it
+    if (e.pointerType === 'touch') { if (!id) touch(e); return; }
     if (e.button !== 0 && e.button !== 1) return;
     e.stopPropagation();
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
@@ -424,6 +483,7 @@ function SheetCanvas({ composed, selected, readonly, onSelect, onMove, onDrop }:
     }
   };
   const onPointerMove = (e: React.PointerEvent) => {
+    if (touch(e)) return;
     const g = gesture.current;
     if (!g) return;
     const dx = e.clientX - g.sx, dy = e.clientY - g.sy;
@@ -431,7 +491,8 @@ function SheetCanvas({ composed, selected, readonly, onSelect, onMove, onDrop }:
     if (g.kind === 'pan') setView(v => ({ ...v, x: g.vx + dx, y: g.vy + dy }));
     else if (!readonly && g.moved) setDrag({ id: g.id!, dx: dx / view.zoom, dy: -dy / view.zoom });
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
+    if (touch(e)) return;
     const g = gesture.current;
     gesture.current = null;
     if (!g) return;
@@ -458,6 +519,7 @@ function SheetCanvas({ composed, selected, readonly, onSelect, onMove, onDrop }:
         <DrawingItemsSvg items={pv.titleItems} layers={pv.paperLayers} pm={1} />
         <rect x={r.x - 2} y={r.y - 2} width={r.w + 4} height={r.h + 4}
           fill="rgba(58,123,255,0.001)" stroke={sel ? '#3a7bff' : composed.outside.includes(pv.vp.id) || composed.overlaps.includes(pv.vp.id) ? '#d97706' : 'transparent'} strokeWidth={0.6} strokeDasharray="3 2"
+          data-vp={pv.vp.id}
           className={readonly ? 'cursor-pointer' : 'cursor-move'}
           onPointerDown={e => onPointerDown(e, pv.vp.id)} />
       </g>
@@ -465,9 +527,9 @@ function SheetCanvas({ composed, selected, readonly, onSelect, onMove, onDrop }:
   };
 
   return (
-    <div ref={ref} className="absolute inset-0 overflow-hidden" data-testid="sheet-canvas"
+    <div ref={ref} className="absolute inset-0 touch-none overflow-hidden" data-testid="sheet-canvas"
       onWheel={onWheel}
-      onPointerDown={e => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      onPointerDown={e => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={touch}
       onDragOver={e => { if (!readonly && e.dataTransfer.types.includes(DRAG_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
       onDrop={e => {
         const raw = e.dataTransfer.getData(DRAG_MIME);

@@ -46,18 +46,19 @@ interface RightPanelProps {
   levels: Level[];
   offsetRight?: number;
   readonly?: boolean;
+  /** Shown as a drawer: the ✕ closes it and keeps the selection. */
+  onClose?: () => void;
 }
 
-export default function RightPanel({ selectedData, levels, offsetRight: _, readonly }: RightPanelProps) {
+export default function RightPanel({ selectedData, levels, offsetRight: _, readonly, onClose }: RightPanelProps) {
   if (selectedData.size === 0) return null;
 
   return (
     <div
-      className="absolute top-16 bottom-[52px] z-30 flex w-52 flex-col animate-in fade-in slide-in-from-left-2 duration-200"
-      style={{ left: 12 + 208 + 8 }}
+      className="absolute left-[228px] top-[var(--bars-top)] bottom-[var(--bars-bottom)] z-30 flex w-52 flex-col animate-in fade-in slide-in-from-left-2 duration-200 compact:left-auto compact:right-3 compact:top-[calc(var(--bars-top)+60px)] compact:w-64 phone:top-3 phone:bottom-3 phone:z-50 phone:w-80 phone:max-w-[calc(100%-1.5rem)]"
     >
       <div className="glass-panel flex min-h-0 max-h-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
-        <PropertiesContent selectedData={selectedData} levels={levels} readonly={readonly} />
+        <PropertiesContent selectedData={selectedData} levels={levels} readonly={readonly} onClose={onClose} />
       </div>
     </div>
   );
@@ -67,7 +68,7 @@ export default function RightPanel({ selectedData, levels, offsetRight: _, reado
 
 const MEP_RUN_TABLES = new Set(['duct', 'pipe', 'conduit', 'cable_tray']);
 
-function PropertiesContent({ selectedData, levels, readonly }: { selectedData: Map<string, { tableName: string; discipline: string; csv: CsvRow }>; levels: Level[]; readonly?: boolean }) {
+function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClose?: () => void; selectedData: Map<string, { tableName: string; discipline: string; csv: CsvRow }>; levels: Level[]; readonly?: boolean }) {
   const { t, i18n } = useTranslation();
   const dispatch = useEditorDispatch();
   const state = useEditorState();
@@ -180,7 +181,9 @@ function PropertiesContent({ selectedData, levels, readonly }: { selectedData: M
           variant="ghost"
           size="icon-xs"
           className="absolute right-1.5 top-1.5 size-5 text-muted-foreground"
-          onClick={() => dispatch({ type: 'CLEAR_SELECTION' })}
+          onClick={onClose ?? (() => dispatch({ type: 'CLEAR_SELECTION' }))}
+          aria-label={t('panel.close')}
+          data-testid="properties-close"
         >
           &#x2715;
         </Button>

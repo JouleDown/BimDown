@@ -42,7 +42,7 @@ export default function WallDrawOptionsBar({ fieldClass, unitLabel }: { fieldCla
   return (
     <>
       <Separator orientation="vertical" className="h-4" />
-      <div className="flex items-center gap-0.5" role="radiogroup" aria-label={t('drawing.mode')}>
+      <div className="flex items-center gap-0.5 compact:-order-1" role="radiogroup" aria-label={t('drawing.mode')}>
         {MODES.map(({ mode, icon: I, key }) => (
           <button
             key={mode}

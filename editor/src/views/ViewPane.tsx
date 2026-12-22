@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { ElevationDir, SectionDef } from './viewTypes.ts';
 import { cn } from '../lib/utils';
+import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
 import View3DBoundary from '../three/View3DBoundary.tsx';
 
 const OrthoView = lazy(() => import('./OrthoView.tsx'));
@@ -22,6 +23,7 @@ export default function ViewPane() {
   // 3D (interactive ortho model) or 2D drawing (vector line work + annotations)
   const [mode, setMode] = useState<'3d' | 'drawing'>('3d');
   const open = views.open;
+  const phone = usePhoneLayout();
   if (!open) return null;
 
   const sections = project?.sections ?? [];
@@ -39,14 +41,16 @@ export default function ViewPane() {
     <div
       data-testid="view-pane"
       className={cn(
-        'absolute top-16 z-30 flex flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--bg-canvas)] shadow-[var(--shadow-panel)]',
+        'absolute top-[var(--bars-top)] z-30 flex flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--bg-canvas)] shadow-[var(--shadow-panel)]',
         // Stay clear of the bottom tool bar (bottom-3, ~57 px tall) when editing; the view bar alone when read-only
         readonly ? 'bottom-[52px]' : 'bottom-[80px]',
-        views.paneMaximized ? 'left-3 right-3' : 'right-3',
+        phone || views.paneMaximized ? 'left-3 right-3' : 'right-3',
+        // Over the view bar and the panel buttons; held sideways it needs the whole height
+        'phone:z-[41] short:top-3',
       )}
-      style={views.paneMaximized ? undefined : { width }}
+      style={phone || views.paneMaximized ? undefined : { width }}
     >
-      {!views.paneMaximized && (
+      {!phone && !views.paneMaximized && (
         <div
           className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize hover:bg-[var(--accent-dim)]"
           onPointerDown={e => { resize.current = { x: e.clientX, w: width }; (e.target as Element).setPointerCapture(e.pointerId); }}
@@ -54,10 +58,10 @@ export default function ViewPane() {
           onPointerUp={() => { resize.current = null; }}
         />
       )}
-      <div className="glass-panel flex shrink-0 items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1">
-        <span className="truncate px-1 text-[11px] font-semibold" data-testid="view-pane-title">{title}</span>
+      <div className="glass-panel flex shrink-0 items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1 phone:flex-wrap">
+        <span className="phone:flex-1 truncate px-1 text-[11px] font-semibold" data-testid="view-pane-title">{title}</span>
         {open.kind === 'elevation' && (
-          <div className="ml-1 flex items-center gap-0.5">
+          <div className="ml-1 flex items-center gap-0.5 phone:order-2">
             {DIRS.map(d => (
               <button key={d} className={cn(BTN, 'w-7 font-semibold', open.dir === d && 'bg-[var(--accent-dim)] text-[var(--color-accent)]')}
                 title={t(`views.dir.${d}`)}
@@ -68,7 +72,7 @@ export default function ViewPane() {
           </div>
         )}
         {section && !readonly && (
-          <div className="ml-1 flex items-center gap-1">
+          <div className="ml-1 flex items-center gap-1 phone:order-2">
             <input
               key={section.id}
               className="h-6 w-16 rounded-md border border-transparent bg-transparent px-1 text-[11px] hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)]"
@@ -99,7 +103,7 @@ export default function ViewPane() {
             </button>
           </div>
         )}
-        <div className="ml-2 flex items-center rounded-md border border-border p-0.5" title={t('views.modeTitle')}>
+        <div className="ml-2 flex items-center phone:order-2 rounded-md border border-border p-0.5" title={t('views.modeTitle')}>
           {(['3d', 'drawing'] as const).map(m => (
             <button key={m} className={cn('h-5 cursor-pointer rounded border-none px-1.5 text-[10px]', mode === m ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]' : 'bg-transparent text-muted-foreground')}
               data-testid={`view-mode-${m}`} onClick={() => setMode(m)}>
@@ -111,7 +115,7 @@ export default function ViewPane() {
           <button className={BTN} title={t('view.zoomToFit')} onClick={() => window.dispatchEvent(new Event('zoom-to-fit-view'))}>
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" /></svg>
           </button>
-          <button className={BTN} title={t(views.paneMaximized ? 'views.restore' : 'views.maximize')} onClick={() => dispatch({ type: 'TOGGLE_VIEW_PANE_MAX' })}>
+          <button className={cn(BTN, 'phone:hidden')} title={t(views.paneMaximized ? 'views.restore' : 'views.maximize')} onClick={() => dispatch({ type: 'TOGGLE_VIEW_PANE_MAX' })}>
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
               {views.paneMaximized ? <path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" /> : <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" />}
             </svg>
@@ -120,6 +124,8 @@ export default function ViewPane() {
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
         </div>
+        {/* Phone: the title and the close button first, the rest on a second row */}
+        <div className="hidden h-0 basis-full phone:order-1 phone:block" />
       </div>
       <div className="relative min-h-0 flex-1">
         <Suspense fallback={null}>

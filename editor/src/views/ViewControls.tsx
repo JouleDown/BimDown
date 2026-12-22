@@ -3,7 +3,7 @@
  * the plan view-range popover (cut height, overhead style, RCP) and the 3D
  * section-box buttons.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { Tooltip, TooltipTrigger, TooltipContent } from '../components/ui/tooltip';
@@ -19,6 +19,15 @@ const ROW = 'flex w-full cursor-pointer items-center gap-2 rounded-md border-non
 function Popover({ label, icon, on, testId, children }: { label: string; icon: ReactNode; on?: boolean; testId: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  // Over the button, pulled back inside the window
+  useLayoutEffect(() => {
+    const button = ref.current?.getBoundingClientRect();
+    const card = cardRef.current;
+    if (!open || !button || !card) return;
+    card.style.left = `${Math.max(8, Math.min(button.left, window.innerWidth - card.offsetWidth - 8))}px`;
+    card.style.bottom = `${window.innerHeight - button.top + 8}px`;
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
@@ -34,7 +43,7 @@ function Popover({ label, icon, on, testId, children }: { label: string; icon: R
         {!open && <TooltipContent side="top">{label}</TooltipContent>}
       </Tooltip>
       {open && (
-        <div className="glass-panel absolute bottom-full left-0 mb-2 min-w-[190px] rounded-xl border border-border p-1.5 shadow-[var(--shadow-panel)]">
+        <div ref={cardRef} className="glass-panel fixed z-50 min-w-[190px] rounded-xl border border-border p-1.5 shadow-[var(--shadow-panel)]">
           {children(() => setOpen(false))}
         </div>
       )}
@@ -89,7 +98,7 @@ function ViewsMenu() {
                 {t('views.sectionOf', { name: s.name || s.id })}
               </button>
               {!readonly && (
-                <button className="mr-1 hidden size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground hover:text-destructive group-hover:flex"
+                <button className="mr-1 hidden size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground hover:text-destructive group-hover:flex pointer-coarse:flex"
                   title={t('views.deleteSection')}
                   onClick={() => dispatch({ type: 'UPDATE_SECTIONS', sections: sections.filter(x => x.id !== s.id), persist: true })}>
                   ×

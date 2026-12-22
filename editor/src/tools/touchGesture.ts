@@ -47,7 +47,7 @@ const mid = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export class TouchGesture {
-  private readonly host: TouchHost;
+  host: TouchHost;
   private fingers = new Map<number, Pt>();
   private mode: TouchPress | 'pinch' | 'done' = 'done';
   private start: Pt = { x: 0, y: 0 };

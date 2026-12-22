@@ -40,6 +40,7 @@ export default function ModifyOptionsBar() {
   return (
     <div
       data-testid="modify-options"
+      data-dock
       className="absolute bottom-[80px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap glass-panel rounded-[10px] border border-border px-3 py-[5px] shadow-[var(--shadow-panel)]"
       onPointerDown={e => e.stopPropagation()}
     >
@@ -110,7 +111,7 @@ export default function ModifyOptionsBar() {
         </>
       )}
       {(tool === 'align' || tool === 'paste') && (
-        <span className="text-[11px] text-muted-foreground">{t(tool === 'align' ? (ds?.pick ? 'hint.align2' : 'hint.align') : 'hint.paste')}</span>
+        <span className="text-[11px] text-muted-foreground pointer-coarse:hidden">{t(tool === 'align' ? (ds?.pick ? 'hint.align2' : 'hint.align') : 'hint.paste')}</span>
       )}
       {tool === 'paste' && <Toggle checked={o.renumberCopies} onChange={v => setModifyOptions({ renumberCopies: v })} label={t('modify.renumber')} testId="renumber-copies" />}
     </div>

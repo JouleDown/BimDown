@@ -101,7 +101,7 @@ function* around(x: number, y: number, reach: number): Generator<[number, number
 
 /**
  * What a finger at the point picks (2D plan): the nearest wall, door, … within
- * `ctx.pickPx`; the room or slab under it only when nothing else is in reach.
+ * pickPx; the room or slab under it only when nothing else is in reach.
  * `node` is where it was found, for tools that pick by event target.
  */
 export function pickNear(ctx: ToolContext, clientX: number, clientY: number): { pick: RankedPick; node: Element } | null {

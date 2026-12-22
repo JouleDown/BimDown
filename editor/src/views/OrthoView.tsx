@@ -7,8 +7,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { MOUSE, OrthographicCamera, Plane, Raycaster, Vector2, Vector3, type Group, type Intersection, type Object3D } from 'three';
+import { MOUSE, TOUCH, OrthographicCamera, Plane, Raycaster, Vector2, Vector3, type Group, type Intersection, type Object3D } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import { SLOP_PX } from '../tools/touchGesture.ts';
 import FloorGroup from '../three/FloorGroup.tsx';
 import SectionCaps from '../three/SectionCaps.tsx';
 import { isPointVisible } from '../three/clipHit.ts';
@@ -193,12 +194,13 @@ function Interaction({ onPick }: { onPick: (id: string | null, additive: boolean
   useEffect(() => {
     const el = gl.domElement;
     let down: { x: number; y: number } | null = null;
-    const onDown = (e: PointerEvent) => { if (e.button === 0) down = { x: e.clientX, y: e.clientY }; };
+    // A second finger means a pinch, not a tap
+    const onDown = (e: PointerEvent) => { if (e.button === 0) down = e.isPrimary ? { x: e.clientX, y: e.clientY } : null; };
     const onUp = (e: PointerEvent) => {
       if (e.button !== 0 || !down) return;
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       down = null;
-      if (moved > 4) return;
+      if (moved > (e.pointerType === 'touch' ? SLOP_PX : 4)) return;
       const rect = el.getBoundingClientRect();
       const ndc = new Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       const ray = new Raycaster();
@@ -258,6 +260,7 @@ export default function OrthoView({ view }: { view: OpenView }) {
           screenSpacePanning
           zoomToCursor
           mouseButtons={{ LEFT: MOUSE.PAN, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.PAN }}
+          touches={{ ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_PAN }}
         />
         <Scene view={view} bridge={bridge} />
         <Interaction onPick={onPick} />

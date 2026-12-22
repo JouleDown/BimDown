@@ -13,6 +13,8 @@ import { Separator } from './ui/separator';
 import { Icon } from './Icons.tsx';
 import type { IconName } from './Icons.tsx';
 import { cn } from '../lib/utils';
+import { useTouchInput } from '../hooks/useTouchInput.ts';
+import { stepBack } from '../tools/drawingControl.ts';
 import ModifyToolsGroup from './ModifyToolsGroup.tsx';
 import AnnotationTools from './AnnotationTools.tsx';
 import LibraryButton from '../library/LibraryPanel.tsx';
@@ -359,6 +361,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
 // ─── FloatingToolbar ─────────────────────────────────────────────────────────
 
 export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
+  const touch = useTouchInput();
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
@@ -443,7 +446,7 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
   }
 
   return (
-    <div data-tour="toolbar" data-canvas-overlay="bottom" className="absolute bottom-3 left-[calc(296px+(100%-308px)/2)] z-30 flex max-w-[calc(100%-308px)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto [scrollbar-width:thin] max-md:inset-x-3 max-md:mx-auto max-md:w-fit max-md:max-w-[calc(100%-1.5rem)] max-md:translate-x-0 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:[scrollbar-width:none] max-md:[&>*]:shrink-0 glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
+    <div data-tour="toolbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 left-[calc(296px+(100%-308px)/2)] z-30 flex max-w-[calc(100%-308px)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto [scrollbar-width:thin] compact:inset-x-3 compact:mx-auto compact:w-fit compact:max-w-[calc(100%-1.5rem)] compact:translate-x-0 compact:overflow-x-auto compact:overscroll-x-contain pointer-coarse:scroll-pr-28 compact:[scrollbar-width:none] compact:[&>*]:shrink-0 short:static short:mx-0 short:min-w-0 short:max-w-none short:shrink glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
       {/* General tools */}
       <div className="flex items-center gap-0.5">
         {tools.map(tool => (
@@ -451,6 +454,8 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
             <TooltipTrigger
               className={cn(
                 'flex h-auto min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+                // A finger always pans
+                tool.tool === 'pan' && 'pointer-coarse:hidden',
                 state.activeTool === tool.tool
                   ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
                   : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -596,8 +601,8 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
       {/* Separator */}
       <Separator orientation="vertical" className="mx-1 self-stretch" />
 
-      {/* Undo/Redo */}
-      <div className="flex items-center gap-0.5">
+      {/* Undo/Redo: stay in view while the tools scroll on a touch screen */}
+      <div className="flex items-center gap-0.5 pointer-coarse:sticky pointer-coarse:right-0 pointer-coarse:bg-card pointer-coarse:shadow-[8px_0_0_var(--card),-8px_0_8px_-6px_rgba(0,0,0,0.25)]">
         <Tooltip>
           <TooltipTrigger
             className={cn(
@@ -605,7 +610,7 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
               'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
               !canUndo && 'pointer-events-none opacity-50'
             )}
-            onClick={() => canUndo && dispatch({ type: 'UNDO' })}
+            onClick={() => { if (canUndo && !(touch && stepBack(state, dispatch))) dispatch({ type: 'UNDO' }); }}
           >
             <span className="relative text-base leading-none">
               <Icon name="undo" />

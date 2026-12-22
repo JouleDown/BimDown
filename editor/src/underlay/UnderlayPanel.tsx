@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, FileImage, FileText, Lock, LockOpen, Move, PenTool, Plus, RotateCw, Ruler, Trash2 } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -6,9 +5,10 @@ import { formatLength, getProjectUnits } from '../utils/units.ts';
 import { NumberInput } from '../components/NumberInput.tsx';
 import { cn } from '../lib/utils';
 import { useUnderlaySnapshot, useUnderlayStore } from './UnderlayContext.tsx';
-import { assetKey, UnderlayImportError, type AssetState, type UnderlayMode } from './store.ts';
-import { UNDERLAY_ACCEPT, underlayKind, type Underlay } from './types.ts';
+import { assetKey, type AssetState, type UnderlayMode } from './store.ts';
+import { underlayKind, type Underlay } from './types.ts';
 import { normalizeDeg } from './transform.ts';
+import { pickUnderlayFile } from './UnderlayFileInput.tsx';
 
 const ICON_BTN = 'flex size-6 shrink-0 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent';
 
@@ -19,24 +19,12 @@ export default function UnderlayPanel() {
   const snap = useUnderlaySnapshot();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
-  const fileRef = useRef<HTMLInputElement>(null);
   if (!store || state.viewMode !== '2d') return null;
 
   const editable = !state.readonly;
   const items = snap.underlays.filter(u => u.levelId === state.currentLevel);
   if (!editable && items.length === 0) return null;
   const selected = items.find(u => u.id === snap.selectedId) ?? null;
-
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    try {
-      await store.importFile(file);
-    } catch (e) {
-      const reason = e instanceof UnderlayImportError ? e.reason : 'failed';
-      const detail = e instanceof Error && e.message !== reason ? ` (${e.message})` : '';
-      window.alert(t(`underlay.error.${reason}`) + detail);
-    }
-  };
 
   const start = (kind: UnderlayMode['kind'], id: string) => {
     store.startMode(kind, id);
@@ -50,7 +38,7 @@ export default function UnderlayPanel() {
         {editable && store.canEdit && (
           <button
             className="flex size-4 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
-            onClick={() => fileRef.current?.click()}
+            onClick={pickUnderlayFile}
             disabled={snap.importing}
             title={t('underlay.import')}
             data-testid="underlay-import"
@@ -58,21 +46,13 @@ export default function UnderlayPanel() {
             <Plus size={12} />
           </button>
         )}
-        <input
-          ref={fileRef}
-          type="file"
-          accept={UNDERLAY_ACCEPT}
-          className="hidden"
-          data-testid="underlay-file"
-          onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; void onFile(f); }}
-        />
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
         {snap.importing && <div className="px-2 py-1 text-[10px] text-muted-foreground">{t('underlay.importing')}</div>}
         {items.length === 0 && !snap.importing && (
           <button
             className="cursor-pointer rounded border border-dashed border-border bg-transparent px-2 py-2 text-center text-[10px] leading-snug text-muted-foreground hover:bg-accent hover:text-foreground"
-            onClick={() => fileRef.current?.click()}
+            onClick={pickUnderlayFile}
             disabled={!store.canEdit}
           >
             {t('underlay.empty')}

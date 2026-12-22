@@ -257,7 +257,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
   // ────── TOUCH ──────
   // What fingers do is decided in tools/touchGesture.ts; the tools are the mouse's own.
-  const touch = useMemo(() => {
+  const nextTouch = useMemo(() => {
     const ctx: ToolContext = { ...toolCtx, pickPx: TAP_REACH_PX };
     const handler = () => getToolHandler(stateRef.current.activeTool);
     const eventAt = (p: Pt) => touchEvent(p, () => pickNear(ctx, p.x, p.y)?.node ?? document.elementFromPoint(p.x, p.y));
@@ -296,6 +296,8 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       },
     });
   }, [toolCtx, globalDispatch, updateTransform, applyZoomBy]);
+  // The one in use lives until its last finger lifts: moving an element re-renders the canvas
+  const touchRef = useRef(nextTouch);
 
   // Drafting detail and pen widths follow the zoom (planDetail.ts)
   const upm = unitsPerMetreOf(getProjectUnits(state));
@@ -395,7 +397,8 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     if (e.pointerType === 'touch') {
       // On the container: what the finger pressed may be redrawn while it moves
       containerRef.current?.setPointerCapture(e.pointerId);
-      touch.down(e.pointerId, { x: e.clientX, y: e.clientY }, e.timeStamp);
+      if (!touchRef.current.active) touchRef.current = nextTouch;
+      touchRef.current.down(e.pointerId, { x: e.clientX, y: e.clientY }, e.timeStamp);
       return;
     }
 
@@ -407,11 +410,11 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     }
     const handler = getToolHandler(stateRef.current.activeTool);
     handler.onPointerDown?.(toolCtx, e);
-  }, [toolCtx, touch]);
+  }, [toolCtx, nextTouch]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
     if (e.pointerType === 'touch') {
-      touch.move(e.pointerId, { x: e.clientX, y: e.clientY });
+      touchRef.current.move(e.pointerId, { x: e.clientX, y: e.clientY });
       return;
     }
 
@@ -424,11 +427,11 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     }
     const handler = getToolHandler(stateRef.current.activeTool);
     handler.onPointerMove?.(toolCtx, e);
-  }, [toolCtx, touch, updateTransform]);
+  }, [toolCtx, updateTransform]);
 
   const handlePointerUp = useCallback((e: React.PointerEvent) => {
     if (e.pointerType === 'touch') {
-      touch.up(e.pointerId, { x: e.clientX, y: e.clientY }, e.timeStamp);
+      touchRef.current.up(e.pointerId, { x: e.clientX, y: e.clientY }, e.timeStamp);
       return;
     }
 
@@ -438,7 +441,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     }
     const handler = getToolHandler(stateRef.current.activeTool);
     handler.onPointerUp?.(toolCtx, e);
-  }, [toolCtx, touch]);
+  }, [toolCtx]);
 
   // ────── GEOMETRY CONTEXT INPUTS ──────
   // Hooks must run unconditionally — compute these before any early return.
@@ -482,13 +485,13 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
-      onPointerCancel={e => { if (e.pointerType === 'touch') touch.cancel(); }}
+      onPointerCancel={e => { if (e.pointerType === 'touch') touchRef.current.cancel(); }}
       onContextMenu={(e) => {
         e.preventDefault();
         // A finger held still: aiming goes on; without a drawing tool the menu takes over
-        if (touch.active) {
+        if (touchRef.current.active) {
           if (getToolHandler(stateRef.current.activeTool) !== selectTool) return;
-          touch.cancel();
+          touchRef.current.cancel();
         }
         if (stateRef.current.readonly) {
           // In readonly mode, only show view-related context menu

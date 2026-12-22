@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useTouchText } from '../hooks/useTouchText.ts';
 import { placeTourBubble } from '../utils/tourPlacement.ts';
 
 const STORAGE_KEY = 'bim-tour-done';
@@ -10,16 +10,20 @@ interface TourStep {
   position: 'top' | 'bottom' | 'left' | 'right';
 }
 
-const STEPS: TourStep[] = [
+const ALL_STEPS: TourStep[] = [
   { targetSelector: '[data-tour="topbar"]', labelKey: 'tour.step1', position: 'bottom' },
   { targetSelector: '[data-tour="toolbar"]', labelKey: 'tour.step2', position: 'top' },
   { targetSelector: '[data-tour="floors"]', labelKey: 'tour.step3', position: 'right' },
+  // Phones keep the floors in a drawer: its button stands for it
+  { targetSelector: '[data-tour="open-floors"]', labelKey: 'tour.step3.drawer', position: 'right' },
   { targetSelector: '[data-tour="viewbar"]', labelKey: 'tour.step4', position: 'top' },
 ];
 
 export default function OnboardingTour() {
-  const { t } = useTranslation();
+  const t = useTouchText();
   const [step, setStep] = useState(-1); // -1 = not started / dismissed
+  // Only the steps whose target is on this screen (counted when the tour starts)
+  const [steps, setSteps] = useState<TourStep[]>([]);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const [bubbleSize, setBubbleSize] = useState({ w: 256, h: 140 });
@@ -28,7 +32,10 @@ export default function OnboardingTour() {
   useEffect(() => {
     if (localStorage.getItem(STORAGE_KEY)) return;
     // Delay to let the editor render first
-    const timer = setTimeout(() => setStep(0), 800);
+    const timer = setTimeout(() => {
+      setSteps(ALL_STEPS.filter(s => document.querySelector(s.targetSelector)));
+      setStep(0);
+    }, 800);
     return () => clearTimeout(timer);
   }, []);
 
@@ -38,26 +45,26 @@ export default function OnboardingTour() {
   }, []);
 
   const next = useCallback(() => {
-    if (step + 1 >= STEPS.length) {
+    if (step + 1 >= steps.length) {
       finish();
     } else {
       setStep(step + 1);
     }
-  }, [step, finish]);
+  }, [step, steps, finish]);
 
   // Find target element rect for current step (and follow window resizes).
-  // A step whose target isn't on screen (e.g. the floors panel on mobile) is skipped.
+  // A step whose target isn't on screen any more (the layout changed) is skipped.
   useEffect(() => {
-    if (step < 0 || step >= STEPS.length) return;
+    if (step < 0 || step >= steps.length) return;
     const measure = () => {
-      const el = document.querySelector(STEPS[step].targetSelector);
+      const el = document.querySelector(steps[step].targetSelector);
       setRect(el ? el.getBoundingClientRect() : null);
       return !!el;
     };
     if (!measure()) { next(); return; }
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [step, next]);
+  }, [step, steps, next]);
 
   // Measure the bubble so it can be kept inside the viewport
   useLayoutEffect(() => {
@@ -80,7 +87,7 @@ export default function OnboardingTour() {
 
   if (step < 0 || !rect) return null;
 
-  const current = STEPS[step];
+  const current = steps[step];
   const pad = 8;
 
   // Tooltip position relative to highlighted rect, clamped to the viewport
@@ -127,7 +134,7 @@ export default function OnboardingTour() {
 
         {/* Step dots */}
         <div className="mb-3 flex justify-center gap-1.5">
-          {STEPS.map((_, i) => (
+          {steps.map((_, i) => (
             <div
               key={i}
               className={`h-1.5 rounded-full transition-all ${i === step ? 'w-4 bg-[var(--color-accent)]' : 'w-1.5 bg-muted-foreground/30'}`}
@@ -147,7 +154,7 @@ export default function OnboardingTour() {
             className="rounded-lg bg-[var(--color-accent)] px-3 py-1 text-[11px] font-medium text-white hover:brightness-110 transition-all cursor-pointer"
             onClick={next}
           >
-            {step + 1 >= STEPS.length ? t('tour.done') : t('tour.next')}
+            {step + 1 >= steps.length ? t('tour.done') : t('tour.next')}
           </button>
         </div>
       </div>

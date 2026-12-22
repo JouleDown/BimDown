@@ -20,10 +20,10 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
   const showArchToggle = activeDiscipline !== 'architecture' && activeDiscipline !== 'all';
 
   return (
-    <div data-tour="topbar" data-canvas-overlay="top" className="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 max-md:top-16 max-md:max-w-[calc(100%-1.5rem)] max-md:overflow-x-auto max-md:[scrollbar-width:none] glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] select-none animate-in fade-in slide-in-from-top-2 duration-200">
+    <div data-tour="topbar" data-bar data-canvas-overlay="top" className="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 compact:top-[72px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] short:top-3 short:left-auto short:right-[160px] short:max-w-[calc(100%-370px)] short:translate-x-0 glass-panel rounded-xl border border-border px-1.5 py-1 phone:gap-0 phone:px-0.5 shadow-[var(--shadow-panel)] select-none animate-in fade-in slide-in-from-top-2 duration-200">
       {/* Discipline selector */}
       <Select value={activeDiscipline ?? DISCIPLINES[0]} onValueChange={(v) => { if (v) dispatch({ type: 'SET_DISCIPLINE', discipline: v }); }}>
-        <SelectTrigger aria-label={t('discipline.label')} className="h-8 shrink-0 gap-1.5 border-none bg-transparent px-2.5 max-md:gap-1 max-md:px-1.5 text-[11px] font-medium shadow-none hover:bg-accent">
+        <SelectTrigger aria-label={t('discipline.label')} className="h-8 shrink-0 gap-1.5 border-none bg-transparent px-2.5 phone:gap-1 phone:px-1.5 text-[11px] font-medium shadow-none hover:bg-accent">
           <span>{t(`discipline.${activeDiscipline}`, activeDiscipline ? activeDiscipline.charAt(0).toUpperCase() + activeDiscipline.slice(1) : '')}</span>
         </SelectTrigger>
         <SelectContent side="bottom" sideOffset={8} alignItemWithTrigger={false}>
@@ -39,7 +39,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
       {showArchToggle && (
         <button
           className={cn(
-            'flex h-8 cursor-pointer items-center gap-1 rounded-lg border-none px-2 text-[10px] transition-all',
+            'flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-none px-2 text-[10px] transition-all',
             showArchContext
               ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
               : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -55,7 +55,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
       {activeDiscipline === 'architecture' && (
         <button
           className={cn(
-            'flex h-8 cursor-pointer items-center gap-1 rounded-lg border-none px-2 text-[10px] transition-all',
+            'flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-none px-2 text-[10px] transition-all',
             state.viewOptions.showStructureInArch
               ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
               : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -67,18 +67,18 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
         </button>
       )}
 
-      <Separator orientation="vertical" className="mx-0.5 self-stretch max-md:hidden" />
+      <Separator orientation="vertical" className="mx-0.5 self-stretch phone:hidden" />
 
       {/* Project unit indicator (read-only in phase 1; hidden on phones for room) */}
       <div
-        className="flex h-8 select-none max-md:hidden items-center px-2 text-[10px] font-medium tracking-wide text-muted-foreground"
+        className="flex h-8 select-none phone:hidden items-center px-2 text-[10px] font-medium tracking-wide text-muted-foreground"
         title={t('topbar.projectUnit', 'Project unit (set in project_metadata.json)')}
         data-testid="project-unit"
       >
         {t(`unit.${projectUnit}`, projectUnit)}
       </div>
 
-      <Separator orientation="vertical" className="mx-0.5 self-stretch" />
+      <Separator orientation="vertical" className="mx-0.5 self-stretch phone:hidden" />
 
       {/* 2D / 3D toggle */}
       <div className="flex items-center gap-0.5">
@@ -98,23 +98,23 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
         ))}
       </div>
 
-      <Separator orientation="vertical" className="mx-0.5 self-stretch" />
+      <Separator orientation="vertical" className="mx-0.5 self-stretch phone:hidden" />
 
       {/* Schedules (quantities) */}
       <button
-        className="flex h-8 cursor-pointer items-center gap-1 rounded-lg border-none bg-transparent px-2 text-[10px] text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+        className="flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-transparent px-2 text-[10px] text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
         onClick={() => window.dispatchEvent(new CustomEvent('bimdown:toggle-schedule'))}
         title={t('schedule.open')}
         data-testid="open-schedule"
       >
         <Icon name="schedule" width={15} height={15} />
-        <span className="max-md:hidden">{t('schedule.short')}</span>
+        <span className="phone:hidden">{t('schedule.short')}</span>
       </button>
 
       {/* Warnings (Review Warnings): count badge, opens the warnings panel */}
       <button
         className={cn(
-          'relative flex h-8 cursor-pointer items-center gap-1 rounded-lg border-none bg-transparent px-2 text-[10px] transition-all hover:bg-accent hover:text-foreground',
+          'relative flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-transparent px-2 text-[10px] transition-all hover:bg-accent hover:text-foreground',
           warningCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground',
         )}
         onClick={() => window.dispatchEvent(new CustomEvent(WARNINGS_TOGGLE_EVENT))}
@@ -123,7 +123,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
       >
         <WarnIcon />
         {warningCount > 0 && (
-          <span data-testid="warnings-badge" className="min-w-4 rounded-full max-md:absolute max-md:right-0 max-md:top-0 bg-amber-500 px-1 text-center text-[9px] font-semibold leading-4 text-white tabular-nums">
+          <span data-testid="warnings-badge" className="min-w-4 rounded-full phone:absolute phone:right-0 phone:top-0 bg-amber-500 px-1 text-center text-[9px] font-semibold leading-4 text-white tabular-nums">
             {warningCount > 99 ? '99+' : warningCount}
           </span>
         )}
@@ -131,7 +131,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
 
       {/* Sheets (title block + placed views, PDF / DXF sheet sets) */}
       <button
-        className="flex h-8 cursor-pointer items-center gap-1 rounded-lg border-none bg-transparent px-2 text-[10px] text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+        className="flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-transparent px-2 text-[10px] text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
         onClick={() => window.dispatchEvent(new CustomEvent(SHEETS_TOGGLE_EVENT))}
         title={t('sheets.open')}
         data-testid="open-sheets"
@@ -139,7 +139,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
           <rect x="1.5" y="3" width="13" height="10" rx="1" /><path d="M10.5 3v10M10.5 9.5h4M3.5 5.5h5v4h-5z" />
         </svg>
-        <span className="max-md:hidden">{t('sheets.short')}</span>
+        <span className="phone:hidden">{t('sheets.short')}</span>
       </button>
     </div>
   );

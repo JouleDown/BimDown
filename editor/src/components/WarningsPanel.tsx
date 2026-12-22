@@ -210,7 +210,7 @@ export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWa
 
   return (
     <div data-testid="warnings-panel" data-canvas-overlay="right"
-      className="absolute right-3 top-16 max-md:top-28 z-40 flex max-h-[60%] w-[360px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden glass-panel rounded-xl border border-border shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-top-2 duration-200">
+      className="absolute right-3 top-[var(--bars-top)] z-40 flex max-h-[60%] w-[360px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden glass-panel rounded-xl border border-border shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-top-2 duration-200">
       <div className="flex shrink-0 items-center gap-1.5 border-b border-border/60 px-2.5 py-1.5">
         <WarnIcon className="text-amber-500" />
         <span className="flex-1 text-[11px] font-semibold">{t('warnings.title')}</span>

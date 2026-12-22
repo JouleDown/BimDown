@@ -19,7 +19,7 @@ export default function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
   const dispatch = useEditorDispatch();
 
   return (
-    <div data-tour="viewbar" data-canvas-overlay="bottom" className="absolute bottom-3 max-md:bottom-16 left-3 z-30 flex items-center gap-0.5 glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] select-none">
+    <div data-tour="viewbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 compact:bottom-[80px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] compact:[&>*]:shrink-0 short:static short:shrink-0 left-3 z-30 flex items-center gap-0.5 glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] select-none">
       {/* Zoom to fit (both 2D and 3D) */}
       {onZoomToFit && (
         <>
@@ -42,7 +42,7 @@ export default function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
 
       {/* 2D-only: scale display */}
       {viewMode === '2d' && scale != null && (
-        <span className="px-1 text-[10px] tabular-nums text-muted-foreground">
+        <span className="px-1 text-[10px] tabular-nums text-muted-foreground phone:hidden">
           {(scale * 100).toFixed(0)}%
         </span>
       )}
@@ -101,11 +101,11 @@ export default function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
       {/* Minimap toggle */}
       {viewMode === '2d' && (
         <>
-          <Separator orientation="vertical" className="mx-0.5 self-stretch" />
+          <Separator orientation="vertical" className="mx-0.5 self-stretch phone:hidden" />
           <Tooltip>
             <TooltipTrigger
               className={cn(
-                'flex size-8 cursor-pointer items-center justify-center rounded-lg border-none transition-all',
+                'phone:hidden flex size-8 cursor-pointer items-center justify-center rounded-lg border-none transition-all',
                 showMinimap
                   ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
                   : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'

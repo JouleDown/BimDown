@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useTouchText } from '../hooks/useTouchText.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
 import { getElementModule } from '../elements/registry.ts';
@@ -95,6 +96,7 @@ function usePlacementKeys(active: boolean, fixture = false) {
 
 export default function LibraryButton({ disciplineColor }: { disciplineColor: string }) {
   const { t, i18n } = useTranslation();
+  const tt = useTouchText();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const [open, setOpen] = useState(false);
@@ -267,7 +269,7 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
               </div>
             )}
           </div>
-          <div className="border-t border-border/60 px-3 py-1.5 text-[10px] text-muted-foreground">{t('library.hint')}</div>
+          <div className="border-t border-border/60 px-3 py-1.5 text-[10px] text-muted-foreground">{tt('library.hint')}</div>
         </div>,
         document.body,
       )}

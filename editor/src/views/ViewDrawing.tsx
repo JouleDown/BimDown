@@ -18,6 +18,8 @@ import { itemsBounds, paperMm } from '../export/drawing/plan.ts';
 import { drawingLang } from '../export/drawing/labels.ts';
 import type { DrawingLayer } from '../export/drawing/layers.ts';
 import { DrawingItemsSvg } from '../sheets/DrawingSvg.tsx';
+import { useTouchText } from '../hooks/useTouchText.ts';
+import { useTouchGesture } from '../hooks/useTouchGesture.ts';
 import { cn } from '../lib/utils';
 
 type Tool = 'select' | 'dimension' | 'text';
@@ -46,6 +48,7 @@ function withRow(layers: LayerData[], table: string, id: string, row: Record<str
 
 export default function ViewDrawing({ view }: { view: ViewRef }) {
   const { t, i18n } = useTranslation();
+  const tt = useTouchText();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const project = state.project!;
@@ -113,7 +116,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
 
   const updateLayers = (layers: LayerData[]) => dispatch({ type: 'UPDATE_VIEW_ANNOTATIONS', layers, persist: true });
 
-  const click = (e: React.PointerEvent) => {
+  const click = (e: { clientX: number; clientY: number }) => {
     if (state.readonly) return;
     const p = snap(toModel(e.clientX, e.clientY));
     const layers = project.viewAnnotations ?? [];
@@ -178,6 +181,22 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
     setCam({ zoom, x: px - (px - cam.x) * (zoom / cam.zoom), y: py - (py - cam.y) * (zoom / cam.zoom) });
   };
 
+  const touch = useTouchGesture({
+    press: () => (tool === 'select' ? 'pan' : 'point'),
+    tap: q => click({ clientX: q.x, clientY: q.y }),
+    aim: q => setCursor(snap(toModel(q.x, q.y))),
+    place: q => { setCursor(null); click({ clientX: q.x, clientY: q.y }); },
+    cancelAim: () => setCursor(null),
+    view: (dx, dy, k, mid) => {
+      const r = ref.current!.getBoundingClientRect();
+      const px = mid.x - r.left, py = mid.y - r.top;
+      setCam(c => {
+        const zoom = Math.max(0.5, Math.min(5000, c.zoom * k)), f = zoom / c.zoom;
+        return { zoom, x: px - (px - c.x - dx) * f, y: py - (py - c.y - dy) * f };
+      });
+    },
+  });
+
   const preview = (() => {
     if (tool !== 'dimension' || !cursor || pts.length === 0) return null;
     const a = pts[0], b = pts[1] ?? cursor;
@@ -189,7 +208,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1">
+      <div className="flex shrink-0 items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1 phone:flex-wrap">
         <label className="flex items-center gap-1 text-[10px] text-muted-foreground">
           {t('views.drawingScale')}
           <select className="h-6 rounded-md border border-border bg-[var(--bg-input)] px-1 text-[11px]" value={scale} data-testid="view-drawing-scale"
@@ -211,14 +230,16 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
           </div>
         )}
         <span className="ml-auto truncate text-[10px] text-muted-foreground">
-          {tool === 'dimension' ? t('views.addDimension') : tool === 'text' ? t('views.addText') : own.length ? t('views.drawingHint') : ''}
+          {tool === 'dimension' ? tt('views.addDimension') : tool === 'text' ? tt('views.addText') : own.length ? tt('views.drawingHint') : ''}
         </span>
       </div>
-      <div ref={ref} className={cn('relative min-h-0 flex-1 overflow-hidden bg-white', tool !== 'select' && 'cursor-crosshair')} data-testid="view-drawing"
+      <div ref={ref} className={cn('relative min-h-0 flex-1 touch-none overflow-hidden bg-white', tool !== 'select' && 'cursor-crosshair')} data-testid="view-drawing"
         data-cam={`${cam.zoom},${cam.x},${cam.y}`}
         onWheel={onWheel}
-        onPointerDown={e => { if (e.button !== 0) return; pan.current = { sx: e.clientX, sy: e.clientY, x: cam.x, y: cam.y, moved: false }; (e.currentTarget as Element).setPointerCapture(e.pointerId); }}
+        onPointerCancel={touch}
+        onPointerDown={e => { if (touch(e) || e.button !== 0) return; pan.current = { sx: e.clientX, sy: e.clientY, x: cam.x, y: cam.y, moved: false }; (e.currentTarget as Element).setPointerCapture(e.pointerId); }}
         onPointerMove={e => {
+          if (touch(e)) return;
           setCursor(snap(toModel(e.clientX, e.clientY)));
           const g = pan.current;
           if (!g) return;
@@ -226,7 +247,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
           if (Math.hypot(dx, dy) > 3) g.moved = true;
           if (g.moved && tool === 'select') setCam(c => ({ ...c, x: g.x + dx, y: g.y + dy }));
         }}
-        onPointerUp={e => { const g = pan.current; pan.current = null; if (g && !g.moved) click(e); }}>
+        onPointerUp={e => { if (touch(e)) return; const g = pan.current; pan.current = null; if (g && !g.moved) click(e); }}>
         <svg width="100%" height="100%" className="block select-none">
           <g transform={`translate(${cam.x},${cam.y}) scale(${cam.zoom},${-cam.zoom})`}>
             {drawing && <DrawingItemsSvg items={drawing.items} layers={drawing.layers} pm={pm} />}

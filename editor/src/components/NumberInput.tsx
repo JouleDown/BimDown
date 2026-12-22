@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { Input } from './ui/input';
 import { Tooltip, TooltipTrigger, TooltipContent } from './ui/tooltip';
 import { cn } from '../lib/utils';
@@ -69,6 +70,7 @@ export function NumberInput({ value, onChange: onLive, onCommit, allowEmpty, dis
   }, [onCommit, value, allowEmpty]);
   const onChange = useCallback((v: string) => { if (onCommit) commitValue(v); else onLive?.(v); }, [onCommit, commitValue, onLive]);
   const { t } = useTranslation();
+  const touch = useTouchInput();
   const ref = useRef<HTMLInputElement>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [pendingValue, setPendingValue] = useState<string | null>(null);
@@ -172,7 +174,7 @@ export function NumberInput({ value, onChange: onLive, onCommit, allowEmpty, dis
           />
         }
       />
-      <TooltipContent side="top">{t('input.scrollToAdjust')}</TooltipContent>
+      {!touch && <TooltipContent side="top">{t('input.scrollToAdjust')}</TooltipContent>}
     </Tooltip>
   );
 }

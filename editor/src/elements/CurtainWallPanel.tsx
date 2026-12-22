@@ -6,6 +6,7 @@
  */
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useTouchText } from '../hooks/useTouchText.ts';
 import { Plus, X } from 'lucide-react';
 import type { PropertyPanelProps } from './archetypes.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -35,6 +36,7 @@ type Cell = { col: number; row: number };
 
 export default function CurtainWallPanel({ element, editable }: PropertyPanelProps) {
   const { t } = useTranslation();
+  const tt = useTouchText();
   const dispatch = useEditorDispatch();
   const state = useEditorState();
   const [selected, setSelected] = useState<Cell[]>([]);
@@ -159,7 +161,7 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
           <line key={`u${j}`} x1={0} x2={W} y1={toY(y)} y2={toY(y)} stroke="#4b5563" strokeWidth={j === 0 || j === rows ? 1.5 : 1} pointerEvents="none" />
         ))}
       </svg>
-      <div className="mt-1 text-[10px] text-muted-foreground">{t('cw.pickCell')}</div>
+      <div className="mt-1 text-[10px] text-muted-foreground">{tt('cw.pickCell')}</div>
       <div className="mt-1 flex flex-wrap gap-1" data-testid="cw-kinds">
         {PANEL_KINDS.map(k => (
           <button key={k} type="button" disabled={!editable || cells.length === 0}

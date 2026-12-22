@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useTouchText } from '../hooks/useTouchText.ts';
 import type { Level, CsvRow, SystemDef } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { csvHeadersForTable } from '../model/tableRegistry.ts';
@@ -172,6 +173,7 @@ export default function LeftPanel({
   visibleLayers,
 }: LeftPanelProps) {
   const { t } = useTranslation();
+  const tt = useTouchText();
   const dispatch = useEditorDispatch();
   const editorState = useEditorState();
   const { activeDiscipline, selectedIds, readonly, project } = editorState;
@@ -246,7 +248,7 @@ export default function LeftPanel({
   })();
 
   return (
-    <div data-canvas-overlay="left" className="absolute left-3 top-16 bottom-[52px] z-30 flex w-52 flex-col gap-2 select-none">
+    <div data-canvas-overlay="left" className="absolute left-3 top-[var(--bars-top)] bottom-[var(--bars-bottom)] phone:top-3 phone:bottom-3 phone:z-50 z-30 flex w-52 phone:w-72 flex-col gap-2 select-none">
       {/* Floor Switcher */}
       <div data-tour="floors" className="glass-panel flex shrink-0 max-h-[40%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
         <div className="flex shrink-0 items-center justify-between px-4 pb-1.5 pt-2.5">
@@ -383,7 +385,7 @@ export default function LeftPanel({
           <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
             {mepSystems.length === 0 ? (
               <div className="px-2 py-3 text-center text-[10px] text-muted-foreground/70">
-                {t('panel.mepSystem.empty', 'No systems yet — click + to add one.')}
+                {tt('panel.mepSystem.empty')}
                 {!readonly && (
                   <button type="button" className="mt-1 block w-full cursor-pointer border-none bg-transparent p-0 text-[10px] text-[var(--color-accent)] hover:underline"
                     onClick={openPresets}>{t('panel.mepSystem.addPresets')}</button>

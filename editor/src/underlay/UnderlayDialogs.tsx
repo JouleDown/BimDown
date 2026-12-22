@@ -6,6 +6,7 @@ import { cn } from '../lib/utils';
 import { formatLength, getProjectUnits, getUnitSuffix, parseImperialLength } from '../utils/units.ts';
 import { useUnderlaySnapshot, useUnderlayStore } from './UnderlayContext.tsx';
 import type { UnderlayMode } from './store.ts';
+import { useTouchText } from '../hooks/useTouchText.ts';
 
 function hintKey(mode: UnderlayMode): string {
   switch (mode.kind) {
@@ -17,14 +18,14 @@ function hintKey(mode: UnderlayMode): string {
 
 /** Step prompt while an underlay interaction runs (same slot as DrawingHints). */
 export function UnderlayHint() {
-  const { t } = useTranslation();
+  const t = useTouchText();
   const { mode } = useUnderlaySnapshot();
   if (!mode) return null;
   return (
-    <div className="pointer-events-none absolute top-16 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-top-1 duration-200">
+    <div data-dock="text" className="pointer-events-none absolute top-16 left-1/2 z-20 -translate-x-1/2 animate-in fade-in slide-in-from-top-1 duration-200">
       <div className="glass-panel rounded-lg border border-border px-3 py-1.5 shadow-[var(--shadow-panel)]">
         <span className="select-none text-[11px] text-muted-foreground" data-testid="underlay-hint">
-          {t(hintKey(mode))} · {t('underlay.hint.esc')}
+          {t(hintKey(mode))}<span className="pointer-coarse:hidden"> · {t('underlay.hint.esc')}</span>
         </span>
       </div>
     </div>

@@ -149,12 +149,12 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
 
   return (
     <div data-testid="schedule-panel" data-canvas-overlay="bottom"
-      className="absolute inset-x-3 bottom-3 z-40 flex h-[44%] min-h-[220px] flex-col overflow-hidden glass-panel rounded-xl border border-border shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
+      className="absolute inset-x-3 bottom-3 compact:bottom-[80px] short:bottom-3 z-40 flex h-[44%] short:h-[calc(100%-1.5rem)] min-h-[220px] flex-col overflow-hidden glass-panel rounded-xl border border-border shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
       {/* Header: categories + actions */}
-      <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-2 py-1.5">
+      <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-2 py-1.5 max-md:flex-wrap">
         <Icon name="schedule" width={16} height={16} className="text-muted-foreground" />
         <span className="mr-1 text-[11px] font-semibold">{t('schedule.title')}</span>
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] max-md:order-1 max-md:basis-full">
           {SCHEDULES.map(c => (
             <button key={c.key}
               className={cn('h-6 shrink-0 rounded-md px-2 text-[11px] transition-colors',
@@ -164,7 +164,7 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <label className="flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
+        <label className="max-md:order-2 flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
           {t('schedule.groupBy')}
           <select className="h-6 rounded-md border border-input bg-transparent px-1 text-[11px] text-foreground"
             value={config.groupBy} onChange={e => setConfig({ groupBy: e.target.value })} data-testid="schedule-group">
@@ -173,12 +173,12 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
           </select>
         </label>
         {config.groupBy && (
-          <label className="flex shrink-0 cursor-pointer items-center gap-1 text-[10px] text-muted-foreground" title={t('schedule.itemizeHint')}>
+          <label className="max-md:order-2 flex shrink-0 cursor-pointer items-center gap-1 text-[10px] text-muted-foreground" title={t('schedule.itemizeHint')}>
             <input type="checkbox" checked={config.itemize} onChange={e => setConfig({ itemize: e.target.checked })} data-testid="schedule-itemize" />
             {t('schedule.itemize')}
           </label>
         )}
-        <div className="relative shrink-0">
+        <div className="relative shrink-0 max-md:order-2">
           <button className="h-6 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
             onClick={() => setShowColumns(v => !v)} data-testid="schedule-columns">{t('schedule.columnsBtn')}</button>
           {showColumns && (
@@ -193,9 +193,9 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
             </div>
           )}
         </div>
-        <button className="h-6 shrink-0 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={exportCsv} data-testid="schedule-csv">CSV</button>
-        <button className="h-6 shrink-0 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { void exportXlsx(); }} data-testid="schedule-xlsx">XLSX</button>
-        <button className="ml-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onClose} title={t('schedule.close')}>✕</button>
+        <button className="max-md:order-2 h-6 shrink-0 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={exportCsv} data-testid="schedule-csv">CSV</button>
+        <button className="max-md:order-2 h-6 shrink-0 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { void exportXlsx(); }} data-testid="schedule-xlsx">XLSX</button>
+        <button className="ml-1 max-md:ml-auto flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onClose} title={t('schedule.close')} data-testid="schedule-close">✕</button>
       </div>
 
       {/* Table */}

@@ -6,6 +6,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useTouchText } from '../hooks/useTouchText.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { commitTypedLength, getRouteSnapshot, isRouteTool, isRouting, setTypedLength, subscribeRoute, ORTHO_KEY, SLOPE_KEY } from './routeTool.ts';
 import { ARRAY_PIPE_KEY, SPACING_KEY, arrayLayout } from './arrayTool.ts';
@@ -13,6 +14,7 @@ import type { EditorAction, EditorState } from '../state/editorTypes.ts';
 
 export default function MepOverlay() {
   const { t } = useTranslation();
+  const tt = useTouchText();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const route = useSyncExternalStore(subscribeRoute, getRouteSnapshot, getRouteSnapshot);
@@ -73,8 +75,8 @@ export default function MepOverlay() {
     const cur = state.drawingState?.cursor;
     const n = pts.length === 1 && cur ? arrayLayout(pts[0].x, pts[0].y, cur.x, cur.y, parseFloat(da[SPACING_KEY] || '3') || 3) : null;
     return (
-      <div className="absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-array-hud">
-        <span className="text-muted-foreground">{t('mep.array.hint')}</span>
+      <div data-dock className="absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-array-hud">
+        <span className="text-muted-foreground">{tt('mep.array.hint')}</span>
         <label className="flex items-center gap-1 text-[10px] text-muted-foreground">{t('mep.array.spacing')}
           <input className="h-6 w-12 rounded border border-input bg-transparent px-1 text-right" value={da[SPACING_KEY] ?? '3'} onChange={e => set(SPACING_KEY, e.target.value)} />
         </label>
@@ -93,7 +95,7 @@ export default function MepOverlay() {
   const ortho = state.drawingAttrs[ORTHO_KEY] !== 'false';
   const toggleOrtho = () => dispatch({ type: 'SET_DRAWING_ATTRS', attrs: { ...state.drawingAttrs, [ORTHO_KEY]: ortho ? 'false' : 'true' } });
   return (
-    <div className="pointer-events-none absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-route-hud">
+    <div data-dock className="pointer-events-none absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-route-hud">
       <button type="button" data-testid="mep-ortho" aria-pressed={ortho} title={t('mep.route.orthoTip')} onClick={toggleOrtho}
         className={`pointer-events-auto cursor-pointer rounded border border-border px-1.5 py-[1px] text-[10px] font-semibold ${ortho ? 'bg-accent text-foreground' : 'bg-transparent text-muted-foreground'}`}>
         {ortho ? t('mep.route.ortho') : t('mep.route.free')}
@@ -102,8 +104,8 @@ export default function MepOverlay() {
       {pending && <span className="tabular-nums text-amber-600">{wanted > route.z ? t('mep.route.rise', { z: wanted.toFixed(2) }) : t('mep.route.drop', { z: wanted.toFixed(2) })}</span>}
       {target?.tableName === 'pipe' && slope !== 0 && <span className="tabular-nums text-muted-foreground">{t('mep.route.slope', { s: slope })}</span>}
       {routing
-        ? <span className="tabular-nums text-foreground">{route.typed ? t('mep.route.typed', { l: route.typed }) : t('mep.route.typeHint')}</span>
-        : <span className="text-muted-foreground">{t('mep.route.startHint')}</span>}
+        ? <span className="tabular-nums text-foreground pointer-coarse:hidden">{route.typed ? t('mep.route.typed', { l: route.typed }) : t('mep.route.typeHint')}</span>
+        : <span className="text-muted-foreground pointer-coarse:hidden">{t('mep.route.startHint')}</span>}
     </div>
   );
 }

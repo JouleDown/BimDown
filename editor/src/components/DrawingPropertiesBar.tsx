@@ -95,6 +95,7 @@ export default function DrawingPropertiesBar() {
 
   return (
     <div
+      data-dock
       className="absolute bottom-[80px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap glass-panel rounded-[10px] border border-border px-3 py-[5px] shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-1.5 duration-200"
       style={{ '--dp-color': disciplineColor } as React.CSSProperties}
     >
@@ -210,7 +211,7 @@ export default function DrawingPropertiesBar() {
       <Button
         variant="ghost"
         size="icon-xs"
-        className="size-[22px] text-muted-foreground"
+        className="size-[22px] text-muted-foreground pointer-coarse:hidden"
         onClick={() => {
           dispatch({ type: 'SET_TOOL', tool: 'select' });
           dispatch({ type: 'SET_DRAWING_TARGET', target: null });

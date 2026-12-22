@@ -24,7 +24,13 @@ import MepOverlay from '../mep/MepOverlay.tsx';
 import SelectionActions from './SelectionActions.tsx';
 import OnboardingTour from './OnboardingTour.tsx';
 import ModifyHost from './ModifyHost.tsx';
-import { useMediaQuery } from '../hooks/useMediaQuery.ts';
+import { useCompactLayout, usePhoneLayout, useShortLayout } from '../hooks/usePhoneLayout.ts';
+import { useTouchInput } from '../hooks/useTouchInput.ts';
+import { useKeyboardInset } from '../hooks/useKeyboardInset.ts';
+import { cn } from '../lib/utils';
+import { hasStarted } from '../tools/drawingControl.ts';
+import TouchDrawBar, { isPlacingTool } from './TouchDrawBar.tsx';
+import { UnderlayFileInput } from '../underlay/UnderlayFileInput.tsx';
 import SchedulePanel, { SCHEDULE_TOGGLE_EVENT } from './SchedulePanel.tsx';
 import WarningsPanel, { WARNINGS_TOGGLE_EVENT, useModelWarnings } from './WarningsPanel.tsx';
 import { setAnnotationUnits, setAnnotationScale } from '../annotation/geometry.ts';
@@ -49,8 +55,30 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
   const dispatch = useEditorDispatch();
   const ds = useDataSource();
 
-  const isMobile = useMediaQuery('(max-width: 768px)');
-  const [mobilePanel, setMobilePanel] = useState<'left' | 'right' | null>(null);
+  const phone = usePhoneLayout();
+  const short = useShortLayout();
+  const touch = useTouchInput();
+  const compact = useCompactLayout();
+  // Bars over the tool bar stack up instead of having their own places
+  const docked = compact || touch;
+  useKeyboardInset();
+  // Phone: the side panels are drawers. One closes when a tool starts or its selection is gone.
+  // Tablet: only the properties are, beside the canvas, and stay open or closed as left.
+  const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
+  const hasSelection = state.selectedIds.size > 0;
+  useEffect(() => { if (phone) setDrawer(null); }, [phone, state.activeTool]);
+  useEffect(() => { if (phone && !hasSelection) setDrawer(d => (d === 'right' ? null : d)); }, [phone, hasSelection]);
+
+  // Drawing by touch: buttons for what the keyboard does; the snap switches open from there
+  const placing = !state.readonly && isPlacingTool(state.activeTool);
+  const drawBar = touch && placing;
+  // A phone held sideways has no room to spare: the tool's options open on demand, the hint goes with the first point
+  const tight = short && drawBar;
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  useEffect(() => { setOptionsOpen(false); }, [state.activeTool, state.drawingTarget]);
+  const [snapOpen, setSnapOpen] = useState(false);
+  useEffect(() => { if (!placing) setSnapOpen(false); }, [placing]);
+  const snapping = !state.readonly && isSnapInteraction(state.activeTool, state.drawingState);
 
   // Schedule view: toggled from the top bar or by the host app (window event)
   const [showSchedule, setShowSchedule] = useState(false);
@@ -420,34 +448,24 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
     <UnderlayProvider>
     <div className="relative h-full w-full">
       <div className="relative h-full overflow-hidden">
-        {/* Mobile panel toggle buttons (under the view bar, which has the row below the header) */}
-        {isMobile && (
-          <div className="absolute left-3 top-28 z-40 flex flex-col gap-1">
-            <button
-              className="glass-panel flex size-9 items-center justify-center rounded-lg border border-[var(--panel-border)] text-[11px] text-muted-foreground shadow-sm hover:text-foreground"
-              onClick={() => setMobilePanel(p => p === 'left' ? null : 'left')}
-              title="Floors & Layers"
-            >
-              ☰
-            </button>
-            {state.selectedIds.size > 0 && (
-              <button
-                className="glass-panel flex size-9 items-center justify-center rounded-lg border border-[var(--panel-border)] text-[11px] text-muted-foreground shadow-sm hover:text-foreground"
-                onClick={() => setMobilePanel(p => p === 'right' ? null : 'right')}
-                title="Properties"
-              >
-                ⓘ
-              </button>
+        {/* Buttons that open the side panels as drawers */}
+        {compact && !drawer && (
+          <div className="absolute left-[var(--bars-left)] top-[var(--bars-top)] z-30 flex flex-col gap-1">
+            {phone && <DrawerButton label={t('panel.floorsLayers')} testId="open-floors" onClick={() => setDrawer('left')}>☰</DrawerButton>}
+            {hasSelection && <DrawerButton label={t('panel.properties')} testId="open-properties" onClick={() => setDrawer('right')}>ⓘ</DrawerButton>}
+          </div>
+        )}
+        {phone && drawer && (
+          <div className="absolute inset-0 z-[45] bg-black/30" onClick={() => setDrawer(null)} data-testid="drawer-backdrop">
+            {drawer === 'left' && (
+              <div className="absolute left-[calc(var(--spacing)*72+20px)] top-3">
+                <DrawerButton label={t('panel.close')} testId="close-drawer" onClick={() => setDrawer(null)}>✕</DrawerButton>
+              </div>
             )}
           </div>
         )}
 
-        {/* Mobile overlay backdrop */}
-        {isMobile && mobilePanel && (
-          <div className="absolute inset-0 z-30 bg-black/30" onClick={() => setMobilePanel(null)} />
-        )}
-
-        {(!isMobile || mobilePanel === 'left') && (
+        {(!phone || drawer === 'left') && (
           <LeftPanel
             levels={state.project?.levels ?? []}
             currentLevel={state.currentLevel}
@@ -473,26 +491,44 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
         {/* Elevation / section pane docked over the right of the canvas */}
         <ViewPane />
         {/* Hide the top discipline bar while the snap panel occupies the same slot. */}
-        {!(!state.readonly && isSnapInteraction(state.activeTool, state.drawingState)) && <TopBar warningCount={warnings.length} />}
+        {!(snapping && !docked) && <TopBar warningCount={warnings.length} />}
         {/* Selection actions dock under the view bar, away from the model, so
             they never cover the element next to the selection (a shift-click
             there used to hit Copy) */}
-        {selectionContent && !(!state.readonly && isSnapInteraction(state.activeTool, state.drawingState)) && (
-          <div data-testid="selection-bar" className="absolute left-1/2 top-[60px] z-30 -translate-x-1/2 max-md:top-[108px]">{selectionContent}</div>
+        {selectionContent && !snapping && (
+          <div data-testid="selection-bar" data-bar className={cn('absolute left-1/2 top-[60px] z-30 -translate-x-1/2',
+            'compact:top-[var(--bars-top)] compact:left-[calc(var(--bars-left)+52px)] compact:max-w-[calc(100%-var(--bars-left)-64px)] compact:translate-x-0 compact:overflow-x-auto compact:rounded-lg compact:[scrollbar-width:none]')}>{selectionContent}</div>
         )}
-        {!state.readonly && <DrawingPropertiesBar />}
-        {!state.readonly && <FloatingToolbar activeDiscipline={activeDiscipline} />}
-        <ViewToolbar
-          onZoomToFit={handleZoomToFit}
-          scale={state.viewMode === '2d' ? canvasScale : undefined}
-        />
-        {!state.readonly && <SnapSettingsPanel />}
-        {(!isMobile || mobilePanel === 'right') && (
+        <div className={docked ? 'dock' : 'contents'}>
+          {!(tight && hasStarted(state)) && <DrawingHints />}
+          <UnderlayHint />
+          <ModifyHost />
+          {!state.readonly && <MepOverlay />}
+          {!state.readonly && (!drawBar || snapOpen) && <SnapSettingsPanel />}
+          {!state.readonly && (!tight || optionsOpen) && <DrawingPropertiesBar />}
+          {drawBar && !short && <TouchDrawBar snapOpen={snapOpen} onToggleSnap={() => setSnapOpen(o => !o)} />}
+        </div>
+        <div className="contents short:absolute short:inset-x-3 short:bottom-[max(12px,calc(var(--keyboard,0px)+8px))] short:z-30 short:flex short:items-center short:gap-2">
+          {!drawBar && (
+            <ViewToolbar
+              onZoomToFit={handleZoomToFit}
+              scale={state.viewMode === '2d' ? canvasScale : undefined}
+            />
+          )}
+          {tight && (
+            <TouchDrawBar snapOpen={snapOpen} onToggleSnap={() => setSnapOpen(o => !o)}
+              optionsOpen={optionsOpen} onToggleOptions={state.drawingTarget ? () => setOptionsOpen(o => !o) : undefined} />
+          )}
+          {!state.readonly && <FloatingToolbar activeDiscipline={activeDiscipline} />}
+        </div>
+        {!state.readonly && <UnderlayFileInput />}
+        {(!compact || drawer === 'right') && (
           <RightPanel
             selectedData={selectedData}
             levels={state.project?.levels ?? []}
             offsetRight={paddingRight}
             readonly={state.readonly}
+            onClose={compact ? () => setDrawer(null) : undefined}
           />
         )}
         {showSchedule && <SchedulePanel onClose={() => setShowSchedule(false)} />}
@@ -502,15 +538,20 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
             <SheetsPanel onClose={() => setShowSheets(false)} />
           </Suspense>
         )}
-        <DrawingHints />
-        <ModifyHost />
-        <UnderlayHint />
         <CalibrateDialog />
-        {!state.readonly && <MepOverlay />}
         {/* The tour teaches editing tools: not for read-only / shared views */}
         {!state.readonly && <OnboardingTour />}
       </div>
     </div>
     </UnderlayProvider>
+  );
+}
+
+function DrawerButton({ label, testId, onClick, children }: { label: string; testId: string; onClick: () => void; children: string }) {
+  return (
+    <button type="button" title={label} aria-label={label} data-testid={testId} data-tour={testId} onClick={onClick}
+      className="glass-panel flex size-9 items-center justify-center rounded-lg border border-[var(--panel-border)] text-[14px] text-muted-foreground shadow-sm hover:text-foreground pointer-coarse:size-11">
+      {children}
+    </button>
   );
 }

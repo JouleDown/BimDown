@@ -86,6 +86,16 @@ export function placedPoints(s: DrawState): number {
   return s.drawingState?.points.length ?? 0;
 }
 
+/** Something is drawn or picked that Cancel can drop. */
+export function hasStarted(s: DrawState): boolean {
+  const m = s.drawingState?.modify;
+  if (s.activeTool === 'underlay') {
+    const mode = getActiveUnderlayStore()?.getSnapshot().mode;
+    return !!mode && (mode.kind === 'calibrate' ? mode.points.length > 0 : mode.kind === 'move' ? !!mode.base : !!mode.center);
+  }
+  return placedPoints(s) > 0 || !!m?.ref || !!m?.pickCenter || !!s.drawingState?.pick || !!s.drawingState?.stairSketch?.risers.length;
+}
+
 /** The key that finishes the drawing as it stands, or null when it can't be finished yet. */
 function finishKey(s: DrawState): 'Enter' | 'Escape' | null {
   const ds = s.drawingState;
@@ -135,6 +145,12 @@ function lastSegment(s: DrawState, id: string | undefined, at: Point): LineEleme
 
 /** Take back the last placed point (and the wall it made). False when there is none. */
 export function stepBack(s: DrawState, dispatch: Dispatch): boolean {
+  if (s.activeTool === 'underlay') {
+    const store = getActiveUnderlayStore();
+    const mode = store?.getSnapshot().mode;
+    if (mode && hasStarted(s)) store!.startMode(mode.kind, mode.id);
+    return true;
+  }
   const ds = s.drawingState;
   if (!ds || s.activeTool === 'draw_text' || s.activeTool === 'draw_region') return false;
   const set = (patch: Partial<DrawingState>) =>

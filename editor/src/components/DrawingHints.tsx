@@ -1,9 +1,9 @@
-import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorState } from '../state/EditorContext.tsx';
 import type { Tool } from '../state/editorTypes.ts';
 import { VERTICAL_MODE_KEY } from '../tools/drawLineTool.ts';
 import { isWallDrawTable, wallDrawOptions } from '../tools/wallDrawTool.ts';
 import { useModifyOptions } from '../tools/modifyOptions.ts';
+import { useTouchText } from '../hooks/useTouchText.ts';
 
 const HINT_KEYS: Partial<Record<Tool, string>> = {
   draw_line:    'hint.line',
@@ -44,7 +44,7 @@ const VARIANT_HINTS: Record<string, string> = {
 };
 
 export default function DrawingHints() {
-  const { t } = useTranslation();
+  const t = useTouchText();
   const { activeTool, drawingState } = useCoreEditorState();
   const { drawingAttrs, drawingTarget } = useEditorState();
 
@@ -99,7 +99,7 @@ export default function DrawingHints() {
               : t(hintKey);
 
   return (
-    <div className="absolute top-16 left-1/2 z-20 -translate-x-1/2 pointer-events-none animate-in fade-in slide-in-from-top-1 duration-200">
+    <div data-dock="text" className="absolute top-16 left-1/2 z-20 -translate-x-1/2 pointer-events-none animate-in fade-in slide-in-from-top-1 duration-200">
       <div className="glass-panel rounded-lg border border-border px-3 py-1.5 shadow-[var(--shadow-panel)]">
         <span className="text-[11px] text-muted-foreground select-none">{text}</span>
       </div>
