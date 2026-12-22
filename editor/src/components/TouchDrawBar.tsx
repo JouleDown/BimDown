@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Magnet, RotateCw, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -7,12 +7,12 @@ import type { ProjectUnit } from '../types.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { typedUnit } from '../utils/lengthText.ts';
 import { cn } from '../lib/utils';
-import { getRouteSnapshot, subscribeRoute } from '../mep/routeTool.ts';
+import { getRouteSnapshot, subscribeRoute, typedSegment } from '../mep/routeTool.ts';
 import { useUnderlaySnapshot } from '../underlay/UnderlayContext.tsx';
 import { rotatePlacement } from '../tools/placementRotate.ts';
 import { getElementModule } from '../elements/registry.ts';
 import {
-  canFinish, cancelDrawing, cleanTyped, finishDrawing, hasStarted, leaveTool, pressKey, stepBack, typedEntry, typeValue, type TypedEntry,
+  canFinish, cancelDrawing, finishDrawing, hasStarted, leaveTool, pressKey, stepBack, typedEntry, typeText, type TypedEntry,
 } from '../tools/drawingControl.ts';
 
 /** Tools that place or pick something by point (the rest only look and select). */
@@ -68,18 +68,21 @@ export default function TouchDrawBar({ snapOpen, onToggleSnap, optionsOpen = fal
 
 function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) {
   const { t } = useTranslation();
-  const [first, second] = entry.kind === 'rect' ? ['touch.width', 'touch.height'] : entry.kind === 'angle' ? ['touch.angle', ''] : ['touch.length', 'touch.angle'];
+  const [first, second] = entry.kind === 'rect' ? ['touch.width', 'touch.height'] : entry.kind === 'angle' ? ['touch.angle', ''] : entry.kind === 'offset' ? ['ΔX', 'ΔY'] : ['touch.length', 'touch.angle'];
   // A length alone gets its direction from a tap; with the second value nothing is missing
-  const complete = !!entry.length && (entry.kind === 'angle' || !!entry.angle);
+  const complete = !!entry.length && (entry.kind === 'angle' || !!entry.angle || entry.kind === 'segment' && !!typedSegment(entry.length).angle);
   // The unit sits inside the box: the bar has no room to spare on a phone
-  const unitOf = (name: TypedEntry['field'], value: string) => (name === 'length' ? entry.kind !== 'angle' : entry.kind === 'rect') ? typedUnit(value, unit) : '°';
+  const unitOf = (name: TypedEntry['field'], value: string) => (name === 'length' ? entry.kind !== 'angle' : entry.kind !== 'length')
+    ? (/[@<]/.test(value) ? '' : typedUnit(value, unit)) : '°';
+  const secondBox = useRef<HTMLInputElement>(null);
   const field = (name: TypedEntry['field'], label: string, value: string) => (
     <span className="relative flex">
     <input
       className="w-[80px] rounded-md border border-input bg-[var(--bg-input)] pl-1 pr-5 text-center tabular-nums text-foreground outline-none placeholder:text-[13px] focus:border-[var(--color-accent)]"
       inputMode="decimal" autoComplete="off" enterKeyHint="done" value={value} data-testid={`touch-${name}`}
       placeholder={label} aria-label={label}
-      onChange={e => typeValue(entry, name, cleanTyped(e.target.value, name))}
+      ref={name === 'angle' ? secondBox : undefined}
+      onChange={e => { if (typeText(entry, name, e.target.value)) secondBox.current?.focus(); }}
       onKeyDown={e => {
         if (e.key !== 'Enter') return;
         e.preventDefault();
@@ -93,8 +96,8 @@ function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) 
   );
   return (
     <>
-      {field('length', t(first), entry.length)}
-      {entry.angle !== undefined && field('angle', t(second), entry.angle)}
+      {field('length', t(first, first), entry.length)}
+      {entry.angle !== undefined && field('angle', t(second, second), entry.angle)}
       {complete && <BarButton label={t('touch.apply')} testId="touch-apply" primary onClick={() => pressKey('Enter')}><Check size={18} /></BarButton>}
     </>
   );

@@ -454,7 +454,7 @@
   "input.tooLarge": "At most {{max}}",
   "input.tooLongForWall": "The wall is only {{max}} long",
   "input.tooHighForWall": "Only {{max}} fits under the top of the wall",
-  "input.notSize": "Type a size up to 5 m, like 200, DN65 or 20cm",
+  "input.notSize": "Type a size, like 200, DN65, 20cm or 2-1/2\"",
   "input.readAs": "Read as {{typed}} = {{value}}",
 
   "draw.tooltip": "Draw {{name}}",

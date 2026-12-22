@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { DrawingState, EditorAction } from '../state/editorTypes.ts';
-import { canFinish, cleanTyped, hasStarted, stepBack, typedEntry } from './drawingControl.ts';
+import type { TypedInput } from '../state/editorTypes.ts';
+import { setDisplayUnit } from '../utils/displayUnit.ts';
+import { parseTypedLength, resolveTypedPoint, typedKey } from './typedInput.ts';
+import { segmentWith, typedSegment } from '../mep/routeTool.ts';
+import { canFinish, cleanTyped, hasStarted, stepBack, typedEntry, typeText } from './drawingControl.ts';
 
 type State = Parameters<typeof stepBack>[0];
 
@@ -70,9 +74,48 @@ describe('what the buttons offer', () => {
   });
 
   it('keeps what the tools can read of a typed value', () => {
-    expect(cleanTyped('3,5 m', 'length')).toBe('3.5');
+    expect(cleanTyped('3,5 m', 'length')).toBe('3,5m');
     expect(cleanTyped('-4', 'length')).toBe('4');
     expect(cleanTyped('-45', 'angle')).toBe('-45');
     expect(cleanTyped('5’-6”', 'length')).toBe(`5'-6"`);
+  });
+
+  it('reads units and thousands from the touch bar as from the keyboard', () => {
+    // As the bar hands it over: key by key into the tool's own typed value
+    const typed = (text: string) => [...cleanTyped(text, 'length')].reduce<TypedInput | undefined>((t, key) => typedKey({ key } as KeyboardEvent, t).typed, undefined)!.length;
+    const metres = (text: string) => parseTypedLength(typed(text), 'm');
+    setDisplayUnit('m');
+    expect(['200mm', '200 毫米', '20cm', '0.2 m', '1,2', '12,000', '3500'].map(metres)).toEqual([0.2, 0.2, 0.2, 0.2, 1.2, 12, 3.5]);
+    setDisplayUnit('mm');
+    expect(['12,000', '3.6', '4.0', '3600'].map(metres)).toEqual([12, 3.6, 4, 3.6]);
+    setDisplayUnit(null);
+    // A rectangle's second value is a length too; an angle has no unit
+    expect(cleanTyped('200mm', 'angle', 'rect')).toBe('200mm');
+    expect([cleanTyped('45°', 'angle'), cleanTyped('-12,5', 'length', 'angle')]).toEqual(['45', '-12,5']);
+  });
+
+  it('@ and < on the bar mean what they mean at the cursor, each number under the same unit rules', () => {
+    // The bar presses keys on the window; here they go straight into the typed value
+    const type = (raw: string, kind: 'length' | 'segment' = 'length') => {
+      let typed: TypedInput | undefined, run = '';
+      const g = globalThis as { window?: unknown; KeyboardEvent?: unknown };
+      const was = { window: g.window, KeyboardEvent: g.KeyboardEvent };
+      g.KeyboardEvent = class { key: string; constructor(_: string, o: { key: string }) { this.key = o.key; } };
+      g.window = { dispatchEvent: (e: KeyboardEvent) => {
+        if (kind === 'segment') run = segmentWith(run, e.key) ?? run;
+        else typed = typedKey(e, typed).typed;
+      } };
+      try { typeText({ kind, length: '', angle: kind === 'segment' ? undefined : '', field: 'length' }, 'length', raw); } finally { Object.assign(g, was); }
+      const t = kind === 'segment' ? typedSegment(run) : typed!;
+      const p = resolveTypedPoint({ x: 0, y: 0 }, { x: 1, y: 0 }, t, 'm')!;
+      return [p.x, p.y].map(v => +v.toFixed(6));
+    };
+    for (const kind of ['length', 'segment'] as const) {
+      setDisplayUnit('m');
+      expect(['@3,2', '＠3，2', '@-3,-2', '@200mm,3500', '5<90', '@5<90'].map(s => type(s, kind)), kind).toEqual([[3, 2], [3, 2], [-3, -2], [0.2, 3.5], [0, 5], [0, 5]]);
+      setDisplayUnit('mm');
+      expect(['@3000,2000', '@3.6,2.0', '12,000<90', '4.0<90'].map(s => type(s, kind)), kind).toEqual([[3, 2], [3.6, 2], [0, 12], [0, 4]]);
+      setDisplayUnit(null);
+    }
   });
 });

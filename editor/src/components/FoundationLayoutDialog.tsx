@@ -131,7 +131,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
     <div className="min-w-0" key={key} data-testid={`fdn-${key}`}>
       <Label className={LABEL}>{label} <span className="normal-case">({unit})</span></Label>
       <LengthInput unit={project} className={cn(CELL, 'text-right')} value={v[key] ?? ''} onCommit={val => set(key, val)} step={step} min={0}
-        limit={key === 'cap_thickness' ? lengthLimitOf('slab', 'thickness', project) : lengthLimitOf('foundation', key, project)} />
+        limit={key === 'cap_thickness' ? lengthLimitOf('slab', 'thickness', project) : lengthLimitOf('foundation', key, project, kind)} />
     </div>
   );
 

@@ -5,7 +5,7 @@ import type { DrawingState } from '../state/editorTypes.ts';
 import type { ProjectUnit } from '../types.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { showNotice } from '../state/modifyUi.ts';
-import { resolveTypedPoint, typedKey } from './typedInput.ts';
+import { plainKey, resolveTypedPoint, typedKey } from './typedInput.ts';
 
 const round = (v: number) => Math.round(v * 1e6) / 1e6;
 
@@ -40,7 +40,7 @@ export function typePoint(ctx: ToolContext, e: KeyboardEvent, place: (p: Point) 
 
 /** @ before the first point has nothing to measure from: say so. */
 export function needsPoint(e: KeyboardEvent): boolean {
-  if (e.key !== '@') return false;
+  if (plainKey(e.key) !== '@') return false;
   showNotice('notice.typedNeedsPoint');
   return true;
 }

@@ -8,9 +8,10 @@ import type { DrawingState, EditorAction, EditorState } from '../state/editorTyp
 import type { LineElement, Point, SpatialLineElement } from '../model/elements.ts';
 import { annotationToolState } from './annotationTools.ts';
 import { typesInto } from './typedInput.ts';
+import { plain } from '../utils/units.ts';
 import { isDrawingPolygon } from './drawPolygonTool.ts';
 import { isWallDrawTable, wallDrawOptions } from './wallDrawTool.ts';
-import { endRoute, getRouteSnapshot, isRouting } from '../mep/routeTool.ts';
+import { endRoute, getRouteSnapshot, isRouting, segmentWith, typedSegment } from '../mep/routeTool.ts';
 import { getActiveUnderlayStore } from '../underlay/UnderlayContext.tsx';
 
 type Dispatch = (a: EditorAction) => void;
@@ -24,7 +25,8 @@ export function pressKey(key: string): void {
 // ─── Typed length ───────────────────────────────────────────────────────────
 
 export interface TypedEntry {
-  kind: 'length' | 'rect' | 'angle';
+  /** `offset`: @ΔX,ΔY; `segment`: a pipe or duct run, whose one text holds both values (@3,2 or 5<45). */
+  kind: 'length' | 'rect' | 'angle' | 'offset' | 'segment';
   length: string;
   /** Second value: the angle, or a rectangle's height. Absent when the tool takes one value. */
   angle?: string;
@@ -32,7 +34,7 @@ export interface TypedEntry {
 }
 
 const entry = (kind: TypedEntry['kind'], typed: DrawingState['typed'], two = true): TypedEntry =>
-  ({ kind, length: typed?.length ?? '', angle: two ? typed?.angle ?? '' : undefined, field: typed?.field ?? 'length' });
+  ({ kind: typed?.relative ? 'offset' : kind, length: typed?.length ?? '', angle: two ? typed?.angle ?? '' : undefined, field: typed?.field ?? 'length' });
 
 /** The value the tool takes at this step (after its first point), or null. */
 export function typedEntry(s: DrawState): TypedEntry | null {
@@ -44,11 +46,11 @@ export function typedEntry(s: DrawState): TypedEntry | null {
   if (!ds) return null;
   if (s.activeTool === 'rotate') return ds.modify?.center && !ds.modify.pickCenter ? entry('angle', ds.typed, false) : null;
   if (s.activeTool === 'array') return ds.modify?.ref ? entry('length', ds.typed) : null;
-  if (ds.points.length === 0 || ds.typed?.relative) return null;
+  if (ds.points.length === 0) return null;
   if (s.activeTool === 'relocate' || isDrawingPolygon(s)) return entry('length', ds.typed);
   if (s.activeTool === 'draw_grid' || s.activeTool === 'draw_section') return entry('length', ds.typed);
   if (s.activeTool !== 'draw_line') return null;
-  if (isRouting(s)) return { kind: 'length', length: getRouteSnapshot().typed, field: 'length' };
+  if (isRouting(s)) return { kind: 'segment', length: getRouteSnapshot().typed, field: 'length' };
   if (!isWallDrawTable(s.drawingTarget?.tableName)) return entry('length', ds.typed);
   if (ds.arcEnd) return null;
   const { mode } = wallDrawOptions(s.drawingAttrs);
@@ -58,21 +60,53 @@ export function typedEntry(s: DrawState): TypedEntry | null {
 /** Something is typed: the next point is at that length, whatever the pointer says. */
 export function hasTyped(ds: DrawingState | null): boolean {
   const t = ds?.typed ?? getActiveUnderlayStore()?.getSnapshot().typed;
-  return !!(t && (t.length || t.angle)) || !!getRouteSnapshot().typed;
+  return !!(t && (t.length || t.angle || t.relative)) || !!getRouteSnapshot().typed;
 }
 
 /** The key goes on the value being typed at the cursor ("200m" + "m"): no shortcut may take it. */
 export function typesAtCursor(key: string, ds: DrawingState | null): boolean {
   const t = ds?.typed ?? getActiveUnderlayStore()?.getSnapshot().typed;
-  const cur = t ? t[t.field] : getRouteSnapshot().typed;
+  const run = typedSegment(getRouteSnapshot().typed);
+  const cur = t ? t[t.field] : run[run.field];
   return !!cur && typesInto(cur, key);
 }
 
-/** What a field of the entry accepts, as the tools read it. */
-export function cleanTyped(raw: string, field: TypedEntry['field']): string {
-  const v = raw.replace(/,/g, '.').replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/[^0-9.\-'"]/g, '');
-  // A length can't start with a sign (its direction comes from the point)
-  return field === 'length' ? v.replace(/^[-'"]+/, '') : v;
+/** What a field of the entry takes of a text: what the same keys would type at the cursor. */
+export function cleanTyped(raw: string, field: TypedEntry['field'], kind: TypedEntry['kind'] = 'length'): string {
+  const text = plain(raw).toLowerCase().replace(/毫米/g, 'mm').replace(/厘米/g, 'cm').replace(/米/g, 'm');
+  if (kind === 'segment') return [...text].reduce((typed, ch) => segmentWith(typed, ch) ?? typed, '');
+  const isLength = kind === 'rect' || kind === 'offset' || (kind === 'length' && field === 'length');
+  if (!isLength) return text.replace(/[^\d.,-]/g, '');
+  // A length can't start with a sign (its direction comes from the point), ΔX and ΔY can
+  return [...text.replace(kind === 'offset' ? /^[^\d.-]+/ : /^[^\d.]+/, '')].reduce((typed, ch) => (typesInto(typed, ch) ? typed + ch : typed), '');
+}
+
+/**
+ * What is typed or pasted into a field of the bar. @3,2 and 5<45 mean there
+ * what they mean at the cursor. True when the second field is next.
+ */
+export function typeText(cur: TypedEntry, field: TypedEntry['field'], raw: string): boolean {
+  const text = plain(raw);
+  if (cur.kind === 'segment' || cur.kind === 'angle' || cur.kind === 'rect' && !text.startsWith('@') || field === 'angle') {
+    typeValue(cur, field, cleanTyped(raw, field, cur.kind));
+    return false;
+  }
+  const offset = cur.kind === 'offset' || text.startsWith('@') && !text.includes('<');
+  const mark = offset ? ',' : '<';
+  const at = text.indexOf(mark);
+  if (offset && cur.kind !== 'offset') {
+    typeValue(cur, 'length', '');
+    if (cur.angle) typeValue({ ...cur, length: '' }, 'angle', '');
+    pressKey('@');
+  }
+  const now: TypedEntry = offset && cur.kind !== 'offset' ? { kind: 'offset', length: '', angle: '', field: 'length' } : cur;
+  const first = cleanTyped(at < 0 ? text : text.slice(0, at), 'length', now.kind);
+  typeValue(now, 'length', first);
+  if (at < 0) return false;
+  const rest = cleanTyped(text.slice(at + 1), 'angle', now.kind);
+  if (rest) typeValue({ ...now, length: first, field: 'length' }, 'angle', rest);
+  else pressKey('Tab');
+  return true;
 }
 
 /** Change a typed value to `next`, key by key. */

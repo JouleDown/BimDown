@@ -88,6 +88,26 @@ describe('typing at the cursor', () => {
     expect(value('5', lengthLimitOf('wall', 'distance', 'm'))).toEqual([0.005, undefined]);
     expect(value('8.5', lengthLimitOf('column', 'web', 'm'))).toEqual([0.0085, undefined]);
   });
+  it('goes by the decimal point typed, not by the number', () => {
+    setDisplayUnit('mm');
+    expect(['4.5', '4.0', '4,0', '4', '4,000'].map(s => parseTypedLength(s, 'm'))).toEqual([4.5, 4, 4, 0.004, 4]);
+    const offset = lengthLimitOf('wall', 'base_offset', 'm');
+    expect([value('4.0', offset), value('4', offset)]).toEqual([[4, 'input.readAs'], [0.004, undefined]]);
+    expect(value('12.0', lengthLimitOf('foundation', 'width', 'm'))).toEqual([12, 'input.readAs']);
+  });
+  it('small whole numbers: no thickness of metres, other sizes only where one is that big', () => {
+    setDisplayUnit('mm');
+    for (const table of ['wall', 'structure_wall', 'slab', 'roof', 'foundation']) expect([table, value('5', lengthLimitOf(table, 'thickness', 'm')), value('2', lengthLimitOf(table, 'thickness', 'm'))]).toEqual([table, 'input.tooSmall', 'input.tooSmall']);
+    expect(value('0.2', lengthLimitOf('wall', 'thickness', 'm'))).toEqual([0.2, 'input.readAs']);
+    expect([value('5', lengthLimitOf('structure_column', 'size_x', 'm')), value('5', lengthLimitOf('beam', 'size_x', 'm')), value('9', lengthLimitOf('stair', 'width', 'm'))]).toEqual(['input.tooSmall', 'input.tooSmall', 'input.tooSmall']);
+    expect([value('1', lengthLimitOf('column', 'size_x', 'm')), value('2', lengthLimitOf('stair', 'width', 'm'))]).toEqual([[1, 'input.readAs'], [2, 'input.readAs']]);
+    // Tube of 48.5 mm, web of 8.5 mm
+    expect([value('48.5', lengthLimitOf('column', 'size_x', 'm')), value('8.0', lengthLimitOf('beam', 'web', 'm'))]).toEqual([[0.0485, undefined], [0.008, undefined]]);
+    // The thickness of a pile is its depth
+    expect([value('15', lengthLimitOf('foundation', 'thickness', 'm', 'pile')), value('15000', lengthLimitOf('foundation', 'thickness', 'm', 'pile'))]).toEqual([[15, 'input.readAs'], [15, undefined]]);
+    setDisplayUnit('m');
+    expect([value('5'), value('2'), value('200')]).toEqual(['input.tooLarge', [2, undefined], [0.2, 'input.readAs']]);
+  });
   it('Enter does nothing on half a number', () => {
     expect(typedKey({ key: 'Enter' } as KeyboardEvent, { length: '1.2.3', angle: '45', field: 'length' }).commit).toBe(false);
   });

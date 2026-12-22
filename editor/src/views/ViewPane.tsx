@@ -89,7 +89,7 @@ export default function ViewPane() {
               {t('views.depth')}
               <LengthInput
                 key={section.id} unit={unit} allowEmpty min={0} step={0.5 * unitsPerMetreOf(unit)}
-                limit={{ positive: true, min: 0.001 * unitsPerMetreOf(unit) }}
+                limit={{ positive: true, min: 0.001 * unitsPerMetreOf(unit), pointBelow: 100 }}
                 className="h-6 w-14 rounded-md border border-transparent bg-transparent px-1 text-right text-[11px] tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)]"
                 value={section.depth === undefined ? '' : String(section.depth)}
                 placeholder="∞" testId="section-depth"

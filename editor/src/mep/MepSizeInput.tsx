@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
 import type { ProjectUnit } from '../types.ts';
-import { formatMepSize, parseSizeText, sizeDisplayUnit, sizeFromDisplay, sizeOptions, sizeToDisplay, toMetres, type SizeKey } from './sizes.ts';
+import { formatMepSize, readSize, sizeDisplayUnit, sizeFromDisplay, sizeOptions, sizeToDisplay, toMetres, type SizeKey } from './sizes.ts';
 import { cn } from '../lib/utils.ts';
 
 /** MEP line tables whose size_x / size_y use this field. */
@@ -59,14 +59,15 @@ function SizeInput({ table, sizeKey, attrs, value, onChange, unit, className, pl
   const [refused, setRefused] = useState(false);
   const { draft, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, (text, how) => {
     if (text.trim() === shown || text.trim() === '') return true;
-    const d = parseSizeText(text, unit);
-    if (d === null) {
+    const read = readSize(text, unit, table);
+    if ('error' in read) {
       setRefused(how === 'enter');
-      showNotice('input.notSize');
+      showNotice(read.error, { min: read.limit, max: read.limit });
       return false;
     }
+    if (read.note) showNotice('input.readAs', read.note);
     setRefused(false);
-    const v = String(sizeFromDisplay(d, unit));
+    const v = String(sizeFromDisplay(read.value, unit));
     if (v !== value) onChange(v);
     return true;
   });

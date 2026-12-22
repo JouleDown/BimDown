@@ -5,7 +5,7 @@
  * terminal array, the spacing and the "with pipe" option.
  */
 import { showNotice } from '../state/modifyUi.ts';
-import { typesInto } from '../tools/typedInput.ts';
+import { plainKey } from '../tools/typedInput.ts';
 import { lengthLimitOf, typedUnit } from '../utils/lengthText.ts';
 import { isTyping } from '../utils/typing.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
@@ -14,13 +14,9 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTouchText } from '../hooks/useTouchText.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
-import { commitTyped, getRouteSnapshot, isRouteTool, isRouting, setTypedLength, subscribeRoute, ORTHO_KEY, SLOPE_KEY } from './routeTool.ts';
+import { commitTyped, getRouteSnapshot, isRouteTool, isRouting, segmentWith, setTypedLength, typedSegment, subscribeRoute, ORTHO_KEY, SLOPE_KEY } from './routeTool.ts';
 import { ARRAY_PIPE_KEY, SPACING_KEY, arrayLayout } from './arrayTool.ts';
 import type { EditorAction, EditorState } from '../state/editorTypes.ts';
-
-/** Between the two values of @3,2 and 5<45. */
-const SEPARATORS = /[@,，<]/;
-const refuse = (key: string) => showNotice('notice.typedKey', { key });
 
 export default function MepOverlay() {
   const { t } = useTranslation();
@@ -50,9 +46,9 @@ export default function MepOverlay() {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const typed = getRouteSnapshot().typed;
-      if (typed ? typesInto(typed.split(/[@,，<]/).pop() ?? '', e.key) || SEPARATORS.test(e.key) : /^[0-9.@]$/.test(e.key)) {
-        if (e.key === '@' && typed || e.key !== '@' && SEPARATORS.test(e.key) && SEPARATORS.test(typed.slice(1))) refuse(e.key);
-        else setTypedLength(typed + e.key);
+      const next = segmentWith(typed, plainKey(e.key));
+      if (next !== null) {
+        setTypedLength(next);
       } else if (e.key === 'Backspace' && typed) {
         setTypedLength(typed.slice(0, -1));
       } else if (e.key === 'Enter' && typed) {
@@ -60,8 +56,8 @@ export default function MepOverlay() {
         else showNotice('notice.typedUnread', { text: typed });
       } else if (e.key === 'Escape' && typed) {
         setTypedLength('');
-      } else if (typed && e.key.length === 1 && e.key !== ' ' && e.key !== '?') {
-        refuse(e.key);
+      } else if (typed && e.key.length === 1 && !/[\p{L} ?]/u.test(e.key)) {
+        showNotice('notice.typedKey', { key: e.key });
       } else {
         return;
       }
@@ -115,7 +111,7 @@ export default function MepOverlay() {
       {pending && <span className="tabular-nums text-amber-600">{wanted > route.z ? t('mep.route.rise', { z: formatElevation(wanted, unit) }) : t('mep.route.drop', { z: formatElevation(wanted, unit) })}</span>}
       {target?.tableName === 'pipe' && slope !== 0 && <span className="tabular-nums text-muted-foreground">{t('mep.route.slope', { s: slope })}</span>}
       {routing
-        ? <span className="tabular-nums text-foreground pointer-coarse:hidden">{route.typed ? t('mep.route.typed', { l: `${route.typed} ${typedUnit(route.typed, unit)}`.trim() }) : t('mep.route.typeHint')}</span>
+        ? <span className="tabular-nums text-foreground pointer-coarse:hidden">{route.typed ? t('mep.route.typed', { l: typedSegment(route.typed).field === 'angle' || route.typed.startsWith('@') ? route.typed : `${route.typed} ${typedUnit(route.typed, unit)}`.trim() }) : t('mep.route.typeHint')}</span>
         : <span className="text-muted-foreground pointer-coarse:hidden">{t('mep.route.startHint')}</span>}
     </div>
   );

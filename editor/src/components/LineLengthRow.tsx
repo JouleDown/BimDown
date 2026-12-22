@@ -40,7 +40,7 @@ export default function LineLengthRow({ id, editable, inputClass }: { id: string
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
           {canEdit ? (
             <>
-              <LengthInput unit={unit} className={inputClass} value={String(Number(len.toFixed(6)))} onCommit={onCommit} step={0.01} min={0.01} limit={{ min: 0.001 * unitsPerMetreOf(unit), positive: true }} />
+              <LengthInput unit={unit} className={inputClass} value={String(Number(len.toFixed(6)))} onCommit={onCommit} step={0.01} min={0.01} limit={{ min: 0.001 * unitsPerMetreOf(unit), positive: true, pointBelow: 100 }} />
               <span className="w-4 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{shownUnitLabel(unit)}</span>
             </>
           ) : (

@@ -36,7 +36,7 @@ import { reservedIds } from './reservedIds.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import type { SnapResult } from '../utils/snap.ts';
 import { drawSnap } from '../tools/drawSnap.ts';
-import { complete, resolveTypedPoint } from '../tools/typedInput.ts';
+import { complete, resolveTypedPoint, typesInto } from '../tools/typedInput.ts';
 import type { TypedInput } from '../state/editorTypes.ts';
 import type { ProjectUnit } from '../types.ts';
 import { getProjectUnits } from '../utils/units.ts';
@@ -786,6 +786,15 @@ export function typedSegment(text: string): TypedInput {
   return text.startsWith('@') && polar.length === 1
     ? { length: offset[0], angle: offset.slice(1).join(','), field: offset.length > 1 ? 'angle' : 'length', relative: true }
     : { length: polar[0].replace(/^@/, ''), angle: polar.slice(1).join('<'), field: polar.length > 1 ? 'angle' : 'length' };
+}
+
+/** The typed segment with one more key; null when the key means nothing there. */
+export function segmentWith(text: string, key: string): string | null {
+  if (!text) return /^[0-9.@]$/.test(key) ? key : null;
+  const t = typedSegment(text);
+  const second = t.field === 'angle';
+  const ok = key === '<' ? !second : t.relative && !second && key === ',' || typesInto(t[t.field], key);
+  return ok ? text + key : null;
 }
 
 /** Where the typed segment ends; null while it can't be read. */

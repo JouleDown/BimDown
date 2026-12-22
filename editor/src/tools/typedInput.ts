@@ -9,7 +9,7 @@
 import type { TypedInput } from '../state/editorTypes.ts';
 import type { Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
-import { readNumber } from '../utils/units.ts';
+import { plain, readNumber } from '../utils/units.ts';
 import { readTypedLength } from '../utils/lengthText.ts';
 import { showNotice } from '../state/modifyUi.ts';
 
@@ -22,6 +22,9 @@ const WITH_UNIT = /^-?[\d.,]*\d[.,]?(m|mm|c|cm|f|ft|i|in)$/i;
 
 /** `key` goes on the value typed so far (`cur`): a digit, a mark, or a letter of a unit. */
 export const typesInto = (cur: string, key: string): boolean => NUMBER_CHAR.test(key) || (key.length === 1 && WITH_UNIT.test(cur + key));
+
+/** The key as a plain character: full-width ones from Chinese input too. */
+export const plainKey = (key: string): string => (key.length === 1 && key !== ' ' ? plain(key) || key : key);
 
 export interface TypedKeyResult {
   /** The key was consumed. */
@@ -38,22 +41,23 @@ export type TypedTakes = 'point' | 'offset' | 'number';
 export function typedKey(e: KeyboardEvent, typed: TypedInput | undefined, takes: TypedTakes = 'point'): TypedKeyResult {
   if (e.ctrlKey || e.metaKey || e.altKey) return { handled: false, typed };
   const refuse = (key = 'notice.typedKey') => { showNotice(key, { key: e.key }); return { handled: true, typed }; };
-  if (e.key === '@') {
+  const key = plainKey(e.key);
+  if (key === '@') {
     if (typed) return refuse();
     if (takes === 'number') return refuse('notice.typedOneNumber');
     return { handled: true, typed: { length: '', angle: '', field: 'length', relative: true } };
   }
-  if (typed?.relative && (e.key === ',' || e.key === '，')) {
+  if (typed?.relative && key === ',') {
     if (typed.field === 'angle') return refuse();
     return { handled: true, typed: { ...typed, field: 'angle' } };
   }
-  if (typed && e.key === '<') {
+  if (typed && key === '<') {
     if (takes !== 'point' || typed.field === 'angle') return refuse();
     return { handled: true, typed: { length: typed.length, angle: '', field: 'angle' } };
   }
   const cur = typed ?? { length: '', angle: '', field: 'length' as const };
-  if (typed ? typesInto(cur[cur.field], e.key) : START_CHAR.test(e.key)) {
-    const v = cur[cur.field] + e.key;
+  if (typed ? typesInto(cur[cur.field], key) : START_CHAR.test(key)) {
+    const v = cur[cur.field] + key;
     return { handled: true, typed: { ...cur, [cur.field]: v } };
   }
   if (e.key === 'Tab') {

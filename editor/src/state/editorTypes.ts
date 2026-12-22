@@ -80,7 +80,9 @@ export interface EditorState {
   lastMutation: { version: number; keys: string[] } | null;
   /** Recent mutations of this document, oldest first (autosave reads every one it
    *  hasn't saved yet: several mutations can land before it runs). */
-  mutationLog?: { version: number; keys: string[] }[];
+  mutationLog?: { seq: number; keys: string[] }[];
+  /** The newest entry's `seq`; never starts again. */
+  mutationSeq?: number;
 
   /** Elevation / section pane, 3D section box, plan view range (views/viewsReducer.ts). */
   views: ViewsState;
