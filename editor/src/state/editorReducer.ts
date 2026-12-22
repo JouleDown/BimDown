@@ -13,8 +13,9 @@ import { collectMepBranch, isMepLineTable } from '../model/mepTopology.ts';
 import { bondEndpoints } from '../model/bondEndpoints.ts';
 import { externalNodeRefs } from '../mep/externalRefs.ts';
 import { parsePortRef } from '../utils/portRef.ts';
-import { serializeToGeoJson, groupByLayer, cleanNumber } from '../model/serialize.ts';
-import type { EditCommand, LevelSnapshot } from '../model/history.ts';
+import { serializeToGeoJson, cleanNumber } from '../model/serialize.ts';
+import { currentFloor } from './liveProject.ts';
+import type { EditCommand, LevelSnapshot, UnderlayEdit } from '../model/history.ts';
 import { parseLayer } from '../model/parse.ts';
 import type { LayerData } from '../types.ts';
 import { getElementModule } from '../elements/registry.ts';
@@ -253,7 +254,7 @@ function cleanupOrphanMepNodes(
 const MUTATION_ACTIONS: Set<string> = new Set([
   'CREATE_ELEMENT', 'CREATE_ELEMENTS', 'DELETE_ELEMENTS', 'MOVE_ELEMENTS', 'RESIZE_ELEMENT',
   'UPDATE_ATTRS', 'UPDATE_ATTRS_MANY', 'COMMIT_PREVIEW', 'DUPLICATE_ELEMENTS', 'APPLY_PATCH',
-  'UNDO', 'REDO', 'ADD_LEVEL', 'REMOVE_LEVEL', 'RENAME_LEVEL',
+  'UNDO', 'REDO', 'RECORD_UNDERLAY_EDIT', 'ADD_LEVEL', 'REMOVE_LEVEL', 'RENAME_LEVEL',
   'UPDATE_TYPES', 'SET_ELEMENT_TYPE',
   'DUPLICATE_LEVEL', 'COPY_TO_LEVELS', 'APPLY_LEVEL_EDITS', 'START_GROUP_EDIT', 'FINISH_GROUP_EDIT', 'CANCEL_GROUP_EDIT',
 ]);
@@ -1384,11 +1385,27 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       };
     }
 
+    case 'RECORD_UNDERLAY_EDIT': {
+      const { edit, mergeKey } = action;
+      const top = state.history.undoStack.at(-1);
+      const merged = mergeKey && top?.underlay && top.mergeKey === mergeKey ? top.underlay : null;
+      const history = merged ? { ...state.history, undoStack: state.history.undoStack.slice(0, -1) } : state.history;
+      const underlay = merged ? { before: merged.before, after: edit.after } : edit;
+      return { ...state, history: pushCommand(history, { ...createCommand('Edit underlay', new Map(), new Map()), underlay, mergeKey }) };
+    }
+
     case 'UNDO': {
       if (state.history.undoStack.length === 0) return state;
       const cmd = state.history.undoStack[state.history.undoStack.length - 1];
       if (cmd.level) return undoLevelCommand(state, cmd);
       if (cmd.multi) return undoMulti(state, cmd, openLevel);
+      if (cmd.underlay) {
+        return {
+          ...state,
+          history: { undoStack: state.history.undoStack.slice(0, -1), redoStack: [...state.history.redoStack, cmd] },
+          underlayReplay: queueUnderlayReplay(state, { before: cmd.underlay.after, after: cmd.underlay.before }),
+        };
+      }
       if (!state.document) return state;
       const result = applyUndo(state.history, state.document.elements);
       if (!result) return state;
@@ -1410,6 +1427,13 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const cmd = state.history.redoStack[state.history.redoStack.length - 1];
       if (cmd.level) return redoLevelCommand(state, cmd);
       if (cmd.multi) return redoMulti(state, cmd, openLevel);
+      if (cmd.underlay) {
+        return {
+          ...state,
+          history: { undoStack: [...state.history.undoStack, cmd], redoStack: state.history.redoStack.slice(0, -1) },
+          underlayReplay: queueUnderlayReplay(state, cmd.underlay),
+        };
+      }
       if (!state.document) return state;
       const result = applyRedo(state.history, state.document.elements);
       if (!result) return state;
@@ -1677,20 +1701,6 @@ function expandGroupSelection(state: EditorState, ids: string[]): string[] {
 
 // ─── Level commands (undoable add / remove / rename) ─────────────────────────
 
-/** The level's content as a FloorData; for the open level, from the live document. */
-function currentFloor(state: EditorState, levelId: string): import('../types.ts').FloorData | null {
-  const floor = state.project?.floors.get(levelId) ?? null;
-  const doc = state.document;
-  if (!doc || doc.levelId !== levelId) return floor;
-  const levelName = state.project?.levels.find(l => l.id === levelId)?.name || levelId;
-  const layers: LayerData[] = [];
-  for (const [key, els] of groupByLayer([...doc.elements.values()].filter(e => e.tableName !== 'grid'))) {
-    const [discipline, tableName] = key.split('/');
-    layers.push({ tableName, discipline, geojsonContent: serializeToGeoJson(els), csvRows: new Map(els.map(e => [e.id, e.attrs])) });
-  }
-  return { levelId, levelName, layers };
-}
-
 /** Put the project's levels (and the affected floor) into `snap`'s shape. */
 function applyLevelSnapshot(state: EditorState, snap: LevelSnapshot): EditorState {
   if (!state.project) return state;
@@ -1746,6 +1756,12 @@ function redoLevelCommand(state: EditorState, cmd: EditCommand): EditorState {
     ...next,
     history: { undoStack: [...state.history.undoStack, undoCmd], redoStack: state.history.redoStack.slice(0, -1) },
   };
+}
+
+/** Several undos can land before the store reads them: queue, don't overwrite. */
+function queueUnderlayReplay(state: EditorState, edit: UnderlayEdit): EditorState['underlayReplay'] {
+  const seq = (state.underlayReplay?.seq ?? 0) + 1;
+  return { seq, edits: [...(state.underlayReplay?.edits ?? []).slice(-99), { ...edit, seq }] };
 }
 
 /** A module's `autoFillOnPlace` defaults for the next placement of `tableName`. */

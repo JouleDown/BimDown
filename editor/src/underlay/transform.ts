@@ -3,7 +3,7 @@ import type { Underlay } from './types.ts';
 
 export interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
 
-type Placement = Pick<Underlay, 'x' | 'y' | 'rotation' | 'scale'>;
+export type Placement = Pick<Underlay, 'x' | 'y' | 'rotation' | 'scale'>;
 
 const RAD = Math.PI / 180;
 

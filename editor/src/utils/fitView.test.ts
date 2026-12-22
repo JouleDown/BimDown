@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitTransform, insetsFromRects, keepInPlace, shouldAutoFit, type Box, type Size } from './fitView.ts';
+import { fitTransform, insetsFromRects, keepInPlace, shouldAutoFit, unionBox, type Box, type Size } from './fitView.ts';
 import type { ViewTransform } from '../state/editorTypes.ts';
 
 /** Screen position (container px) of an SVG point: viewBox `meet` mapping, then the canvas transform. */
@@ -95,5 +95,22 @@ describe('insetsFromRects', () => {
       { side: 'left', rect: rect(0, 0, 0, 0) }, // hidden
     ]);
     expect(insets).toEqual({ left: 220, right: 372, top: 54, bottom: 68 });
+  });
+});
+
+describe('fitting underlays', () => {
+  it('shows a site plan far larger than the model it was opened over', () => {
+    const viewBox: Box = { x: -15, y: -15, w: 30, h: 30 };
+    const site: Box = { x: 0, y: -9000, w: 12000, h: 9000 };
+    const size: Size = { w: 1440, h: 900 };
+    const { scale } = fitTransform(unionBox(viewBox, site)!, viewBox, size);
+    expect(site.w * scale * (size.h / viewBox.h)).toBeLessThan(size.w);
+  });
+
+  it('unions boxes, either of which may be missing', () => {
+    const a: Box = { x: 0, y: 0, w: 2, h: 2 };
+    expect(unionBox(a, { x: -1, y: 1, w: 1, h: 4 })).toEqual({ x: -1, y: 0, w: 3, h: 5 });
+    expect(unionBox(null, a)).toBe(a);
+    expect(unionBox(null, null)).toBeNull();
   });
 });
