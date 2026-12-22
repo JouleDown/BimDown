@@ -1,3 +1,4 @@
+import { levelLabel } from '../model/displayNames.ts';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -140,7 +141,7 @@ export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWa
   useEffect(() => { setMarkersOn(true); return () => setMarkersOn(false); }, []);
   const levelName = (id: string) => {
     const l = state.project?.levels.find(x => x.id === id);
-    return l ? (l.name || l.number || l.id) : id;
+    return l ? levelLabel(t, l) : id;
   };
   const groups = useMemo(() => {
     const m = new Map<WarningKind, ModelWarning[]>();

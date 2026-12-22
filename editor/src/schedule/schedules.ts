@@ -4,6 +4,7 @@
  * Schedule view: rows across all levels, sorting, grouping with subtotals,
  * totals, CSV text.
  */
+import { levelNameIn } from '../model/displayNames.ts';
 import type { GeometryContext } from '../elements/archetypes.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
@@ -21,7 +22,7 @@ import { drawingLabel, drawingLang, type DrawingLang } from '../export/drawing/l
 import { typeOfElement, type TypeCatalog } from '../model/types/catalog.ts';
 import { foundationKind } from '../elements/foundation.tsx';
 import { curtainDoors, curtainGrid } from '../elements/curtainWallLayout.ts';
-import { unitsPerMetreOf } from '../utils/units.ts';
+import { convertLength, unitsPerMetreOf } from '../utils/units.ts';
 import { globalLinesOnLevel } from '../model/globalHosts.ts';
 
 export type ColumnKind = 'text' | 'length' | 'area' | 'volume' | 'count' | 'weight';
@@ -207,7 +208,7 @@ function rowValues(el: CanonicalElement, level: Level, q: ElementQuantities, uni
   return {
     number: a.number ?? '',
     name: a.name ?? '',
-    level: level.name || level.id,
+    level: levelNameIn(level, lang),
     category: displayName(el.tableName),
     material: materialLabel(a.material, lang),
     host_id: a.host_id ?? el.hostId ?? '',
@@ -448,6 +449,22 @@ export function columnDigits(c: Pick<ScheduleColumn, 'digits'>, unit: ProjectUni
   return typeof c.digits === 'number' ? c.digits : c.digits?.[unit];
 }
 
+/** A cell converted from the project's unit to another. */
+export function cellInUnit<T extends string | number | undefined>(v: T, kind: ColumnKind, from: ProjectUnit, to: ProjectUnit): T {
+  const power = kind === 'length' ? 1 : kind === 'area' ? 2 : kind === 'volume' ? 3 : 0;
+  const u = power > 1 ? quotedUnit(to) : to;
+  return (typeof v === 'number' && power && from !== u ? v * convertLength(1, from, u) ** power : v) as T;
+}
+
+/** Areas and volumes are quoted in m², m³ or ft², ft³ also where lengths are in mm or in. */
+const quotedUnit = (u: ProjectUnit): ProjectUnit => (u === 'mm' ? 'm' : u === 'in' ? 'ft' : u);
+
+/** Schedule rows with their measures converted from the project's unit to another. */
+export function rowsInUnit(rows: ScheduleRow[], cat: Pick<ScheduleCategory, 'columns'>, from: ProjectUnit, to: ProjectUnit): ScheduleRow[] {
+  if (from === to && quotedUnit(to) === to) return rows;
+  return rows.map(r => ({ ...r, values: { ...r.values, ...Object.fromEntries(cat.columns.map(c => [c.key, cellInUnit(r.values[c.key], c.kind, from, to)])) } }));
+}
+
 /** Cell text in project units (`digits` overrides the kind's decimals). */
 export function formatCell(v: string | number | undefined, kind: ColumnKind, unit: ProjectUnit, digits?: number): string {
   if (v === undefined || v === '') return '';
@@ -456,8 +473,8 @@ export function formatCell(v: string | number | undefined, kind: ColumnKind, uni
   switch (kind) {
     case 'count': return String(v);
     case 'length': return v.toFixed(unit === 'mm' ? 0 : unit === 'm' ? 3 : 2);
-    case 'area': return v.toFixed(unit === 'mm' ? 0 : 2);
-    case 'volume': return v.toFixed(unit === 'mm' ? 0 : 3);
+    case 'area': return v.toFixed(2);
+    case 'volume': return v.toFixed(3);
     case 'weight': return v.toFixed(1);
     default: return String(v);
   }
@@ -465,8 +482,8 @@ export function formatCell(v: string | number | undefined, kind: ColumnKind, uni
 
 export function unitSuffix(kind: ColumnKind, unit: ProjectUnit): string {
   if (kind === 'length') return unit;
-  if (kind === 'area') return `${unit}²`;
-  if (kind === 'volume') return `${unit}³`;
+  if (kind === 'area') return `${quotedUnit(unit)}²`;
+  if (kind === 'volume') return `${quotedUnit(unit)}³`;
   if (kind === 'weight') return 'kg';
   return '';
 }

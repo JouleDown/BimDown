@@ -1,3 +1,4 @@
+import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch, unsavedMutationKeys } from '../state/EditorContext.tsx';
@@ -133,6 +134,8 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
   // Dimension text / annotation sizes follow the project's units and the
   // plan's view scale (they are paper sizes)
   const projectUnit = getProjectUnits(state);
+  // Everything below reads the display unit while rendering
+  useDisplayUnit(projectUnit);
   setAnnotationUnits(projectUnit);
   setAnnotationScale(state.views.planScale);
 

@@ -1,3 +1,4 @@
+import { keyText } from '../utils/keyText.ts';
 import { useEffect, useRef, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DocumentState } from '../model/document.ts';
@@ -58,7 +59,7 @@ function Item({
       onClick={onClick}
     >
       <span className="flex-1">{label}</span>
-      {shortcut && <span className="text-[10px] text-muted-foreground">{shortcut}</span>}
+      {shortcut && <span className="text-[10px] text-muted-foreground pointer-coarse:hidden">{shortcut}</span>}
     </button>
   );
 }
@@ -112,7 +113,7 @@ export default function CanvasContextMenu({
   };
   const pasteItems = !readonly && (
     <>
-      <Item label={t('ctx.paste')} shortcut={'\u2318V'} onClick={paste('cursor')} />
+      <Item label={t('ctx.paste')} shortcut={keyText('⌘V')} onClick={paste('cursor')} />
       <Heading label={t('ctx.pasteAligned')} />
       <Item label={t('ctx.pasteSamePlace')} onClick={paste('same')} />
       <Item label={t('ctx.pasteCurrentLevel')} onClick={paste('current')} />
@@ -125,7 +126,7 @@ export default function CanvasContextMenu({
       <Sep />
       <Heading label={t('selectionSet.title')} />
       {sets.map(set => (
-        <Item key={set.name} label={set.name} shortcut={String(set.ids.length)} onClick={act(() => {
+        <Item key={set.name} label={`${set.name} (${set.ids.length})`} onClick={act(() => {
           if (set.levelId !== full.currentLevel) dispatch({ type: 'SET_LEVEL', levelId: set.levelId });
           dispatch({ type: 'SELECT', ids: set.ids, exact: true });
         })} />
@@ -204,8 +205,8 @@ export default function CanvasContextMenu({
         )}
         {!readonly && (
           <>
-            <Item label={`${t('ctx.copyClipboard')}${label}`} shortcut={'\u2318C'} onClick={act(() => { if (copySelection(full)) showNotice('notice.copied', { count: selectedIds.size }); })} />
-            <Item label={`${t('ctx.cut')}${label}`} shortcut={'\u2318X'} onClick={act(() => cutSelection(full, dispatch))} />
+            <Item label={`${t('ctx.copyClipboard')}${label}`} shortcut={keyText('⌘C')} onClick={act(() => { if (copySelection(full)) showNotice('notice.copied', { count: selectedIds.size }); })} />
+            <Item label={`${t('ctx.cut')}${label}`} shortcut={keyText('⌘X')} onClick={act(() => cutSelection(full, dispatch))} />
             {pasteItems}
             <Sep />
             <Item label={`${t('ctx.delete')}${label}`} shortcut="Del" danger onClick={act(() => requestDelete(full, dispatch))} />
@@ -268,13 +269,13 @@ export default function CanvasContextMenu({
     >
       {pasteItems}
       {pasteItems && <Sep />}
-      <Item label={t('ctx.selectAll')} shortcut={'\u2318A'} onClick={act(selectAll)} />
+      <Item label={t('ctx.selectAll')} shortcut={keyText('⌘A')} onClick={act(selectAll)} />
       {!readonly && <Item label={t('renumber.title')} onClick={act(() => openDialog({ kind: 'renumber' }))} />}
       <Item label={t('ctx.showAllLayers')} onClick={act(showAllLayers)} />
       {setItems}
       <Sep />
-      <Item label={t('ctx.zoomToFit')} shortcut={'\u23180'} onClick={act(() => canvasDispatch({ type: 'ZOOM_TO_FIT' }))} />
-      <Item label={t('ctx.zoom100')} shortcut={'\u23181'} onClick={act(() => canvasDispatch({ type: 'ZOOM_TO_PERCENT', percent: 100 }))} />
+      <Item label={t('ctx.zoomToFit')} shortcut={keyText('⌘0')} onClick={act(() => canvasDispatch({ type: 'ZOOM_TO_FIT' }))} />
+      <Item label={t('ctx.zoom100')} shortcut={keyText('⌘1')} onClick={act(() => canvasDispatch({ type: 'ZOOM_TO_PERCENT', percent: 100 }))} />
     </div>
   );
 }

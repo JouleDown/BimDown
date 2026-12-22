@@ -1,3 +1,4 @@
+import { Label } from './ui/label';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -64,7 +65,7 @@ export default function RenumberDialog({ onClose }: { onClose: () => void }) {
       <div role="dialog" aria-modal="true" aria-label={t('renumber.title')} data-testid="renumber-dialog"
         className="max-h-[80vh] w-[380px] overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-xl">
         <div className="mb-3 text-[12px] font-semibold text-foreground">{t('renumber.title')}</div>
-        <label className={label}>{t('renumber.scope')}</label>
+        <Label className={label}>{t('renumber.scope')}</Label>
         <div className="mb-3 flex gap-1">
           {(['selection', 'level', 'project'] as const).map(s => (
             <button key={s} type="button" disabled={s === 'selection' && state.selectedIds.size === 0}

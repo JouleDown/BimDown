@@ -1,3 +1,4 @@
+import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useProjectName } from '../state/projectName.ts';
@@ -6,7 +7,7 @@ import { LAYER_STYLES } from '../types.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { triggerDownload } from '../export/download.ts';
 import {
-  SCHEDULES, scheduleRows, scheduleGroups, totalsOf, formatCell, unitSuffix, scheduleCsv, columnDigits,
+  SCHEDULES, rowsInUnit, scheduleRows, scheduleGroups, totalsOf, formatCell, unitSuffix, scheduleCsv, columnDigits,
   type ScheduleCategory, type ScheduleRow, type RowGroup,
 } from '../schedule/schedules.ts';
 import { buildXlsx } from '../schedule/xlsx.ts';
@@ -14,6 +15,7 @@ import { scheduleWorkbook, defaultScheduleConfig, type ScheduleConfig } from '..
 import { elementBounds } from '../schedule/quantities.ts';
 import { toElementId } from '../model/ids.ts';
 import { parseLayer } from '../model/parse.ts';
+import ToolScroller from './ToolScroller.tsx';
 import { Icon } from './Icons.tsx';
 import { cn } from '../lib/utils';
 
@@ -55,11 +57,14 @@ const DISCIPLINE_SCHEDULE: Record<string, string> = { structure: 'columns', mep:
  * click selects the element in the plan (switching level when needed).
  * Quantities follow `bimdown build` (see schedule/quantities.ts).
  */
+/** The open schedule's tab is always in view. */
+const showTab = (el: HTMLButtonElement | null) => el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
 export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
-  const unit = getProjectUnits(state);
+  const project = getProjectUnits(state), unit = useDisplayUnit(project);
   const projectName = useProjectName();
   const [saved] = useState(() => loadScheduleSettings(state.modelName));
   const [catKey, setCatKeyState] = useState(() =>
@@ -84,9 +89,9 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
 
   const rows = useMemo(() => {
     if (!state.project) return [];
-    return scheduleRows(cat, state.project, unit, displayName, state.document?.levelId, state.document?.elements);
+    return rowsInUnit(scheduleRows(cat, state.project, project, displayName, state.document?.levelId, state.document?.elements), cat, project, unit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cat, state.project, state.document, state.documentVersion, unit, t]);
+  }, [cat, state.project, state.document, state.documentVersion, project, unit, t]);
 
   const columns = cat.columns.filter(c => config.columns.includes(c.key));
   const groups = scheduleGroups(rows, columns, config.groupBy, config.sort, config.itemize);
@@ -137,7 +142,7 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   const exportXlsx = async () => {
     // One sheet per schedule with the user's columns / grouping for each
     if (!state.project) return;
-    const sheets = scheduleWorkbook(state.project, unit, t, { configs, live: { levelId: state.document?.levelId, elements: state.document?.elements } });
+    const sheets = scheduleWorkbook(state.project, project, t, { configs, showIn: unit, live: { levelId: state.document?.levelId, elements: state.document?.elements } });
     if (sheets.length === 0) return;
     triggerDownload(await buildXlsx(sheets), `${fileSafe(projectName)}-schedules.xlsx`);
   };
@@ -156,16 +161,17 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
       <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-2 py-1.5 max-md:flex-wrap">
         <Icon name="schedule" width={16} height={16} className="text-muted-foreground" />
         <span className="mr-1 text-[11px] font-semibold">{t('schedule.title')}</span>
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] max-md:order-1 max-md:basis-full">
+        <ToolScroller className="flex-1 max-md:order-1 max-md:basis-full">
           {SCHEDULES.map(c => (
-            <button key={c.key}
+            <button key={c.key} aria-pressed={c.key === catKey}
+              ref={c.key === catKey ? showTab : undefined}
               className={cn('h-6 shrink-0 rounded-md px-2 text-[11px] transition-colors',
                 c.key === catKey ? 'bg-[var(--accent-dim)] font-medium text-[var(--color-accent)]' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}
               onClick={() => { setCatKey(c.key); setShowColumns(false); }}>
               {t(c.label)}
             </button>
           ))}
-        </div>
+        </ToolScroller>
         <label className="max-md:order-2 flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
           {t('schedule.groupBy')}
           <select className="h-6 rounded-md border border-input bg-transparent px-1 text-[11px] text-foreground"

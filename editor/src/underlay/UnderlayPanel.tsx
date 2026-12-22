@@ -161,7 +161,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
 
   return (
     <div className="mt-1 flex flex-col gap-2 rounded-lg border border-border/60 px-2 py-2 text-[10px] text-muted-foreground">
-      {asset?.status === 'error' && <div className="text-red-400">{t('underlay.loadError', { message: asset.message })}</div>}
+      {asset?.status === 'error' && <div className="text-red-400">{t('underlay.loadError')}</div>}
 
       <label className="flex items-center gap-2">
         <span className="w-12 shrink-0">{t('underlay.opacity')}</span>

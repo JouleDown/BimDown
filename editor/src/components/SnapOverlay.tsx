@@ -1,3 +1,4 @@
+import { showDimension } from '../annotation/geometry.ts';
 import { useTranslation } from 'react-i18next';
 import type { SnapResult, SnapType, GridDistanceInfo } from '../utils/snap.ts';
 import type { Point } from '../model/elements.ts';
@@ -167,11 +168,7 @@ function SnapMarker({ x, y, snapType, s, sw, scale, emphasizeEndpoint, labelText
 
 const DIM_COLOR = '#8cb4ff';
 
-function formatDim(meters: number): string {
-  if (meters < 0.01) return `${(meters * 1000).toFixed(1)}`;
-  if (meters < 1) return `${(meters * 1000).toFixed(0)}`;
-  return `${meters.toFixed(3)}`;
-}
+const formatDim = (v: number) => showDimension(v);
 
 /** Render a dimension line from snap point to the nearest grid line */
 function GridDimension({ from, info, scale }: {

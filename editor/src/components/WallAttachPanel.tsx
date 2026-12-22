@@ -2,6 +2,7 @@
  * Wall "Attach Top" (Revit): pick a roof or slab, on any level, whose
  * underside the wall top follows wherever the wall is under it.
  */
+import { levelLabel } from '../model/displayNames.ts';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PropertyPanelProps } from '../elements/archetypes.ts';
@@ -22,7 +23,7 @@ export default function WallAttachPanel({ element, editable }: PropertyPanelProp
     [project, liveDoc, currentLevel],
   );
   if (element.geometry !== 'line' && element.geometry !== 'spatial_line') return null;
-  const levelName = (id: string) => project?.levels.find(l => l.id === id)?.name || id;
+  const levelName = (id: string) => { const l = project?.levels.find(l => l.id === id); return l ? levelLabel(t, l) : id; };
   const own = project?.levels.find(l => l.id === currentLevel)?.elevation ?? 0;
   // Roofs / slabs on this level or above.
   const targets = (index?.attachTargets ?? []).filter(e => e.elevation >= own - 1e-6);
@@ -39,7 +40,7 @@ export default function WallAttachPanel({ element, editable }: PropertyPanelProp
         <div className="flex items-center gap-2">
           <Select value={value} disabled={!editable}
             onValueChange={v => { if (v) dispatch({ type: 'UPDATE_ATTRS', id: element.id, attrs: { top_attach_id: v === NONE ? '' : String(v) } }); }}>
-            <SelectTrigger className={SELECT} data-testid="wall-attach-select">
+            <SelectTrigger className={SELECT} aria-label={t('wall.attachTop')} data-testid="wall-attach-select">
               <span className="truncate">{value === NONE ? t('wall.notAttached') : labelOf(value)}</span>
             </SelectTrigger>
             <SelectContent>

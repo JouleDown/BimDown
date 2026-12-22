@@ -10,7 +10,7 @@ import type { ProjectData } from '../types.ts';
 import { triggerDownload } from './download.ts';
 import { collectPlans, renderPlan, isoDate, type PlanExportOptions } from './drawing/plan.ts';
 import { sheetLayout, pickScale, scaleBarStep, fits, type PaperSize, type SheetLayout } from './drawing/sheet.ts';
-import { drawingLabel, drawingLang, type DrawingLang } from './drawing/labels.ts';
+import { drawingLabel, drawingLang, planTitle, type DrawingLang } from './drawing/labels.ts';
 
 import { needsUnicodeFont, loadUnicodeFont, CJK_FONT_FILE, CJK_FONT_NAME, type FontLoader } from './drawing/pdfFont.ts';
 import { ItemPainter, centredMap, face, sheetText, MM_TO_PT, CAP, pdfColor, type Fonts } from './drawing/pdfPaint.ts';
@@ -167,7 +167,8 @@ function viewTitle(doc: JsPdf, fonts: Fonts, L: SheetLayout, d: PlanDrawing, inf
 // ─── Public ─────────────────────────────────────────────────────────────────
 
 function unitLabel(unit: string, lang: DrawingLang): string {
-  const name = { m: 'm', mm: 'mm', ft: 'ft', in: 'in' }[unit] ?? unit;
+  // The unit of the dimension figures: they read in mm on a metric plan, in feet and inches on an imperial one
+  const name = unit === 'ft' || unit === 'in' ? 'ft-in' : 'mm';
   return `${drawingLabel(lang, 'drawing.units')}: ${name}`;
 }
 
@@ -214,10 +215,7 @@ export async function buildPlanPdf(project: ProjectData, modelName: string, opts
 
   const discipline = opts.discipline ?? 'all';
   const projectName = opts.projectName || project.metadata.project_name || modelName;
-  // zh titles run on ("首层建筑平面图"); keep a space after a Latin level name
-  const titleOf = (d: PlanDrawing) => drawingLabel(lang, `drawing.title.${discipline}`, {
-    level: lang === 'zh' && /[A-Za-z0-9]$/.test(d.levelName) ? `${d.levelName} ` : d.levelName,
-  });
+  const titleOf = (d: PlanDrawing) => planTitle(lang, discipline, d.levelName);
   const date = isoDate(opts.date ?? new Date());
 
   const texts: string[] = [projectName];

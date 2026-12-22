@@ -44,6 +44,16 @@
 .dock > [data-dock] > * { flex-shrink: 0; }
 .dock > [data-dock='text'] > * { flex-shrink: 1; }
 
+/* A tool's options wrap onto a second line instead of running off screen; they
+   stay between the side panels. A narrow window's dock scrolls sideways instead. */
+.options-bar:not(.dock > *) {
+  width: max-content;
+  max-width: calc(100% - 480px);
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.options-bar:not(.dock > *) > * { flex-wrap: wrap; }
+
 /* ─── Glass Panel ────────────────────────────── */
 .glass-panel {
   background: var(--glass-bg);
@@ -153,7 +163,6 @@ polygon.hover-highlight-wide[data-id^="sp-"],
 /* ─── Touch Device Adaptations ──────────────── */
 @media (pointer: coarse) {
   button { min-height: 40px; min-width: 40px; }
-  .glass-panel button { min-height: 32px; min-width: 32px; }
   [data-bar] button:not(.cursor-default) { min-height: 44px; min-width: 44px; }
   /* Shortcut letters on the buttons are for a keyboard */
   button kbd { display: none; }

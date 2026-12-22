@@ -27,6 +27,9 @@ interface NumberInputProps {
    *  matching the project unit so we never convert behind the user's back. */
   parseImperial?: 'ft' | 'in';
   placeholder?: string;
+  /** Hand over what was typed on blur / Enter instead of every keystroke: the value
+   *  comes back converted, which would rewrite the text under the cursor. */
+  deferred?: boolean;
 }
 
 /** Digits after the decimal point (at most MAX_DECIMALS; float noise ignored). */
@@ -57,7 +60,7 @@ export function formatForDisplay(raw: string): string {
   return String(Number(n.toFixed(MAX_DECIMALS)));
 }
 
-export function NumberInput({ value, onChange: onLive, onCommit, allowEmpty, disabled, title, testId, step = 1, min, max, className, parseImperial, placeholder }: NumberInputProps) {
+export function NumberInput({ value, onChange: onLive, onCommit, allowEmpty, disabled, title, testId, step = 1, min, max, className, parseImperial, placeholder, deferred }: NumberInputProps) {
   const commitMode = !!onCommit;
   // Commit mode: a value only reaches the model through `commitValue`.
   const commitValue = useCallback((raw: string) => {
@@ -115,23 +118,24 @@ export function NumberInput({ value, onChange: onLive, onCommit, allowEmpty, dis
   const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowUp') { e.preventDefault(); nudge(1); }
     if (e.key === 'ArrowDown') { e.preventDefault(); nudge(-1); }
+    if (!commitMode && (deferred || parseImperial) && e.key === 'Enter') e.currentTarget.blur();
     if (commitMode) {
       e.stopPropagation();
       if (e.key === 'Enter') e.currentTarget.blur();
       if (e.key === 'Escape') { setPendingValue(null); e.currentTarget.blur(); }
     }
-  }, [nudge, commitMode]);
+  }, [nudge, commitMode, deferred, parseImperial]);
 
   const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const v = e.target.value;
-    if (parseImperial || commitMode) {
+    if (parseImperial || commitMode || deferred) {
       // Defer parse to blur so the user can keep typing `5'-6"` without us
       // rejecting intermediate states. Pending string drives the display.
       setPendingValue(v);
       return;
     }
     if (v === '' || v === '-' || !isNaN(Number(v))) onChange(v);
-  }, [onChange, parseImperial, commitMode]);
+  }, [onChange, parseImperial, commitMode, deferred]);
 
   const handleBlur = useCallback(() => {
     setFocused(false);
@@ -140,14 +144,15 @@ export function NumberInput({ value, onChange: onLive, onCommit, allowEmpty, dis
       setPendingValue(null);
       return;
     }
-    if (parseImperial && pendingValue != null) {
-      const parsed = parseImperialLength(pendingValue, parseImperial);
-      if (parsed != null && Number.isFinite(parsed)) {
-        onChange(String(parsed));
-      }
+    if ((parseImperial || deferred) && pendingValue != null) {
+      const text = pendingValue.trim();
+      const parsed = parseImperial ? parseImperialLength(text, parseImperial) : text === '' ? null : Number(text.replace(',', '.'));
+      // Unchanged text writes nothing: the shown value is rounded
+      if (text === '' && deferred && value !== '') onChange('');
+      else if (parsed != null && Number.isFinite(parsed) && !(deferred && parsed === Number(value) && value !== '')) onChange(String(parsed));
       setPendingValue(null);
     }
-  }, [parseImperial, pendingValue, onChange, commitMode, commitValue]);
+  }, [parseImperial, deferred, pendingValue, value, onChange, commitMode, commitValue]);
 
   // While editing (focused), show whatever the user has typed verbatim;
   // otherwise drop float artifacts (never round to the step).

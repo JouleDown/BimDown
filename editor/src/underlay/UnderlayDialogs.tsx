@@ -1,3 +1,4 @@
+import { displayUnitOf } from '../utils/displayUnit.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState } from '../state/EditorContext.tsx';
@@ -50,7 +51,7 @@ function CalibrateForm({ measured }: { measured: number }) {
   const { t } = useTranslation();
   const store = useUnderlayStore()!;
   const projectUnit = getProjectUnits(useCoreEditorState());
-  const [unit, setUnit] = useState(() => defaultDrawingUnit(projectUnit));
+  const [unit, setUnit] = useState(() => defaultDrawingUnit(displayUnitOf(projectUnit)));
   /** What the user typed; until then the field shows the length as drawn. */
   const [typed, setTyped] = useState<string | null>(null);
   /** The result looked wrong and the user hasn't confirmed it yet. */
@@ -127,11 +128,11 @@ function CalibrateForm({ measured }: { measured: number }) {
         <div className="mb-4 mt-1.5 text-[11px] text-muted-foreground" data-testid="underlay-calibrate-result">
           {sizeM === null
             ? t('underlay.dialog.invalid')
-            : t('underlay.dialog.result', { size: formatDrawingSize(sizeM, projectUnit) })}
+            : t('underlay.dialog.result', { size: formatDrawingSize(sizeM, displayUnitOf(projectUnit)) })}
         </div>
         {warned && length && distance !== null && sizeM !== null && (
           <div className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-foreground" role="alert" data-testid="underlay-calibrate-warning">
-            <div className="mb-2">{t(sizeM > 1 ? 'underlay.dialog.tooLarge' : 'underlay.dialog.tooSmall', { size: formatDrawingSize(sizeM, projectUnit) })}</div>
+            <div className="mb-2">{t(sizeM > 1 ? 'underlay.dialog.tooLarge' : 'underlay.dialog.tooSmall', { size: formatDrawingSize(sizeM, displayUnitOf(projectUnit)) })}</div>
             <div className="flex flex-wrap gap-1.5">
               {suggested && (
                 <button

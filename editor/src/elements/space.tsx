@@ -10,7 +10,7 @@ import { getSpaceFaceGraph, findSpaceBoundary } from '../geometry/spaceBoundary.
 // own merged resources, so a second init wipes them out.
 import i18n from 'i18next';
 import { boundaryWallsFromCtx, redundantRoomsFromCtx, roomAreasOf } from '../annotation/rooms.ts';
-import { formatArea } from '../annotation/geometry.ts';
+import { showArea } from '../annotation/geometry.ts';
 
 /** Vertical offset (in model units) between the seed and the rendered name
  *  label. Same number is used by both draw2D and the selection handle so the
@@ -179,7 +179,7 @@ export const spaceModule: ElementModule<SpaceFacts> = {
     const labelTexts = <>
       {label(big, y, 0.36, 700, '#3a86ff')}
       {small && label(small, y - NAME_LABEL_OFFSET, 0.22, 500, '#5a9fff')}
-      {facts.area !== undefined && facts.area > 0 && label(formatArea(facts.area), areaY, 0.18, 400, '#7aa7ff')}
+      {facts.area !== undefined && facts.area > 0 && label(showArea(facts.area), areaY, 0.18, 400, '#7aa7ff')}
     </>;
     // The label pass over furniture and equipment (SVGLayers) draws the label alone, one group per room
     if (drawCtx.labels === 'only') return <g data-id={facts.id} className="room-label">{labelTexts}</g>;

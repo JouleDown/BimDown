@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '../lib/utils';
 
 /**
- * The part of the bottom toolbar that scrolls when the window is too narrow
- * for every tool. An arrow at an edge means there is more that way; a phone has
+ * A row of buttons that scrolls when the window is too narrow for all of them
+ * (the tools of the bottom toolbar, the schedule tabs). An arrow at an edge means there is more that way; a phone has
  * no room for arrows, the cut-off tool shows it there.
  */
-export default function ToolScroller({ children }: { children: ReactNode }) {
+export default function ToolScroller({ children, className }: { children: ReactNode; className?: string }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ left: false, right: false });
@@ -49,7 +49,7 @@ export default function ToolScroller({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="relative min-w-0">
+    <div className={cn('relative min-w-0', className)}>
       {arrow('left')}
       <div ref={ref} onScroll={measure} className="flex items-center gap-0.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&>*]:shrink-0">
         {children}

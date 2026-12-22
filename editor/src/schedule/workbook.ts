@@ -7,7 +7,7 @@ import type { ProjectData, ProjectUnit } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
 import type { DrawingLang } from '../export/drawing/labels.ts';
 import {
-  SCHEDULES, scheduleRows, scheduleGroups, totalsOf, unitSuffix, roundValue,
+  SCHEDULES, rowsInUnit, scheduleRows, scheduleGroups, totalsOf, unitSuffix, roundValue,
   type ScheduleCategory, type SortState,
 } from './schedules.ts';
 import type { XlsxCell, XlsxSheet } from './xlsx.ts';
@@ -24,10 +24,13 @@ export interface WorkbookOptions {
   /** The level being edited, with its unsaved elements. */
   live?: { levelId?: string; elements?: Map<string, CanonicalElement> };
   lang?: DrawingLang;
+  /** Write measures in this unit instead of the project's. */
+  showIn?: ProjectUnit;
 }
 
 /** Workbook sheets for every schedule that has rows. */
-export function scheduleWorkbook(project: ProjectData, unit: ProjectUnit, t: (key: string) => string, opts: WorkbookOptions = {}): XlsxSheet[] {
+export function scheduleWorkbook(project: ProjectData, stored: ProjectUnit, t: (key: string) => string, opts: WorkbookOptions = {}): XlsxSheet[] {
+  const unit = opts.showIn ?? stored;
   const displayName = (table: string) => {
     const s = LAYER_STYLES[table];
     return s ? t(`display.${s.displayName}`) : table;
@@ -35,7 +38,7 @@ export function scheduleWorkbook(project: ProjectData, unit: ProjectUnit, t: (ke
   return SCHEDULES.map((c): XlsxSheet | null => {
     const cfg = opts.configs?.[c.key] ?? defaultScheduleConfig(c);
     const cols = c.columns.filter(col => cfg.columns.includes(col.key));
-    const all = scheduleRows(c, project, unit, displayName, opts.live?.levelId, opts.live?.elements, opts.lang);
+    const all = rowsInUnit(scheduleRows(c, project, stored, displayName, opts.live?.levelId, opts.live?.elements, opts.lang), c, stored, unit);
     if (all.length === 0) return null;
     const gs = scheduleGroups(all, cols, cfg.groupBy, cfg.sort, cfg.itemize);
     const out: XlsxCell[][] = [cols.map(col => {

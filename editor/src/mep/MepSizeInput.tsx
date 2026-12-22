@@ -4,6 +4,7 @@
  * accepts "65", "DN65", "de110", "Ø250", "1-1/2\"", and offers the standard
  * series in a pick list. The stored value stays in project units.
  */
+import { fromShown, toShown, useDisplayUnit } from '../utils/displayUnit.ts';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '../components/ui/input';
@@ -29,7 +30,7 @@ export function sizeFieldText(table: string, key: SizeKey, attrs: Record<string,
   return String(sizeToDisplay(v, unit));
 }
 
-export function MepSizeInput({ table, sizeKey, attrs, value, onChange, unit, className, placeholder }: {
+interface MepSizeInputProps {
   table: string;
   sizeKey: SizeKey;
   /** The row (or drawing attrs): shape and material pick the series. */
@@ -39,7 +40,15 @@ export function MepSizeInput({ table, sizeKey, attrs, value, onChange, unit, cla
   unit: ProjectUnit;
   className?: string;
   placeholder?: string;
-}) {
+}
+
+/** Shown in mm or inches after the display unit; the value stays in the project's. */
+export function MepSizeInput({ value, onChange, unit, ...rest }: MepSizeInputProps) {
+  const shown = useDisplayUnit(unit);
+  return <SizeInput {...rest} unit={shown} value={toShown(value, unit)} onChange={v => onChange(fromShown(v, unit))} />;
+}
+
+function SizeInput({ table, sizeKey, attrs, value, onChange, unit, className, placeholder }: MepSizeInputProps) {
   const { t } = useTranslation();
   const shown = sizeFieldText(table, sizeKey, attrs, value, unit);
   const [text, setText] = useState(shown);

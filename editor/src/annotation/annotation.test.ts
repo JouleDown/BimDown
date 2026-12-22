@@ -51,7 +51,7 @@ describe('annotation geometry', () => {
     const { state } = await load();
     const room = get(state, 'sp-1');
     expect(tagLines(room, 'auto', 50)).toEqual(['Office', '101', '50.00 m²']);
-    expect(tagLines(get(state, 'd-1'), 'size', null)).toEqual(['900×2100']);
+    expect(tagLines(get(state, 'd-1'), 'size', null)).toEqual(['0.90×2.10']);
     const tg1 = get(state, 'tg-1');
     expect(tagPosition(tg1, room, lookupIn(state))).toEqual({ x: 5, y: 2.5 });
   });

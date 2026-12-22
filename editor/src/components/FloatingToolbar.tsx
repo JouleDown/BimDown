@@ -15,6 +15,8 @@ import type { IconName } from './Icons.tsx';
 import { cn } from '../lib/utils';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { stepBack } from '../tools/drawingControl.ts';
+import { isMac, keyText } from '../utils/keyText.ts';
+import { TWO_LETTER } from '../tools/shortcuts.ts';
 import ToolScroller from './ToolScroller.tsx';
 import ModifyToolsGroup from './ModifyToolsGroup.tsx';
 import AnnotationTools from './AnnotationTools.tsx';
@@ -171,9 +173,21 @@ function entryLabelKey(e: ToolbarEntry): string {
   return e.variant?.label ?? SHORT_LABEL_KEYS[e.table] ?? `layer.${e.table}`;
 }
 
-/** Keyboard shortcut for an entry — variants never carry shortcuts. */
+/** A table's first variant is what its shortcut starts, and what it draws when no variant is named. */
+const isDefaultVariant = (e: Pick<ToolbarEntry, 'table' | 'variantId'>) =>
+  !e.variantId || getElementModule(e.table)?.toolbarVariants?.[0].id === e.variantId;
+
+/** An entry's single key, shown on its button. */
 function entryShortcut(e: ToolbarEntry): string | null {
-  return e.variant ? null : (TABLE_SHORTCUT[e.table] ?? null);
+  return isDefaultVariant(e) ? TABLE_SHORTCUT[e.table] ?? null : null;
+}
+
+/** " (F, SB)": every shortcut of an entry, for its tooltip. */
+export function entryKeys(e: Pick<ToolbarEntry, 'table' | 'variantId'>): string {
+  if (!isDefaultVariant(e)) return '';
+  const label = e.table === 'structure_column' ? 'layer.column' : `layer.${e.table}`;
+  const keys = [TABLE_SHORTCUT[e.table], ...TWO_LETTER.filter(s => s.group === 'draw' && s.labelKey === label).map(s => s.keys)].filter(Boolean);
+  return keys.length ? ` (${keys.join(', ')})` : '';
 }
 
 /** Render an entry's icon: variant SVG → variant glyph → table SVG. */
@@ -221,7 +235,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
   const isEntryActive = useCallback((e: ToolbarEntry) =>
     activeDiscipline === discipline
     && activeTable === e.table
-    && (activeVariantId ?? undefined) === (e.variantId ?? undefined),
+    && (activeVariantId ? activeVariantId === e.variantId : isDefaultVariant(e)),
   [activeDiscipline, discipline, activeTable, activeVariantId]);
 
   // If the active tool is in this group, show it
@@ -303,13 +317,18 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
             <EntryIcon entry={displayEntry} />
             {shortcut && <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">{shortcut}</kbd>}
           </span>
-          <span className="whitespace-nowrap text-[9px] leading-none">{t(labelKey)}</span>
+          {/* As wide as the longest name, so picking another variant moves no button */}
+          <span className="grid text-[9px] leading-none">
+            {entries.map(e => (
+              <span key={e.key} className={cn('col-start-1 row-start-1 whitespace-nowrap', e !== displayEntry && 'invisible')}>{t(entryLabelKey(e))}</span>
+            ))}
+          </span>
         </TooltipTrigger>
         <TooltipContent side="top">
           {displayEntry.variant
             ? t('draw.tooltip', { name: t(labelKey) })
             : (style ? t('draw.tooltip', { name: t(`display.${style.displayName}`) }) : displayEntry.table)}
-          {shortcut ? ` (${shortcut})` : ''}
+          {entryKeys(displayEntry)}
         </TooltipContent>
       </Tooltip>
       {/* Expand arrow — separate right-side strip with upward chevron */}
@@ -321,7 +340,9 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
             : 'bg-transparent text-muted-foreground/50 hover:bg-accent hover:text-foreground'
         )}
         onClick={handleExpandClick}
-        tabIndex={-1}
+        aria-label={t('toolbar.variants', { name: t(labelKey) })}
+        aria-haspopup="menu"
+        aria-expanded={open}
       >
         <svg width="8" height="5" viewBox="0 0 8 5">
           <path d="M0 4.5 L4 0.5 L8 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -447,7 +468,7 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
   }
 
   return (
-    <div data-tour="toolbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 left-[calc(340px+(100%-352px)/2)] z-30 flex max-w-[calc(100%-352px)] -translate-x-1/2 items-center gap-0.5 compact:inset-x-3 compact:mx-auto compact:w-fit compact:max-w-[calc(100%-1.5rem)] compact:translate-x-0 short:static short:mx-0 short:min-w-0 short:max-w-none short:shrink glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
+    <div data-tour="toolbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 left-[calc(366px+(100%-378px)/2)] z-30 flex max-w-[calc(100%-378px)] -translate-x-1/2 items-center gap-0.5 compact:inset-x-3 compact:mx-auto compact:w-fit compact:max-w-[calc(100%-1.5rem)] compact:translate-x-0 short:static short:mx-0 short:min-w-0 short:max-w-none short:shrink glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
       {/* General tools (always in view, like undo / redo; the rest scrolls when it doesn't fit) */}
       <div className="flex shrink-0 items-center gap-0.5">
         {tools.map(tool => (
@@ -617,11 +638,11 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
           >
             <span className="relative text-base leading-none">
               <Icon name="undo" />
-              <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">⌘Z</kbd>
+              {isMac() && <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">⌘Z</kbd>}
             </span>
             <span className="whitespace-nowrap text-[9px] leading-none">{t('tool.undo')}</span>
           </TooltipTrigger>
-          <TooltipContent side="top">{t('tool.undo')} (Ctrl+Z)</TooltipContent>
+          <TooltipContent side="top">{t('tool.undo')} ({keyText('⌘Z')})</TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger
@@ -634,11 +655,11 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
           >
             <span className="relative text-base leading-none">
               <Icon name="redo" />
-              <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">⌘Y</kbd>
+              {isMac() && <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">⌘Y</kbd>}
             </span>
             <span className="whitespace-nowrap text-[9px] leading-none">{t('tool.redo')}</span>
           </TooltipTrigger>
-          <TooltipContent side="top">{t('tool.redo')} (Ctrl+Y)</TooltipContent>
+          <TooltipContent side="top">{t('tool.redo')} ({keyText('⌘Y')})</TooltipContent>
         </Tooltip>
       </div>
     </div>
@@ -694,7 +715,7 @@ function SingleToolButton({ table, variant, discipline, disciplineColor, isActiv
         {isVariant
           ? t('draw.tooltip', { name: t(labelKey) })
           : (style ? t('draw.tooltip', { name: t(`display.${style.displayName}`) }) : table)}
-        {shortcut ? ` (${shortcut})` : ''}
+        {entryKeys({ table, variantId: variant?.id })}
       </TooltipContent>
     </Tooltip>
   );

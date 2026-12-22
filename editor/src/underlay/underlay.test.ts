@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseUnderlayCsv, serializeUnderlayCsv, nextUnderlayId, underlayFileName } from './csv.ts';
@@ -176,6 +176,13 @@ describe('snap engine with underlay targets', () => {
   });
 });
 
+/** A 10 m square in mm, its corner at (x, y) metres. */
+function planToDxfBox(x: number, y: number): string {
+  const p = [[0, 0], [10, 0], [10, 10], [0, 10]].map(([dx, dy]) => [(x + dx) * 1000, (y + dy) * 1000]);
+  const lines = p.map((a, i) => { const b = p[(i + 1) % 4]; return `0\nLINE\n8\n0\n10\n${a[0]}\n20\n${a[1]}\n11\n${b[0]}\n21\n${b[1]}\n`; }).join('');
+  return `0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n${lines}0\nENDSEC\n0\nEOF\n`;
+}
+
 describe('underlay store', () => {
   it('imports a DXF, persists the row and file, calibrates, moves and deletes', async () => {
     const mem = createMemoryDataSource(new Map([['global/level.csv', 'id,number,name,elevation\nlv-1,1,L1,0\n']]));
@@ -240,6 +247,40 @@ describe('underlay store', () => {
     expect(mem.getFiles().has('underlays/Small-Plan.dxf')).toBe(false);
     expect(mem.getFiles().has('global/underlay.csv')).toBe(false);
     store.dispose();
+  });
+
+  describe('where a DXF goes', () => {
+    const near = (a: { x: number; y: number }, b: { x: number; y: number }) => { expect(a.x).toBeCloseTo(b.x, 6); expect(a.y).toBeCloseTo(b.y, 6); };
+    const dxf = (x: number, y: number) => new File([planToDxfBox(x, y)], 'plan.dxf');
+    const placed = async (file: File, content: { minX: number; minY: number; maxX: number; maxY: number } | null) => {
+      const store = new UnderlayStore(createMemoryDataSource().dataSource);
+      store.setLevel('lv-1');
+      store.setUnit('m');
+      const fit = vi.fn();
+      store.setViewport(() => ({ minX: 100, minY: 100, maxX: 120, maxY: 120 }), fit, () => content);
+      return { u: await store.importFile(file), fit };
+    };
+
+    it('keeps its own coordinates, so it lines up with the model, and comes into view', async () => {
+      const { u, fit } = await placed(dxf(2, 3), { minX: 0, minY: 0, maxX: 30, maxY: 20 });
+      near(localToWorld(u, { x: 2000, y: 3000 }), { x: 2, y: 3 });
+      expect(fit).toHaveBeenCalled();
+    });
+
+    it('keeps them on an empty plan too', async () => {
+      const { u } = await placed(dxf(200, 300), null);
+      near(localToWorld(u, { x: 200_000, y: 300_000 }), { x: 200, y: 300 });
+    });
+
+    it('goes to the middle of the view when its coordinates are far from the model', async () => {
+      const { u, fit } = await placed(dxf(500_000, 3_400_000), { minX: 0, minY: 0, maxX: 30, maxY: 20 });
+      near(localToWorld(u, { x: 500_005_000, y: 3_400_005_000 }), { x: 110, y: 110 });
+      expect(fit).not.toHaveBeenCalled();
+    });
+
+    it('names a damaged file as damaged', async () => {
+      await expect(placed(new File(['0\nSECTION\n2\nENTITIES\n0\nLINE\nxx'], 'bad.dxf'), null)).rejects.toMatchObject({ reason: 'damaged' });
+    });
   });
 
   it('rejects unsupported files and read-only sources', async () => {

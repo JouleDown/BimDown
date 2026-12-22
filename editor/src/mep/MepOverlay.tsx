@@ -4,6 +4,9 @@
  * towards the cursor, Backspace to edit, Esc to cancel); while placing a
  * terminal array, the spacing and the "with pipe" option.
  */
+import { parseTypedLength } from '../tools/typedInput.ts';
+import { formatElevation, getProjectUnits } from '../utils/units.ts';
+import { LengthInput } from '../components/LengthInput.tsx';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTouchText } from '../hooks/useTouchText.ts';
@@ -46,8 +49,8 @@ export default function MepOverlay() {
       } else if (e.key === 'Backspace' && typed) {
         setTypedLength(typed.slice(0, -1));
       } else if (e.key === 'Enter' && typed) {
-        const v = parseFloat(typed);
-        if (Number.isFinite(v) && v > 0) {
+        const v = parseTypedLength(typed, getProjectUnits(stateRef.current));
+        if (v !== null && v > 0) {
           commitTypedLength({ dispatch: dispatch as (a: EditorAction) => void, getState: () => stateRef.current }, v);
         }
         setTypedLength('');
@@ -65,6 +68,7 @@ export default function MepOverlay() {
 
   stateRef.current = state;
   const target = state.drawingTarget;
+  const unit = getProjectUnits(state);
   const isArray = target?.tableName === 'terminal' && target.variantId === 'array';
   if (!routing && !isArray && !armed) return null;
 
@@ -78,7 +82,7 @@ export default function MepOverlay() {
       <div data-dock className="absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-array-hud">
         <span className="text-muted-foreground">{tt('mep.array.hint')}</span>
         <label className="flex items-center gap-1 text-[10px] text-muted-foreground">{t('mep.array.spacing')}
-          <input className="h-6 w-12 rounded border border-input bg-transparent px-1 text-right" value={da[SPACING_KEY] ?? '3'} onChange={e => set(SPACING_KEY, e.target.value)} />
+          <LengthInput unit={unit} className="h-6 w-14 rounded px-1 text-right text-[10px]" value={da[SPACING_KEY] ?? '3'} onChange={v => set(SPACING_KEY, v)} step={0.1} min={0.1} />
         </label>
         <label className="flex cursor-pointer items-center gap-1 text-[10px] text-muted-foreground">
           <input type="checkbox" checked={da[ARRAY_PIPE_KEY] !== 'false'} onChange={e => set(ARRAY_PIPE_KEY, e.target.checked ? 'true' : 'false')} />
@@ -100,8 +104,8 @@ export default function MepOverlay() {
         className={`pointer-events-auto cursor-pointer rounded border border-border px-1.5 py-[1px] text-[10px] font-semibold ${ortho ? 'bg-accent text-foreground' : 'bg-transparent text-muted-foreground'}`}>
         {ortho ? t('mep.route.ortho') : t('mep.route.free')}
       </button>
-      <span className="tabular-nums text-muted-foreground">{t('mep.route.height', { z: Number.isFinite(route.z) && routing ? route.z.toFixed(2) : '—' })}</span>
-      {pending && <span className="tabular-nums text-amber-600">{wanted > route.z ? t('mep.route.rise', { z: wanted.toFixed(2) }) : t('mep.route.drop', { z: wanted.toFixed(2) })}</span>}
+      <span className="tabular-nums text-muted-foreground">{t('mep.route.height', { z: Number.isFinite(route.z) && routing ? formatElevation(route.z, unit) : '—' })}</span>
+      {pending && <span className="tabular-nums text-amber-600">{wanted > route.z ? t('mep.route.rise', { z: formatElevation(wanted, unit) }) : t('mep.route.drop', { z: formatElevation(wanted, unit) })}</span>}
       {target?.tableName === 'pipe' && slope !== 0 && <span className="tabular-nums text-muted-foreground">{t('mep.route.slope', { s: slope })}</span>}
       {routing
         ? <span className="tabular-nums text-foreground pointer-coarse:hidden">{route.typed ? t('mep.route.typed', { l: route.typed }) : t('mep.route.typeHint')}</span>

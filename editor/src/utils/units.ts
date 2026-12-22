@@ -2,11 +2,10 @@
 //
 // BimDown is "store-as-displayed": every coordinate in CSV / GeoJSON is in the
 // unit declared by `project_metadata.json::units`. The editor never converts
-// values — it only labels them. These helpers centralize unit lookup and
-// display formatting so callers don't have to read state.project.metadata
-// inline.
+// stored values; the screen may show another unit (utils/displayUnit.ts).
 
 import type { ProjectUnit } from '../types.ts';
+import { displayUnitOf } from './displayUnit.ts';
 
 const VALID_UNITS: readonly ProjectUnit[] = ['m', 'ft', 'in', 'mm'];
 
@@ -93,42 +92,31 @@ export function parseLength(raw: string, fallback: ProjectUnit): { value: number
   return value !== null && value > 0 && Number.isFinite(value) ? { value, unit } : null;
 }
 
+/** Unit label of a length field on screen (the display unit). */
+export function shownUnitLabel(project: ProjectUnit): string {
+  return displayUnitOf(project);
+}
+
 /** Convert a length between units. */
 export function convertLength(value: number, from: ProjectUnit, to: ProjectUnit): number {
   return from === to ? value : (value / unitsPerMetreOf(from)) * unitsPerMetreOf(to);
 }
 
-/** Format a numeric length already expressed in `unit` (no conversion). Phase 1
- *  uses straight decimal display with unit-appropriate precision:
- *
- *  - `m`  → 3 decimals when |v| < 10, otherwise 2 decimals
- *  - `ft` → 2 decimals (decimal feet — pretty `1'-3"` formatting is future work)
- *  - `in` → 2 decimals
- *  - `mm` → 0 decimals (millimeter precision is already fine-grained)
- *
- *  Tiny lengths in `m` flip to a `mm` label for readability (the standard
- *  drafting convention; matches the editor's pre-units behavior).
- */
-export function formatLength(value: number, unit: ProjectUnit): string {
+/** A length on screen, in the display unit (utils/displayUnit.ts): `value` is in
+ *  project units. Three decimals in metres (two from 10 m), two in feet and
+ *  inches, whole millimetres. */
+export function formatLength(value: number, project: ProjectUnit): string {
+  const unit = displayUnitOf(project);
   if (!Number.isFinite(value)) return `0${getUnitSuffix(unit)}`;
-  const abs = Math.abs(value);
-  switch (unit) {
-    case 'm':
-      if (abs < 1) return `${(value * 1000).toFixed(0)} mm`;
-      return abs < 10 ? `${value.toFixed(3)} m` : `${value.toFixed(2)} m`;
-    case 'ft':
-      return `${value.toFixed(2)} ft`;
-    case 'in':
-      return `${value.toFixed(2)} in`;
-    case 'mm':
-      return `${value.toFixed(0)} mm`;
-  }
+  const v = convertLength(value, project, unit);
+  return `${v.toFixed(unit === 'mm' ? 0 : unit === 'm' && Math.abs(v) < 10 ? 3 : 2)}${getUnitSuffix(unit)}`;
 }
 
-/** Format a level elevation: one fixed precision per unit (no `mm` flip for
- *  small metric values), so a floor list reads `0.000 m`, `4.000 m`, `12.000 m`. */
-export function formatElevation(value: number, unit: ProjectUnit): string {
-  const v = Number.isFinite(value) ? value : 0;
+/** Format a level elevation on screen, in the display unit: one fixed precision
+ *  per unit, so a floor list reads `0.000 m`, `4.000 m`, `12.000 m`. */
+export function formatElevation(value: number, project: ProjectUnit): string {
+  const unit = displayUnitOf(project);
+  const v = Number.isFinite(value) ? convertLength(value, project, unit) : 0;
   const digits = unit === 'm' ? 3 : unit === 'mm' ? 0 : 2;
   // toFixed keeps the sign of a tiny negative (-0.000); elevation 0 reads as 0
   const text = Math.abs(v) < 0.5 * 10 ** -digits ? (0).toFixed(digits) : v.toFixed(digits);

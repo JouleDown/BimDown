@@ -1,12 +1,13 @@
+import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState } from '../state/EditorContext.tsx';
 import { toElementId } from '../model/ids.ts';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { elementQuantities } from '../schedule/quantities.ts';
-import { formatCell, unitSuffix, type ColumnKind } from '../schedule/schedules.ts';
+import { cellInUnit, formatCell, unitSuffix, type ColumnKind } from '../schedule/schedules.ts';
 import { parseLayer } from '../model/parse.ts';
-import { resolveDimension, formatDimension } from '../annotation/geometry.ts';
+import { resolveDimension, showDimension } from '../annotation/geometry.ts';
 
 const ROWS: { key: 'area' | 'perimeter' | 'length' | 'height' | 'gross_area' | 'volume' | 'weight'; label: string; kind: ColumnKind }[] = [
   { key: 'area', label: 'schedule.col.area', kind: 'area' },
@@ -22,7 +23,7 @@ const ROWS: { key: 'area' | 'perimeter' | 'length' | 'height' | 'gross_area' | '
 export default function QuantitiesSection({ selectionId }: { selectionId: string }) {
   const { t } = useTranslation();
   const state = useEditorState();
-  const unit = getProjectUnits(state);
+  const unit = getProjectUnits(state), shown = useDisplayUnit(unit);
 
   const items = useMemo(() => {
     const doc = state.document;
@@ -33,7 +34,7 @@ export default function QuantitiesSection({ selectionId }: { selectionId: string
     if (!el || !level) return [];
     if (el.tableName === 'dimension') {
       const g = resolveDimension(el, id => doc.elements.get(id));
-      return g ? [{ label: t('annot.measured'), value: formatDimension(g.value, unit) }] : [];
+      return g ? [{ label: t('annot.measured'), value: showDimension(g.value, unit) }] : [];
     }
     const global = project.globalLayers.flatMap(gl => parseLayer(gl));
     const q = elementQuantities(el, level, project.levels, [...doc.elements.values(), ...global], unitsPerMetreOf(unit));
@@ -47,10 +48,10 @@ export default function QuantitiesSection({ selectionId }: { selectionId: string
           : r.label;
     return ROWS.filter(r => q[r.key] !== undefined && !(r.key === 'height' && el.tableName === 'space')).map(r => ({
       label: t(label(r)),
-      value: `${formatCell(q[r.key], r.kind, unit)} ${unitSuffix(r.kind, unit)}`,
+      value: `${formatCell(cellInUnit(q[r.key], r.kind, unit, shown), r.kind, shown)} ${unitSuffix(r.kind, shown)}`,
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectionId, state.document, state.documentVersion, state.project, unit, t]);
+  }, [selectionId, state.document, state.documentVersion, state.project, unit, shown, t]);
 
   if (items.length === 0) return null;
   return (

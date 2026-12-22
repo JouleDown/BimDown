@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTouchText } from '../hooks/useTouchText.ts';
 import type { Level, CsvRow, SystemDef } from '../types.ts';
@@ -8,6 +8,7 @@ import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { PROPERTY_FIELD_DEFS } from '../elements/_propertyFields.ts';
 import type { LayerGroup } from '../state/editorTypes.ts';
 import { STRUCTURE_IN_ARCH_TABLES } from '../state/selectors.ts';
+import { MoreHorizontal } from 'lucide-react';
 import { ScrollArea } from './ui/scroll-area';
 import { Icon } from './Icons.tsx';
 import { cn } from '../lib/utils';
@@ -24,7 +25,8 @@ import { useDataSource } from '../utils/DataSourceContext.tsx';
 import { persistMepSystems } from '../utils/persist.ts';
 import UnderlayPanel from '../underlay/UnderlayPanel.tsx';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
-import { levelLabel } from '../model/displayNames.ts';
+import { keyText } from '../utils/keyText.ts';
+import { levelLabel, typedLevelName } from '../model/displayNames.ts';
 
 interface LeftPanelProps {
   levels: Level[];
@@ -50,6 +52,12 @@ function LevelContextMenu({
     window.addEventListener('mousedown', handle);
     return () => window.removeEventListener('mousedown', handle);
   }, [onClose]);
+
+  // Measured: it stays inside a phone's width
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    el.style.left = `${Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8))}px`;
+  });
 
   return (
     <div
@@ -90,6 +98,66 @@ function LevelContextMenu({
 }
 
 
+
+/** A level: click opens it, double-click renames it, right-click or "…" for the rest. */
+function LevelRow({ level, current, readonly, elevation, onMenu }: {
+  level: Level; current: boolean; readonly: boolean; elevation: string; onMenu: (x: number, y: number) => void;
+}) {
+  const { t } = useTranslation();
+  const dispatch = useEditorDispatch();
+  const [renaming, setRenaming] = useState(false);
+  const name = levelLabel(t, level);
+  const color = current
+    ? 'border-[var(--color-accent)] bg-[var(--accent-dim)] font-medium text-[var(--color-accent)]'
+    : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground';
+
+  if (renaming) {
+    const commit = (text: string) => {
+      setRenaming(false);
+      const next = typedLevelName(t, level, text);
+      if (next !== (level.name ?? '')) dispatch({ type: 'RENAME_LEVEL', levelId: level.id, name: next, number: level.number, elevation: level.elevation });
+    };
+    return (
+      <input autoFocus defaultValue={name} aria-label={t('dialog.name')} data-testid="level-rename"
+        className="w-full rounded border border-[var(--color-accent)] bg-background px-2 py-[5px] text-[11px] text-foreground outline-none select-text"
+        onFocus={e => e.target.select()}
+        onBlur={e => commit(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') { e.stopPropagation(); setRenaming(false); }
+        }} />
+    );
+  }
+  return (
+    <div className="group relative flex">
+      <button
+        className={cn('flex min-w-0 flex-1 items-center justify-between rounded px-2 py-[5px] text-[11px] transition-all', 'border cursor-pointer text-left', color)}
+        onClick={() => dispatch({ type: 'SET_LEVEL', levelId: level.id })}
+        onDoubleClick={() => { if (!readonly) setRenaming(true); }}
+        onContextMenu={e => {
+          e.preventDefault();
+          if (!readonly) onMenu(e.clientX, e.clientY);
+        }}
+        title={`${name} (${elevation})`}
+      >
+        <span className="flex-1 truncate">{name}</span>
+        <span className={cn('ml-2 text-[9px] tabular-nums', !readonly && 'group-hover:invisible group-focus-within:invisible pointer-coarse:visible! pointer-coarse:mr-10',
+          current ? 'text-[var(--color-accent)] opacity-60' : 'text-muted-foreground')}>
+          {elevation}
+        </span>
+      </button>
+      {!readonly && (
+        <button
+          className="absolute inset-y-0 right-1 my-auto flex size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground opacity-0 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:right-0 pointer-coarse:opacity-100"
+          onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.right + 6, r.top); }}
+          title={t('levels.more')} aria-label={`${name}: ${t('levels.more')}`} aria-haspopup="menu" data-testid="level-menu"
+        >
+          <MoreHorizontal size={13} />
+        </button>
+      )}
+    </div>
+  );
+}
 
 // ─── Element List (expandable per layer) ─────────────────────────────────────
 
@@ -260,6 +328,7 @@ export default function LeftPanel({
               className="flex size-4 cursor-pointer items-center justify-center rounded border-none bg-transparent text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               onClick={() => setShowAddLevel(true)}
               title={t('panel.addLevel')}
+              aria-label={t('panel.addLevel')}
             >
               +
             </button>
@@ -267,30 +336,9 @@ export default function LeftPanel({
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2">
           {levels.map(level => (
-            <button
-              key={level.id}
-              className={cn(
-                'flex items-center justify-between rounded px-2 py-[5px] text-[11px] transition-all',
-                'border cursor-pointer text-left',
-                currentLevel === level.id
-                  ? 'border-[var(--color-accent)] bg-[var(--accent-dim)] font-medium text-[var(--color-accent)]'
-                  : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
-              )}
-              onClick={() => dispatch({ type: 'SET_LEVEL', levelId: level.id })}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                if (!readonly) setContextMenu({ x: e.clientX, y: e.clientY, level });
-              }}
-              title={`${levelLabel(t, level)} (${formatElevation(level.elevation, projectUnit)})`}
-            >
-              <span className="flex-1 truncate">{levelLabel(t, level)}</span>
-              <span className={cn(
-                'ml-2 text-[9px] tabular-nums',
-                currentLevel === level.id ? 'text-[var(--color-accent)] opacity-60' : 'text-muted-foreground'
-              )}>
-                {formatElevation(level.elevation, projectUnit)}
-              </span>
-            </button>
+            <LevelRow key={level.id} level={level} current={currentLevel === level.id} readonly={readonly}
+              elevation={formatElevation(level.elevation, projectUnit)}
+              onMenu={(x, y) => setContextMenu({ x, y, level })} />
           ))}
         </div>
       </div>
@@ -479,7 +527,7 @@ export default function LeftPanel({
       {deleteTarget && (
         <ConfirmDialog
           title={t('dialog.deleteLevel')}
-          message={t('dialog.deleteLevelMessage', { name: deleteTarget.name || deleteTarget.id })}
+          message={t('dialog.deleteLevelMessage', { name: levelLabel(t, deleteTarget), undo: keyText('⌘Z') })}
           confirmLabel={t('panel.delete')}
           danger
           onConfirm={() => dispatch({ type: 'REMOVE_LEVEL', levelId: deleteTarget.id })}

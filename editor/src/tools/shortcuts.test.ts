@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import '../elements/registerAll.ts';
 import { TWO_LETTER, SINGLE_KEYS, createSequence, claimedKeys, type ShortcutContext } from './shortcuts.ts';
-import { DRAW_TOOL_SHORTCUTS } from '../components/FloatingToolbar.tsx';
+import { DRAW_TOOL_SHORTCUTS, entryKeys } from '../components/FloatingToolbar.tsx';
 import { MODIFY_TOOL_SHORTCUTS } from './wallModifyTools.ts';
 import { ANNOTATION_ENTRIES } from '../components/AnnotationTools.tsx';
 import { allElementModules, getElementModule } from '../elements/registry.ts';
@@ -57,5 +57,15 @@ describe('shortcut table', () => {
     expect(acts[0].attrs!.rotation).toBe('180');
     expect(SINGLE_KEYS.some(k => k.keys === 'Space' && k.context === 'placing')).toBe(true);
     expect([...claimedKeys(placing)]).not.toContain(' ');
+  });
+});
+
+describe('shortcuts on the toolbar', () => {
+  it('names the keys of a tool with variants on the variant they start', () => {
+    expect(entryKeys({ table: 'slab', variantId: 'sketch' })).toBe(' (F, SB)');
+    expect(entryKeys({ table: 'slab', variantId: 'by_walls' })).toBe('');
+    expect(entryKeys({ table: 'roof', variantId: 'sketch' })).toBe(' (RF)');
+    expect(entryKeys({ table: 'wall' })).toBe(' (W, WA)');
+    expect(entryKeys({ table: 'railing' })).toBe('');
   });
 });

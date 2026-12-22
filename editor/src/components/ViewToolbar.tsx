@@ -6,6 +6,8 @@ import { Tooltip, TooltipTrigger, TooltipContent } from './ui/tooltip';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { Separator } from './ui/separator';
 import { cn } from '../lib/utils';
+import { keyText } from '../utils/keyText.ts';
+import { toggleShortcuts } from '../state/modifyUi.ts';
 import ViewControls from '../views/ViewControls.tsx';
 
 interface ViewToolbarProps {
@@ -35,7 +37,7 @@ export default function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
                 <path d="M4 7v5.5a.5.5 0 00.5.5h2.75V10h1.5v3h2.75a.5.5 0 00.5-.5V7" />
               </svg>
             </TooltipTrigger>
-            <TooltipContent side="top">{t('view.zoomToFit')} (⌘0)</TooltipContent>
+            <TooltipContent side="top">{t('view.zoomToFit')} ({keyText('⌘0')})</TooltipContent>
           </Tooltip>
         </>
       )}
@@ -125,6 +127,22 @@ export default function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
       )}
 
       <ViewControls />
+
+      {/* The shortcut list: also the ? key (nothing to show without a keyboard) */}
+      <Tooltip>
+        <TooltipTrigger
+          className="pointer-coarse:hidden flex size-8 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+          onClick={toggleShortcuts}
+          aria-label={t('shortcut.title')}
+          data-testid="open-shortcuts"
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="1.5" y="4" width="13" height="8" rx="1.5" />
+            <path d="M4.5 6.7h0M7 6.7h0M9.5 6.7h0M11.9 6.7h0M5 9.5h6" />
+          </svg>
+        </TooltipTrigger>
+        <TooltipContent side="top">{t('shortcut.title')} (?)</TooltipContent>
+      </Tooltip>
     </div>
   );
 }

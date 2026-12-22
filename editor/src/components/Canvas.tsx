@@ -233,7 +233,9 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     return { x: svgPt.x, y: -svgPt.y };
   }, []);
 
-  // Underlay imports are placed in the visible part of the plan.
+  // Underlay imports: a DXF at its own coordinates, others in the visible part of the plan.
+  const contentBoundsRef = useRef(contentBounds);
+  contentBoundsRef.current = contentBounds;
   useEffect(() => {
     if (!underlayStore) return;
     underlayStore.setViewport(() => {
@@ -243,7 +245,10 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       if (!a || !b) return null;
       return { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) };
     // At once: animating from a drawing kilometres wide stalls the browser
-    }, () => applyZoomToFit(false));
+    }, () => applyZoomToFit(false), () => {
+      const c = contentBoundsRef.current;
+      return c && { minX: c.x, minY: -c.y - c.h, maxX: c.x + c.w, maxY: -c.y };
+    });
     return () => underlayStore.setViewport(null);
   }, [underlayStore, screenToSvg, applyZoomToFit]);
 

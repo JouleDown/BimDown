@@ -1,7 +1,11 @@
+import { Label } from './ui/label';
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../lib/utils';
 import { Input } from './ui/input';
+import { LengthInput } from './LengthInput.tsx';
+import { useEditorState } from '../state/EditorContext.tsx';
+import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 
 interface AddLevelDialogProps {
   open: boolean;
@@ -15,6 +19,7 @@ interface AddLevelDialogProps {
 
 export default function AddLevelDialog({ open, onClose, onConfirm, defaultName, defaultElevation, title, confirmLabel }: AddLevelDialogProps) {
   const { t } = useTranslation();
+  const unit = getProjectUnits(useEditorState());
   const [name, setName] = useState(defaultName);
   const [elevation, setElevation] = useState(String(defaultElevation));
   const nameRef = useRef<HTMLInputElement>(null);
@@ -68,7 +73,7 @@ export default function AddLevelDialog({ open, onClose, onConfirm, defaultName, 
       >
         <div className="mb-3 text-[12px] font-semibold text-foreground">{dialogTitle}</div>
 
-        <label className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t('dialog.name')}</label>
+        <Label className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t('dialog.name')}</Label>
         <Input
           ref={nameRef}
           className="mb-3 h-7 text-[12px]"
@@ -77,14 +82,8 @@ export default function AddLevelDialog({ open, onClose, onConfirm, defaultName, 
           autoFocus
         />
 
-        <label className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t('dialog.elevation')}</label>
-        <Input
-          className="mb-4 h-7 text-[12px]"
-          type="number"
-          step="any"
-          value={elevation}
-          onChange={e => setElevation(e.target.value)}
-        />
+        <Label className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>
+        <LengthInput unit={unit} className="mb-4 h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="add-level-elevation" />
 
         <div className="flex justify-end gap-2">
           <button

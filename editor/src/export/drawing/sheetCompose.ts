@@ -12,18 +12,19 @@
  * gets a Revit-style title: detail number, name, scale. Annotation sizes are
  * paper sizes, so dimensions and notes read the same at 1:50 and 1:200.
  */
+import { levelNameIn } from '../../model/displayNames.ts';
 import { cropDrawing, cropItems } from './crop.ts';
 import type { CanonicalElement, Point } from '../../model/elements.ts';
 import type { GridData, ProjectData } from '../../types.ts';
 import { LAYER_STYLES } from '../../types.ts';
 import type { SheetDef, ViewportDef, SheetSet } from '../../sheets/sheetTypes.ts';
 import { SHEET_PAPERS } from '../../sheets/sheetTypes.ts';
-import { SCHEDULES, scheduleRows, sortRows, totalsOf, formatCell, unitSuffix, scheduleGroups, columnDigits } from '../../schedule/schedules.ts';
+import { SCHEDULES, rowsInUnit, scheduleRows, sortRows, totalsOf, formatCell, unitSuffix, scheduleGroups, columnDigits } from '../../schedule/schedules.ts';
 import { getProjectUnits } from '../../utils/units.ts';
 import { sectionFrame } from '../../views/viewGeometry.ts';
 import { collectPlan, renderPlan, approxTextWidth, itemsBounds, isoDate, paperMm, type PlanSource } from './plan.ts';
 import { collectViewSource, renderView, type ViewSource } from './section.ts';
-import { drawingLabel, type DrawingLang } from './labels.ts';
+import { drawingLabel, planTitle, type DrawingLang } from './labels.ts';
 import { LAYERS, type DrawingLayer } from './layers.ts';
 import type { Box, DrawItem, LegendEntry, ScaledDrawing } from './types.ts';
 
@@ -157,17 +158,6 @@ export class SheetDrawings {
     }
     this.drawings.set(key, d);
     return d;
-  }
-
-  /** Largest common scale (smallest denominator) at which the view fits `area` (paper mm). */
-  fitScale(vp: Pick<ViewportDef, 'type' | 'levelId' | 'viewId' | 'discipline'>, area: { w: number; h: number }): number {
-    for (const s of [20, 50, 100, 200, 500, 1000, 2000]) {
-      const d = this.drawing(vp, s);
-      if (!d?.bounds) return 100;
-      const w = (d.bounds.maxX - d.bounds.minX) / d.pm, h = (d.bounds.maxY - d.bounds.minY) / d.pm;
-      if (w <= area.w && h <= area.h) return s;
-    }
-    return 2000;
   }
 }
 
@@ -314,8 +304,8 @@ function viewName(vp: ViewportDef, d: ScaledDrawing | null, ctx: ComposeContext)
   switch (vp.type) {
     case 'plan': {
       const lv = ctx.project.levels.find(l => l.id === vp.levelId);
-      const name = lv?.name || vp.levelId;
-      return drawingLabel(lang, `drawing.title.${vp.discipline}`, { level: lang === 'zh' && /[A-Za-z0-9]$/.test(name) ? `${name} ` : name });
+      const name = lv ? levelNameIn(lv, lang) : vp.levelId;
+      return planTitle(lang, vp.discipline, name);
     }
     case 'section': case 'elevation':
       return (d as { title?: string } | null)?.title ?? vp.viewId;
@@ -358,7 +348,7 @@ function scheduleTable(vp: ViewportDef, ctx: ComposeContext, k: number): Paper {
     const s = LAYER_STYLES[table];
     return s ? drawingLabel(lang, `display.${s.displayName}`) : table;
   };
-  let rows = sortRows(scheduleRows(cat, project, unit, displayName, ctx.live?.levelId, ctx.live ? new Map(ctx.live.elements.map(e => [e.id, e])) : undefined, lang),
+  let rows = sortRows(rowsInUnit(scheduleRows(cat, project, unit, displayName, ctx.live?.levelId, ctx.live ? new Map(ctx.live.elements.map(e => [e.id, e])) : undefined, lang), cat, unit, unit),
     { key: cat.columns.some(c => c.key === 'number') ? 'number' : cat.columns[0].key, dir: 1 });
   // Printed door / window schedules list types (one row per mark and size, with a count);
   // other schedules list every element. Host ids mean nothing on paper.
@@ -671,6 +661,72 @@ export function viewportOverlaps(viewports: PlacedViewport[]): string[] {
     }
   }
   return [...out];
+}
+
+/** Scales a newly placed view may take, largest first. */
+const PLACE_SCALES = [50, 100, 150, 200, 300, 500, 1000, 2000];
+/** Clear paper between two views (mm). */
+const VIEW_GAP = 5;
+
+/**
+ * Scale and position for a view about to be placed on a sheet, near `at` (null:
+ * anywhere, from the top left). The first drawing takes the largest standard
+ * scale that leaves a third of the sheet free one way; the next ones match the scale
+ * already there when they fit beside it, else a smaller one. Nothing lands on
+ * another view while there is space for it.
+ */
+export function placeViewport(vp: ViewportDef, at: Point | null, set: SheetSet, drawings: SheetDrawings): ViewportDef {
+  const sheet = set.sheets.find(s => s.id === vp.sheetId);
+  if (!sheet) return vp;
+  const A = sheetFrame(sheet.paper).area;
+  const taken = composeSheet(sheet, set, drawings).viewports.map(extentOf);
+  const centre = at ?? { x: A.x + A.w / 2, y: A.y + A.h / 2 };
+  /** Extent with the title, relative to the view's position. */
+  const extentAt = (scale: number): Rect => {
+    const alone = { ...vp, scale, x: 0, y: 0 };
+    return extentOf(composeSheet(sheet, { ...set, viewports: [alone] }, drawings).viewports[0]);
+  };
+  const spot = (r: Rect): Point | null => {
+    // Positions that keep the view on the drawing area
+    const x0 = A.x - r.x, x1 = A.x + A.w - r.x - r.w, y0 = A.y - r.y, y1 = A.y + A.h - r.y - r.h;
+    if (x1 < x0 || y1 < y0) return null;
+    const free = (p: Point) => taken.every(t => p.x + r.x >= t.x + t.w + VIEW_GAP || p.x + r.x + r.w + VIEW_GAP <= t.x || p.y + r.y >= t.y + t.h + VIEW_GAP || p.y + r.y + r.h + VIEW_GAP <= t.y);
+    const want = at ? { x: Math.min(x1, Math.max(x0, at.x)), y: Math.min(y1, Math.max(y0, at.y)) } : { x: x0, y: y1 };
+    // A big first view slides to the left and top edges unless dropped at the others: left in the middle it wastes the paper around it
+    if (!taken.length && r.w > A.w / 2) want.x = want.x > x0 + (x1 - x0) * 0.75 ? x1 : x0;
+    if (!taken.length && r.h > A.h / 2) want.y = want.y < y0 + (y1 - y0) * 0.25 ? y0 : y1;
+    // Free positions nearest the wanted one touch it, the area's edges or a neighbour
+    const xs = [want.x, x0, x1], ys = [want.y, y0, y1];
+    for (const t of taken) {
+      xs.push(t.x + t.w + VIEW_GAP - r.x, t.x - VIEW_GAP - r.x - r.w);
+      ys.push(t.y + t.h + VIEW_GAP - r.y, t.y - VIEW_GAP - r.y - r.h);
+    }
+    let best: Point | null = null, bestD = Infinity;
+    for (const x of xs) for (const y of ys) {
+      const p = { x, y }, d = Math.hypot(x - want.x, y - want.y);
+      if (d < bestD && x >= x0 - 1e-6 && x <= x1 + 1e-6 && y >= y0 - 1e-6 && y <= y1 + 1e-6 && free(p)) { best = p; bestD = d; }
+    }
+    return best;
+  };
+  const put = (scale: number, p: Point): ViewportDef => ({ ...vp, scale, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 });
+
+  if (vp.type === 'schedule' || vp.type === 'legend') return put(vp.scale, spot(extentAt(vp.scale)) ?? centre);
+  const placed = set.viewports.filter(v => v.sheetId === sheet.id && v.type !== 'schedule' && v.type !== 'legend');
+  let fallback: ViewportDef | null = null;
+  // A match with the views already there comes first
+  const same = placed.length ? placed[placed.length - 1].scale : null;
+  let tries = 0;
+  for (const scale of same ? [same, ...PLACE_SCALES.filter(s => s > same)] : PLACE_SCALES) {
+    const r = extentAt(scale);
+    if (r.w > A.w || r.h > A.h) continue;
+    fallback ??= put(scale, { x: Math.min(A.x + A.w - r.x - r.w, Math.max(A.x - r.x, centre.x)), y: Math.min(A.y + A.h - r.y - r.h, Math.max(A.y - r.y, centre.y)) });
+    if (!placed.length && r.w > A.w * 0.65 && r.h > A.h * 0.65 && scale < 500) continue;
+    const p = spot(r);
+    if (p) return put(scale, p);
+    // A full sheet: rather overlap than print a stamp
+    if (++tries > 3) break;
+  }
+  return fallback ?? put(PLACE_SCALES[PLACE_SCALES.length - 1], centre);
 }
 
 /** Every item of a composed sheet in paper mm (for PDF / DXF), and the layers they use. */

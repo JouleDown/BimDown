@@ -11,8 +11,8 @@ export const PAPER_SIZES: Record<PaperSize, { w: number; h: number }> = {
 };
 
 /** Scales a user can pick; `auto` also tries the coarser ones. */
-export const DRAWING_SCALES = [50, 100, 200] as const;
-const AUTO_SCALES = [50, 100, 200, 500, 1000, 2000, 5000];
+export const DRAWING_SCALES = [50, 100, 150, 200] as const;
+const AUTO_SCALES = [50, 100, 150, 200, 300, 500, 1000, 2000, 5000];
 
 export interface Rect { x: number; y: number; w: number; h: number }
 

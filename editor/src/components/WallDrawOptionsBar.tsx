@@ -3,13 +3,16 @@
  * options bar): draw mode, chain, location line and offset. Values live in
  * reserved `__` drawingAttrs keys (never persisted, see wallDrawTool.ts).
  */
+import { Label } from './ui/label';
 import { useTranslation } from 'react-i18next';
 import { Slash, Square, Spline, MousePointerClick, Link } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { WALL_OPT, wallDrawOptions, withWallDrawOption, type WallDrawMode } from '../tools/wallDrawTool.ts';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { Separator } from './ui/separator';
-import { NumberInput } from './NumberInput.tsx';
+import { LengthInput } from './LengthInput.tsx';
+import { shownUnitLabel } from '../utils/units.ts';
+import type { ProjectUnit } from '../types.ts';
 import { cn } from '../lib/utils.ts';
 
 const MODES: { mode: WallDrawMode; icon: typeof Slash; key: string }[] = [
@@ -27,7 +30,7 @@ const LOCATIONS = [
 
 const btn = 'flex size-7 items-center justify-center rounded-md transition-colors';
 
-export default function WallDrawOptionsBar({ fieldClass, unitLabel }: { fieldClass: string; unitLabel: string }) {
+export default function WallDrawOptionsBar({ fieldClass, unit }: { fieldClass: string; unit: ProjectUnit }) {
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
@@ -72,7 +75,8 @@ export default function WallDrawOptionsBar({ fieldClass, unitLabel }: { fieldCla
         </button>
       </div>
       <Separator orientation="vertical" className="h-4" />
-      <label className="text-[10px] text-muted-foreground">{t('drawing.locationLine')}</label>
+      <div className="flex items-center gap-2">
+      <Label className="text-[10px] text-muted-foreground">{t('drawing.locationLine')}</Label>
       <Select value={opts.loc} onValueChange={(v) => { if (v) set(WALL_OPT.loc, v); }}>
         <SelectTrigger size="sm" className={`${fieldClass} min-w-16 gap-1`} data-wall-loc>
           <span className="truncate">{t(LOCATIONS.find(l => l.value === opts.loc)!.key)}</span>
@@ -81,15 +85,18 @@ export default function WallDrawOptionsBar({ fieldClass, unitLabel }: { fieldCla
           {LOCATIONS.map(l => <SelectItem key={l.value} value={l.value}>{t(l.key)}</SelectItem>)}
         </SelectContent>
       </Select>
-      <label className="text-[10px] text-muted-foreground" title={t('drawing.offsetHint')}>{t('drawing.offset')}</label>
+      </div>
+      <div className="flex items-center gap-2">
+      <Label className="text-[10px] text-muted-foreground" title={t('drawing.offsetHint')}>{t('drawing.offset')}</Label>
       <div className="flex items-center gap-1" data-wall-offset>
-        <NumberInput
+        <LengthInput unit={unit}
           className={`${fieldClass} w-[52px] text-right`}
           value={String(opts.offset)}
           onChange={v => set(WALL_OPT.offset, v)}
           step={0.05}
         />
-        <span className="text-[9px] text-muted-foreground select-none">{unitLabel}</span>
+        <span className="text-[9px] text-muted-foreground select-none">{shownUnitLabel(unit)}</span>
+      </div>
       </div>
     </>
   );

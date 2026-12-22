@@ -689,7 +689,7 @@ export function renderView(src: ViewSource, ref: ViewRef, scale: number, opts: V
   if (frame.crop) { ext.minX = Math.min(ext.minX, frame.crop[0]); ext.maxX = Math.max(ext.maxX, frame.crop[1]); }
 
   // 5. Ground line, levels, grids
-  const levels = levelLines(src.project.levels);
+  const levels = levelLines(src.project.levels, lang);
   const ground = levels.length ? levels[0].elevation : ext.minY;
   const over = 6 * pm;
   out.front.push({ kind: 'path', layer: out.layer(VIEW_LAYERS.ground), pts: [{ x: ext.minX - over, y: ground }, { x: ext.maxX + over, y: ground }], closed: false });

@@ -6,6 +6,7 @@
  */
 import { isInsert, type Missed } from '../model/seatInsert.ts';
 import { copyToLevelsPatches } from '../state/levelEdits.ts';
+import { Label } from './ui/label';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -13,14 +14,16 @@ import { openDialog, showNotice, useModifyUi, type ModifyDialog } from '../state
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
 import { pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
 import { LAYER_STYLES } from '../types.ts';
-import { formatElevation, getProjectUnits } from '../utils/units.ts';
+import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { keyText } from '../utils/keyText.ts';
 import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
 import { Input } from './ui/input';
+import { LengthInput } from './LengthInput.tsx';
 import RenumberDialog from './RenumberDialog.tsx';
 import { FLOOR_SLAB_TABLES } from '../state/levelEdits.ts';
 import { toElementId } from '../model/ids.ts';
 import { cn } from '../lib/utils';
-import { levelLabel } from '../model/displayNames.ts';
+import { levelLabel, typedLevelName } from '../model/displayNames.ts';
 
 const primary = 'cursor-pointer rounded border-none bg-[var(--color-accent)] px-3 py-1.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-40';
 const secondary = 'cursor-pointer rounded border border-border bg-transparent px-3 py-1.5 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground';
@@ -132,6 +135,7 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   const dispatch = useEditorDispatch();
   const levels = state.project?.levels ?? [];
   const src = levels.find(l => l.id === levelId);
+  const unit = getProjectUnits(state);
   const sorted = [...levels].sort((a, b) => a.elevation - b.elevation);
   const top = sorted[sorted.length - 1];
   const storey = (() => {
@@ -151,10 +155,10 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   return (
     <Modal title={t('levels.duplicate')} onClose={onClose} testId="duplicate-level-dialog">
       <p className="mb-3 text-[11px] text-muted-foreground">{t('levels.duplicateHint', { name: src?.name || levelId })}</p>
-      <label className={label}>{t('dialog.name')}</label>
+      <Label className={label}>{t('dialog.name')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)} autoFocus data-testid="dup-name" />
-      <label className={label}>{t('dialog.elevation')}</label>
-      <Input className="h-7 text-[12px]" type="number" step="any" value={elevation} onChange={e => setElevation(e.target.value)} data-testid="dup-elevation" />
+      <Label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>
+      <LengthInput unit={unit} className="h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="dup-elevation" />
       <Buttons onClose={onClose} onOk={ok} okLabel={t('levels.duplicate')} />
     </Modal>
   );
@@ -165,7 +169,8 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const level = state.project?.levels.find(l => l.id === levelId);
-  const [name, setName] = useState(level?.name ?? '');
+  const unit = getProjectUnits(state);
+  const [name, setName] = useState(level ? levelLabel(t, level) : '');
   const [number, setNumber] = useState(level?.number ?? '');
   const [elevation, setElevation] = useState(String(level?.elevation ?? 0));
   const [moveAbove, setMoveAbove] = useState(true);
@@ -174,16 +179,16 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
   const changed = Number.isFinite(e) && e !== level.elevation;
   const ok = () => {
     if (!Number.isFinite(e)) return;
-    dispatch({ type: 'RENAME_LEVEL', levelId, name: name.trim() || level.name, number: number.trim() || level.number, elevation: e, moveAbove: changed && moveAbove });
+    dispatch({ type: 'RENAME_LEVEL', levelId, name: typedLevelName(t, level, name), number: number.trim() || level.number, elevation: e, moveAbove: changed && moveAbove });
   };
   return (
     <Modal title={t('levels.edit')} onClose={onClose} testId="edit-level-dialog">
-      <label className={label}>{t('dialog.name')}</label>
+      <Label className={label}>{t('dialog.name')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={ev => setName(ev.target.value)} autoFocus />
-      <label className={label}>{t('levels.number')}</label>
+      <Label className={label}>{t('levels.number')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={number} onChange={ev => setNumber(ev.target.value)} />
-      <label className={label}>{t('dialog.elevation')}</label>
-      <Input className="mb-2 h-7 text-[12px]" type="number" step="any" value={elevation} onChange={ev => setElevation(ev.target.value)} data-testid="level-elevation" />
+      <Label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>
+      <LengthInput unit={unit} className="mb-2 h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="level-elevation" />
       {changed && (
         <label className="mb-1 flex cursor-pointer items-start gap-2 text-[11px] text-muted-foreground">
           <input type="checkbox" className="mt-0.5" checked={moveAbove} onChange={ev => setMoveAbove(ev.target.checked)} data-testid="move-above" />
@@ -282,7 +287,7 @@ function SaveSetDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => { setTimeout(() => ref.current?.select(), 0); }, []);
   return (
     <Modal title={t('selectionSet.save')} onClose={onClose} testId="save-set-dialog">
-      <label className={label}>{t('dialog.name')}</label>
+      <Label className={label}>{t('dialog.name')}</Label>
       <Input ref={ref} className="h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') { dispatch({ type: 'SAVE_SELECTION_SET', name }); onClose(); } }} />
       <Buttons onClose={onClose} onOk={() => dispatch({ type: 'SAVE_SELECTION_SET', name })} okLabel={t('dialog.save')} disabled={!name.trim()} />
@@ -313,7 +318,7 @@ export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
               <div key={labelKey} className="flex items-center justify-between py-[2px] text-[11px]">
                 <span className="text-foreground">{t(labelKey)}</span>
                 <span className="flex gap-1">
-                  {keys.map(k => <kbd key={k} className="rounded border border-border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">{k}</kbd>)}
+                  {keys.map(k => <kbd key={k} className="rounded border border-border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">{keyText(k)}</kbd>)}
                 </span>
               </div>
             ))}
