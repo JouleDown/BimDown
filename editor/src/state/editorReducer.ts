@@ -46,11 +46,13 @@ import { expandCopySet, cloneElements } from '../model/copySet.ts';
 import { transformElements, translation } from '../model/transform.ts';
 import { cleanupGroups, GROUP_TABLE, instanceElements, isGroupable, propagateGroupEdit } from '../model/groups.ts';
 import {
-  applyLevelPatches, beforeOf, copyToLevelsPatches, levelCopyIds, duplicateLevelPatches, levelElements, multiLevelCommand, projectNumbers,
-  redoMulti, stepLevels, takenIds, undoMulti, withGrids, type LevelPatches,
+  applyLevelPatches, beforeOf, closeLevel, copyToLevelsPatches, levelCopyIds, duplicateLevelPatches, levelElements, multiLevelCommand, projectNumbers,
+  redoMulti, settledDocument, stepLevels, takenIds, undoMulti, withGrids, type LevelPatches,
 } from './levelEdits.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
 import { isPinned, lockedOf } from '../model/pins.ts';
+
+export { settledDocument };
 
 /** Tables hidden by default (user can toggle on via layer panel). */
 const HIDDEN_BY_DEFAULT = new Set(['ceiling']);
@@ -302,14 +304,6 @@ function onLevel(prev: EditorState, next: EditorState, action: EditorAction): Ed
   return { ...next, history: { ...next.history, undoStack: [...next.history.undoStack.slice(0, -1), { ...cmd, levelId }] } };
 }
 
-/** The open document without the preview of a drag in progress: what is saved. */
-export function settledDocument(state: Pick<EditorState, 'document' | 'preview'>): DocumentState | null {
-  if (!state.document || !state.preview) return state.document;
-  const elements = new Map(state.document.elements);
-  for (const [id, el] of state.preview) if (el) elements.set(id, el); else elements.delete(id);
-  return { ...state.document, elements };
-}
-
 /** Keep `state.preview`: what a drag's previews changed, until an edit (its commit) or another document ends it. */
 function trackPreview(prev: EditorState, next: EditorState, action: EditorAction): EditorState {
   if (!('preview' in action && action.preview)) {
@@ -332,7 +326,7 @@ function afterExternal(prev: EditorState, next: EditorState): EditorState {
   const mark = (c: EditCommand): EditCommand => (c.external ? c : { ...c, external: true });
   const out: EditorState = {
     ...next,
-    history: { undoStack: next.history.undoStack.map(mark), redoStack: next.history.redoStack.map(mark) },
+    history: dropLost(next, { undoStack: next.history.undoStack.map(mark), redoStack: next.history.redoStack.map(mark) }),
     groupEdit: next.groupEdit && { ...next.groupEdit, external: true },
   };
   if (!prev.preview || !prev.document || !next.document || next.document === prev.document) return out;
@@ -1224,7 +1218,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const selected = new Set(ids.map(toElementId).filter(id => elements.has(id)));
       if (selected.size === 0) return state;
       const set = expandCopySet(elements, selected);
-      const taken = new Set(elements.keys());
+      const taken = takenIds(state, state.document.levelId);
       const numbers = getModifyOptions().renumberCopies ? projectNumbers(state) : undefined;
       const { clones, idMap } = cloneElements(withGlobalHosts(state.project, state.document.levelId, elements), set, { taken, keepOutsideRefs: true, numbers });
       const moved = transformElements(clones, clones.keys(), translation(offset.dx, offset.dy));
@@ -1820,7 +1814,7 @@ function stepHistory(state: EditorState, undo: boolean): EditorState {
   // Steps on a level someone else has deleted since have nothing to act on
   let n = stack.length - 1;
   while (n >= 0 && isLost(state, stack[n])) n--;
-  if (n < 0) return state;
+  if (n < 0) return stack.length === 0 ? state : { ...state, history: { ...history, [undo ? 'undoStack' : 'redoStack']: [] } };
   const cmd = stack[n];
   const taken = takeStep(state, cmd, undo);
   if (!taken) return state;
@@ -1839,9 +1833,24 @@ const isGridOnly = (cmd: EditCommand) => cmd.before.size > 0 && [...cmd.before].
 /** Grids and types belong to the whole project, whatever level they were edited on. */
 const isElementStep = (cmd: EditCommand) => !cmd.level && !cmd.multi && !cmd.underlay && !cmd.part;
 
+/** The levels a step acts on when they are all it acts on; none for a step that reaches further. */
+function onlyOnLevels(cmd: EditCommand): string[] {
+  if (cmd.types || cmd.toGlobal || isGridOnly(cmd)) return [];
+  if (cmd.multi && !cmd.level) return [...cmd.multi.floors.keys()];
+  return isElementStep(cmd) && cmd.levelId ? [cmd.levelId] : [];
+}
+
+/** Someone else has deleted the level(s) of the step: it has nothing to act on. */
 function isLost(state: EditorState, cmd: EditCommand): boolean {
-  return !!cmd.external && isElementStep(cmd) && !cmd.types && !isGridOnly(cmd)
-    && !!cmd.levelId && !state.project?.levels.some(l => l.id === cmd.levelId);
+  const on = cmd.external ? onlyOnLevels(cmd) : [];
+  return on.length > 0 && !on.some(id => state.project?.levels.some(l => l.id === id));
+}
+
+/** The history without lost steps, but for those whose level another step can bring back. */
+function dropLost(state: EditorState, history: EditorState['history']): EditorState['history'] {
+  const back = new Set([...history.undoStack, ...history.redoStack].flatMap(c => (c.level ? [...c.level.before.levels, ...c.level.after.levels].map(l => l.id) : [])));
+  const keep = (c: EditCommand) => !isLost(state, c) || onlyOnLevels(c).some(id => back.has(id));
+  return { undoStack: history.undoStack.filter(keep), redoStack: history.redoStack.filter(keep) };
 }
 
 /** The state with `cmd` taken back or done again; `cmd` when the step changes on the way to the other stack. */
@@ -1988,7 +1997,7 @@ function applyLevelSnapshot(state: EditorState, snap: LevelSnapshot): EditorStat
     if (state.currentLevel === snap.levelId) {
       // The open level is gone: drop its document (EditorShell must not save
       // it back into the removed folder) and open the first remaining level.
-      next = { ...next, document: null, currentLevel: '' };
+      next = closeLevel(next);
       const first = snap.levels[0]?.id;
       if (first) next = editorReducer(next, { type: 'SET_LEVEL', levelId: first });
     }

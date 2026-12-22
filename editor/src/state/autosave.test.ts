@@ -5,7 +5,7 @@ import { rootReducer, unsavedMutationKeys } from './EditorContext.tsx';
 describe('autosave sees every mutation', () => {
   it('two edits dispatched before the save effect runs are both pending', async () => {
     let { state } = await load();
-    const before = state.lastMutation?.version ?? 0;
+    const before = state.mutationSeq ?? 0;
     // One event, two dispatches (e.g. a tool that edits a wall and its door)
     state = rootReducer(state, { type: 'UPDATE_ATTRS', id: 'lv-1:w-1', attrs: { material: 'brick' } });
     state = rootReducer(state, { type: 'UPDATE_ATTRS', id: 'lv-1:d-1', attrs: { material: 'wood' } });
@@ -13,7 +13,7 @@ describe('autosave sees every mutation', () => {
     expect([...first.keys].sort()).toEqual(['architecture/door', 'architecture/wall']);
     // Only what came after the last save is pending next time
     state = rootReducer(state, { type: 'UPDATE_ATTRS', id: 'lv-1:sp-1', attrs: { name: 'Hall' } });
-    expect([...unsavedMutationKeys(state, first.version).keys]).toEqual(['architecture/space']);
+    expect([...unsavedMutationKeys(state, first.seq).keys]).toEqual(['architecture/space']);
   });
 
   it('a new document starts a new log', async () => {

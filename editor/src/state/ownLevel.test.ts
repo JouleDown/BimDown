@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /** An edit reaches the element it names on its own level; locked elements stay; nothing identical is stacked. */
 import { describe, expect, it } from 'vitest';
 import { fc } from '../test/memoryDataSource.ts';
@@ -7,6 +8,7 @@ import { cutSelection } from './clipboardCommands.ts';
 import { withoutStacked } from '../model/stacked.ts';
 import { levelElements } from './levelEdits.ts';
 import { getSelectedElementData } from './selectors.ts';
+import { rootReducer } from './EditorContext.tsx';
 import type { EditorAction, EditorState } from './editorTypes.ts';
 
 const line = (id: string, a: number[], b: number[]) => ({ type: 'Feature', properties: { id }, geometry: { type: 'LineString', coordinates: [a, b] } });
@@ -59,9 +61,7 @@ describe('what is highlighted is what is changed', () => {
     const p = await in3D();
     await p.dispatch({ type: 'SELECT', ids: ['lv-1:w-2'] }, { type: 'SELECT', ids: ['lv-2:w-1'], additive: true });
     expect([p.state.currentLevel, getSelectedElementData(p.state).get('lv-2:w-1')!.csv.number]).toEqual(['lv-1', 'lv-2']);
-    const plan = await ProjectShell.open(files());
-    plan.state = p.state;
-    expect([...(await plan.dispatch({ type: 'SET_VIEW_MODE', mode: '2d' })).selectedIds]).toEqual(['lv-1:w-2']);
+    expect([...rootReducer(p.state, { type: 'SET_VIEW_MODE', mode: '2d' }).selectedIds]).toEqual(['lv-1:w-2']);
     const s = await p.dispatch({ type: 'DELETE_ELEMENTS', ids: [...p.state.selectedIds] });
     expect([ids(s, 'lv-1'), ids(s, 'lv-2'), s.history.undoStack.length, s.selectedIds.size]).toEqual([['d-1', 'w-1', 'w-9'], ['w-2', 'w-9'], 1, 0]);
     const back = await p.dispatch({ type: 'UNDO' });
