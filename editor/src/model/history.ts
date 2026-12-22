@@ -2,6 +2,7 @@ import type { CanonicalElement } from './elements.ts';
 import type { FloorData, Level } from '../types.ts';
 import type { TypeCatalog } from './types/catalog.ts';
 import type { Underlay } from '../underlay/types.ts';
+import { rebaseStep } from './rebase.ts';
 
 /** One underlay before and after a scale / move / rotate / delete (null = deleted). */
 export interface UnderlayEdit { before: Underlay | null; after: Underlay | null }
@@ -34,6 +35,18 @@ export interface EditCommand {
   /** Set for underlay edits (element maps are then empty). Underlays live in
    *  their own store, which replays the edit from `EditorState.underlayReplay`. */
   underlay?: UnderlayEdit;
+  /** Someone else changed the model since: undo / redo touch only what the step changed (model/rebase.ts). */
+  external?: boolean;
+}
+
+/** The step from one side of `cmd` to the other as a patch on the elements there now. */
+export function stepPatch(
+  cmd: EditCommand,
+  now: ReadonlyMap<string, CanonicalElement>,
+  from: ReadonlyMap<string, CanonicalElement | null>,
+  to: ReadonlyMap<string, CanonicalElement | null>,
+): ReadonlyMap<string, CanonicalElement | null> {
+  return cmd.external ? rebaseStep(now, from, to) : to;
 }
 
 export interface HistoryState {
@@ -65,7 +78,7 @@ export function applyUndo(
   const newElements = new Map(elements);
 
   // Restore "before" state
-  for (const [id, el] of command.before) {
+  for (const [id, el] of stepPatch(command, elements, command.after, command.before)) {
     if (el === null) {
       newElements.delete(id);
     } else {
@@ -92,7 +105,7 @@ export function applyRedo(
   const newElements = new Map(elements);
 
   // Apply "after" state
-  for (const [id, el] of command.after) {
+  for (const [id, el] of stepPatch(command, elements, command.before, command.after)) {
     if (el === null) {
       newElements.delete(id);
     } else {

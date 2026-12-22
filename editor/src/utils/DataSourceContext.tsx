@@ -1,11 +1,11 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { DataSource } from './dataSource.ts';
-import { trackSaves } from './pendingSaves.ts';
+import { queuedDataSource } from './saveQueue.ts';
 
 const DataSourceContext = createContext<DataSource | null>(null);
 
 export function DataSourceProvider({ ds, children }: { ds: DataSource; children: ReactNode }) {
-  const tracked = useMemo(() => trackSaves(ds), [ds]);
+  const tracked = useMemo(() => queuedDataSource(ds), [ds]);
   return <DataSourceContext.Provider value={tracked}>{children}</DataSourceContext.Provider>;
 }
 

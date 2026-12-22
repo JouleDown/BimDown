@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { getElementModule } from '../elements/registry.ts';
@@ -9,6 +9,7 @@ import {
   removeType, typeTableDef, typeTableFor, upsertType,
   type ElementType, type TypeCatalog, type TypeLayer,
 } from '../model/types/catalog.ts';
+import { rebaseList } from '../model/rebase.ts';
 import { starterCatalog, withStarterTypes } from '../model/types/starter.ts';
 import {
   FOUNDATION_KIND_OPTIONS, MATERIAL_OPTIONS, OPERATION_OPTIONS, WINDOW_OPERATION_OPTIONS, STRUCTURAL_SHAPE_OPTIONS, SHAPE_OPTIONS,
@@ -118,6 +119,8 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
   const upm = unitsPerMetreOf(getProjectUnits(state));
 
   const [draft, setDraft] = useState<TypeCatalog>(() => state.project?.types ?? starterCatalog(upm));
+  /** The catalog the draft started from. */
+  const baseRef = useRef(draft);
   const [selId, setSelId] = useState(typeId);
   // Layer numbers as typed ("0.", "0.1"…), keyed `${layerId}:${field}`; the
   // layer keeps the parsed number.
@@ -129,6 +132,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
     if (!open) return;
     const base = state.project?.types ?? starterCatalog(upm);
     setDraft(base);
+    baseRef.current = base;
     setRaw({});
     setLib(null);
     const first = base.types.find(x => x.table === def?.table)?.id ?? '';
@@ -164,8 +168,10 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
   const apply = () => {
     if (error) return;
     const original = state.project?.types;
-    const changed = JSON.stringify(original?.types) !== JSON.stringify(draft.types);
-    const applied: TypeCatalog = changed || !original?.saved ? { types: draft.types, saved: true } : original;
+    // Types that changed while the dialog was open (an AI run) stay as they are now
+    const types = rebaseList(original?.types ?? baseRef.current.types, baseRef.current.types, draft.types);
+    const changed = JSON.stringify(original?.types) !== JSON.stringify(types);
+    const applied: TypeCatalog = changed || !original?.saved ? { types, saved: true } : original;
     if (applied !== original) dispatch({ type: 'UPDATE_TYPES', types: applied, description: 'Edit type' });
     onApplied?.(selId, applied);
     onClose();

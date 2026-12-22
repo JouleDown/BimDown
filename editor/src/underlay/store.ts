@@ -6,6 +6,7 @@
 import type { Point } from '../model/elements.ts';
 import type { DataSource } from '../utils/dataSource.ts';
 import { fetchBinaryFile } from '../utils/dataSource.ts';
+import { saveQueue } from '../utils/saveQueue.ts';
 import type { ProjectUnit } from '../types.ts';
 import type { UnderlayEdit } from '../model/history.ts';
 import type { TypedInput } from '../state/editorTypes.ts';
@@ -192,8 +193,13 @@ export class UnderlayStore {
 
   async load(): Promise<void> {
     const token = ++this.loadToken;
-    const text = await this.ds.fetchText(UNDERLAY_CSV).catch(() => null);
+    this.flush(); // an edit not written yet is part of what is read
+    const shown = this.snap.underlays;
+    let text: string | null;
+    // Unreadable is not empty: keep what is shown
+    try { text = await this.ds.fetchText(UNDERLAY_CSV); } catch { return; }
     if (token !== this.loadToken || this.disposed) return;
+    if (this.snap.underlays !== shown) return this.load(); // edited meanwhile
     const underlays = parseUnderlayCsv(text);
     const selectedId = underlays.some(u => u.id === this.snap.selectedId) ? this.snap.selectedId : null;
     this.set({ underlays, selectedId });
@@ -443,7 +449,7 @@ export class UnderlayStore {
 
   /** Deletes and restores of files run one after the other. */
   private queueFileOp(op: () => Promise<void>) {
-    this.fileOps = this.fileOps.then(op).catch(err => console.error('Underlay file change failed:', err));
+    this.fileOps = this.fileOps.then(() => saveQueue(this.ds).run(op));
   }
 
   private async deleteUnusedFile(file: string) {

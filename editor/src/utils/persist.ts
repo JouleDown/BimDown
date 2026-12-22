@@ -2,6 +2,7 @@ import type { DocumentState } from '../model/document.ts';
 import type { Level, GridData, SystemDef } from '../types.ts';
 import { groupByLayer, serializeToGeoJson, serializeToCsv, isCsvOnlyTable } from '../model/serialize.ts';
 import type { DataSource } from './dataSource.ts';
+import { saveQueue } from './saveQueue.ts';
 import { allTableNames } from '../model/tableRegistry.ts';
 import { serializeTypeFiles, type TypeCatalog } from '../model/types/catalog.ts';
 import { sectionsToCsv, VIEW_CSV_PATH } from '../views/sectionsIO.ts';
@@ -172,25 +173,34 @@ export async function persistSheets(set: SheetSet, ds: DataSource): Promise<void
   ]);
 }
 
+/** Change project_metadata.json on what it holds when written; other keys are kept. */
+function updateMetadata(ds: DataSource, change: (meta: Record<string, unknown>) => void): Promise<void> {
+  return saveQueue(ds).update('project_metadata.json', text => {
+    let meta: Record<string, unknown> = { format_version: '3.0', units: 'm' };
+    if (text) {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = parsed;
+      } catch { /* rewrite a broken file with defaults */ }
+    }
+    const before = JSON.stringify(meta);
+    change(meta);
+    return text && JSON.stringify(meta) === before ? text : JSON.stringify(meta, null, 2) + '\n';
+  });
+}
+
 /** Title-block fields of project_metadata.json (empty value = field removed); other keys kept. */
 export async function persistMetadataFields(fields: Partial<Record<'project_name' | 'project_number' | 'client' | 'address', string>>, ds: DataSource, numbering?: Record<string, string>): Promise<void> {
-  const text = await ds.fetchText('project_metadata.json');
-  let meta: Record<string, unknown> = { format_version: '3.0', units: 'm' };
-  if (text) {
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = parsed;
-    } catch { /* rewrite a broken file with defaults */ }
-  }
-  for (const [k, v] of Object.entries(fields)) {
-    if (v && v.trim()) meta[k] = v.trim();
-    else delete meta[k];
-  }
-  if (numbering) {
-    if (Object.keys(numbering).length > 0) meta.numbering = numbering;
-    else delete meta.numbering;
-  }
-  await ds.saveFile('project_metadata.json', JSON.stringify(meta, null, 2) + '\n');
+  await updateMetadata(ds, meta => {
+    for (const [k, v] of Object.entries(fields)) {
+      if (v && v.trim()) meta[k] = v.trim();
+      else delete meta[k];
+    }
+    if (numbering) {
+      if (Object.keys(numbering).length > 0) meta.numbering = numbering;
+      else delete meta.numbering;
+    }
+  });
 }
 
 /**
@@ -199,15 +209,5 @@ export async function persistMetadataFields(fields: Partial<Record<'project_name
  * (ProjectData.spatialZMarkable) — never on unmigrated legacy projects.
  */
 export async function stampSpatialZMarker(ds: DataSource): Promise<void> {
-  const text = await ds.fetchText('project_metadata.json');
-  let meta: Record<string, unknown> = { format_version: '3.0', units: 'm' };
-  if (text) {
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = parsed;
-    } catch { /* rewrite a broken file with defaults */ }
-  }
-  if (meta.spatial_z === 'absolute') return;
-  meta.spatial_z = 'absolute';
-  await ds.saveFile('project_metadata.json', JSON.stringify(meta, null, 2) + '\n');
+  await updateMetadata(ds, meta => { meta.spatial_z = 'absolute'; });
 }

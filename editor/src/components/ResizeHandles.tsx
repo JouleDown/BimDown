@@ -206,7 +206,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
       // A second finger, or the browser taking the touch away: the drag never happened
       const takeBack = () => {
         stop();
-        if (moved && liveEls) dispatch({ type: 'CANCEL_PREVIEW', elements: liveEls });
+        if (moved) dispatch({ type: 'CANCEL_PREVIEW' });
         beforeRef.current = null;
         onSnap?.(null);
       };

@@ -69,6 +69,9 @@ export interface EditorState {
   // Document model (editing)
   document: DocumentState | null;
   history: HistoryState;
+  /** While a drag previews its result: the elements it changed as they were (null = absent).
+   *  Neither saved nor undoable yet; changes from outside go under it. */
+  preview?: Map<string, CanonicalElement | null> | null;
   editMode: boolean;
   drawingTarget: { tableName: string; discipline: string; variantId?: string } | null;
   drawingAttrs: Record<string, string>;  // editable properties for the next element to create
@@ -97,6 +100,8 @@ export interface GroupEdit {
   levelId: string;
   /** The instance (row + members + their ports) when editing started. */
   snapshot: Map<string, CanonicalElement>;
+  /** Someone else changed the model since. */
+  external?: boolean;
 }
 
 export interface SelectionSet {
@@ -201,7 +206,7 @@ export type EditorAction =
       /** Hosted doors / windows as they were when the drag began: they keep that plan location. */
       hostedBefore?: ReadonlyMap<string, CanonicalElement> }
   /** Drop the preview of a drag taken back half way: the document's elements as they were when it started. */
-  | { type: 'CANCEL_PREVIEW'; elements: Map<string, CanonicalElement> }
+  | { type: 'CANCEL_PREVIEW' }
   | { type: 'COMMIT_PREVIEW'; description: string; before: Map<string, CanonicalElement | null>; after: Map<string, CanonicalElement | null> }
   | { type: 'SET_EDIT_MODE'; active: boolean }
   | { type: 'SET_DRAWING_STATE'; state: DrawingState | null }
@@ -225,6 +230,8 @@ export type EditorAction =
   /** Switch elements to a type ('' = no type): one undoable command for the whole selection. */
   | { type: 'SET_ELEMENT_TYPE'; ids: string[]; typeId: string }
   | { type: 'UPDATE_LAYER'; levelId: string; layer: LayerData }
+  /** Copy the open document into the project (before a level switch, for 3D and sheets). */
+  | { type: 'SYNC_DOCUMENT' }
   | { type: 'ADD_LEVEL'; level: Level }
   | { type: 'REMOVE_LEVEL'; levelId: string }
   /** `moveAbove`: every higher level shifts by the same elevation change. */

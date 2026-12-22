@@ -1,5 +1,5 @@
 // Scale and delete of an underlay are steps of the editor's undo history.
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import '../elements/registerAll.ts';
 import { load } from '../test/annotationFixture.ts';
 import { rootReducer } from '../state/EditorContext.tsx';
@@ -102,5 +102,47 @@ describe('underlay undo', () => {
     const next = await s.store.importFile(new File([DXF], 'plan.dxf'));
     expect(next.id).not.toBe(s.u.id);
     expect(next.file).not.toBe(s.u.file);
+  });
+});
+
+describe('underlay rows and files that could not be read or written', () => {
+  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
+  afterEach(() => { vi.restoreAllMocks(); });
+  const LEVELS = new Map([['global/level.csv', 'id,number,name,elevation\nlv-1,1,L1,0\n']]);
+
+  it('a file that could not be put back after an undone delete is tried again', async () => {
+    const mem = createMemoryDataSource(LEVELS);
+    let offline = false;
+    const store = new UnderlayStore({ ...mem.dataSource, saveBinary: async (p, d) => {
+      if (offline) throw new Error('offline');
+      return mem.dataSource.saveBinary!(p, d);
+    } });
+    store.setLevel('lv-1');
+    const u = await store.importFile(new File([DXF], 'plan.dxf'));
+    store.remove(u.id);
+    await tick();
+    offline = true;
+    store.replay({ before: null, after: u });
+    await tick();
+    expect(mem.getFiles().has(u.file)).toBe(false);
+    offline = false;
+    await vi.waitFor(() => expect(mem.getFiles().has(u.file)).toBe(true), 2000);
+  });
+
+  it('a reload keeps an edit not written yet, and what is shown when the file can\'t be read', async () => {
+    const mem = createMemoryDataSource(LEVELS);
+    let offline = false;
+    const store = new UnderlayStore({ ...mem.dataSource, fetchText: async p => {
+      if (offline) throw new Error('offline');
+      return mem.dataSource.fetchText(p);
+    } });
+    store.setLevel('lv-1');
+    const u = await store.importFile(new File([DXF], 'plan.dxf'));
+    store.update(u.id, { opacity: 0.3 });
+    await store.load();
+    expect(store.getSnapshot().underlays[0]!.opacity).toBe(0.3);
+    offline = true;
+    await store.load();
+    expect(store.getSnapshot().underlays).toHaveLength(1);
   });
 });

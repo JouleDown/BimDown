@@ -36,7 +36,6 @@ const gesture = {
   /** Wall joins snapshotted at drag start so walls met mid-drag aren't picked up. */
   wallJoins: null as WallJoin[] | null,
   /** The document's elements when the move started (a move taken back restores them). */
-  elementsBefore: null as Map<string, CanonicalElement> | null,
   reset() {
     this.isDragging = false;
     this.isMoving = false;
@@ -50,7 +49,6 @@ const gesture = {
     this.moveAnchor = null;
     this.moveIds = null;
     this.wallJoins = null;
-    this.elementsBefore = null;
   },
 };
 
@@ -341,7 +339,6 @@ export const selectTool: ToolHandler = {
         }
         const freshState = ctx.getState();
         const elements = freshState.document?.elements ?? new Map<string, CanonicalElement>();
-        gesture.elementsBefore = elements;
 
         // Expand each selected MEP pipe to its full collinear run (plus the
         // passive mep_nodes that join the run's segments). The expanded set
@@ -490,7 +487,7 @@ export const selectTool: ToolHandler = {
   },
 
   onPointerCancel(ctx: ToolContext) {
-    if (gesture.isMoving && gesture.elementsBefore) ctx.dispatch({ type: 'CANCEL_PREVIEW', elements: gesture.elementsBefore });
+    if (gesture.isMoving) ctx.dispatch({ type: 'CANCEL_PREVIEW' });
     gesture.reset();
     ctx.setSnap(null);
   },

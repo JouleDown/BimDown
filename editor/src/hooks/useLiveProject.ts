@@ -4,18 +4,20 @@ import type { EditorAction, EditorState } from '../state/editorTypes.ts';
 import { TABLE_TO_DISCIPLINE } from '../types.ts';
 import { useDataSource } from '../utils/DataSourceContext.tsx';
 import type { DataSource } from '../utils/dataSource.ts';
-import { savesSettled } from '../utils/pendingSaves.ts';
+import { saveQueue } from '../utils/saveQueue.ts';
 import { loadProject, loadGrids, loadLayer, loadSections, drawingFileReload } from '../utils/loader.ts';
 import { TYPE_FILE_PATHS } from '../model/types/catalog.ts';
 import { VIEW_CSV_PATH } from '../views/sectionsIO.ts';
 import { notifyUnderlayCsvChanged } from '../underlay/store.ts';
 import { UNDERLAY_CSV } from '../underlay/types.ts';
 
-/** Changes are gathered this long before a read: a burst of writes costs one, and an edit gets saved first (100 ms autosave). */
+/** Changes are gathered this long before a read: a burst of writes costs one. */
 const GATHER_MS = 150;
 const MAX_RETRIES = 4;
 
 const GRID_CSV = 'global/grid.csv';
+/** What a data source reports when it may have missed changes (a dropped connection). */
+const RELOAD_ALL = 'project_metadata.json';
 
 /** `level/table.csv` or `level/table.geojson` → table name ('' for anything else). */
 export function changedTableName(fileName: string): string {
@@ -69,9 +71,13 @@ async function readChanges(ds: DataSource, paths: Set<string>, state: EditorStat
  * changing files on disk). Grids, sections and single layers update in place;
  * levels, types and multi-storey elements reload the whole project.
  *
- * Changes are read one batch at a time, so an older answer never lands on a
- * newer one, and a batch read while the user was editing is read again. A
- * failed read keeps what is shown (never a partial project) and is retried.
+ * One rule for what comes from outside: it is read with every edit made here
+ * already in it (utils/saveQueue.ts holds the ones not saved yet), so it can
+ * replace what is shown; an edit made while it was read means reading again. A
+ * drag in progress is no edit yet: the change goes under it (`afterExternal` in
+ * editorReducer.ts). Batches are read one at a time, so an older answer never
+ * lands on a newer one. A failed read keeps what is shown (never a partial
+ * project) and is retried.
  *
  * Returns `reload`, for a host that knows a round of writes is over. Must be
  * used inside both DataSourceProvider and EditorProvider.
@@ -84,7 +90,7 @@ export function useLiveProject(model: string): () => void {
   // Read the current state without re-subscribing on every change
   const stateRef = useRef(state);
   stateRef.current = state;
-  const queueRef = useRef<(path: string) => void>(() => {});
+  const reloadRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     let active = true;
@@ -92,6 +98,7 @@ export function useLiveProject(model: string): () => void {
     let loaded = false;
     let failures = 0;
     let waiting = new Set<string>();
+    const queue = saveQueue(ds);
 
     const run = async () => {
       if (running) return;
@@ -101,8 +108,9 @@ export function useLiveProject(model: string): () => void {
         const edited = () => stateRef.current.project !== project || stateRef.current.lastMutation !== lastMutation;
         if (loaded) {
           await new Promise(r => setTimeout(r, GATHER_MS));
-          await savesSettled(ds);
           if (edited()) continue;
+          queue.flushEdits();
+          await queue.stepsDone();
         }
         const batch = waiting;
         waiting = new Set();
@@ -124,15 +132,17 @@ export function useLiveProject(model: string): () => void {
       running = false;
     };
 
-    const queue = (path: string) => { waiting.add(path); void run(); };
-    queueRef.current = queue;
-    queue('project_metadata.json');
+    const changed = (path: string) => { waiting.add(path); void run(); };
+    // Everything, underlays too (they have their own store)
+    const reload = () => { queue.retry(); notifyUnderlayCsvChanged(); changed(RELOAD_ALL); };
+    reloadRef.current = reload;
+    changed(RELOAD_ALL);
 
     const disconnect = ds.watchChanges((path) => {
       // Ignore non-project files (e.g. .DS_Store)
       if (!path.endsWith('.csv') && !path.endsWith('.geojson') && !path.endsWith('.json')) return;
       if (path === UNDERLAY_CSV) { notifyUnderlayCsvChanged(); return; }
-      queue(path);
+      if (path === RELOAD_ALL) reload(); else changed(path);
     });
 
     return () => {
@@ -141,5 +151,5 @@ export function useLiveProject(model: string): () => void {
     };
   }, [dispatch, ds, model]);
 
-  return useCallback(() => queueRef.current('project_metadata.json'), []);
+  return useCallback(() => reloadRef.current(), []);
 }

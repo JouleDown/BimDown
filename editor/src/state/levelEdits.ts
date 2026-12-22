@@ -19,7 +19,8 @@
 import type { EditorState } from './editorTypes.ts';
 import type { CanonicalElement } from '../model/elements.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
-import type { EditCommand } from '../model/history.ts';
+import { stepPatch, type EditCommand } from '../model/history.ts';
+import { rebaseList } from '../model/rebase.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberPool } from '../model/copySet.ts';
@@ -223,10 +224,23 @@ export function multiLevelCommand(description: string, before: LevelPatches, aft
   return { description, before: new Map(), after: new Map(), multi: { floors, ...(levels ? { levels } : {}) } };
 }
 
-function patchesOf(cmd: EditCommand, side: 'before' | 'after'): LevelPatches {
+/** Per-level patches that take `cmd` from one side to the other. */
+function patchesOf(state: EditorState, cmd: EditCommand, from: 'before' | 'after', to: 'before' | 'after'): LevelPatches {
   const out: LevelPatches = new Map();
-  for (const [levelId, p] of cmd.multi!.floors) out.set(levelId, p[side]);
+  for (const [levelId, p] of cmd.multi!.floors) {
+    out.set(levelId, new Map(cmd.external ? stepPatch(cmd, levelElements(state, levelId), p[from], p[to]) : p[to]));
+  }
   return out;
+}
+
+/**
+ * The level list with a step's own change taken back (or done again); levels
+ * others added or changed meanwhile stay. Once others have changed the model
+ * a level that holds something is not removed: its folder would go with it.
+ */
+export function stepLevels(state: EditorState, cmd: EditCommand, from: Level[], to: Level[]): Level[] {
+  const keep = (id: string) => !!cmd.external && levelElements(state, id).size > 0;
+  return rebaseList(state.project!.levels, from, to, keep).sort((a, b) => a.elevation - b.elevation);
 }
 
 /** The open level is gone after a level-list change: open another one. */
@@ -240,16 +254,16 @@ export function ensureOpenLevel(state: EditorState, openLevel: (s: EditorState, 
 export function undoMulti(state: EditorState, cmd: EditCommand, openLevel: (s: EditorState, id: string) => EditorState): EditorState {
   const m = cmd.multi!;
   // Restore elements first (on the levels that exist now), then the level list.
-  let next = applyLevelPatches(state, patchesOf(cmd, 'before'));
-  if (m.levels) next = applyLevelPatches(next, new Map(), m.levels.before);
+  let next = applyLevelPatches(state, patchesOf(state, cmd, 'after', 'before'));
+  if (m.levels && next.project) next = applyLevelPatches(next, new Map(), stepLevels(next, cmd, m.levels.after, m.levels.before));
   next = ensureOpenLevel(next, openLevel);
   return { ...next, history: { undoStack: state.history.undoStack.slice(0, -1), redoStack: [...state.history.redoStack, cmd] } };
 }
 
 export function redoMulti(state: EditorState, cmd: EditCommand, openLevel: (s: EditorState, id: string) => EditorState): EditorState {
   const m = cmd.multi!;
-  let next = m.levels ? applyLevelPatches(state, new Map(), m.levels.after) : state;
-  next = applyLevelPatches(next, patchesOf(cmd, 'after'));
+  let next = m.levels && state.project ? applyLevelPatches(state, new Map(), stepLevels(state, cmd, m.levels.before, m.levels.after)) : state;
+  next = applyLevelPatches(next, patchesOf(next, cmd, 'before', 'after'));
   next = ensureOpenLevel(next, openLevel);
   return { ...next, history: { undoStack: [...state.history.undoStack, cmd], redoStack: state.history.redoStack.slice(0, -1) } };
 }

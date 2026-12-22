@@ -84,17 +84,15 @@ export function createFileSystemDataSource(
     async fetchText(path: string): Promise<string | null> {
       try {
         return await (await getFile(dirHandle, path)).text();
-      } catch {
-        return null;
+      } catch (err) {
+        // Only "not there" reads as missing: an unreadable folder must not look like an empty project
+        if ((err as DOMException)?.name === 'NotFoundError') return null;
+        throw err;
       }
     },
 
     async listFiles(): Promise<string[]> {
-      try {
-        return [...(await collectFiles(dirHandle, '')).keys()];
-      } catch {
-        return [];
-      }
+      return [...(await collectFiles(dirHandle, '')).keys()];
     },
 
     async saveFile(path: string, content: string): Promise<void> {

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalS
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { useDataSource } from '../utils/DataSourceContext.tsx';
 import { getProjectUnits } from '../utils/units.ts';
+import { isLoadedLevels } from '../utils/loader.ts';
 import { setUnderlaySnapProvider } from '../utils/snap.ts';
 import { onUnderlayCsvChanged, UnderlayStore, type UnderlaySnapshot } from './store.ts';
 
@@ -57,10 +58,10 @@ export function UnderlayProvider({ children }: { children: ReactNode }) {
   const unit = getProjectUnits(state);
   useEffect(() => { store.setUnit(unit); }, [store, unit]);
 
-  // Underlays of a deleted level go with it.
+  // Underlays of a level deleted here go with it (not when an AI run rewrites the levels).
   const levels = state.project?.levels;
   useEffect(() => {
-    if (levels) store.pruneLevels(new Set(levels.map(l => l.id)));
+    if (levels && !isLoadedLevels(levels)) store.pruneLevels(new Set(levels.map(l => l.id)));
   }, [store, levels]);
 
   // The 'underlay' tool runs while an interaction does: finishing one returns

@@ -181,7 +181,6 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   stateRef.current = state;
 
   const lastGestureScale = useRef(1);
-  const gestureActive = useRef(false);
   const middlePanning = useRef(false);
   const middleLastPos = useRef({ x: 0, y: 0 });
 
@@ -387,18 +386,18 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
     const onGestureStart = (e: Event) => {
       e.preventDefault();
-      gestureActive.current = true;
       lastGestureScale.current = (e as GestureEvent).scale;
     };
     const onGestureEnd = (e: Event) => {
       e.preventDefault();
-      gestureActive.current = false;
     };
     const onGestureChange = (e: Event) => {
       e.preventDefault();
       const ge = e as GestureEvent;
       const delta = ge.scale / lastGestureScale.current;
       lastGestureScale.current = ge.scale;
+      // iOS sends these beside the fingers' own events, which already zoom (Mac trackpads send only these)
+      if (touchRef.current.active) return;
       const rect = el.getBoundingClientRect();
       applyZoomBy(delta, ge.clientX - rect.left, ge.clientY - rect.top);
     };

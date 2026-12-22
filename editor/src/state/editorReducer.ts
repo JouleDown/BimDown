@@ -15,19 +15,20 @@ import { externalNodeRefs } from '../mep/externalRefs.ts';
 import { parsePortRef } from '../utils/portRef.ts';
 import { serializeToGeoJson, cleanNumber } from '../model/serialize.ts';
 import { currentFloor } from './liveProject.ts';
+import { applyChange, rebaseList } from '../model/rebase.ts';
 import type { EditCommand, LevelSnapshot, UnderlayEdit } from '../model/history.ts';
 import { parseLayer, seatHosted } from '../model/parse.ts';
 import { createDocument, type DocumentState } from '../model/document.ts';
-import { gridsToElements } from '../utils/gridBridge.ts';
+import { elementsToGrids, gridsToElements } from '../utils/gridBridge.ts';
 import { TABLE_TO_DISCIPLINE } from '../types.ts';
-import type { LayerData } from '../types.ts';
+import type { FloorData, LayerData } from '../types.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { portRefTargetsHost } from '../utils/portRef.ts';
 import { pickStartDiscipline, pickStartLevel } from './startLevel.ts';
 import { hasModelContent, startViewMode, toolNeeds2D } from './startViewMode.ts';
 import { applyMoveJoins, applyReshapeJoins, findWallJoins, rehostChildren } from '../geometry/wallJoins.ts';
-import { reresolveElements, reresolveProject, retypeElements } from './typeEdits.ts';
-import { EMPTY_CATALOG, reresolveTypeAttrs } from '../model/types/catalog.ts';
+import { countTypeUsage, reresolveElements, reresolveProject, retypeElements } from './typeEdits.ts';
+import { EMPTY_CATALOG, reresolveTypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
 import { withDefaultDrawingType } from '../model/types/drawingType.ts';
 import { loadViewOptions, saveViewOptions } from './viewOptions.ts';
 import { followColumnMoves } from '../model/framingCascade.ts';
@@ -43,7 +44,7 @@ import { transformElements, translation } from '../model/transform.ts';
 import { cleanupGroups, GROUP_TABLE, instanceElements, isGroupable, propagateGroupEdit } from '../model/groups.ts';
 import {
   applyLevelPatches, beforeOf, copyToLevelsPatches, levelCopyIds, duplicateLevelPatches, levelElements, multiLevelCommand, projectNumbers,
-  redoMulti, takenIds, undoMulti, type LevelPatches,
+  redoMulti, stepLevels, takenIds, undoMulti, type LevelPatches,
 } from './levelEdits.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
 import { isPinned } from '../model/pins.ts';
@@ -276,9 +277,85 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     const r = withProjectSelection(state, action as Extract<EditorAction, { ids: string[] }>);
     if (r) return r;
   }
-  const next = cascadeBoundaryWalls(state, cascadeBeamSystems(state, coreReducer(state, action), action), action);
+  // Another tool or level in the middle of a drag: the drag never happened
+  if (state.preview && (action.type === 'SET_TOOL' || action.type === 'SET_LEVEL')) state = coreReducer(state, { type: 'CANCEL_PREVIEW' });
+  const next = trackPreview(state, cascadeBoundaryWalls(state, cascadeBeamSystems(state, coreReducer(state, action), action), action), action);
   // Any selection change ends a project-wide selection
   return next.projectSelection && next.selectedIds !== state.selectedIds ? { ...next, projectSelection: undefined } : next;
+}
+
+/** The open document without the preview of a drag in progress: what is saved. */
+export function settledDocument(state: Pick<EditorState, 'document' | 'preview'>): DocumentState | null {
+  if (!state.document || !state.preview) return state.document;
+  const elements = new Map(state.document.elements);
+  for (const [id, el] of state.preview) if (el) elements.set(id, el); else elements.delete(id);
+  return { ...state.document, elements };
+}
+
+/** Keep `state.preview`: what a drag's previews changed, until an edit (its commit) or another document ends it. */
+function trackPreview(prev: EditorState, next: EditorState, action: EditorAction): EditorState {
+  if (!('preview' in action && action.preview)) {
+    const over = next.preview && (next.lastMutation !== prev.lastMutation || !next.document);
+    return over ? { ...next, preview: null } : next;
+  }
+  const was = prev.document?.elements, now = next.document?.elements;
+  if (!was || !now || was === now) return next;
+  const preview = new Map(prev.preview ?? []);
+  for (const [id, el] of now) if (was.get(id) !== el && !preview.has(id)) preview.set(id, was.get(id) ?? null);
+  return { ...next, preview };
+}
+
+/**
+ * Someone else's change came in (`next`). It goes under a drag in progress,
+ * which keeps what it changed so far; earlier steps are undone on top of it,
+ * not over it (model/rebase.ts).
+ */
+function afterExternal(prev: EditorState, next: EditorState): EditorState {
+  const mark = (c: EditCommand): EditCommand => (c.external ? c : { ...c, external: true });
+  const out: EditorState = {
+    ...next,
+    history: { undoStack: next.history.undoStack.map(mark), redoStack: next.history.redoStack.map(mark) },
+    groupEdit: next.groupEdit && { ...next.groupEdit, external: true },
+  };
+  if (!prev.preview || !prev.document || !next.document || next.document === prev.document) return out;
+  const elements = new Map(next.document.elements);
+  const preview = new Map<string, CanonicalElement | null>();
+  for (const [id, was] of prev.preview) {
+    const dragged = prev.document.elements.get(id), now = elements.get(id);
+    if (!was || !dragged || !now) continue; // deleted by the change: stays deleted
+    preview.set(id, now);
+    elements.set(id, applyChange(now, was, dragged));
+  }
+  return { ...out, preview, document: { ...next.document, elements } };
+}
+
+/** `shown` plus the layers of `next` that `prev` did not have on the same level (a new layer shows). */
+function withNewLayers(shown: Set<string>, prev: ReadonlyMap<string, FloorData> | undefined, next: ReadonlyMap<string, FloorData>): Set<string> {
+  const out = new Set(shown);
+  for (const [id, floor] of next) {
+    const had = new Set(prev?.get(id)?.layers.map(l => l.tableName));
+    for (const l of floor.layers) {
+      if (!had.has(l.tableName) && !HIDDEN_BY_DEFAULT.has(l.tableName)) out.add(`${l.discipline}/${l.tableName}`);
+    }
+  }
+  return out;
+}
+
+/** After undo / redo of a step others have built on: hosted elements back on their walls, followers on the types as they are. */
+function settleRebased(state: EditorState, cmd: EditCommand, typesBefore: TypeCatalog | undefined): EditorState {
+  if (!cmd.external || !state.document) return state;
+  const { next } = reresolveElements(state.document.elements, typesBefore, state.project?.types);
+  const elements = [...next.values()].map(el => (el.hostId ? { ...el } : el));
+  seatHosted(elements, globalHosts(state.project));
+  return { ...state, document: createDocument(state.document.levelId, elements) };
+}
+
+/** The catalog with a step's own type changes taken back (or done again); types others added or changed stay. */
+function stepTypes(state: EditorState, cmd: EditCommand, from: TypeCatalog, to: TypeCatalog): TypeCatalog {
+  const now = state.project?.types ?? EMPTY_CATALOG;
+  const types = rebaseList(now.types, from.types, to.types, id => !!cmd.external && countTypeUsage(state, id) > 0);
+  // (saved: the files on disk hold the edited types and must be rewritten)
+  return { types, saved: true, fromDisk: false };
 }
 
 /**
@@ -447,14 +524,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
 
       if (keepLevel) {
         currentLevel = state.currentLevel;
-        visibleLayers = new Set(state.visibleLayers);
-        // Layers that came with the reload show (as in UPDATE_LAYER)
-        for (const [id, floor] of project.floors) {
-          const had = new Set(state.project?.floors.get(id)?.layers.map(l => l.tableName));
-          for (const l of floor.layers) {
-            if (!had.has(l.tableName) && !HIDDEN_BY_DEFAULT.has(l.tableName)) visibleLayers.add(`${l.discipline}/${l.tableName}`);
-          }
-        }
+        visibleLayers = withNewLayers(state.visibleLayers, state.project?.floors, project.floors);
         activeDiscipline = state.activeDiscipline;
       } else if (project.floors.size > 0) {
         const startId = pickStartLevel(project) || project.levels.find(l => project.floors.has(l.id))?.id;
@@ -493,7 +563,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         document, documentVersion: open ? state.documentVersion + 1 : state.documentVersion,
       };
       // First load of a model picks its view; reloads keep the current one
-      if (state.project && model === state.modelName) return loaded;
+      if (state.project && model === state.modelName) return afterExternal(state, loaded);
       return applyViewMode(loaded, action.viewMode ?? startViewMode(project, state.viewModePref ?? null));
     }
 
@@ -503,14 +573,27 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'UPDATE_GRIDS': {
       if (!action.external) return { ...state, grids: action.grids };
       const visibleLayers = action.grids.length > 0 ? new Set([...state.visibleLayers, 'reference/grid']) : state.visibleLayers;
-      if (!state.document) return { ...state, grids: action.grids, visibleLayers };
-      const elements = [...state.document.elements.values()].filter(e => e.tableName !== 'grid');
-      return {
+      if (!state.document) return afterExternal(state, { ...state, grids: action.grids, visibleLayers });
+      const elements = [...settledDocument(state)!.elements.values()].filter(e => e.tableName !== 'grid');
+      return afterExternal(state, {
         ...state,
         grids: action.grids,
         visibleLayers,
         document: createDocument(state.document.levelId, [...elements, ...gridsToElements(action.grids)]),
         documentVersion: state.documentVersion + 1,
+      });
+    }
+
+    case 'SYNC_DOCUMENT': {
+      const doc = state.document;
+      if (!doc || state.documentVersion === 0 || !state.project?.levels.some(l => l.id === doc.levelId)) return state;
+      // The whole level: a layer emptied since is gone from the project too
+      const floors = new Map(state.project.floors).set(doc.levelId, currentFloor(state, doc.levelId)!);
+      return {
+        ...state,
+        project: { ...state.project, floors },
+        visibleLayers: withNewLayers(state.visibleLayers, state.project.floors, floors),
+        grids: elementsToGrids([...doc.elements.values()]),
       };
     }
 
@@ -1395,6 +1478,13 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       // resulting patches into THIS history entry for clean undo.
       const before = new Map(action.before);
       const after = new Map(action.after);
+      // Changed or deleted by someone else during the drag: the step starts from there
+      for (const [id, el] of before) {
+        const now = state.preview?.get(id);
+        if (now) before.set(id, now);
+        else if (el && !state.document.elements.has(id)) { before.delete(id); after.delete(id); }
+      }
+      if (before.size === 0) return state;
       const candidatePipeIds: string[] = [];
       for (const [id, el] of action.after) {
         if (el && isMepLineTable(el.tableName)) candidatePipeIds.push(id);
@@ -1419,14 +1509,11 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     }
 
     case 'CANCEL_PREVIEW': {
-      if (!state.document || state.document.elements === action.elements) return state;
-      const previewed = new Map<string, CanonicalElement | null>();
-      for (const [id, el] of state.document.elements) if (action.elements.get(id) !== el) previewed.set(id, el);
+      if (!state.document || !state.preview) return state;
       return {
         ...state,
-        document: { ...state.document, elements: action.elements },
-        documentVersion: state.documentVersion + 1,
-        lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(previewed) },
+        preview: null,
+        document: settledDocument(state),
       };
     }
 
@@ -1454,17 +1541,16 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       if (!state.document) return state;
       const result = applyUndo(state.history, state.document.elements);
       if (!result) return state;
-      return {
+      return settleRebased({
         ...state,
         // A type edit: restore the catalog; other levels re-resolve against it
         // (the document's elements come back from the command's snapshots).
-        // (saved: the files on disk hold the edited types and must be rewritten)
-        project: cmd.types && state.project ? reresolveProject(state.project, { ...cmd.types.before, saved: true, fromDisk: false }) : state.project,
+        project: cmd.types && state.project ? reresolveProject(state.project, stepTypes(state, cmd, cmd.types.after, cmd.types.before)) : state.project,
         document: { ...state.document, elements: result.elements },
         history: result.history,
         documentVersion: state.documentVersion + 1,
         lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(cmd.before, cmd.after) }
-      };
+      }, cmd, state.project?.types);
     }
 
     case 'REDO': {
@@ -1482,14 +1568,14 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       if (!state.document) return state;
       const result = applyRedo(state.history, state.document.elements);
       if (!result) return state;
-      return {
+      return settleRebased({
         ...state,
-        project: cmd.types && state.project ? reresolveProject(state.project, { ...cmd.types.after, saved: true, fromDisk: false }) : state.project,
+        project: cmd.types && state.project ? reresolveProject(state.project, stepTypes(state, cmd, cmd.types.before, cmd.types.after)) : state.project,
         document: { ...state.document, elements: result.elements },
         history: result.history,
         documentVersion: state.documentVersion + 1,
         lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(cmd.before, cmd.after) }
-      };
+      }, cmd, state.project?.types);
     }
 
     case 'SET_EDIT_MODE':
@@ -1547,22 +1633,22 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         }
       }
       // Only merge into document if the update is for the currently viewed level
-      if (!state.document || levelId !== state.document.levelId) return base;
+      if (!state.document || levelId !== state.document.levelId) return afterExternal(state, base);
 
       const key = `${TABLE_TO_DISCIPLINE[tableName]}/${tableName}`;
       // Hosted elements are copied: seatHosted moves them onto the walls as they are now
-      const elements = [...state.document.elements.values()]
+      const elements = [...settledDocument(state)!.elements.values()]
         .filter(el => `${el.discipline}/${el.tableName}` !== key)
         .map(el => (el.hostId ? { ...el } : el));
       if (layer) elements.push(...parseLayer(layer));
       seatHosted(elements, globalHosts(base.project));
 
-      return {
+      return afterExternal(state, {
         ...base,
         document: createDocument(levelId, elements),
         documentVersion: state.documentVersion + 1,
         // Don't set lastMutation — this is not a user edit, should not trigger auto-persist
-      };
+      });
     }
 
     case 'ADD_LEVEL': {
@@ -1636,7 +1722,11 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       // Restore the instance: snapshot members back, members added since removed
       const patches = new Map<string, CanonicalElement | null>();
       for (const id of instanceElements(state.document.elements, ge.groupId)) if (!ge.snapshot.has(id)) patches.set(id, null);
-      for (const [id, el] of ge.snapshot) if (state.document.elements.get(id) !== el) patches.set(id, el);
+      for (const [id, el] of ge.snapshot) {
+        const now = state.document.elements.get(id);
+        // Deleted by someone else since: stays deleted
+        if (now !== el && (now || !ge.external)) patches.set(id, el);
+      }
       const cleared: EditorState = { ...state, groupEdit: null, selectedIds: new Set<string>() };
       return patches.size ? editorReducer(cleared, { type: 'APPLY_PATCH', description: 'Cancel group edit', patches }) : cleared;
     }
@@ -1780,13 +1870,22 @@ function pushLevelCommand(state: EditorState, description: string, before: Level
   return { ...applyLevelSnapshot(state, after), history: pushCommand(state.history, cmd) };
 }
 
+/** The snapshot `to` of a level step, on the levels as they are now (stepLevels). */
+function stepSnapshot(state: EditorState, cmd: EditCommand, from: LevelSnapshot, to: LevelSnapshot): LevelSnapshot {
+  if (!state.project) return to;
+  const levels = stepLevels(state, cmd, from.levels, to.levels);
+  const there = state.project.levels.some(l => l.id === to.levelId), stays = levels.some(l => l.id === to.levelId);
+  // Not removed after all, or back already: its content stays as it is
+  return { levels, levelId: to.levelId, ...(there === stays ? {} : { floor: to.floor }) };
+}
+
 function undoLevelCommand(state: EditorState, cmd: EditCommand): EditorState {
   const { before, after } = cmd.level!;
   // Redo must bring back what the level holds now, not what it held when added.
   const redoCmd: EditCommand = after.floor
     ? { ...cmd, level: { before, after: { ...after, floor: currentFloor(state, after.levelId) ?? after.floor } } }
     : cmd;
-  const next = applyLevelSnapshot(state, before);
+  const next = applyLevelSnapshot(state, stepSnapshot(state, cmd, after, before));
   return {
     ...next,
     history: { undoStack: state.history.undoStack.slice(0, -1), redoStack: [...state.history.redoStack, redoCmd] },
@@ -1798,7 +1897,7 @@ function redoLevelCommand(state: EditorState, cmd: EditCommand): EditorState {
   const undoCmd: EditCommand = before.floor
     ? { ...cmd, level: { before: { ...before, floor: currentFloor(state, before.levelId) ?? before.floor }, after } }
     : cmd;
-  const next = applyLevelSnapshot(state, after);
+  const next = applyLevelSnapshot(state, stepSnapshot(state, cmd, before, after));
   return {
     ...next,
     history: { undoStack: [...state.history.undoStack, undoCmd], redoStack: state.history.redoStack.slice(0, -1) },

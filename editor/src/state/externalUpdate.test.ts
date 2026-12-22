@@ -7,13 +7,12 @@ import { describe, it, expect } from 'vitest';
 import '../elements/registerAll.ts';
 import { fc, memoryDataSource } from '../test/memoryDataSource.ts';
 import { loadGrids, loadLayer, loadProject } from '../utils/loader.ts';
-import { savesSettled, trackSaves } from '../utils/pendingSaves.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
 import { createDocument } from '../model/document.ts';
 import { gridsToElements } from '../utils/gridBridge.ts';
 import type { LineElement } from '../model/elements.ts';
-import type { EditorState } from './editorTypes.ts';
-import { editorReducer, initialState } from './editorReducer.ts';
+import type { EditorAction, EditorState } from './editorTypes.ts';
+import { editorReducer, initialState, settledDocument } from './editorReducer.ts';
 
 const wall = (y: number) => fc([{ type: 'Feature', properties: { id: 'w-1' }, geometry: { type: 'LineString', coordinates: [[0, y], [10, y]] } }]);
 const files = () => ({
@@ -80,21 +79,69 @@ describe('external changes and the open document', () => {
     expect(ids(gone)).toEqual(['gr-1', 'w-1']);
     expect(gone.project!.floors.get('lv-1')!.layers.map(l => l.tableName)).toEqual(['wall']);
   });
-});
 
-describe('savesSettled', () => {
-  it('waits for the writes in flight, failed ones included', async () => {
-    let finish: (ok: boolean) => void = () => {};
-    const ds = trackSaves({ ...memoryDataSource({}), saveFile: () => new Promise((res, rej) => { finish = ok => (ok ? res() : rej(new Error('offline'))); }) });
-    for (const ok of [true, false]) {
-      const save = ds.saveFile('a.csv', '').catch(() => {});
-      let settled = false;
-      const all = savesSettled(ds).then(() => { settled = true; });
-      await Promise.resolve();
-      expect(settled).toBe(false);
-      finish(ok);
-      await Promise.all([save, all]);
-      expect(settled).toBe(true);
-    }
+  /** The wall layer as it is in `f` now, read again. */
+  const readWalls = async (s: EditorState, f: Record<string, string>) =>
+    editorReducer(s, { type: 'EXTERNAL_LAYER_UPDATE', levelId: 'lv-1', tableName: 'wall', layer: await loadLayer(memoryDataSource(f), 'lv-1', 'wall') });
+  const at = (s: EditorState, id = 'w-1') => (s.document!.elements.get(id) as LineElement).start;
+
+  it('a change goes under a drag in progress: kept, saved without it, committed on top, undone to it', async () => {
+    const f = files();
+    let s = await opened(f);
+    const before = new Map([...s.document!.elements].filter(([id]) => id === 'w-1' || id === 'win-1'));
+    const drag: EditorAction = { type: 'MOVE_ELEMENTS', ids: ['w-1'], dx: 0, dy: 2, preview: true };
+    s = editorReducer(s, drag);
+    f['lv-1/wall.csv'] = 'id,number,thickness\nw-1,AI,0.2\nw-2,2,0.2\n';
+    f['lv-1/wall.geojson'] = fc(['w-1', 'w-2'].map((id, i) => ({ type: 'Feature', properties: { id }, geometry: { type: 'LineString', coordinates: [[0, i * 9], [10, i * 9]] } })));
+    s = await readWalls(s, f);
+    expect([at(s).y, s.document!.elements.get('w-1')!.attrs.number]).toEqual([2, 'AI']);
+    expect((settledDocument(s)!.elements.get('w-1') as LineElement).start.y).toBe(0);
+    s = editorReducer(s, drag);
+    const cancelled = editorReducer(s, { type: 'CANCEL_PREVIEW' });
+    expect([at(cancelled).y, at(cancelled, 'win-1').y, cancelled.document!.elements.has('w-2'), cancelled.lastMutation]).toEqual([0, 0, true, null]);
+    const after = new Map([...before.keys()].map(id => [id, s.document!.elements.get(id)!]));
+    s = editorReducer(s, { type: 'COMMIT_PREVIEW', description: 'Move', before, after });
+    expect([at(s).y, at(s, 'win-1').y, s.preview]).toEqual([4, 4, null]);
+    s = editorReducer(s, { type: 'UNDO' });
+    expect([at(s).y, s.document!.elements.get('w-1')!.attrs.number, s.document!.elements.has('w-2')]).toEqual([0, 'AI', true]);
+  });
+
+  it('a layer that is not the dragged one leaves the drag as cancellable as before', async () => {
+    const f = files();
+    let s = editorReducer(await opened(f), { type: 'MOVE_ELEMENTS', ids: ['w-1'], dx: 0, dy: 2, preview: true });
+    s = editorReducer(s, { type: 'EXTERNAL_LAYER_UPDATE', levelId: 'lv-1', tableName: 'window', layer: await loadLayer(memoryDataSource(f), 'lv-1', 'window') });
+    s = editorReducer(s, { type: 'UPDATE_GRIDS', grids: s.grids, external: true });
+    expect(at(s).y).toBe(2);
+    s = editorReducer(s, { type: 'CANCEL_PREVIEW' });
+    expect([at(s).y, at(s, 'win-1').y]).toEqual([0, 0]);
+  });
+
+  it('a wall deleted outside while it is dragged stays deleted', async () => {
+    const f = files();
+    let s = await opened(f);
+    const before = new Map([['w-1', s.document!.elements.get('w-1')!]]);
+    s = editorReducer(s, { type: 'MOVE_ELEMENTS', ids: ['w-1'], dx: 0, dy: 2, preview: true });
+    delete f['lv-1/wall.csv']; delete f['lv-1/wall.geojson'];
+    s = editorReducer(s, { type: 'EXTERNAL_LAYER_UPDATE', levelId: 'lv-1', tableName: 'wall', layer: null });
+    s = editorReducer(s, { type: 'COMMIT_PREVIEW', description: 'Move', before, after: new Map([['w-1', null]]) });
+    expect([s.document!.elements.has('w-1'), s.history.undoStack.length]).toEqual([false, 0]);
+  });
+
+  it('another tool or level ends the drag', async () => {
+    const s = editorReducer(await opened(files()), { type: 'MOVE_ELEMENTS', ids: ['w-1'], dx: 0, dy: 2, preview: true });
+    const t = editorReducer(s, { type: 'SET_TOOL', tool: 'pan' });
+    expect([at(t).y, t.preview]).toEqual([0, null]);
+  });
+
+  it('undo of Add Level keeps a level that got content outside, and removes an empty one', async () => {
+    const f = files();
+    let s = await opened(f);
+    s = editorReducer(s, { type: 'ADD_LEVEL', level: { id: 'lv-2', number: '2', name: 'L2', elevation: 3 } });
+    f['global/level.csv'] += 'lv-2,2,L2,3\n';
+    const reload = async () => { const ds = memoryDataSource(f); return editorReducer(s, { type: 'SET_PROJECT', model: 'm', project: await loadProject(ds), grids: await loadGrids(ds) }); };
+    expect(editorReducer(await reload(), { type: 'UNDO' }).project!.levels.map(l => l.id)).toEqual(['lv-1']);
+    f['lv-2/wall.csv'] = 'id,number,thickness\nw-9,9,0.2\n';
+    f['lv-2/wall.geojson'] = wall(0).replace('w-1', 'w-9');
+    expect(editorReducer(await reload(), { type: 'UNDO' }).project!.levels.map(l => l.id)).toEqual(['lv-1', 'lv-2']);
   });
 });

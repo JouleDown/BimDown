@@ -1,15 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch, unsavedMutationKeys } from '../state/EditorContext.tsx';
+import { settledDocument } from '../state/editorReducer.ts';
 import { getProcessedLayers, getProcessedLayersFromDocument, getComputedViewBox, getLayerGroups, getSelectedElementData } from '../state/selectors.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
 import { createDocument } from '../model/document.ts';
 import { persistDocument, persistLevels, persistGrids, persistGlobalLayer, persistTypes, stampSpatialZMarker, removeLevelFiles, restoreLevelFiles, persistSections, persistSheets, persistMetadataFields } from '../utils/persist.ts';
-import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { csvHeadersForTable } from '../model/tableRegistry.ts';
 import { gridsToElements, elementsToGrids } from '../utils/gridBridge.ts';
 import { isLoadedLevels, loadTypeCatalog } from '../utils/loader.ts';
 import { useDataSource } from '../utils/DataSourceContext.tsx';
+import type { DataSource } from '../utils/dataSource.ts';
+import { saveQueue } from '../utils/saveQueue.ts';
+import SaveNotice from './SaveNotice.tsx';
 import LeftPanel from './LeftPanel.tsx';
 import Canvas from './Canvas.tsx';
 import type { CanvasHandle } from './Canvas.tsx';
@@ -106,7 +109,7 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
   // Sheets view: toggled from the top bar or by the host app (window event)
   const [showSheets, setShowSheets] = useState(false);
   // Sheets draw from project.floors: bring the open level's edits in first
-  useEffect(() => { if (showSheets) syncDocumentToProject.current(); }, [showSheets]);
+  useEffect(() => { if (showSheets) dispatch({ type: 'SYNC_DOCUMENT' }); }, [showSheets, dispatch]);
   useEffect(() => {
     const toggle = (e: Event) => {
       const open = (e as CustomEvent<{ open?: boolean }>).detail?.open;
@@ -127,90 +130,84 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
   const dsRef = useRef(ds);
   dsRef.current = ds;
 
-  // Write the document's changed layers. Spatial Z goes back to absolute using
-  // the level elevation; the first save of a project that is safe to mark
-  // also stamps `spatial_z: "absolute"` (see ProjectData.spatialZMarkable).
-  const spatialZStamped = useRef(false);
-  const persistDoc = useRef(async (doc: NonNullable<typeof state.document>, changedKeys: Set<string>) => {
-    const project = stateRef.current.project;
-    const elevation = project?.levels.find(l => l.id === doc.levelId)?.elevation ?? 0;
-    await persistDocument(doc, dsRef.current, changedKeys, elevation, project?.types);
-    if (project?.spatialZMarkable && !spatialZStamped.current) {
-      spatialZStamped.current = true;
-      await stampSpatialZMarker(dsRef.current);
-    }
-  });
-
-  // Auto-persist: write to disk on every document mutation
+  // Auto-persist: every document mutation is written to disk
   const persistTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pendingKeys = useRef(new Set<string>());
   const lastProcessedVersion = useRef(0);
+  const spatialZStamped = useRef(false);
 
-  // Flush pending saves immediately, returns a promise that resolves when persist completes.
-  const flushPendingSave = useRef(async () => {
+  // Accumulate the keys of every mutation not seen yet (several can land
+  // between two runs of the autosave; only reading the last one lost edits).
+  const collectKeys = useRef(() => {
+    const unsaved = unsavedMutationKeys(stateRef.current, lastProcessedVersion.current);
+    for (const key of unsaved.keys) pendingKeys.current.add(key);
+    lastProcessedVersion.current = unsaved.version;
+  });
+
+  // Hand every unsaved edit to the save queue, all at once: from here on
+  // whatever is read from outside has them in it (utils/saveQueue.ts).
+  const saveEdits = useRef((to: DataSource) => {
     clearTimeout(persistTimer.current);
-    const currentState = stateRef.current;
-    // No document: its level was just removed, nothing of it may be written.
-    if (!currentState.document) pendingKeys.current.clear();
-    if (!currentState.document || pendingKeys.current.size === 0) return;
-    const changedKeys = new Set(pendingKeys.current);
+    const { documentVersion, project, readonly } = stateRef.current;
+    const doc = settledDocument(stateRef.current);
+    if (doc && documentVersion > 0 && !readonly) collectKeys.current();
+    const keys = new Set(pendingKeys.current);
     pendingKeys.current.clear();
-    try {
-      await persistDoc.current(currentState.document, changedKeys);
-      // If grids changed, persist to global/grid.csv and sync state
-      if (changedKeys.has('reference/grid')) {
-        const gridEls = Array.from(currentState.document.elements.values()).filter(e => e.tableName === 'grid');
-        const grids = elementsToGrids(gridEls);
-        await persistGrids(grids, dsRef.current);
-        // Sync grids back to state for cross-level consistency
-        dispatch({ type: 'UPDATE_GRIDS', grids });
-      }
-      // Persist migrated global layers
-      for (const key of changedKeys) {
-        if (!key.startsWith('__global__/')) continue;
-        const tableName = key.slice('__global__/'.length);
-        const gl = currentState.project?.globalLayers.find(l => l.tableName === tableName);
-        if (gl) await persistGlobalLayer(gl, dsRef.current, currentState.project?.types);
-      }
-    } catch (err) {
-      console.error('Flush persist failed:', err);
+    // No document: its level was just removed, nothing of it may be written.
+    if (!doc || keys.size === 0) return;
+    // Spatial Z goes back to absolute using the level elevation
+    const elevation = project?.levels.find(l => l.id === doc.levelId)?.elevation ?? 0;
+    const writes = [persistDocument(doc, to, keys, elevation, project?.types)];
+    if (keys.has('reference/grid')) {
+      const grids = elementsToGrids(Array.from(doc.elements.values()));
+      writes.push(persistGrids(grids, to));
+      // Sync grids back to state for cross-level consistency
+      dispatch({ type: 'UPDATE_GRIDS', grids });
     }
+    // Persist migrated global layers
+    for (const key of keys) {
+      if (!key.startsWith('__global__/')) continue;
+      const gl = project?.globalLayers.find(l => l.tableName === key.slice('__global__/'.length));
+      if (gl) writes.push(persistGlobalLayer(gl, to, project?.types));
+    }
+    // The first save of a project that is safe to mark also stamps
+    // `spatial_z: "absolute"` (see ProjectData.spatialZMarkable).
+    if (project?.spatialZMarkable && !spatialZStamped.current) {
+      spatialZStamped.current = true;
+      writes.push(stampSpatialZMarker(to));
+    }
+    Promise.all(writes).catch(err => console.error('Auto-persist failed:', err));
   });
+  useEffect(() => {
+    const queue = saveQueue(ds);
+    const save = () => saveEdits.current(ds);
+    queue.flushEdits = save;
+    return () => { save(); queue.flushEdits = () => {}; };
+  }, [ds]);
 
-  // Sync current document's in-memory edits back to project.floors before switching levels.
-  // This ensures switching away and back doesn't lose unsaved edits.
-  const syncDocumentToProject = useRef(() => {
-    const s = stateRef.current;
-    if (!s.document || s.documentVersion === 0 || !s.project) return;
-    const doc = s.document;
-    const elements = Array.from(doc.elements.values()).filter(e => e.tableName !== 'grid');
-    const groups = groupByLayer(elements);
-
-    for (const [key, groupElements] of groups) {
-      const [discipline, tableName] = key.split('/');
-      const geojsonContent = serializeToGeoJson(groupElements);
-      const csvRows = new Map<string, Record<string, string>>();
-      for (const el of groupElements) {
-        csvRows.set(el.id, el.attrs);
-      }
-      dispatch({ type: 'UPDATE_LAYER', levelId: doc.levelId, layer: { tableName, discipline, geojsonContent, csvRows } });
-    }
-
-    // Sync grid changes back to state.grids
-    const gridEls = Array.from(doc.elements.values()).filter(e => e.tableName === 'grid');
-    if (gridEls.length > 0 || s.grids.length > 0) {
-      dispatch({ type: 'UPDATE_GRIDS', grids: elementsToGrids(gridEls) });
-    }
-  });
+  // A drag nobody ended when the pointer went up (its handle was gone, the
+  // browser took the pointer) never happened: its preview must not stay behind.
+  useEffect(() => {
+    const release = () => {
+      // After the tool had its chance to commit
+      setTimeout(() => { if (stateRef.current.preview) dispatch({ type: 'CANCEL_PREVIEW' }); }, 50);
+    };
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    return () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+  }, [dispatch]);
 
   // Sync document to project when switching to 3D (so 3D sees latest edits)
   const prevViewModeRef = useRef(state.viewMode);
   useEffect(() => {
     if (state.viewMode === '3d' && prevViewModeRef.current === '2d') {
-      syncDocumentToProject.current();
+      dispatch({ type: 'SYNC_DOCUMENT' });
     }
     prevViewModeRef.current = state.viewMode;
-  }, [state.viewMode]);
+  }, [state.viewMode, dispatch]);
 
   // Initialize document model when level changes or project first loads.
   // We must NOT re-init when state.project changes due to UPDATE_LAYER from
@@ -223,8 +220,8 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
 
     if (isLevelChange) {
       // Sync previous document back to project before switching
-      syncDocumentToProject.current();
-      flushPendingSave.current();
+      dispatch({ type: 'SYNC_DOCUMENT' });
+      saveEdits.current(ds);
       prevLevelRef.current = state.currentLevel;
     }
 
@@ -248,34 +245,9 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
   useEffect(() => {
     if (!state.document || state.documentVersion === 0 || state.readonly) return;
 
-    // Accumulate the keys of every mutation not seen yet (several can land
-    // between two runs of this effect; only reading the last one lost edits).
-    const unsaved = unsavedMutationKeys(state, lastProcessedVersion.current);
-    for (const key of unsaved.keys) pendingKeys.current.add(key);
-    lastProcessedVersion.current = unsaved.version;
-
+    collectKeys.current();
     clearTimeout(persistTimer.current);
-    persistTimer.current = setTimeout(() => {
-      const currentState = stateRef.current;
-      const doc = currentState.document!;
-
-      if (pendingKeys.current.size === 0) return; // nothing to save
-
-      const changedKeys = new Set(pendingKeys.current);
-      pendingKeys.current.clear();
-
-      persistDoc.current(doc, changedKeys)
-        .then(async () => {
-          // If grids changed, also persist to global/grid.csv
-          if (changedKeys.has('reference/grid')) {
-            const gridEls = Array.from(currentState.document!.elements.values()).filter(e => e.tableName === 'grid');
-            const grids = elementsToGrids(gridEls);
-            await persistGrids(grids, dsRef.current);
-            dispatch({ type: 'UPDATE_GRIDS', grids });
-          }
-        })
-        .catch(err => console.error('Auto-persist failed:', err));
-    }, 100);
+    persistTimer.current = setTimeout(() => saveEdits.current(dsRef.current), 100);
     return () => clearTimeout(persistTimer.current);
   }, [state.documentVersion, state.lastMutation]);
 
@@ -302,9 +274,11 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
     for (const { id } of prev) {
       if (now.has(id)) continue;
       levelFileOps.current = levelFileOps.current
-        .then(() => removeLevelFiles(ds, id))
-        .then(files => { removedLevelFiles.current.set(id, files); })
-        .catch(err => console.error('Remove level files failed:', err));
+        .then(() => saveQueue(ds).run(async () => {
+          const files = await removeLevelFiles(ds, id);
+          // (run again after a failure: what the first try deleted is not there any more)
+          removedLevelFiles.current.set(id, { ...removedLevelFiles.current.get(id), ...files });
+        }));
     }
     if (levels.length === 0) levelFileOps.current = levelFileOps.current.then(saveLevels);
     for (const { id } of levels) {
@@ -314,16 +288,13 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
           const files = removedLevelFiles.current.get(id);
           removedLevelFiles.current.delete(id);
           if (files) await restoreLevelFiles(ds, files);
-        })
-        .catch(err => console.error('Restore level files failed:', err));
+        });
     }
   }, [state.project?.levels, state.readonly, ds]);
 
   // Layers of other levels changed by a multi-level edit (copy to levels,
-  // duplicate level, elevation change, group edit): write them after the
-  // level list (a new level's folder), in order.
+  // duplicate level, elevation change, group edit).
   const floorWritesSeen = useRef(state.floorWrites?.seq ?? 0);
-  const floorWriteOps = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     const fw = state.floorWrites;
     if (!fw || fw.seq <= floorWritesSeen.current || state.readonly) return;
@@ -335,17 +306,16 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
       w.keys.forEach(k => s.add(k));
       byLevel.set(w.levelId, s);
     }
-    floorWriteOps.current = floorWriteOps.current.then(async () => {
-      const s = stateRef.current;
-      for (const [levelId, keys] of byLevel) {
-        const level = s.project?.levels.find(l => l.id === levelId);
-        // The open level saves through its document; a removed level has no folder.
-        if (!level || s.document?.levelId === levelId) continue;
-        const floor = s.project?.floors.get(levelId);
-        const doc = createDocument(levelId, floor ? parseLevelLayers(s.project, floor.layers) : []);
-        await persistDocument(doc, dsRef.current, keys, level.elevation, s.project?.types);
-      }
-    }).catch(err => console.error('Persist levels\' layers failed:', err));
+    const s = stateRef.current;
+    for (const [levelId, keys] of byLevel) {
+      const level = s.project?.levels.find(l => l.id === levelId);
+      // The open level saves through its document; a removed level has no folder.
+      if (!level || s.document?.levelId === levelId) continue;
+      const floor = s.project?.floors.get(levelId);
+      const doc = createDocument(levelId, floor ? parseLevelLayers(s.project, floor.layers) : []);
+      persistDocument(doc, dsRef.current, keys, level.elevation, s.project?.types)
+        .catch(err => console.error('Persist levels\' layers failed:', err));
+    }
   }, [state.floorWrites, state.readonly]);
 
   // Persist element types (global/*_type.csv + type_layer.csv) when the
@@ -361,14 +331,15 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
     const save = async () => {
       // The starter catalog's first save: type files written meanwhile (an AI
       // run) win, the starter types they lack are added.
-      const disk = before.saved ? null : await loadTypeCatalog(ds);
-      if (!disk?.fromDisk) return persistTypes(types, ds);
+      const disk = await loadTypeCatalog(ds);
+      if (!disk.fromDisk) return persistTypes(types, ds);
       const ids = new Set(disk.types.map(t => t.id));
       const merged = { types: [...disk.types, ...types.types.filter(t => !ids.has(t.id))], saved: true, fromDisk: true };
       dispatch({ type: 'SET_TYPES', types: merged });
       await persistTypes(merged, ds);
     };
-    save().catch(err => console.error('Persist types failed:', err));
+    if (before.saved) persistTypes(types, ds).catch(err => console.error('Persist types failed:', err));
+    else void saveQueue(ds).run(save);
   }, [state.project?.types, state.readonly, ds, dispatch]);
 
   // Persist saved section views after a user edit (UPDATE_SECTIONS with persist).
@@ -531,6 +502,7 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
           )}
           {!state.readonly && <FloatingToolbar activeDiscipline={activeDiscipline} />}
         </div>
+        {!state.readonly && <SaveNotice />}
         {!state.readonly && <UnderlayFileInput />}
         {(!compact || drawer === 'right') && (
           <RightPanel
