@@ -55,7 +55,7 @@ export default function AnnotationTools() {
 
   return (
     <>
-      <Separator orientation="vertical" className="mx-1 self-stretch" />
+      <Separator orientation="vertical" className="mx-0.5 self-stretch" />
       <div className="flex items-center gap-0.5" data-tour="annotate">
         {ANNOTATION_ENTRIES.map(entry => {
           const active = state.activeTool === entry.tool;
@@ -63,7 +63,7 @@ export default function AnnotationTools() {
             <Tooltip key={entry.tool}>
               <TooltipTrigger
                 className={cn(
-                  'flex h-auto w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+                  'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
                   active ? 'text-[var(--tool-color)]' : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
                 )}
                 style={{

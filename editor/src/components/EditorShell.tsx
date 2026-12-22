@@ -517,8 +517,10 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
             they never cover the element next to the selection (a shift-click
             there used to hit Copy) */}
         {selectionContent && !snapping && (
-          <div data-testid="selection-bar" data-bar className={cn('absolute left-1/2 top-[60px] z-30 -translate-x-1/2',
-            'compact:top-[var(--bars-top)] compact:left-[calc(var(--bars-left)+52px)] compact:max-w-[calc(100%-var(--bars-left)-64px)] compact:translate-x-0 compact:overflow-x-auto compact:rounded-lg compact:[scrollbar-width:none]')}>{selectionContent}</div>
+          <div className="pointer-events-none absolute inset-x-[444px] top-[60px] z-30 flex justify-center pointer-fine:md:max-[1279px]:right-3 compact:contents">
+          <div data-testid="selection-bar" data-bar data-canvas-overlay="top" className={cn('pointer-events-auto',
+            'compact:absolute compact:z-30 compact:top-[var(--bars-top)] compact:left-[calc(var(--bars-left)+52px)] compact:max-w-[calc(100%-var(--bars-left)-64px)] compact:overflow-x-auto compact:rounded-lg compact:[scrollbar-width:none]')}>{selectionContent}</div>
+          </div>
         )}
         <div className={docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents'}>
           {!(tight && hasStarted(state)) && <DrawingHints />}
