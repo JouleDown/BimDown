@@ -38,8 +38,7 @@ export function movingEnd(elements: ReadonlyMap<string, CanonicalElement>, wall:
   const s = at('start'), e = at('end');
   const dx = wall.end.x - wall.start.x, dy = wall.end.y - wall.start.y;
   const right = Math.abs(dx) >= Math.abs(dy) * 1e-3 ? dx > 0 : dy > 0;
-  const { rank: _, ...pick } = s.rank !== e.rank ? (s.rank < e.rank ? s : e) : right ? e : s;
-  return pick;
+  return s.rank !== e.rank ? (s.rank < e.rank ? s : e) : right ? e : s;
 }
 
 /** The edit that gives the wall `length`, or null when there is nothing to do. */
