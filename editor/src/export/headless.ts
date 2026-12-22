@@ -85,7 +85,7 @@ export async function exportProject(ds: DataSource, format: ExportFormat, opts: 
     }
     case 'pdf': {
       const r = await buildPlanPdf(project, name, {
-        ...plan, discipline: opts.discipline ?? 'architecture', paper: opts.paper ?? 'A3', scale: opts.scale ?? 'auto', fontLoader: opts.fontLoader,
+        ...plan, discipline: opts.discipline ?? 'architecture', paper: opts.paper ?? 'A3', scale: opts.scale ?? 'auto', dimensions: true, fontLoader: opts.fontLoader,
       });
       if (!r) throw new Error('No plan has anything to draw');
       return { files: [{ name: `${name}.pdf`, data: new Uint8Array(r.bytes) }], summary: `${r.pages} plan(s) at 1:${r.scale} on ${opts.paper ?? 'A3'}` };

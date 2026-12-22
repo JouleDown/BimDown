@@ -167,7 +167,8 @@ function viewTitle(doc: JsPdf, fonts: Fonts, L: SheetLayout, d: PlanDrawing, inf
 // ─── Public ─────────────────────────────────────────────────────────────────
 
 function unitLabel(unit: string, lang: DrawingLang): string {
-  const name = { m: 'm', mm: 'mm', ft: 'ft', in: 'in' }[unit] ?? unit;
+  // The unit of the dimension figures: they read in mm on a metric plan, in feet and inches on an imperial one
+  const name = unit === 'ft' || unit === 'in' ? 'ft-in' : 'mm';
   return `${drawingLabel(lang, 'drawing.units')}: ${name}`;
 }
 

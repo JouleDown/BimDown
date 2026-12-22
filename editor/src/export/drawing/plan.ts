@@ -54,8 +54,9 @@ import { registeredPlanAnnotators, type PlanAnnotator } from './annotations.ts';
 // Registers the dimension / text note / tag annotator.
 import { taggedRoomIds } from '../annotationExport.ts';
 import { roomAreas } from '../../geometry/roomArea.ts';
-import i18n from 'i18next';
 import { drawingLabel, type DrawingLang } from './labels.ts';
+import { placeRoomLabels, type RoomLabel } from './roomLabels.ts';
+import { dimsDepth, planDimChains, planDimItems, type Solid } from './planDims.ts';
 import { finiteItem, type Box, type DrawItem, type DrawingDiscipline, type LegendEntry, type PlanDrawing } from './types.ts';
 
 export interface PlanInput {
@@ -67,6 +68,8 @@ export interface PlanInput {
   lang?: DrawingLang;
   /** Defaults to the registered annotators. */
   annotators?: readonly PlanAnnotator[];
+  /** Draw grid and overall dimensions around the plan (planDims.ts). */
+  dimensions?: boolean;
 }
 
 /** Model units per metre. */
@@ -307,6 +310,8 @@ interface DrawEnv {
   /** Model units per paper mm. */
   pm: number;
   legend: Map<string, LegendEntry>;
+  /** Room labels, placed last. */
+  rooms: RoomLabel[];
 }
 
 function hostThickness(env: DrawEnv, el: CanonicalElement, fallback: number): number {
@@ -606,53 +611,44 @@ export function formatArea(areaModel: number, unitName: ProjectUnit): string {
 
 const BOUNDING = new Set(['wall', 'structure_wall', 'curtain_wall', 'room_separator']);
 
-/** Width of the polygon along the horizontal line through `p` (the inside span containing p). */
-function spanAt(v: Point[], p: Point): number | null {
-  const xs: number[] = [];
-  for (let i = 0; i < v.length; i++) {
-    const a = v[i], b = v[(i + 1) % v.length];
-    if ((a.y <= p.y && b.y > p.y) || (b.y <= p.y && a.y > p.y)) xs.push(a.x + ((p.y - a.y) / (b.y - a.y)) * (b.x - a.x));
-  }
-  xs.sort((x, y) => x - y);
-  for (let i = 0; i + 1 < xs.length; i += 2) if (p.x >= xs[i] && p.x <= xs[i + 1]) return xs[i + 1] - xs[i];
-  return null;
-}
-
 function drawSpace(env: DrawEnv, el: CanonicalElement, f: SpaceFacts) {
-  const { e, pm, src } = env;
+  const { e, src } = env;
   if (f.kind === 'polygon' && f.vertices) {
     e.phase = Phase.Below;
     e.poly(LAYERS.area, f.vertices, true, { dxfOnly: true });
   }
   if (src.taggedRooms.has(el.id)) return;
-  const lines: { text: string; h: number; bold?: boolean }[] = [];
-  if (f.name) lines.push({ text: f.name, h: 2.5 * pm, bold: true });
-  if (f.number) lines.push({ text: f.number, h: 2.0 * pm });
-  if (f.kind === 'polygon' && f.vertices && (f.name || f.number)) {
+  if (!f.name && !f.number) return;
+  let area = '';
+  if (f.kind === 'polygon' && f.vertices) {
     const walls = src.entries.filter(x => BOUNDING.has(x.el.tableName) && x.el.geometry === 'line').map(x => x.el as LineElement);
     // Net area at the wall faces (geometry/roomArea.ts, as tags and schedules); a redundant room has none
-    lines.push({
-      text: f.redundantOf ? i18n.t('space.redundant', { defaultValue: 'Redundant room' }) : formatArea(roomAreas(f.vertices, walls, src.upm).area, src.unit),
-      h: 1.8 * pm,
-    });
+    area = f.redundantOf ? drawingLabel(src.lang, 'space.redundant') : formatArea(roomAreas(f.vertices, walls, src.upm).area, src.unit);
   }
-  if (lines.length === 0) return;
+  // Placed once everything else is drawn (roomLabels.ts)
+  env.rooms.push({ anchor: f.anchor, boundary: f.kind === 'polygon' ? f.vertices ?? null : null, name: f.name, number: f.number, area, halftone: e.halftone });
+}
+
+/** Draw the room labels clear of what is drawn (and `also`); returns their boxes. */
+function drawRoomLabels(env: DrawEnv, also: DrawItem[], limit: Box | null): Box[] {
+  const { e, pm } = env;
+  if (!env.rooms.length) return [];
   e.phase = Phase.Tags;
-  // Shrink the tag (down to 60 %) to fit the room's width at the label
-  const room = f.kind === 'polygon' && f.vertices ? spanAt(f.vertices, f.anchor) : null;
-  if (room) {
-    const widest = Math.max(...lines.map(l => approxTextWidth(l.text, l.h) * (l.bold ? 1.1 : 1)));
-    const k = Math.max(0.6, Math.min(1, (room * 0.9) / widest));
-    for (const l of lines) l.h *= k;
+  const placed = placeRoomLabels(env.rooms, [...e.items(), ...also], pm, limit);
+  for (const l of placed) {
+    e.halftone = l.room.halftone;
+    if (l.mask) for (const t of l.lines) {
+      const w = t.w / 2 + 0.3 * pm, h = t.h / 2 + 0.4 * pm;
+      e.fill(LAYERS.areaIden, [{ x: t.at.x - w, y: t.at.y - h }, { x: t.at.x + w, y: t.at.y - h }, { x: t.at.x + w, y: t.at.y + h }, { x: t.at.x - w, y: t.at.y + h }], '#ffffff');
+    }
+    if (l.leader) {
+      e.line(LAYERS.areaIden, l.leader[0], l.leader[1]);
+      e.push({ kind: 'circle', layer: e.layer(LAYERS.areaIden), center: l.leader[1], radius: 0.45 * pm, fill: LAYERS.areaIden.color, noStroke: true });
+    }
+    for (const t of l.lines) e.text(LAYERS.areaIden, t.at, t.text, t.h, { bold: t.bold });
   }
-  const gap = 1.1 * pm * (lines[0].h / (lines[0].bold ? 2.5 * pm : 2.0 * pm));
-  const total = lines.reduce((s, l) => s + l.h, 0) + gap * (lines.length - 1);
-  let y = f.anchor.y + total / 2;
-  for (const l of lines) {
-    y -= l.h / 2;
-    e.text(LAYERS.areaIden, { x: f.anchor.x, y }, l.text, l.h, { bold: l.bold });
-    y -= l.h / 2 + gap;
-  }
+  e.halftone = false;
+  return placed.map(l => l.box);
 }
 
 /**
@@ -1041,7 +1037,7 @@ export function itemsBounds(items: DrawItem[], includeDxfOnly = false): Box | nu
 
 /** Extent of the model geometry (no grids), used to fit grids and pick a scale. */
 function modelExtent(src: PlanSource): Box | null {
-  const env: DrawEnv = { src, e: new Emitter(), pm: paperMm(src.unit, 100), legend: new Map() };
+  const env: DrawEnv = { src, e: new Emitter(), pm: paperMm(src.unit, 100), legend: new Map(), rooms: [] };
   for (const entry of src.entries) {
     if (entry.el.tableName === 'grid' || roleOf(entry.el.tableName, entry.el.discipline, src.discipline) === 'hidden') continue;
     drawEntry(env, entry);
@@ -1052,12 +1048,33 @@ function modelExtent(src: PlanSource): Box | null {
 
 // ─── Public ─────────────────────────────────────────────────────────────────
 
+/** A grid line drawn to the building's bottom or left edge runs on past the dimensions there. */
+function pastDims(g: LineElement, extent: Box, x: number, y: number): LineElement {
+  const move = (p: Point, q: Point): Point => {
+    if (Math.abs(p.x - q.x) < 1e-6 * Math.abs(p.y - q.y) && p.y < q.y && p.y <= extent.minY) return { x: p.x, y: Math.min(p.y, y) };
+    if (Math.abs(p.y - q.y) < 1e-6 * Math.abs(p.x - q.x) && p.x < q.x && p.x <= extent.minX) return { x: Math.min(p.x, x), y: p.y };
+    return p;
+  };
+  return { ...g, start: move(g.start, g.end), end: move(g.end, g.start) };
+}
+
+/** Cut outlines the overall dimensions measure: walls, curtain walls and columns the view shows. */
+function wallSolids(src: PlanSource): Solid[] {
+  const out: Solid[] = [];
+  for (const { el, facts } of src.entries) {
+    if (roleOf(el.tableName, el.discipline, src.discipline) === 'hidden') continue;
+    if (el.tableName === 'wall' || el.tableName === 'structure_wall') for (const s of (facts as LineWallFacts).segments) out.push({ corners: s.corners });
+    else if (el.tableName === 'curtain_wall') out.push({ corners: (facts as CurtainWallFacts).footprint2D });
+  }
+  return out;
+}
+
 /** Build a level's plan at 1:`scale`. */
 export function renderPlan(src: PlanSource, scale: number): PlanDrawing {
   const pm = paperMm(src.unit, scale);
   const e = new Emitter();
   const legend = new Map<string, LegendEntry>();
-  const env: DrawEnv = { src, e, pm, legend };
+  const env: DrawEnv = { src, e, pm, legend, rooms: [] };
   const grids: LineElement[] = [];
   for (const entry of src.entries) {
     if (entry.el.tableName === 'grid') { grids.push(entry.el as LineElement); continue; }
@@ -1067,13 +1084,6 @@ export function renderPlan(src: PlanSource, scale: number): PlanDrawing {
     try { drawEntry(env, entry); } catch (err) { console.warn(`[plan] skipped ${entry.el.id}`, err); }
   }
   e.halftone = false;
-
-  // Grids run a little past the building (or as modelled when shorter)
-  const extent = modelExtent(src);
-  const over = 12 * pm;
-  drawGrids(env, grids, extent && {
-    minX: extent.minX - over, minY: extent.minY - over, maxX: extent.maxX + over, maxY: extent.maxY + over,
-  });
 
   e.phase = Phase.Annotation;
   const annotators = src.input.annotators ?? registeredPlanAnnotators();
@@ -1090,6 +1100,32 @@ export function renderPlan(src: PlanSource, scale: number): PlanDrawing {
         });
       } catch (err) { console.warn('[plan] annotator failed', err); }
     }
+  }
+
+  const extent = modelExtent(src);
+  const over = 12 * pm;
+  const grow = (b: Box, d: number): Box => ({ minX: b.minX - d, minY: b.minY - d, maxX: b.maxX + d, maxY: b.maxY + d });
+  const ownPage = !!src.input.dimensions;
+
+  // Room labels stay off the grid lines too. On a page of its own a label may
+  // sit beside the building; on a sheet the view keeps its extent.
+  const gridLines: DrawEnv = { ...env, e: new Emitter(), rooms: [] };
+  drawGrids(gridLines, grids, extent && grow(extent, over));
+  const drawn = itemsBounds(e.items().filter(i => i.kind !== 'text'));
+  const labels = drawRoomLabels(env, gridLines.e.items(), drawn && (ownPage ? grow(drawn, 25 * pm) : drawn));
+
+  // Grids run a little past the building (or as modelled when shorter), and past the dimensions
+  const edge = extent && (ownPage ? labels.reduce<Box>((b, l) => growBox(b, l.minX, l.minY, l.maxX, l.maxY), { ...drawn! }) : extent);
+  const solids = ownPage ? wallSolids(src) : [];
+  const dims = ownPage && extent ? planDimChains(grids, solids) : { x: [], y: [] };
+  const reachX = edge && edge.minX - Math.max(over, dimsDepth(dims.y.length) * pm), reachY = edge && edge.minY - Math.max(over, dimsDepth(dims.x.length) * pm);
+  drawGrids(env, extent && ownPage ? grids.map(g => pastDims(g, extent, reachX!, reachY!)) : grids, edge && {
+    minX: reachX!, minY: reachY!, maxX: edge.maxX + over, maxY: edge.maxY + over,
+  });
+  if (edge && extent && (dims.x.length || dims.y.length)) {
+    e.phase = Phase.Annotation;
+    const face = solids.flatMap(s => s.corners).reduce<Box | null>((b, p) => growBox(b, p.x, p.y, p.x, p.y), null) ?? extent;
+    for (const it of planDimItems(dims, edge, face, src.unit, pm, e.layer(LAYERS.annoDims))) e.push(it);
   }
 
   const items = e.items();
@@ -1128,6 +1164,8 @@ export interface PlanExportOptions {
   projectName?: string;
   date?: Date;
   annotators?: readonly PlanAnnotator[];
+  /** Grid and overall dimensions around the plan. */
+  dimensions?: boolean;
 }
 
 /**
@@ -1165,7 +1203,7 @@ export function collectPlans(project: ProjectData, opts: PlanExportOptions, lang
   for (const level of planLevels(project, opts)) {
     const src = collectPlan({
       project, levelId: level.id, grids: opts.grids, discipline: opts.discipline ?? 'all',
-      lang, annotators: opts.annotators,
+      lang, annotators: opts.annotators, dimensions: opts.dimensions,
     });
     if (src) out.push(src);
   }
