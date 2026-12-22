@@ -34,7 +34,7 @@ const HINT_KEYS: Partial<Record<Tool, string>> = {
 };
 
 /** Lines whose direction Shift holds. */
-const SHIFT_HOLDS = new Set<Tool>(['draw_line', 'draw_polygon', 'draw_grid', 'draw_section', 'draw_slope_arrow', 'relocate', 'paste']);
+const SHIFT_HOLDS = new Set<Tool>(['draw_line', 'draw_polygon', 'draw_grid', 'draw_section', 'draw_slope_arrow', 'relocate']);
 
 /** A stair says what the next click is. */
 const STAIR_STEPS: Record<string, string[]> = {
