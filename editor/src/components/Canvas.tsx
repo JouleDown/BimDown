@@ -337,6 +337,26 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
   // ────── WHEEL + GESTURE LISTENERS ──────
   const hasViewBox = !!viewBox;
+
+  // After a tap the browser sends a mouse click to the same spot. While drawing that
+  // spot may be something the tap has just opened (the underlay scale dialog).
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    // Asked when the finger lands: the point it places may end the tool
+    let drawing = false;
+    const onTouchStart = (e: TouchEvent) => {
+      drawing = !['select', 'pan', 'zoom'].includes(stateRef.current.activeTool) && !(e.target as Element).closest('input, textarea, button');
+    };
+    const onTouchEnd = (e: TouchEvent) => { if (drawing && e.cancelable) e.preventDefault(); };
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchend', onTouchEnd);
+    };
+  }, [hasViewBox]);
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;

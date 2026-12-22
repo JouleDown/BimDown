@@ -5,6 +5,7 @@ import { EffectComposer, N8AO } from '@react-three/postprocessing';
 import { useThree } from '@react-three/fiber';
 import FloorGroup from './FloorGroup.tsx';
 import { useEditorState, useCoreEditorState } from '../state/EditorContext.tsx';
+import type { EditorState } from '../state/editorTypes.ts';
 import { parseLayer } from '../model/parse.ts';
 import { computeBounds } from '../model/elements.ts';
 import { useToolContext3D } from './hooks/useToolContext3D.ts';
@@ -255,9 +256,9 @@ function useFloorElevation(): number {
   }, [project, currentLevel]);
 }
 
-function InteractionLayer({ controlsRef }: { controlsRef: React.RefObject<OrbitControlsImpl | null> }) {
+function InteractionLayer({ controlsRef, stateRef }: { controlsRef: React.RefObject<OrbitControlsImpl | null>; stateRef: React.RefObject<EditorState> }) {
   const elevation = useFloorElevation();
-  const { toolCtx, hitElementIdRef, activeSnap, resizeDraggingRef } = useToolContext3D(elevation);
+  const { toolCtx, hitElementIdRef, activeSnap, resizeDraggingRef } = useToolContext3D(elevation, stateRef);
 
   useInteraction3D({ toolCtx, hitElementIdRef, floorElevation: elevation, controlsRef, resizeDraggingRef });
 
@@ -286,7 +287,7 @@ function InteractionLayer({ controlsRef }: { controlsRef: React.RefObject<OrbitC
   );
 }
 
-export default function SceneContent({ sectionBox }: { sectionBox: SectionBoxBridge }) {
+export default function SceneContent({ sectionBox, stateRef }: { sectionBox: SectionBoxBridge; stateRef: React.RefObject<EditorState> }) {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const modelRef = useRef<Group>(null);
   const zRange = useFloorZRange();
@@ -334,7 +335,7 @@ export default function SceneContent({ sectionBox }: { sectionBox: SectionBoxBri
       <Grids3D />
 
       {/* 3D editing interaction + overlays */}
-      <InteractionLayer controlsRef={controlsRef} />
+      <InteractionLayer stateRef={stateRef} controlsRef={controlsRef} />
 
       {/* Screen-space ambient occlusion for depth/contact shadows */}
       <EffectComposer>

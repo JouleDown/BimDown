@@ -180,7 +180,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
         <Button
           variant="ghost"
           size="icon-xs"
-          className="absolute right-1.5 top-1.5 size-5 text-muted-foreground"
+          className="absolute right-1.5 top-1.5 size-5 text-muted-foreground pointer-coarse:right-0 pointer-coarse:top-0 pointer-coarse:size-11"
           onClick={onClose ?? (() => dispatch({ type: 'CLEAR_SELECTION' }))}
           aria-label={t('panel.close')}
           data-testid="properties-close"

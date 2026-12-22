@@ -414,3 +414,18 @@ describe('select all instances in project', () => {
     expect(walls('lv-2')).toHaveLength(2);
   });
 });
+
+describe('a drag taken back by a second finger (CANCEL_PREVIEW)', () => {
+  it('puts the wall, its corners and its door back and leaves no undo step', () => {
+    const h = room();
+    const before = h.state.document!.elements;
+    const steps = h.state.history.undoStack.length;
+    h.dispatch({ type: 'MOVE_ELEMENTS', ids: ['w-1'], dx: 0, dy: -1, preview: true });
+    expect(near(line(h.state, 'w-1').start, { x: 0, y: -1 })).toBe(true);
+    h.dispatch({ type: 'CANCEL_PREVIEW', elements: before });
+    expect(h.state.document!.elements).toBe(before);
+    expect(h.state.history.undoStack.length).toBe(steps);
+    // Told to the autosave, which may already have written the preview
+    expect([...h.state.lastMutation!.keys].some(k => k.includes('wall'))).toBe(true);
+  });
+});

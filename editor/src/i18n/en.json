@@ -1499,7 +1499,7 @@
   "hint.polygon.touch": "Tap the corners · drag to aim",
   "hint.polygonClose.touch": "Tap the next corner · tap the first one or Finish to close",
   "hint.hosted.touch": "Tap a wall to place · drag to aim",
-  "hint.relocate.touch": "Tap the new place · or type a distance, then tap the direction",
+  "hint.relocate.touch": "Tap a base point, then where it goes",
   "hint.relocateHosted.touch": "Tap the wall to move it to",
   "hint.rotate.touch": "Tap the start direction, or type an angle",
   "hint.rotate2.touch": "Tap the end direction (snaps to 15°), or type an angle",
@@ -1574,5 +1574,6 @@
   "touch.angle": "Angle",
   "touch.width": "Width",
   "touch.height": "Height",
-  "touch.options": "Options"
+  "touch.options": "Options",
+  "tour.step4.touch": "Zoom to fit, open elevations and sections, and choose which floors 3D shows."
 }

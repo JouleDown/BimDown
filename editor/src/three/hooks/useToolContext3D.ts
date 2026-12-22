@@ -3,7 +3,7 @@ import { useRef, useCallback, useMemo, useState, useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Raycaster, Vector2, Vector3, Plane, type Object3D, type Intersection } from 'three';
 import type { ToolContext, ToolStateSnapshot, TransformAction } from '../../tools/types.ts';
-import type { EditorAction } from '../../state/editorTypes.ts';
+import type { EditorAction, EditorState } from '../../state/editorTypes.ts';
 import type { SnapResult } from '../../utils/snap.ts';
 import { useEditorState, useEditorDispatch } from '../../state/EditorContext.tsx';
 import { isBackgroundDiscipline } from '../../state/selectors.ts';
@@ -38,12 +38,10 @@ function isTransformAction(action: ToolDispatchAction): action is TransformActio
  * that 2D SVG tools expect. Tools work unchanged — only the coordinate
  * conversion layer differs.
  */
-export function useToolContext3D(floorElevation: number) {
+export function useToolContext3D(floorElevation: number, stateRef: React.RefObject<EditorState>) {
   const { camera, gl, scene } = useThree();
   const state = useEditorState();
   const globalDispatch = useEditorDispatch();
-  const stateRef = useRef(state);
-  stateRef.current = state;
 
   // Ref that useInteraction3D writes into before invoking tools
   const hitElementIdRef = useRef<string | null>(null);

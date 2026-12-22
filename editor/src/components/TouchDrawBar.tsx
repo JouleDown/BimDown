@@ -35,7 +35,8 @@ export default function TouchDrawBar({ snapOpen, onToggleSnap, optionsOpen = fal
   useUnderlaySnapshot();
 
   const started = hasStarted(state);
-  const entry = typedEntry(state);
+  // The 3D view takes no typed values
+  const entry = state.viewMode === '2d' ? typedEntry(state) : null;
   const finish = canFinish(state);
 
   return (

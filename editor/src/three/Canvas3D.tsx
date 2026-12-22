@@ -46,6 +46,9 @@ interface Canvas3DProps {
 export default function Canvas3D({ overlayItems, elevation = 0 }: Canvas3DProps) {
   const { position, far } = useInitialCamera();
   const state = useEditorState();
+  // For the tools: written here, not inside the canvas, whose own renderer lags behind flushSync
+  const stateRef = useRef(state);
+  stateRef.current = state;
   // Near plane and pick tolerance in model units (depth precision in mm / ft projects)
   const upm = unitsPerMetreOf(getProjectUnits(state));
 
@@ -80,7 +83,7 @@ export default function Canvas3D({ overlayItems, elevation = 0 }: Canvas3DProps)
       >
         <color attach="background" args={[bgColor]} />
         <fog attach="fog" args={[bgColor, far * 0.3, far * 0.9]} />
-        <SceneContent sectionBox={sectionBox} />
+        <SceneContent sectionBox={sectionBox} stateRef={stateRef} />
         {items.length > 0 && (
           <CanvasOverlay3DProjector
             items={items}

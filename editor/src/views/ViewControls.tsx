@@ -4,6 +4,7 @@
  * section-box buttons.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { Tooltip, TooltipTrigger, TooltipContent } from '../components/ui/tooltip';
@@ -30,7 +31,7 @@ function Popover({ label, icon, on, testId, children }: { label: string; icon: R
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !cardRef.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener('pointerdown', onDown, true);
     return () => window.removeEventListener('pointerdown', onDown, true);
   }, [open]);
@@ -42,10 +43,12 @@ function Popover({ label, icon, on, testId, children }: { label: string; icon: R
         </TooltipTrigger>
         {!open && <TooltipContent side="top">{label}</TooltipContent>}
       </Tooltip>
-      {open && (
+      {/* In the body: the bar clips what sticks out when it scrolls */}
+      {open && createPortal(
         <div ref={cardRef} className="glass-panel fixed z-50 min-w-[190px] rounded-xl border border-border p-1.5 shadow-[var(--shadow-panel)]">
           {children(() => setOpen(false))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

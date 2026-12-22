@@ -130,14 +130,12 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, floorElevation: _fl
     const gesture = new TouchGesture({
       ...drawing,
       press() {
-        if (stateRef.current.readonly || !placesPoints(tool())) return 'pan';
-        return getToolHandler(tool()).dragsBox ? 'drag' : 'point';
+        return !stateRef.current.readonly && placesPoints(tool()) ? 'point' : 'pan';
       },
       aim(p) { mark(p); drawing.aim(p); },
       place(p) { mark(null); drawing.place(p); },
       cancelAim() { mark(null); drawing.cancelAim(); },
       tap(p) {
-        if (placesPoints(tool())) { drawing.tapBox(p); return; }
         const id = findHitElementId(toNDC(p.x, p.y));
         toolCtx.dispatch(id ? { type: 'SELECT', ids: [id] } : { type: 'CLEAR_SELECTION' });
       },

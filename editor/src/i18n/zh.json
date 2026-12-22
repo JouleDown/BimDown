@@ -1499,7 +1499,7 @@
   "hint.polygon.touch": "依次点按各个角点 · 拖动可瞄准",
   "hint.polygonClose.touch": "继续点按角点 · 点回起点或按「完成」闭合",
   "hint.hosted.touch": "点按墙体放置 · 拖动可瞄准",
-  "hint.relocate.touch": "点按新位置 · 或输入距离再点按方向",
+  "hint.relocate.touch": "点按基点，再点按目标位置",
   "hint.relocateHosted.touch": "点按要移到的墙",
   "hint.rotate.touch": "点按起始方向，或输入角度",
   "hint.rotate2.touch": "点按终止方向（吸附 15°），或输入角度",
@@ -1574,5 +1574,6 @@
   "touch.angle": "角度",
   "touch.width": "宽度",
   "touch.height": "高度",
-  "touch.options": "选项"
+  "touch.options": "选项",
+  "tour.step4.touch": "缩放至全部、打开立面和剖面、选择 3D 显示哪些楼层。"
 }
