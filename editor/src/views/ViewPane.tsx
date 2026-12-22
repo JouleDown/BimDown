@@ -1,13 +1,14 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { ElevationDir, SectionDef } from './viewTypes.ts';
 import { cn } from '../lib/utils';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
+import { retryableLazy } from '../components/retryableLazy.tsx';
 import View3DBoundary from '../three/View3DBoundary.tsx';
 
-const OrthoView = lazy(() => import('./OrthoView.tsx'));
-const ViewDrawing = lazy(() => import('./ViewDrawing.tsx'));
+const OrthoView = retryableLazy(() => import('./OrthoView.tsx'));
+const ViewDrawing = retryableLazy(() => import('./ViewDrawing.tsx'));
 
 const DIRS: ElevationDir[] = ['north', 'south', 'east', 'west'];
 
