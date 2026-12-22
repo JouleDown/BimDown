@@ -12,6 +12,7 @@
  * gets a Revit-style title: detail number, name, scale. Annotation sizes are
  * paper sizes, so dimensions and notes read the same at 1:50 and 1:200.
  */
+import { levelNameIn } from '../../model/displayNames.ts';
 import { cropDrawing, cropItems } from './crop.ts';
 import type { CanonicalElement, Point } from '../../model/elements.ts';
 import type { GridData, ProjectData } from '../../types.ts';
@@ -23,7 +24,7 @@ import { getProjectUnits } from '../../utils/units.ts';
 import { sectionFrame } from '../../views/viewGeometry.ts';
 import { collectPlan, renderPlan, approxTextWidth, itemsBounds, isoDate, paperMm, type PlanSource } from './plan.ts';
 import { collectViewSource, renderView, type ViewSource } from './section.ts';
-import { drawingLabel, type DrawingLang } from './labels.ts';
+import { drawingLabel, planTitle, type DrawingLang } from './labels.ts';
 import { LAYERS, type DrawingLayer } from './layers.ts';
 import type { Box, DrawItem, LegendEntry, ScaledDrawing } from './types.ts';
 
@@ -303,8 +304,8 @@ function viewName(vp: ViewportDef, d: ScaledDrawing | null, ctx: ComposeContext)
   switch (vp.type) {
     case 'plan': {
       const lv = ctx.project.levels.find(l => l.id === vp.levelId);
-      const name = lv?.name || vp.levelId;
-      return drawingLabel(lang, `drawing.title.${vp.discipline}`, { level: lang === 'zh' && /[A-Za-z0-9]$/.test(name) ? `${name} ` : name });
+      const name = lv ? levelNameIn(lv, lang) : vp.levelId;
+      return planTitle(lang, vp.discipline, name);
     }
     case 'section': case 'elevation':
       return (d as { title?: string } | null)?.title ?? vp.viewId;

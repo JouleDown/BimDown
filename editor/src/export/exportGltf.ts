@@ -1,3 +1,4 @@
+import { levelNameIn } from '../model/displayNames.ts';
 import type { ProjectData } from '../types.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
 import { elementTo3DParams } from '../three/utils/elementTo3D.ts';
@@ -79,7 +80,7 @@ export async function buildGlb(project: ProjectData, modelName: string): Promise
 
     const elements = parseLevelLayers(project, floor.layers);
     const group = new Group();
-    group.name = `Level: ${level.name || level.id}`;
+    group.name = `Level: ${levelNameIn(level)}`;
 
     let ctx: GeometryContext | undefined;
     for (const el of elements) {

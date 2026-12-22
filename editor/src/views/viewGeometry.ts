@@ -5,8 +5,10 @@
  * A view looks along `dir` (horizontal unit vector in plan); `right` is the
  * viewer's right hand, so screen-x = p·right and screen-y = z.
  */
+import { levelNameIn } from '../model/displayNames.ts';
+import type { DrawingLang } from '../export/drawing/labels.ts';
 import type { ElevationDir, OpenView, SectionDef, SectionBoxBounds } from './viewTypes.ts';
-import type { GridData, Level } from '../types.ts';
+import type { GridData, Level, ProjectUnit } from '../types.ts';
 
 export type P2 = { x: number; y: number };
 
@@ -100,9 +102,9 @@ export function projectBounds(b: SectionBoxBounds, right: P2): [number, number] 
 export interface LevelLine { id: string; name: string; elevation: number }
 
 /** Levels to annotate, low → high. */
-export function levelLines(levels: Level[]): LevelLine[] {
+export function levelLines(levels: Level[], lang?: DrawingLang): LevelLine[] {
   return [...levels].sort((a, b) => a.elevation - b.elevation)
-    .map(l => ({ id: l.id, name: l.name || l.number || l.id, elevation: l.elevation }));
+    .map(l => ({ id: l.id, name: levelNameIn(l, lang), elevation: l.elevation }));
 }
 
 export interface GridMark { id: string; number: string; at: number }
@@ -129,8 +131,9 @@ export function gridMarks(grids: GridData[], frame: { dir: P2; right: P2 }, refD
   return out.sort((m, n) => m.at - n.at);
 }
 
-/** Format an elevation for a level head: "±0.000", "+3.600", "-1.200". */
-export function formatLevelElevation(z: number): string {
-  if (Math.abs(z) < 0.0005) return '±0.000';
-  return (z > 0 ? '+' : '') + z.toFixed(3);
+/** Format an elevation for a level head: "±0.000", "+3.600", "-1.200" in metres, with the unit in any other. */
+export function formatLevelElevation(z: number, unit: ProjectUnit = 'm'): string {
+  const digits = unit === 'm' ? 3 : unit === 'mm' ? 0 : 2, suffix = unit === 'm' ? '' : ` ${unit}`;
+  if (Math.abs(z) < 0.5 * 10 ** -digits) return `±${(0).toFixed(digits)}${suffix}`;
+  return `${z > 0 ? '+' : ''}${z.toFixed(digits)}${suffix}`;
 }

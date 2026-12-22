@@ -3,6 +3,7 @@
  * (English) names, so files and the AI see the same project in any language:
  * only the label changes. A renamed level or type shows its own name.
  */
+import { drawingLabel, drawingLang, type DrawingLang } from '../export/drawing/labels.ts';
 import { starterTypes } from './types/starter.ts';
 
 type T = (key: string, options?: Record<string, unknown>) => string;
@@ -13,6 +14,11 @@ let starterNames: Map<string, string> | null = null;
 export function typeLabel(t: T, type: { id: string; name: string }): string {
   starterNames ??= new Map(starterTypes().map(s => [s.id, s.name]));
   return starterNames.get(type.id) === type.name ? t(`starterType.${type.id}`, { defaultValue: type.name }) : type.name;
+}
+
+/** A level's name in the language of a drawing or file (default the UI's), as the floor list shows it. */
+export function levelNameIn(level: { id: string; name?: string; number?: string }, lang: DrawingLang = drawingLang()): string {
+  return levelLabel((key, vars) => drawingLabel(lang, key, vars as Record<string, string>), level);
 }
 
 /** A level's name; the default names (Level 3, Ground Floor, Roof) in the UI language. */

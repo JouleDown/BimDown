@@ -4,6 +4,9 @@
  * Sections clip the model at the cut line (renderer planes, this canvas only) and
  * paint cut faces with a dark poche (clipCaps).
  */
+import { drawingLang } from '../export/drawing/labels.ts';
+import { convertLength, getProjectUnits } from '../utils/units.ts';
+import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -131,7 +134,8 @@ function Scene({ view, bridge }: { view: OpenView; bridge: Bridge }) {
   }, [fit]);
 
   // Level lines, level heads and grid bubbles: projected each rendered frame.
-  const levels = useMemo(() => levelLines(project?.levels ?? []), [project?.levels]);
+  const lang = drawingLang();
+  const levels = useMemo(() => levelLines(project?.levels ?? [], lang), [project?.levels, lang]);
 
   useFrame(() => {
     const svg = bridge.svg;
@@ -226,8 +230,10 @@ function Interaction({ onPick }: { onPick: (id: string | null, additive: boolean
 export default function OrthoView({ view }: { view: OpenView }) {
   const state = useCoreEditorState();
   const dispatch = useEditorDispatch();
+  const unit = getProjectUnits(state), shown = useDisplayUnit(unit);
   const [bridge] = useState<Bridge>(() => ({ frame: null, extents: null, svg: null }));
-  const levels = useMemo(() => levelLines(state.project?.levels ?? []), [state.project?.levels]);
+  const lang = drawingLang();
+  const levels = useMemo(() => levelLines(state.project?.levels ?? [], lang), [state.project?.levels, lang]);
   const frame = useMemo(() => viewFrame(view, state.project?.sections ?? []), [view, state.project?.sections]);
   const marks = useMemo(() => {
     if (!frame) return [];
@@ -285,7 +291,7 @@ export default function OrthoView({ view }: { view: OpenView }) {
             <g>
               <path d="M0,0 L-6,-7 L6,-7 Z" fill="#2563eb" />
               <text x={10} y={-9} fontSize={10.5} fill="#1e3a8a" fontWeight={600}>{l.name}</text>
-              <text x={10} y={4} fontSize={10} fill="#1e40af" dominantBaseline="hanging">{formatLevelElevation(l.elevation)}</text>
+              <text x={10} y={4} fontSize={10} fill="#1e40af" dominantBaseline="hanging">{formatLevelElevation(convertLength(l.elevation, unit, shown), shown)}</text>
             </g>
           </g>
         ))}

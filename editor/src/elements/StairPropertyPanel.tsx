@@ -3,6 +3,7 @@
  * with live warnings), the risers of every run, the multi-storey top level and
  * the automatic railings on either side.
  */
+import { levelLabel } from '../model/displayNames.ts';
 import { LengthInput } from '../components/LengthInput.tsx';
 import { annotationUnits, metre } from '../annotation/geometry.ts';
 import { useTranslation } from 'react-i18next';
@@ -181,11 +182,11 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
         <Select value={multistory || NONE} disabled={!editable}
           onValueChange={v => dispatch({ type: 'UPDATE_ATTRS', id: element.id, attrs: { multistory_top_level_id: v === NONE || !v ? '' : v } })}>
           <SelectTrigger size="sm" className="h-6 min-w-24 flex-1 rounded-md border-input bg-transparent px-1.5 text-[11px]" data-testid="stair-multistory">
-            <span className="truncate">{multistory ? (levels.find(l => l.id === multistory)?.name || multistory) : t('stair.multistoryNone')}</span>
+            <span className="truncate">{multistory ? levelLabel(t, levels.find(l => l.id === multistory) ?? { id: multistory }) : t('stair.multistoryNone')}</span>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NONE}>{t('stair.multistoryNone')}</SelectItem>
-            {above.map(l => <SelectItem key={l.id} value={l.id}>{l.name || l.number || l.id}</SelectItem>)}
+            {above.map(l => <SelectItem key={l.id} value={l.id}>{levelLabel(t, l)}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
@@ -284,11 +285,11 @@ export function StairDrawHint() {
       <label className="ml-1 text-[10px] text-muted-foreground" title={t('stair.multistoryTip')}>{t('stair.repeatTo')}</label>
       <Select value={multistory || NONE} onValueChange={v => set({ multistory_top_level_id: v === NONE || !v ? '' : v })}>
         <SelectTrigger size="sm" className="h-[22px] min-w-20 rounded-md border-input bg-transparent px-1.5 text-[11px]" data-testid="stair-draw-multistory">
-          <span className="truncate">{multistory ? (levels.find(l => l.id === multistory)?.name || multistory) : t('stair.multistoryNone')}</span>
+          <span className="truncate">{multistory ? levelLabel(t, levels.find(l => l.id === multistory) ?? { id: multistory }) : t('stair.multistoryNone')}</span>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={NONE}>{t('stair.multistoryNone')}</SelectItem>
-          {above.map(l => <SelectItem key={l.id} value={l.id}>{l.name || l.number || l.id}</SelectItem>)}
+          {above.map(l => <SelectItem key={l.id} value={l.id}>{levelLabel(t, l)}</SelectItem>)}
         </SelectContent>
       </Select>
     </div>

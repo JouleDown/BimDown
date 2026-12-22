@@ -2,6 +2,7 @@
  * Wall "Attach Top" (Revit): pick a roof or slab, on any level, whose
  * underside the wall top follows wherever the wall is under it.
  */
+import { levelLabel } from '../model/displayNames.ts';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PropertyPanelProps } from '../elements/archetypes.ts';
@@ -22,7 +23,7 @@ export default function WallAttachPanel({ element, editable }: PropertyPanelProp
     [project, liveDoc, currentLevel],
   );
   if (element.geometry !== 'line' && element.geometry !== 'spatial_line') return null;
-  const levelName = (id: string) => project?.levels.find(l => l.id === id)?.name || id;
+  const levelName = (id: string) => { const l = project?.levels.find(l => l.id === id); return l ? levelLabel(t, l) : id; };
   const own = project?.levels.find(l => l.id === currentLevel)?.elevation ?? 0;
   // Roofs / slabs on this level or above.
   const targets = (index?.attachTargets ?? []).filter(e => e.elevation >= own - 1e-6);

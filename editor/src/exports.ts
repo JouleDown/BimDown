@@ -22,6 +22,8 @@ export type { ProjectMetadata, SystemDef } from './types.ts';
 export { STARTER_TYPE_FILES, starterCatalog } from './model/types/starter.ts';
 export { resolvedLayers, typeOfElement, typeValues, parseTypeFiles } from './model/types/catalog.ts';
 export type { TypeCatalog, ElementType, TypeLayer, ResolvedLayer } from './model/types/catalog.ts';
+// The one name a level has on screen and in exports
+export { levelLabel } from './model/displayNames.ts';
 export { default as EditorShell } from './components/EditorShell.tsx';
 export type { EditorState, EditorAction } from './state/editorTypes.ts';
 export { hasModelContent } from './state/startViewMode.ts';

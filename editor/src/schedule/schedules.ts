@@ -4,6 +4,7 @@
  * Schedule view: rows across all levels, sorting, grouping with subtotals,
  * totals, CSV text.
  */
+import { levelNameIn } from '../model/displayNames.ts';
 import type { GeometryContext } from '../elements/archetypes.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
@@ -207,7 +208,7 @@ function rowValues(el: CanonicalElement, level: Level, q: ElementQuantities, uni
   return {
     number: a.number ?? '',
     name: a.name ?? '',
-    level: level.name || level.id,
+    level: levelNameIn(level, lang),
     category: displayName(el.tableName),
     material: materialLabel(a.material, lang),
     host_id: a.host_id ?? el.hostId ?? '',

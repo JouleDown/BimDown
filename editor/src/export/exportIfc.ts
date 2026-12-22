@@ -15,6 +15,7 @@ import type { CanonicalElement, LineElement, Point, PointElement, PolygonElement
 import type { GeometryContext } from '../elements/archetypes.ts';
 import '../elements/registerAll.ts';
 import { getElementModule } from '../elements/registry.ts';
+import { levelNameIn } from '../model/displayNames.ts';
 import { parseFloorLayers } from '../model/parse.ts';
 import { foreignHostedIndex, globalElementBase, globalLinesOnLevel, parseLevelLayers, type ForeignHostedIndex } from '../model/globalHosts.ts';
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
@@ -446,7 +447,7 @@ class Exporter {
       const frame = frameAt(v3(0, 0, level.elevation));
       const placement = w.placement(buildingPlacement, origin, frame);
       const handle = w.add('IfcBuildingStorey', w.guid(`storey:${level.id}`), w.ownerHistory,
-        w.label(level.name || level.id), null, null, placement, null, w.label(level.name || null),
+        w.label(levelNameIn(level)), null, null, placement, null, w.label(levelNameIn(level)),
         S.IfcElementCompositionEnum.ELEMENT, w.len(level.elevation));
       this.storeys.set(level.id, { level, handle, placement, frame, contained: [], spaces: [] });
       storeyHandles.push(handle);
@@ -1118,7 +1119,7 @@ class Exporter {
       const key = rep.index === 0 ? baseKey : `${baseKey}#rep${rep.index}`;
       const rec = this.product({
         scope, el, key, storey, type: 'IfcStair', geom: { solids: [] }, objectType: el.attrs.stair_type || 'straight',
-        name: rep.index === 0 ? undefined : `${el.attrs.number || el.id} (${storey.level.name || storey.level.id})`,
+        name: rep.index === 0 ? undefined : `${el.attrs.number || el.id} (${levelNameIn(storey.level)})`,
         tail: [w.enumv('IfcStairTypeEnum', STAIR_SHAPE[el.attrs.stair_type] ?? 'STRAIGHT_RUN_STAIR')],
         register: rep.index === 0,
       });

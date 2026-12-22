@@ -11,10 +11,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { SCHEDULES } from '../schedule/schedules.ts';
-import { drawingLabel, drawingLang } from '../export/drawing/labels.ts';
+import { drawingLang, planTitle } from '../export/drawing/labels.ts';
 import { composeSheet, placeViewport, SheetDrawings, type PlacedViewport } from '../export/drawing/sheetCompose.ts';
 import { exportSheetSetPdf, exportSheetSetDxf } from '../export/exportSheets.ts';
 import type { DrawingDiscipline } from '../export/drawing/types.ts';
+import { levelNameIn } from '../model/displayNames.ts';
 import { hasPlan } from '../export/drawing/plan.ts';
 import ConfirmDialog from '../components/ConfirmDialog.tsx';
 import { cn } from '../lib/utils';
@@ -167,7 +168,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   const palette: { group: string; items: { spec: ViewSpec; label: string; testId: string }[] }[] = [
     { group: t('sheets.plans'), items: levels.map(l => ({
       spec: { type: 'plan', levelId: l.id, viewId: '', schedule: '', discipline: 'architecture' },
-      label: drawingLabel(lang, 'drawing.title.architecture', { level: l.name || l.id }), testId: `palette-plan-${l.id}`,
+      label: planTitle(lang, 'architecture', levelNameIn(l, lang)), testId: `palette-plan-${l.id}`,
     })) },
     { group: t('sheets.sectionsElevations'), items: [
       ...sections.map(s => ({ spec: { type: 'section' as ViewportType, levelId: '', viewId: s.id, schedule: '', discipline: 'architecture' as DrawingDiscipline }, label: t('views.sectionOf', { name: s.name || s.id }), testId: `palette-section-${s.id}` })),

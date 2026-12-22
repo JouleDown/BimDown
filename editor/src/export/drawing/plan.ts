@@ -12,6 +12,7 @@
  * in millimetres and converted with `pm` (model units per paper mm).
  */
 import '../../elements/registerAll.ts';
+import { levelNameIn } from '../../model/displayNames.ts';
 import type { ProjectData, GridData, Level, ProjectUnit } from '../../types.ts';
 import type { CanonicalElement, LineElement, Point, PolygonElement } from '../../model/elements.ts';
 import { parseLevelLayers, globalLinesOnLevel } from '../../model/globalHosts.ts';
@@ -1131,7 +1132,7 @@ export function renderPlan(src: PlanSource, scale: number): PlanDrawing {
   const items = e.items();
   return {
     levelId: src.level.id,
-    levelName: src.level.name || src.level.id,
+    levelName: levelNameIn(src.level, src.lang),
     elevation: src.level.elevation,
     unit: src.unit,
     scale, pm, items,
