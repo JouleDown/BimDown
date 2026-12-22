@@ -13,6 +13,7 @@ import { clearNotice, showNotice, toggleShortcuts, useModifyUi } from '../state/
 import { clipboardFromSelection, copySelection, pasteAtCursor } from '../state/clipboardCommands.ts';
 import { parseClipboard, rememberClipboard, rememberedClipboard, serializeClipboard } from '../model/clipboard.ts';
 import { createSequence } from '../tools/shortcuts.ts';
+import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
@@ -45,7 +46,7 @@ function useClipboard(stateRef: React.MutableRefObject<EditorState>, dispatch: R
       rememberClipboard(p);
       e.clipboardData?.setData('text/plain', serializeClipboard(p));
       e.preventDefault();
-      if (e.type === 'cut') dispatch({ type: 'DELETE_ELEMENTS', ids: [...stateRef.current.selectedIds] });
+      if (e.type === 'cut') dispatch({ type: 'DELETE_ELEMENTS', ids: [...stateRef.current.selectedIds], cut: true });
       showNotice(e.type === 'cut' ? 'notice.cut' : 'notice.copied', { count: p.selected.length });
     };
     const onPaste = (e: ClipboardEvent) => {
@@ -75,7 +76,7 @@ function useClipboard(stateRef: React.MutableRefObject<EditorState>, dispatch: R
           if (copied) setTimeout(() => {
             const s = stateRef.current;
             if (s.selectedIds.size > 0 && rememberedClipboard()?.selected.every(id => s.document?.elements.has(id))) {
-              dispatch({ type: 'DELETE_ELEMENTS', ids: [...s.selectedIds] });
+              dispatch({ type: 'DELETE_ELEMENTS', ids: [...s.selectedIds], cut: true });
               showNotice('notice.cut', { count: rememberedClipboard()?.selected.length ?? 0 });
             }
           }, 60);
@@ -167,7 +168,7 @@ function Notice() {
   }, [n, t]);
   if (!n) return null;
   return (
-    <div data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute bottom-[124px] left-1/2 z-40 -translate-x-1/2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-[11px] text-foreground shadow-[var(--shadow-panel)]">
+    <div data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute bottom-[124px] left-1/2 z-50 -translate-x-1/2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-[11px] text-foreground shadow-[var(--shadow-panel)]">
       {t(n.key, n.values)}
     </div>
   );
@@ -186,8 +187,35 @@ function DeleteConfirm() {
   );
 }
 
-export default function ModifyHost() {
+/** Says what an undo or redo did when the canvas does not show it. */
+function useStepNotice(state: EditorState, covered: boolean) {
+  const { t } = useTranslation();
+  const step = state.historyStep;
+  const seen = useRef(step?.seq ?? 0);
+  useEffect(() => {
+    if (!step || step.seq === seen.current) return;
+    seen.current = step.seq;
+    const n = stepNotice(t, state, covered);
+    if (n) showNotice(n.key, n.values); else clearNotice();
+  }, [step, state, covered, t]);
+}
+
+/** Says why an edit did less than asked. */
+function useRefusalNotice(state: EditorState) {
+  const refusal = state.refusal;
+  const seen = useRef(refusal?.seq ?? 0);
+  useEffect(() => {
+    if (!refusal || refusal.seq === seen.current) return;
+    seen.current = refusal.seq;
+    showNotice(refusal.key, refusal.values);
+  }, [refusal]);
+}
+
+/** `covered`: a panel lies over the canvas (the sheets). */
+export default function ModifyHost({ covered = false }: { covered?: boolean }) {
   const state = useEditorState();
+  useStepNotice(state, covered);
+  useRefusalNotice(state);
   const dispatch = useEditorDispatch();
   const stateRef = useRef(state);
   stateRef.current = state;

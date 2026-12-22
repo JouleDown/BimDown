@@ -70,7 +70,7 @@ describe('paste a window without its wall', () => {
     h.dispatch({ type: 'COPY_TO_LEVELS', ids: ['lv-1:w-1'], levelIds: ['lv-2'] });
     const w = [...levelElements(h.state, 'lv-2').values()].find(e => e.tableName === 'wall')!;
     // w-1 brought its own door: the same place is taken
-    expect(pasteAligned(h.state, h.dispatch, p, { levels: ['lv-2'] })).toBe('paste.insertTaken');
+    expect(pasteAligned(h.state, h.dispatch, p, { levels: ['lv-2'] })).toBe('notice.alreadyThere');
     for (const e of levelElements(h.state, 'lv-2').values()) if (e.hostId) expect(e.hostId).toBe(w.id);
   });
 });

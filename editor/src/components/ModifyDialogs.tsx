@@ -19,7 +19,7 @@ import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
 import RenumberDialog from './RenumberDialog.tsx';
 import { FLOOR_SLAB_TABLES } from '../state/levelEdits.ts';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel } from '../model/ids.ts';
 import { cn } from '../lib/utils';
 import { levelLabel, typedLevelName } from '../model/displayNames.ts';
 
@@ -71,7 +71,7 @@ function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () =
   // Copying floor slabs to the top level: offer to make them roof slabs.
   const topId = levels[0]?.id;
   const hasFloorSlabs = mode === 'copy' && [...state.selectedIds].some(sid => {
-    const el = state.document?.elements.get(toElementId(sid));
+    const el = state.document?.elements.get(idOnLevel(sid, state.document.levelId));
     return !!el && FLOOR_SLAB_TABLES.has(el.tableName) && (el.attrs.function || 'floor') === 'floor';
   });
   const ok = async () => {

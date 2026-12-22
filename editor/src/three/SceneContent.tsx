@@ -1,4 +1,4 @@
-import { useRef, useEffect, useMemo, useCallback, Suspense } from 'react';
+import { useRef, useEffect, useMemo, useCallback, useState, Suspense } from 'react';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { OrbitControls, Environment } from '@react-three/drei';
 import { EffectComposer, N8AO } from '@react-three/postprocessing';
@@ -7,6 +7,7 @@ import FloorGroup from './FloorGroup.tsx';
 import { useEditorState, useCoreEditorState } from '../state/EditorContext.tsx';
 import type { EditorState } from '../state/editorTypes.ts';
 import { parseLayer } from '../model/parse.ts';
+import { idOnLevel } from '../model/ids.ts';
 import { computeBounds } from '../model/elements.ts';
 import { useToolContext3D } from './hooks/useToolContext3D.ts';
 import { useInteraction3D } from './hooks/useInteraction3D.ts';
@@ -72,8 +73,8 @@ function TrackpadOrbitControls({ controlsRef }: { controlsRef: React.RefObject<O
 }
 
 /** Extract model center and size from element bounds. */
-function useModelBounds() {
-  const { project, currentLevel } = useEditorState();
+function useModelBounds(currentLevel: string) {
+  const { project } = useEditorState();
   return useMemo(() => {
     if (!project) return null;
 
@@ -266,8 +267,7 @@ function InteractionLayer({ controlsRef, stateRef }: { controlsRef: React.RefObj
   const selectedElement = useMemo(() => {
     if (state.selectedIds.size !== 1 || !state.document) return null;
     const sid = state.selectedIds.values().next().value!;
-    const rawId = sid.includes(':') ? sid.slice(sid.indexOf(':') + 1) : sid;
-    return state.document.elements.get(rawId) ?? null;
+    return state.document.elements.get(idOnLevel(sid, state.document.levelId)) ?? null;
   }, [state.selectedIds, state.document, state.documentVersion]);
 
   return (
@@ -353,9 +353,16 @@ function GroundPlane() {
   const groupRef = useRef<any>(null);
   const controls = useThree(s => s.controls) as OrbitControlsImpl | null;
   const state = useEditorState();
-  const { currentLevel } = state;
   const upm = unitsPerMetreOf(getProjectUnits(state));
-  const modelBounds = useModelBounds();
+  // Clicking an element opens its level; the ground must not jump up to it then.
+  // It follows once a tool draws there, or the level is picked in the panel.
+  const picking = state.activeTool === 'select' || state.activeTool === 'orbit';
+  const picked = state.floor3DMode === 'all' && picking && state.selectedIds.size > 0;
+  const [currentLevel, setGroundLevel] = useState(state.currentLevel);
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  useEffect(() => { if (!pickedRef.current) setGroundLevel(state.currentLevel); }, [state.currentLevel, state.floor3DMode, picking]);
+  const modelBounds = useModelBounds(currentLevel);
   const size = modelBounds?.size ?? 200 * upm;
   const elevation = modelBounds?.elevation ?? 0;
   // About 2 m cells, whatever the project unit

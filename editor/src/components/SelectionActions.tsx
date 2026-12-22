@@ -8,7 +8,7 @@ import { startRelocate } from '../tools/relocateHostedTool.ts';
 import { allPinned, createGroup, flipSelectedWalls, requestDelete, selectedGroup, setPinned, ungroup } from '../state/selectionOps.ts';
 import { openDialog } from '../state/modifyUi.ts';
 import type { EditorState } from '../state/editorTypes.ts';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel } from '../model/ids.ts';
 import type { Point } from '../model/elements.ts';
 import { canFlipWalls } from '../state/typeEdits.ts';
 import { Icon } from './Icons.tsx';
@@ -30,26 +30,26 @@ export default function SelectionActions() {
 
   // Inspect single-selected element for type-specific actions
   const singleId = selectedIds.size === 1 ? [...selectedIds][0] : null;
-  const el = singleId && doc ? doc.elements.get(toElementId(singleId)) : null;
+  const el = singleId && doc ? doc.elements.get(idOnLevel(singleId, doc.levelId)) : null;
   const isDoor = el?.tableName === 'door';
   const full = state as EditorState;
   const pinned = allPinned(full);
   const group = selectedGroup(full);
   const levelsCount = state.project?.levels.length ?? 0;
-  const selectedEls = doc ? [...selectedIds].map(id => doc.elements.get(toElementId(id))) : [];
+  const selectedEls = doc ? [...selectedIds].map(id => doc.elements.get(idOnLevel(id, doc.levelId))) : [];
   const flippable = canFlipWalls(selectedEls);
 
   // Two or more columns selected → "beams between them" (along the grid).
   const selectedColumns: Point[] = [];
   if (doc && selectedIds.size >= 2) {
     for (const sid of selectedIds) {
-      const c = doc.elements.get(toElementId(sid));
+      const c = doc.elements.get(idOnLevel(sid, doc.levelId));
       if (c && c.geometry === 'point' && (c.tableName === 'structure_column' || c.tableName === 'column')) selectedColumns.push(c.position);
     }
   }
   // Columns selected → pads under them; one pile cap → piles in it.
   const anyColumn = !!doc && [...selectedIds].some(sid => {
-    const c = doc.elements.get(toElementId(sid));
+    const c = doc.elements.get(idOnLevel(sid, doc.levelId));
     return c?.geometry === 'point' && (c.tableName === 'structure_column' || c.tableName === 'column');
   });
   const pileCap = el?.tableName === 'foundation' && el.attrs.kind === 'pile_cap' && el.geometry === 'polygon';

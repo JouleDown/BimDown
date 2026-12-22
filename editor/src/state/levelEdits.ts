@@ -22,6 +22,7 @@ import type { CanonicalElement } from '../model/elements.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
 import { stepPatch, type EditCommand } from '../model/history.ts';
 import { rebaseList } from '../model/rebase.ts';
+import { withoutStacked } from '../model/stacked.ts';
 import { parseLevelLayers, withGlobalHosts } from '../model/globalHosts.ts';
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberPool } from '../model/copySet.ts';
@@ -65,6 +66,29 @@ export function levelElements(state: EditorState, levelId: string): Map<string, 
   const m = new Map<string, CanonicalElement>();
   if (floor) for (const el of parseLevelLayers(state.project, floor.layers)) m.set(el.id, el);
   return m;
+}
+
+/** A level's elements with the project's grids, which every open document holds. */
+export function withGrids(state: EditorState, elements: Map<string, CanonicalElement>): Map<string, CanonicalElement> {
+  for (const el of state.document?.elements.values() ?? []) if (el.tableName === 'grid') elements.set(el.id, el);
+  return elements;
+}
+
+/** Grids belong to no level: their part of a patch goes to the open document, whichever level it holds. */
+function gridsToDocument(state: EditorState, patches: LevelPatches): LevelPatches {
+  const doc = state.document;
+  if (!doc) return patches;
+  const isGrid = (id: string, el: CanonicalElement | null) => (el ?? doc.elements.get(id))?.tableName === 'grid';
+  let out: LevelPatches | null = null;
+  for (const [levelId, patch] of patches) {
+    if (levelId === doc.levelId) continue;
+    const grids = [...patch].filter(([id, el]) => isGrid(id, el));
+    if (grids.length === 0) continue;
+    out ??= new Map(patches);
+    out.set(levelId, new Map([...patch].filter(([id, el]) => !isGrid(id, el))));
+    out.set(doc.levelId, new Map([...(out.get(doc.levelId) ?? []), ...grids]));
+  }
+  return out ?? patches;
 }
 
 /** Room, door and window numbers in use across the project (the open level from the live document). */
@@ -135,7 +159,7 @@ export function applyLevelPatches(state: EditorState, patches: LevelPatches, lev
   const nextLevels = levels ? [...levels].sort((a, b) => a.elevation - b.elevation) : prevLevels;
   const exists = new Set(nextLevels.map(l => l.id));
 
-  for (const [levelId, patch] of patches) {
+  for (const [levelId, patch] of gridsToDocument(state, patches)) {
     if (!exists.has(levelId) || patch.size === 0) continue;
     if (document && document.levelId === levelId) {
       const elements = new Map(document.elements);
@@ -149,11 +173,11 @@ export function applyLevelPatches(state: EditorState, patches: LevelPatches, lev
       // The layer panel reads the level's layers: keep them in step
       const levelName = nextLevels.find(l => l.id === levelId)?.name || levelId;
       const floor = project.floors.get(levelId) ?? { levelId, levelName, layers: [] };
-      const rebuilt = floorFromElements(levelId, levelName, elements.values());
       const keys = docKeys;
+      const rebuilt = floorFromElements(levelId, levelName, [...elements.values()].filter(el => keys.has(layerKey(el))));
       project.floors.set(levelId, {
         ...floor,
-        layers: [...floor.layers.filter(l => !keys.has(`${l.discipline}/${l.tableName}`)), ...rebuilt.layers.filter(l => keys.has(`${l.discipline}/${l.tableName}`))],
+        layers: [...floor.layers.filter(l => !keys.has(`${l.discipline}/${l.tableName}`)), ...rebuilt.layers],
       });
       continue;
     }
@@ -168,10 +192,9 @@ export function applyLevelPatches(state: EditorState, patches: LevelPatches, lev
       if (el) { elements.set(id, el); keys.add(layerKey(el)); } else elements.delete(id);
     }
     // Layers this edit didn't touch keep their exact content.
-    const rebuilt = floorFromElements(levelId, levelName, elements.values());
+    const rebuilt = floorFromElements(levelId, levelName, [...elements.values()].filter(el => keys.has(layerKey(el))));
     const untouched = floor.layers.filter(l => !keys.has(`${l.discipline}/${l.tableName}`));
-    const touched = rebuilt.layers.filter(l => keys.has(`${l.discipline}/${l.tableName}`));
-    project.floors.set(levelId, { ...floor, levelName, layers: [...untouched, ...touched] });
+    project.floors.set(levelId, { ...floor, levelName, layers: [...untouched, ...rebuilt.layers] });
     addWrite(levelId, keys);
   }
 
@@ -210,7 +233,7 @@ export function applyLevelPatches(state: EditorState, patches: LevelPatches, lev
 export function beforeOf(state: EditorState, patches: LevelPatches): LevelPatches {
   const out: LevelPatches = new Map();
   for (const [levelId, patch] of patches) {
-    const current = levelElements(state, levelId);
+    const current = withGrids(state, levelElements(state, levelId));
     const b: ElementPatch = new Map();
     for (const id of patch.keys()) b.set(id, current.get(id) ?? null);
     out.set(levelId, b);
@@ -229,7 +252,7 @@ export function multiLevelCommand(description: string, before: LevelPatches, aft
 function patchesOf(state: EditorState, cmd: EditCommand, from: 'before' | 'after', to: 'before' | 'after'): LevelPatches {
   const out: LevelPatches = new Map();
   for (const [levelId, p] of cmd.multi!.floors) {
-    out.set(levelId, new Map(cmd.external ? stepPatch(cmd, levelElements(state, levelId), p[from], p[to]) : p[to]));
+    out.set(levelId, new Map(cmd.external ? stepPatch(cmd, withGrids(state, levelElements(state, levelId)), p[from], p[to]) : p[to]));
   }
   return out;
 }
@@ -257,16 +280,14 @@ export function undoMulti(state: EditorState, cmd: EditCommand, openLevel: (s: E
   // Restore elements first (on the levels that exist now), then the level list.
   let next = applyLevelPatches(state, patchesOf(state, cmd, 'after', 'before'));
   if (m.levels && next.project) next = applyLevelPatches(next, new Map(), stepLevels(next, cmd, m.levels.after, m.levels.before));
-  next = ensureOpenLevel(next, openLevel);
-  return { ...next, history: { undoStack: state.history.undoStack.slice(0, -1), redoStack: [...state.history.redoStack, cmd] } };
+  return ensureOpenLevel(next, openLevel);
 }
 
 export function redoMulti(state: EditorState, cmd: EditCommand, openLevel: (s: EditorState, id: string) => EditorState): EditorState {
   const m = cmd.multi!;
   let next = m.levels && state.project ? applyLevelPatches(state, new Map(), stepLevels(state, cmd, m.levels.before, m.levels.after)) : state;
   next = applyLevelPatches(next, patchesOf(next, cmd, 'before', 'after'));
-  next = ensureOpenLevel(next, openLevel);
-  return { ...next, history: { undoStack: [...state.history.undoStack, cmd], redoStack: state.history.redoStack.slice(0, -1) } };
+  return ensureOpenLevel(next, openLevel);
 }
 
 // ─── Edit builders ───────────────────────────────────────────────────────────
@@ -304,6 +325,8 @@ export function copyToLevelsPatches(
   roofOnTop = false,
   /** Filled with why doors / windows copied without their wall were left out. */
   missed: Missed[] = [],
+  /** Filled with the copies left out because the target level has them already. */
+  stacked: string[] = [],
 ): LevelPatches {
   const levels = state.project?.levels ?? [];
   const set = expandCopySet(source, ids);
@@ -322,7 +345,10 @@ export function copyToLevelsPatches(
       patch.set(id, attrs === el.attrs ? el : { ...el, attrs });
     }
     // Doors and windows copied without their wall go on the one below / above it
-    const seated = seatLoose([...patch.values()].filter(el => el !== null), withGlobalHosts(state.project, to, levelElements(state, to)));
+    const there = levelElements(state, to);
+    const fresh = withoutStacked([...patch.values()].filter(el => el !== null), there.values());
+    stacked.push(...fresh.same.keys());
+    const seated = seatLoose(fresh.elements, withGlobalHosts(state.project, to, there));
     missed.push(...seated.missed);
     out.set(to, new Map(seated.elements.map(el => [el.id, el])));
   }

@@ -5,7 +5,7 @@
  */
 import type { EditorAction, EditorState } from './editorTypes.ts';
 import type { CanonicalElement } from '../model/elements.ts';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel } from '../model/ids.ts';
 import { retypeElements } from './typeEdits.ts';
 import { isTypedTable, type TypeCatalog } from '../model/types/catalog.ts';
 import { applyTempHide, setTempHide } from './tempHide.ts';
@@ -15,7 +15,7 @@ type Dispatch = (a: EditorAction) => void;
 function selected(state: EditorState): CanonicalElement[] {
   const out: CanonicalElement[] = [];
   for (const sid of state.selectedIds) {
-    const el = state.document?.elements.get(toElementId(sid));
+    const el = state.document?.elements.get(idOnLevel(sid, state.document.levelId));
     if (el) out.push(el);
   }
   return out;

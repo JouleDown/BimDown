@@ -5,7 +5,7 @@
  */
 import type { EditorAction, EditorState } from './editorTypes.ts';
 import type { CanonicalElement } from '../model/elements.ts';
-import { toElementId, toSelectionId } from '../model/ids.ts';
+import { toSelectionId, idOnLevel, toLevelId } from '../model/ids.ts';
 import { isLayerSelectableInView } from './selectors.ts';
 import { isPinned } from '../model/pins.ts';
 import { createGroupPatch, GROUP_TABLE, nextGroupName, ungroupPatch } from '../model/groups.ts';
@@ -19,7 +19,7 @@ export function selectedElements(state: Pick<EditorState, 'selectedIds' | 'docum
   if (!doc) return [];
   const out: CanonicalElement[] = [];
   for (const sid of state.selectedIds) {
-    const el = doc.elements.get(toElementId(sid));
+    const el = doc.elements.get(idOnLevel(sid, doc.levelId));
     if (el) out.push(el);
   }
   return out;
@@ -68,11 +68,13 @@ export function deleteConfirmation(state: EditorState, ids: readonly string[]): 
   const doc = state.document;
   let count = 0, hidden = 0;
   for (const sid of ids) {
-    const el = doc?.elements.get(toElementId(sid));
-    if (!el) continue;
+    const el = doc?.elements.get(idOnLevel(sid, doc.levelId));
+    if (!el || isPinned(el)) continue; // (locked: stays)
     count++;
     if (!isInteractiveInView(state, el)) hidden++;
   }
+  // Picked on another level in 3D, in plain sight
+  count += ids.filter(sid => { const lv = toLevelId(sid); return lv !== null && lv !== 'global' && lv !== doc?.levelId; }).length;
   for (const raw of state.projectSelection?.values() ?? []) { count += raw.length; hidden += raw.length; }
   return count > DELETE_CONFIRM_THRESHOLD || hidden > 0 ? { count, hidden } : null;
 }
@@ -146,7 +148,7 @@ export function selectedElsewhere(state: Pick<EditorState, 'projectSelection'>):
 export function flipSelectedWalls(state: EditorState, dispatch: Dispatch) {
   const doc = state.document;
   if (!doc) return;
-  const local = flipWalls(doc.elements, [...state.selectedIds].map(toElementId));
+  const local = flipWalls(doc.elements, [...state.selectedIds].map(id => idOnLevel(id, doc.levelId)));
   if (!state.projectSelection) {
     if (local.size > 0) dispatch({ type: 'APPLY_PATCH', description: 'Flip wall', patches: local });
     return;
@@ -183,7 +185,7 @@ export function selectionCategories(state: EditorState): { table: string; count:
 
 export function filterSelection(state: EditorState, dispatch: Dispatch, keep: ReadonlySet<string>) {
   const ids = [...state.selectedIds].filter(sid => {
-    const el = state.document?.elements.get(toElementId(sid));
+    const el = state.document?.elements.get(idOnLevel(sid, state.document.levelId));
     return el && keep.has(el.tableName);
   });
   dispatch({ type: 'SELECT', ids, exact: true });

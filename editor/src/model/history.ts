@@ -18,10 +18,11 @@ export interface LevelSnapshot {
 
 export interface EditCommand {
   description: string;
+  /** The level that was open: undo / redo go back to it (state/editorReducer.ts, stepHistory). */
+  levelId?: string;
   before: Map<string, CanonicalElement | null>;  // null = element didn't exist
   after: Map<string, CanonicalElement | null>;   // null = element was deleted
-  /** Set for level commands (element maps are then empty). Unlike element
-   *  commands these survive switching levels. */
+  /** Set for level commands (element maps are then empty). */
   level?: { before: LevelSnapshot; after: LevelSnapshot };
   /** Consecutive commands with the same key fold into one undo step
    *  (typing a value into a multi-selection's field). */
@@ -30,11 +31,15 @@ export interface EditCommand {
   types?: { before: TypeCatalog; after: TypeCatalog };
   /** Edits on several levels (copy to levels, duplicate level, elevation
    *  changes, propagated group edits): per-level element patches and the
-   *  level list; the element maps above are then empty. Survives level switches. */
+   *  level list; the element maps above are then empty. */
   multi?: import('../state/levelEdits.ts').MultiLevelEdit;
+  /** Elements this edit moved from their level to global/ (their top skips a level). */
+  toGlobal?: CanonicalElement[];
   /** Set for underlay edits (element maps are then empty). Underlays live in
    *  their own store, which replays the edit from `EditorState.underlayReplay`. */
   underlay?: UnderlayEdit;
+  /** Set for edits of what the project keeps beside its elements: sections, sheets … (element maps are then empty). */
+  part?: import('../state/projectParts.ts').PartEdit;
   /** Someone else changed the model since: undo / redo touch only what the step changed (model/rebase.ts). */
   external?: boolean;
 }
@@ -65,60 +70,6 @@ export function pushCommand(history: HistoryState, command: EditCommand): Histor
   return {
     undoStack: [...history.undoStack, command].slice(-MAX_HISTORY),
     redoStack: [],  // clear redo on new edit
-  };
-}
-
-export function applyUndo(
-  history: HistoryState,
-  elements: Map<string, CanonicalElement>,
-): { history: HistoryState; elements: Map<string, CanonicalElement> } | null {
-  if (history.undoStack.length === 0) return null;
-
-  const command = history.undoStack[history.undoStack.length - 1];
-  const newElements = new Map(elements);
-
-  // Restore "before" state
-  for (const [id, el] of stepPatch(command, elements, command.after, command.before)) {
-    if (el === null) {
-      newElements.delete(id);
-    } else {
-      newElements.set(id, el);
-    }
-  }
-
-  return {
-    history: {
-      undoStack: history.undoStack.slice(0, -1),
-      redoStack: [...history.redoStack, command],
-    },
-    elements: newElements,
-  };
-}
-
-export function applyRedo(
-  history: HistoryState,
-  elements: Map<string, CanonicalElement>,
-): { history: HistoryState; elements: Map<string, CanonicalElement> } | null {
-  if (history.redoStack.length === 0) return null;
-
-  const command = history.redoStack[history.redoStack.length - 1];
-  const newElements = new Map(elements);
-
-  // Apply "after" state
-  for (const [id, el] of stepPatch(command, elements, command.before, command.after)) {
-    if (el === null) {
-      newElements.delete(id);
-    } else {
-      newElements.set(id, el);
-    }
-  }
-
-  return {
-    history: {
-      undoStack: [...history.undoStack, command],
-      redoStack: history.redoStack.slice(0, -1),
-    },
-    elements: newElements,
   };
 }
 

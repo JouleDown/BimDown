@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { DocumentState } from '../model/document.ts';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel } from '../model/ids.ts';
 import { getElementModule } from '../elements/registry.ts';
 
 /**
@@ -33,7 +33,7 @@ function getSelectionBBox(
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   let found = false;
   for (const id of selectedIds) {
-    const el = document.elements.get(toElementId(id));
+    const el = document.elements.get(idOnLevel(id, document.levelId));
     if (!el) continue;
     found = true;
     switch (el.geometry) {
@@ -74,7 +74,7 @@ export function getSelectionCenter(
 
   if (selectedIds.size === 1) {
     const id = [...selectedIds][0];
-    const el = document.elements.get(toElementId(id));
+    const el = document.elements.get(idOnLevel(id, document.levelId));
     const anchor = el && getElementModule(el.tableName)?.selectionAnchor?.(el);
     if (anchor) return anchor;
   }
@@ -83,7 +83,7 @@ export function getSelectionCenter(
   let found = false;
 
   for (const id of selectedIds) {
-    const el = document.elements.get(toElementId(id));
+    const el = document.elements.get(idOnLevel(id, document.levelId));
     if (!el) continue;
     found = true;
 
@@ -137,7 +137,7 @@ export function useOverlayItems(
     let pushUp = 24;
     if (selectedIds.size === 1) {
       const id = [...selectedIds][0];
-      const el = document?.elements.get(toElementId(id));
+      const el = document?.elements.get(idOnLevel(id, document.levelId));
       const anchor = el && getElementModule(el.tableName)?.selectionAnchor?.(el);
       if (anchor) position = anchor;
     }

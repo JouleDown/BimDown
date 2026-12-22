@@ -2,9 +2,10 @@ import type { EditorState, EditorAction, ViewMode } from './editorTypes.ts';
 import type { SnapType } from '../utils/snap.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, PolygonElement } from '../model/elements.ts';
 import { isInsert, seatTransformed } from '../model/seatInsert.ts';
-import { emptyHistory, pushCommand, pushedCommand, applyUndo, applyRedo, createCommand } from '../model/history.ts';
+import { emptyHistory, pushCommand, pushedCommand, createCommand, stepPatch } from '../model/history.ts';
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
-import { toElementId, toSelectionId } from '../model/ids.ts';
+import { toElementId, toLevelId, toSelectionId } from '../model/ids.ts';
+import { syncAnnotations } from '../annotation/sync.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
 import { globalHosts, parseLevelLayers, withGlobalHosts } from '../model/globalHosts.ts';
 import { arcLength } from '../geometry/arc.ts';
@@ -22,7 +23,7 @@ import { parseLayer, seatHosted } from '../model/parse.ts';
 import { createDocument, type DocumentState } from '../model/document.ts';
 import { elementsToGrids, gridsToElements } from '../utils/gridBridge.ts';
 import { TABLE_TO_DISCIPLINE } from '../types.ts';
-import type { FloorData, LayerData } from '../types.ts';
+import type { FloorData, LayerData, ProjectData } from '../types.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { portRefTargetsHost } from '../utils/portRef.ts';
 import { pickStartDiscipline, pickStartLevel } from './startLevel.ts';
@@ -39,16 +40,17 @@ import { autoNumberCreated } from './numbering.ts';
 import { regenerateBeamSystem, touchedBeamSystems } from '../model/beamSystem.ts';
 import { initialViewsState } from '../views/viewTypes.ts';
 import { applyStairConsistency, stairsTouchedBy } from '../model/stairElements.ts';
-import { isViewsAction, viewsReducer } from '../views/viewsReducer.ts';
+import { isViewsAction, PART_ACTIONS, viewsReducer } from '../views/viewsReducer.ts';
+import { editPart, stepPart } from './projectParts.ts';
 import { expandCopySet, cloneElements } from '../model/copySet.ts';
 import { transformElements, translation } from '../model/transform.ts';
 import { cleanupGroups, GROUP_TABLE, instanceElements, isGroupable, propagateGroupEdit } from '../model/groups.ts';
 import {
   applyLevelPatches, beforeOf, copyToLevelsPatches, levelCopyIds, duplicateLevelPatches, levelElements, multiLevelCommand, projectNumbers,
-  redoMulti, stepLevels, takenIds, undoMulti, type LevelPatches,
+  redoMulti, stepLevels, takenIds, undoMulti, withGrids, type LevelPatches,
 } from './levelEdits.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
-import { isPinned } from '../model/pins.ts';
+import { isPinned, lockedOf } from '../model/pins.ts';
 
 /** Tables hidden by default (user can toggle on via layer panel). */
 const HIDDEN_BY_DEFAULT = new Set(['ceiling']);
@@ -267,22 +269,37 @@ const MUTATION_ACTIONS: Set<string> = new Set([
 /** Tools allowed in readonly mode — everything else is blocked. */
 const READONLY_TOOLS: Set<string> = new Set(['select', 'orbit', 'pan', 'zoom']);
 
+const CANCELS_DRAG = new Set<EditorAction['type']>(['SET_TOOL', 'SET_LEVEL', 'UNDO', 'REDO']);
+
 /** Actions on the selection that also reach a project-wide selection's other levels. */
 const PROJECT_SELECTION_ACTIONS = new Set<EditorAction['type']>(['DELETE_ELEMENTS', 'SET_ELEMENT_TYPE', 'UPDATE_ATTRS_MANY']);
+
+type IdsAction = Extract<EditorAction, { ids: string[] }>;
+/** Edits of the elements they name, on whatever level those are ("lv-2:w-1" is not the open level's w-1). */
+const NAMED_EDITS = new Set<EditorAction['type']>([...PROJECT_SELECTION_ACTIONS, 'MOVE_ELEMENTS', 'DUPLICATE_ELEMENTS']);
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   if (action.type === 'SET_PROJECT_SELECTION') {
     return { ...state, projectSelection: action.levels && action.levels.size > 0 ? action.levels : undefined };
   }
-  if (state.projectSelection && PROJECT_SELECTION_ACTIONS.has(action.type) && !state.readonly) {
-    const r = withProjectSelection(state, action as Extract<EditorAction, { ids: string[] }>);
+  if (!state.readonly) {
+    const r = onOwnLevels(state, action);
     if (r) return r;
   }
-  // Another tool or level in the middle of a drag: the drag never happened
-  if (state.preview && (action.type === 'SET_TOOL' || action.type === 'SET_LEVEL')) state = coreReducer(state, { type: 'CANCEL_PREVIEW' });
-  const next = trackPreview(state, cascadeBoundaryWalls(state, cascadeBeamSystems(state, coreReducer(state, action), action), action), action);
+  // Another tool or level, or an undo, in the middle of a drag: the drag never happened
+  if (state.preview && CANCELS_DRAG.has(action.type)) state = coreReducer(state, { type: 'CANCEL_PREVIEW' });
+  const next = onLevel(state, trackPreview(state, cascadeBoundaryWalls(state, cascadeBeamSystems(state, coreReducer(state, action), action), action), action), action);
   // Any selection change ends a project-wide selection
   return next.projectSelection && next.selectedIds !== state.selectedIds ? { ...next, projectSelection: undefined } : next;
+}
+
+/** The step an edit just pushed keeps the level it was made on. */
+function onLevel(prev: EditorState, next: EditorState, action: EditorAction): EditorState {
+  if (next.history === prev.history) return next;
+  const cmd = pushedCommand(prev.history, next.history, action);
+  if (!cmd || cmd.levelId) return next;
+  const levelId = prev.document?.levelId || prev.currentLevel;
+  return { ...next, history: { ...next.history, undoStack: [...next.history.undoStack.slice(0, -1), { ...cmd, levelId }] } };
 }
 
 /** The open document without the preview of a drag in progress: what is saved. */
@@ -426,42 +443,95 @@ function cascadeBoundaryWalls(prev: EditorState, next: EditorState, action: Edit
   };
 }
 
-/** Element changes between two maps of one level. */
-function diffElements(a: ReadonlyMap<string, CanonicalElement>, b: ReadonlyMap<string, CanonicalElement>): Map<string, CanonicalElement | null> {
-  const patch = new Map<string, CanonicalElement | null>();
-  for (const [id, el] of b) if (a.get(id) !== el) patch.set(id, el);
-  for (const id of a.keys()) if (!b.has(id)) patch.set(id, null);
-  return patch;
+/** Selection ids that are not on the open level, by the level they are on ('global': the multi-storey elements). */
+function otherLevels(state: EditorState, ids: readonly string[]): { open: string[]; others: Map<string, string[]> } {
+  const openId = state.document?.levelId ?? state.currentLevel;
+  const open: string[] = [], others = new Map<string, string[]>();
+  for (const id of ids) {
+    const lv = toLevelId(id);
+    if (lv === null || lv === openId || (lv !== 'global' && !state.project?.levels.some(l => l.id === lv))) open.push(id);
+    else others.set(lv, [...(others.get(lv) ?? []), toElementId(id)]);
+  }
+  return { open, others };
 }
 
 /**
- * Run a selection action on the open level and on every level of the
- * project-wide selection (each as if it were open), as one undo step.
- * Null when the action is not about the current selection.
+ * An edit reaches the elements it names where they are: those of other levels
+ * (picked in 3D, or a project-wide selection) as if their level were open, all
+ * in one undo step. Null: only the open level is concerned, the usual way.
  */
-function withProjectSelection(state: EditorState, action: Extract<EditorAction, { ids: string[] }>): EditorState | null {
-  const doc = state.document;
-  if (!doc || !state.project) return null;
-  const sel = new Set([...state.selectedIds].map(toElementId));
-  const ids = new Set(action.ids.map(toElementId));
-  if (ids.size !== sel.size || [...ids].some(id => !sel.has(id))) return null;
-  const plain = { ...state, projectSelection: undefined };
-  const local = coreReducer(plain, action);
-  const patches: LevelPatches = new Map();
-  if (local.document) patches.set(doc.levelId, diffElements(doc.elements, local.document.elements));
-  for (const [levelId, raw] of state.projectSelection!) {
-    if (levelId === doc.levelId || !state.project.levels.some(l => l.id === levelId)) continue;
-    const elements = levelElements(state, levelId);
-    const there: EditorState = {
-      ...plain, document: { levelId, elements }, history: { undoStack: [], redoStack: [] },
-      selectedIds: new Set(raw.map(id => toSelectionId(levelId, id))),
-    };
-    const out = coreReducer(there, { ...action, ids: raw.map(id => toSelectionId(levelId, id)) } as EditorAction);
-    if (out.document) patches.set(levelId, diffElements(elements, out.document.elements));
+function onOwnLevels(state: EditorState, action: EditorAction): EditorState | null {
+  if (!state.project) return null;
+  if (action.type === 'UPDATE_ATTRS' || action.type === 'RESIZE_ELEMENT') {
+    if (otherLevels(state, [action.id]).others.size === 0) return null;
+    // (a drag starts by opening the element's level: SELECT)
+    return action.type === 'UPDATE_ATTRS' ? editorReducer(state, { type: 'UPDATE_ATTRS_MANY', ids: [action.id], attrs: action.attrs }) : state;
   }
-  const description = local.history.undoStack[local.history.undoStack.length - 1]?.description ?? action.type;
-  const next = pushMultiLevel({ ...plain, project: local.project ? { ...state.project, types: local.project.types } : state.project }, description, patches);
-  return action.type === 'DELETE_ELEMENTS' ? { ...next, selectedIds: new Set() } : { ...next, projectSelection: state.projectSelection };
+  if (action.type === 'DELETE_ELEMENTS' && action.cut) {
+    const { open, others } = otherLevels(state, action.ids);
+    if (others.size === 0 && !state.projectSelection) return null;
+    return refuse(editorReducer({ ...state, projectSelection: undefined }, { type: 'DELETE_ELEMENTS', ids: open }), 'notice.cutHere');
+  }
+  if (!NAMED_EDITS.has(action.type)) return null;
+  const { open, others } = otherLevels(state, (action as IdsAction).ids);
+  const project = PROJECT_SELECTION_ACTIONS.has(action.type) && state.projectSelection && isSelection(state, open) ? state.projectSelection : null;
+  for (const [levelId, raw] of project ?? []) if (levelId !== state.document?.levelId) others.set(levelId, [...new Set([...(others.get(levelId) ?? []), ...raw])]);
+  if (others.size === 0) return null;
+  const global = others.get('global');
+  others.delete('global');
+  const here = { ...action, ids: open } as IdsAction;
+  if (others.size === 0 || (action.type === 'MOVE_ELEMENTS' && action.preview)) {
+    const next = open.length > 0 ? editorReducer(state, here) : state;
+    return global ? refuse(next, 'notice.globalElement') : next;
+  }
+  const next = editLevels(state, here, others);
+  const done = action.type === 'DELETE_ELEMENTS' || action.type === 'DUPLICATE_ELEMENTS' || !project ? next : { ...next, projectSelection: project };
+  return global ? refuse(done, 'notice.globalElement') : done;
+}
+
+function isSelection(state: EditorState, ids: string[]): boolean {
+  const sel = new Set(otherLevels(state, [...state.selectedIds]).open.map(toElementId));
+  return ids.length === sel.size && ids.every(id => sel.has(toElementId(id)));
+}
+
+/** Why an edit was not made, or not all of it: shown as a notice. */
+function refuse(state: EditorState, key: string, values?: Record<string, unknown>): EditorState {
+  return { ...state, refusal: { seq: (state.refusal?.seq ?? 0) + 1, key, values } };
+}
+
+function editLevels(state: EditorState, action: IdsAction, others: ReadonlyMap<string, string[]>): EditorState {
+  const doc = state.document;
+  const plain: EditorState = { ...state, projectSelection: undefined, history: emptyHistory, refusal: undefined };
+  const patches: LevelPatches = new Map();
+  const toGlobal: CanonicalElement[] = [];
+  let project = state.project!, description: string = action.type, locked = 0;
+  const selected = new Set<string>();
+  const run = (levelId: string, elements: Map<string, CanonicalElement>, ids: string[]) => {
+    const there: EditorState = {
+      ...plain, project, currentLevel: levelId, document: { levelId, elements },
+      selectedIds: new Set(ids.map(id => toSelectionId(levelId, toElementId(id)))),
+    };
+    const edit = { ...action, ids: [...there.selectedIds] } as IdsAction;
+    const out = syncAnnotations(there, editorReducer(there, edit), edit);
+    const cmd = out.history.undoStack.at(-1);
+    if (cmd) description = cmd.description;
+    if (cmd?.toGlobal) toGlobal.push(...cmd.toGlobal);
+    if (out.refusal?.key === 'notice.lockedKept') locked += Number(out.refusal.values?.count);
+    if (out.project) project = { ...project, globalLayers: out.project.globalLayers, types: out.project.types };
+    for (const id of out.selectedIds) selected.add(id);
+    if (cmd?.multi) for (const [lv, p] of cmd.multi.floors) patches.set(lv, new Map([...(patches.get(lv) ?? []), ...p.after]));
+    else if (cmd) patches.set(levelId, new Map([...(patches.get(levelId) ?? []), ...cmd.after]));
+  };
+  if (doc && action.ids.length > 0) run(doc.levelId, doc.elements, action.ids);
+  for (const [levelId, ids] of others) run(levelId, withGrids(state, levelElements(state, levelId)), ids);
+  let next = pushMultiLevel({ ...state, project: { ...state.project!, types: project.types } }, description, patches);
+  if (toGlobal.length > 0 && next.history !== state.history) {
+    next = moveToGlobal(next, toGlobal, true);
+    next = { ...next, history: { ...next.history, undoStack: [...next.history.undoStack.slice(0, -1), { ...next.history.undoStack.at(-1)!, toGlobal }] } };
+  }
+  next = { ...next, projectSelection: undefined, ...(action.type === 'DELETE_ELEMENTS' || action.type === 'DUPLICATE_ELEMENTS' ? { selectedIds: selected, editMode: false } : {}) };
+  next = onLevel(state, next, action);
+  return locked > 0 ? refuse(next, 'notice.lockedKept', { count: locked }) : next;
 }
 
 /** Switch 2D / 3D: select ↔ orbit follow, and 3D all-floors shows every floor's layers. */
@@ -477,7 +547,12 @@ function applyViewMode(state: EditorState, mode: ViewMode): EditorState {
     visibleLayers = new Set(visibleLayers);
     addAllFloorLayers(visibleLayers, state.project.floors);
   }
-  return { ...state, viewMode: mode, activeTool: tool, visibleLayers };
+  // The plan shows one level: a selection made across levels in 3D keeps what is on it
+  let selectedIds = state.selectedIds;
+  if (mode === '2d' && [...selectedIds].some(id => { const lv = toLevelId(id); return lv !== null && lv !== 'global' && lv !== state.currentLevel; })) {
+    selectedIds = new Set(otherLevels(state, [...selectedIds]).open);
+  }
+  return { ...state, viewMode: mode, activeTool: tool, visibleLayers, selectedIds };
 }
 
 function coreReducer(state: EditorState, action: EditorAction): EditorState {
@@ -487,7 +562,10 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
   // Readonly guard: only allow view/navigation tools
   if (state.readonly && action.type === 'SET_TOOL' && !READONLY_TOOLS.has(action.tool)) return state;
 
-  if (isViewsAction(action)) return viewsReducer(state, action);
+  if (isViewsAction(action)) {
+    const next = viewsReducer(state, action);
+    return PART_ACTIONS.has(action.type) && !('persist' in action && action.persist) ? afterExternal(state, next) : next;
+  }
 
   switch (action.type) {
     case 'SET_VIEW_MODE': {
@@ -557,8 +635,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const drawingAttrs = state.drawingTarget
         ? reresolveTypeAttrs(state.drawingTarget.tableName, state.drawingAttrs, state.project?.types, project.types)
         : state.drawingAttrs;
-      const loaded = {
-        ...state, modelName: model, project, grids, loading: false, currentLevel, visibleLayers, activeDiscipline, views, drawingAttrs,
+      const loaded: EditorState = {
+        ...state, history: model === state.modelName ? state.history : emptyHistory, modelName: model, project, grids, loading: false, currentLevel, visibleLayers, activeDiscipline, views, drawingAttrs,
         document, documentVersion: open ? state.documentVersion + 1 : state.documentVersion,
       };
       // First load of a model picks its view; reloads keep the current one
@@ -596,10 +674,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       };
     }
 
-    case 'UPDATE_MEP_SYSTEMS': {
-      if (!state.project) return state;
-      return { ...state, project: { ...state.project, mepSystems: action.mepSystems } };
-    }
+    case 'UPDATE_MEP_SYSTEMS':
+      return editPart(state, 'mepSystems', action.mepSystems, 'Edit MEP systems');
 
     case 'UPDATE_TYPES':
     case 'SET_TYPES': {
@@ -798,6 +874,10 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'SELECT': {
       // A model group member selects its whole instance (unless picked exactly,
       // or while its group is being edited).
+      // One of another level (picked in 3D) opens that level: what is
+      // highlighted is what the panel, the handles and every command act on.
+      const lv = action.ids.length > 0 && !action.additive ? toLevelId(action.ids[0]!) : null;
+      if (lv && lv !== state.currentLevel && action.ids.every(id => toLevelId(id) === lv)) state = goToLevel(state, lv);
       const ids = action.exact ? action.ids : expandGroupSelection(state, action.ids);
       if (action.additive) {
         const next = new Set(state.selectedIds);
@@ -823,14 +903,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     // --- Document editing actions ---
 
     case 'INIT_DOCUMENT':
-      // Element commands belong to the previous level's document; level
-      // commands (add / remove / rename) stay undoable across the switch.
+      // The history stays: every step knows its level (stepHistory)
       return {
         ...state, document: action.document, documentVersion: 0, lastMutation: null,
-        history: {
-          undoStack: state.history.undoStack.filter(c => c.level || c.multi),
-          redoStack: state.history.redoStack.filter(c => c.level || c.multi),
-        },
         groupEdit: state.groupEdit && state.groupEdit.levelId === action.document.levelId ? state.groupEdit : null,
       };
 
@@ -1083,6 +1158,12 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
 
     case 'DELETE_ELEMENTS': {
       if (!state.document) return state;
+      const locked = lockedOf(state.document.elements, action.ids.map(toElementId));
+      if (locked.size > 0) {
+        const rest = action.ids.filter(id => !locked.has(toElementId(id)));
+        const done = rest.length > 0 ? coreReducer(state, { type: 'DELETE_ELEMENTS', ids: rest }) : state;
+        return refuse(done, 'notice.lockedKept', { count: locked.size });
+      }
       const rawIds = action.ids.map(toElementId);
       const before = new Map<string, CanonicalElement | null>();
       const after = new Map<string, CanonicalElement | null>();
@@ -1135,6 +1216,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'DUPLICATE_ELEMENTS': {
       if (!state.document) return state;
       const { ids, offset } = action;
+      if (Math.hypot(offset.dx, offset.dy) < 1e-3) return refuse(state, 'notice.alreadyThere');
       const elements = state.document.elements;
       // Hosted children (doors / windows / openings on a wall, stair runs,
       // equipment ports), tags, dimensions between copies and group members
@@ -1283,7 +1365,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
             ...state,
             document: { ...state.document, elements: next },
             project: migrated,
-            history: pushCommand(state.history, createCommand('Migrate to global', before, new Map([[rawId, null]]))),
+            history: pushCommand(state.history, { ...createCommand('Migrate to global', before, new Map([[rawId, null]])), toGlobal: [updated] }),
             documentVersion: state.documentVersion + 1,
             lastMutation: { version: state.documentVersion + 1, keys: [`${updated.discipline}/${updated.tableName}`, `__global__/${updated.tableName}`] },
             selectedIds: new Set(),
@@ -1318,17 +1400,18 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         for (const [id, el] of c.before) if (!before.has(id)) before.set(id, el);
         for (const [id, el] of c.after) after.set(id, el);
       }
+      const toGlobal = added.flatMap(c => c.toGlobal ?? []);
       let kept = s.history.undoStack.filter(c => original.has(c));
       // Typing "0.35" edits the field three times: keep it one undo step.
       const mergeKey = `${[...action.ids].sort().join(',')}|${Object.keys(action.attrs).sort().join(',')}`;
       const prev = kept[kept.length - 1];
-      if (prev?.mergeKey === mergeKey && !prev.external) {
+      if (prev?.mergeKey === mergeKey && !prev.external && prev.levelId === (state.document?.levelId || state.currentLevel)) {
         for (const [id, el] of prev.before) before.set(id, el);
         kept = kept.slice(0, -1);
       }
       return {
         ...s,
-        history: { undoStack: [...kept, { ...createCommand('Update properties', before, after), mergeKey }], redoStack: [] },
+        history: { undoStack: [...kept, { ...createCommand('Update properties', before, after), mergeKey, ...(toGlobal.length ? { toGlobal } : {}) }], redoStack: [] },
         lastMutation: { version: s.documentVersion, keys: [...keys] },
       };
     }
@@ -1465,7 +1548,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         document: { ...state.document, elements: next },
         history: pushCommand(state.history, createCommand('Resize element', before, after)),
         documentVersion: state.documentVersion + 1,
-        lastMutation: { version: state.documentVersion + 1, keys: [`${resized.discipline}/${resized.tableName}`] }
+        lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(before, after) }
       };
     }
 
@@ -1526,57 +1609,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       return { ...state, history: pushCommand(history, { ...createCommand('Edit underlay', new Map(), new Map()), underlay, mergeKey }) };
     }
 
-    case 'UNDO': {
-      if (state.history.undoStack.length === 0) return state;
-      const cmd = state.history.undoStack[state.history.undoStack.length - 1];
-      if (cmd.level) return undoLevelCommand(state, cmd);
-      if (cmd.multi) return undoMulti(state, cmd, openLevel);
-      if (cmd.underlay) {
-        return {
-          ...state,
-          history: { undoStack: state.history.undoStack.slice(0, -1), redoStack: [...state.history.redoStack, cmd] },
-          underlayReplay: queueUnderlayReplay(state, { before: cmd.underlay.after, after: cmd.underlay.before }),
-        };
-      }
-      if (!state.document) return state;
-      const result = applyUndo(state.history, state.document.elements);
-      if (!result) return state;
-      return settleRebased({
-        ...state,
-        // A type edit: restore the catalog; other levels re-resolve against it
-        // (the document's elements come back from the command's snapshots).
-        project: cmd.types && state.project ? reresolveProject(state.project, stepTypes(state, cmd, cmd.types.after, cmd.types.before)) : state.project,
-        document: { ...state.document, elements: result.elements },
-        history: result.history,
-        documentVersion: state.documentVersion + 1,
-        lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(cmd.before, cmd.after) }
-      }, cmd, state.project?.types);
-    }
-
-    case 'REDO': {
-      if (state.history.redoStack.length === 0) return state;
-      const cmd = state.history.redoStack[state.history.redoStack.length - 1];
-      if (cmd.level) return redoLevelCommand(state, cmd);
-      if (cmd.multi) return redoMulti(state, cmd, openLevel);
-      if (cmd.underlay) {
-        return {
-          ...state,
-          history: { undoStack: [...state.history.undoStack, cmd], redoStack: state.history.redoStack.slice(0, -1) },
-          underlayReplay: queueUnderlayReplay(state, cmd.underlay),
-        };
-      }
-      if (!state.document) return state;
-      const result = applyRedo(state.history, state.document.elements);
-      if (!result) return state;
-      return settleRebased({
-        ...state,
-        project: cmd.types && state.project ? reresolveProject(state.project, stepTypes(state, cmd, cmd.types.before, cmd.types.after)) : state.project,
-        document: { ...state.document, elements: result.elements },
-        history: result.history,
-        documentVersion: state.documentVersion + 1,
-        lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(cmd.before, cmd.after) }
-      }, cmd, state.project?.types);
-    }
+    case 'UNDO':
+    case 'REDO':
+      return stepHistory(state, action.type === 'UNDO');
 
     case 'SET_EDIT_MODE':
       return { ...state, editMode: action.active };
@@ -1701,8 +1736,10 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       if (targets.length === 0) return state;
       const numbers = getModifyOptions().renumberCopies ? projectNumbers(state) : undefined;
       const ids = levelCopyIds(state, action.ids.map(toElementId));
-      const patches = copyToLevelsPatches(state, state.document.elements, ids, state.document.levelId, targets, undefined, numbers, action.roofOnTop);
-      return pushMultiLevel(state, 'Copy to levels', patches);
+      const stacked: string[] = [];
+      const patches = copyToLevelsPatches(state, state.document.elements, ids, state.document.levelId, targets, undefined, numbers, action.roofOnTop, undefined, stacked);
+      const copied = pushMultiLevel(state, 'Copy to levels', patches);
+      return stacked.length > 0 ? refuse(copied, 'notice.alreadyThere') : copied;
     }
 
     case 'APPLY_LEVEL_EDITS': {
@@ -1777,6 +1814,112 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
   }
 }
 
+// ─── Undo / redo ─────────────────────────────────────────────────────────────
+
+/**
+ * One history for the whole project, in the order things were done. A step
+ * made on another level is taken there, and that level is opened: what
+ * changes is in view. `historyStep` tells the user what happened (ModifyHost).
+ */
+function stepHistory(state: EditorState, undo: boolean): EditorState {
+  const { history } = state;
+  const stack = undo ? history.undoStack : history.redoStack;
+  // Steps on a level someone else has deleted since have nothing to act on
+  let n = stack.length - 1;
+  while (n >= 0 && isLost(state, stack[n])) n--;
+  if (n < 0) return state;
+  const cmd = stack[n];
+  const taken = takeStep(state, cmd, undo);
+  if (!taken) return state;
+  const done = [taken.cmd ?? cmd, ...stack.slice(n + 1)].reverse();
+  const rest = stack.slice(0, n);
+  return {
+    ...taken.next,
+    history: undo
+      ? { undoStack: rest, redoStack: [...history.redoStack, ...done] }
+      : { undoStack: [...history.undoStack, ...done], redoStack: rest },
+    historyStep: { seq: (state.historyStep?.seq ?? 0) + 1, undo, cmd, moved: taken.next.currentLevel !== state.currentLevel },
+  };
+}
+
+const isGridOnly = (cmd: EditCommand) => cmd.before.size > 0 && [...cmd.before].every(([id, el]) => (el ?? cmd.after.get(id))?.tableName === 'grid');
+/** Grids and types belong to the whole project, whatever level they were edited on. */
+const isElementStep = (cmd: EditCommand) => !cmd.level && !cmd.multi && !cmd.underlay && !cmd.part;
+
+function isLost(state: EditorState, cmd: EditCommand): boolean {
+  return !!cmd.external && isElementStep(cmd) && !cmd.types && !isGridOnly(cmd)
+    && !!cmd.levelId && !state.project?.levels.some(l => l.id === cmd.levelId);
+}
+
+/** The state with `cmd` taken back or done again; `cmd` when the step changes on the way to the other stack. */
+function takeStep(state: EditorState, cmd: EditCommand, undo: boolean): { next: EditorState; cmd?: EditCommand } | null {
+  if (cmd.level) return stepLevel(state, cmd, undo);
+  if (cmd.multi) {
+    let next = (undo ? undoMulti : redoMulti)(state, cmd, openLevel);
+    if (cmd.toGlobal) next = moveToGlobal(next, cmd.toGlobal, !undo);
+    // Seen from a level it touched, or the one it was made on
+    const seen = [...cmd.multi.floors.keys()].filter(id => next.project?.levels.some(l => l.id === id));
+    return { next: seen.length === 0 || seen.includes(next.currentLevel) ? next : goToLevel(next, cmd.levelId) };
+  }
+  if (cmd.part) return { next: stepPart(state, cmd, undo) };
+  if (cmd.underlay) {
+    const { before, after } = cmd.underlay;
+    const edit = undo ? { before: after, after: before } : cmd.underlay;
+    return { next: { ...goToLevel(state, (before ?? after)?.levelId), underlayReplay: queueUnderlayReplay(state, edit) } };
+  }
+  const everywhere = !!cmd.types || isGridOnly(cmd);
+  const there = !cmd.levelId || state.document?.levelId === cmd.levelId || isGridOnly(cmd);
+  if (there && !state.document) return null;
+  let next = there ? stepHere(state, cmd, undo) : stepElsewhere(state, cmd, undo);
+  if (cmd.toGlobal) next = moveToGlobal(next, cmd.toGlobal, !undo);
+  return { next: everywhere ? next : goToLevel(next, cmd.levelId) };
+}
+
+/** An element step on the open document. */
+function stepHere(state: EditorState, cmd: EditCommand, undo: boolean): EditorState {
+  const doc = state.document!;
+  const [from, to] = undo ? [cmd.after, cmd.before] : [cmd.before, cmd.after];
+  const elements = new Map(doc.elements);
+  for (const [id, el] of stepPatch(cmd, doc.elements, from, to)) if (el) elements.set(id, el); else elements.delete(id);
+  const t = cmd.types && (undo ? [cmd.types.after, cmd.types.before] : [cmd.types.before, cmd.types.after]);
+  return settleRebased({
+    ...state,
+    // A type edit: restore the catalog; other levels re-resolve against it
+    // (the document's elements come back from the command's snapshots).
+    project: t && state.project ? reresolveProject(state.project, stepTypes(state, cmd, t[0], t[1])) : state.project,
+    document: { ...doc, elements },
+    documentVersion: state.documentVersion + 1,
+    lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(cmd.before, cmd.after) },
+  }, cmd, state.project?.types);
+}
+
+/** An element step on a level that is not open: on its layers in the project. */
+function stepElsewhere(state: EditorState, cmd: EditCommand, undo: boolean): EditorState {
+  if (!state.project) return state;
+  const levelId = cmd.levelId!;
+  const [from, to] = undo ? [cmd.after, cmd.before] : [cmd.before, cmd.after];
+  let next = state;
+  if (cmd.types) {
+    const types = stepTypes(state, cmd, undo ? cmd.types.after : cmd.types.before, undo ? cmd.types.before : cmd.types.after);
+    next = {
+      ...state,
+      project: reresolveProject(state.project, types),
+      document: state.document && { ...state.document, elements: reresolveElements(state.document.elements, state.project.types, types).next },
+      documentVersion: state.documentVersion + 1,
+    };
+  }
+  const patch = cmd.external ? stepPatch(cmd, withGrids(next, levelElements(next, levelId)), from, to) : to;
+  return applyLevelPatches(next, new Map([[levelId, new Map(patch)]]));
+}
+
+/** Open a level for the step that was made on it. */
+function goToLevel(state: EditorState, levelId: string | undefined): EditorState {
+  if (!levelId || levelId === state.currentLevel || !state.project?.levels.some(l => l.id === levelId)) return state;
+  const next = openLevel(state, levelId);
+  // The 3D view of the whole building stays as it is, layers switched off included
+  return state.viewMode === '3d' && state.floor3DMode === 'all' ? { ...next, visibleLayers: state.visibleLayers } : next;
+}
+
 // ─── Multi-level edits (levelEdits.ts) ───────────────────────────────────────
 
 function openLevel(state: EditorState, levelId: string): EditorState {
@@ -1810,35 +1953,32 @@ function joinEditedGroup(state: EditorState, el: CanonicalElement): CanonicalEle
   return { ...el, attrs: { ...el.attrs, group_id: ge.groupId } };
 }
 
-/** Selection ids widened to whole model group instances (row + members). */
+/** Selection ids widened to whole model group instances (row + members), each on its own level. */
 function expandGroupSelection(state: EditorState, ids: string[]): string[] {
-  const doc = state.document;
-  if (!doc) return ids;
-  const level = doc.levelId;
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const push = (sid: string) => { if (!seen.has(sid)) { seen.add(sid); out.push(sid); } };
-  let groups: Map<string, string[]> | null = null;
+  const out = new Set<string>();
+  const groupsOf = new Map<string, Map<string, string[]>>();
+  /** Group id of a row, from the open document or the level's stored rows. */
+  const groupId = (id: string, table: string, attrs: Record<string, string>) => (table === GROUP_TABLE ? id : attrs.group_id);
   for (const sid of ids) {
-    push(sid);
-    const el = doc.elements.get(toElementId(sid));
-    if (!el) continue;
-    const gid = el.tableName === GROUP_TABLE ? el.id : el.attrs.group_id;
-    if (!gid || state.groupEdit?.groupId === gid) continue;
+    out.add(sid);
+    const level = toLevelId(sid) ?? state.document?.levelId ?? '';
+    const doc = state.document?.levelId === level ? state.document : null;
+    const layers = doc ? [] : state.project?.floors.get(level)?.layers ?? [];
+    const raw = toElementId(sid);
+    const el = doc?.elements.get(raw), layer = layers.find(l => l.csvRows.has(raw));
+    const gid = el ? groupId(raw, el.tableName, el.attrs) : layer && groupId(raw, layer.tableName, layer.csvRows.get(raw)!);
+    if (!gid || (state.groupEdit?.groupId === gid && state.groupEdit.levelId === level)) continue;
+    let groups = groupsOf.get(level);
     if (!groups) {
-      groups = new Map();
-      for (const e of doc.elements.values()) {
-        const g = e.tableName === GROUP_TABLE ? e.id : e.attrs.group_id;
-        if (!g) continue;
-        const list = groups.get(g) ?? [];
-        list.push(e.id);
-        groups.set(g, list);
-      }
+      groupsOf.set(level, groups = new Map());
+      const add = (id: string, g: string | undefined) => { if (g) groups!.set(g, [...(groups!.get(g) ?? []), id]); };
+      if (doc) for (const e of doc.elements.values()) add(e.id, groupId(e.id, e.tableName, e.attrs));
+      for (const l of layers) for (const [id, row] of l.csvRows) add(id, groupId(id, l.tableName, row));
     }
     const prefixed = sid.includes(':');
-    for (const m of groups.get(gid) ?? []) push(prefixed ? toSelectionId(level, m) : m);
+    for (const m of groups.get(gid) ?? []) out.add(prefixed ? toSelectionId(level, m) : m);
   }
-  return out;
+  return [...out];
 }
 
 // ─── Level commands (undoable add / remove / rename) ─────────────────────────
@@ -1884,28 +2024,14 @@ function stepSnapshot(state: EditorState, cmd: EditCommand, from: LevelSnapshot,
   return { levels, levelId: to.levelId, ...(there === stays ? {} : { floor: to.floor }) };
 }
 
-function undoLevelCommand(state: EditorState, cmd: EditCommand): EditorState {
+/** Take a level step back or do it again; the way back must bring what the level holds now, not what it held then. */
+function stepLevel(state: EditorState, cmd: EditCommand, undo: boolean): { next: EditorState; cmd: EditCommand } {
   const { before, after } = cmd.level!;
-  // Redo must bring back what the level holds now, not what it held when added.
-  const redoCmd: EditCommand = after.floor
-    ? { ...cmd, level: { before, after: { ...after, floor: currentFloor(state, after.levelId) ?? after.floor } } }
-    : cmd;
-  const next = applyLevelSnapshot(state, stepSnapshot(state, cmd, after, before));
+  const [from, to] = undo ? [after, before] : [before, after];
+  const now = from.floor ? { ...from, floor: currentFloor(state, from.levelId) ?? from.floor } : from;
   return {
-    ...next,
-    history: { undoStack: state.history.undoStack.slice(0, -1), redoStack: [...state.history.redoStack, redoCmd] },
-  };
-}
-
-function redoLevelCommand(state: EditorState, cmd: EditCommand): EditorState {
-  const { before, after } = cmd.level!;
-  const undoCmd: EditCommand = before.floor
-    ? { ...cmd, level: { before: { ...before, floor: currentFloor(state, before.levelId) ?? before.floor }, after } }
-    : cmd;
-  const next = applyLevelSnapshot(state, stepSnapshot(state, cmd, before, after));
-  return {
-    ...next,
-    history: { undoStack: [...state.history.undoStack, undoCmd], redoStack: state.history.redoStack.slice(0, -1) },
+    next: applyLevelSnapshot(state, stepSnapshot(state, cmd, from, to)),
+    cmd: { ...cmd, level: undo ? { before, after: now } : { before: now, after } },
   };
 }
 
@@ -1995,7 +2121,7 @@ function moveElement(el: CanonicalElement, dx: number, dy: number): CanonicalEle
  * If so, migrate it to globalLayers and return updated ProjectData.
  * Returns null if no migration needed.
  */
-function maybeMigrateToGlobal(element: CanonicalElement, state: EditorState): import('../types.ts').ProjectData | null {
+function maybeMigrateToGlobal(element: CanonicalElement, state: EditorState): ProjectData | null {
   const project = state.project;
   if (!project) return null;
 
@@ -2010,34 +2136,33 @@ function maybeMigrateToGlobal(element: CanonicalElement, state: EditorState): im
   if (currentIdx < 0 || topIdx < 0) return null;
   if (topIdx <= currentIdx + 1) return null;
 
+  // The id is another element's there (every level counts from 1): stays on its level
+  if (project.globalLayers.some(l => l.csvRows.has(element.id))) return null;
+
   // Skips at least one level → migrate to globalLayers
+  return inGlobal(project, element, true);
+}
+
+/** Elements put into global/ (or back out), to be saved. */
+function moveToGlobal(state: EditorState, elements: readonly CanonicalElement[], there: boolean): EditorState {
+  if (!state.project) return state;
+  const version = state.documentVersion + 1;
+  const keys = new Set(state.lastMutation?.version === state.documentVersion ? state.lastMutation.keys : []);
+  let project = state.project;
+  for (const el of elements) { project = inGlobal(project, el, there); keys.add(`__global__/${el.tableName}`); }
+  return { ...state, project, documentVersion: version, lastMutation: { version, keys: [...keys] } };
+}
+
+/** The project with an element put among the multi-storey ones of global/, or taken out (a layer left empty stays, to be saved as such). */
+function inGlobal(project: ProjectData, element: CanonicalElement, there: boolean): ProjectData {
   const globalLayers = [...project.globalLayers];
-  const existingIdx = globalLayers.findIndex(
-    l => l.tableName === element.tableName && l.discipline === element.discipline
-  );
-
-  if (existingIdx >= 0) {
-    // Parse existing elements, add the new one, re-serialize SVG
-    const existing = globalLayers[existingIdx];
-    const existingElements = parseLayer(existing);
-    const allElements = [...existingElements, element];
-    const newCsvRows = new Map(existing.csvRows);
-    newCsvRows.set(element.id, element.attrs);
-    globalLayers[existingIdx] = {
-      ...existing,
-      geojsonContent: serializeToGeoJson(allElements),
-      csvRows: newCsvRows,
-    };
-  } else {
-    // Create new global layer
-    globalLayers.push({
-      tableName: element.tableName,
-      discipline: element.discipline,
-      geojsonContent: serializeToGeoJson([element]),
-      csvRows: new Map([[element.id, element.attrs]]),
-    } as LayerData);
-  }
-
+  const i = globalLayers.findIndex(l => l.tableName === element.tableName && l.discipline === element.discipline);
+  const layer = globalLayers[i];
+  const elements = (layer ? parseLayer(layer) : []).filter(el => el.id !== element.id);
+  const csvRows = new Map(layer?.csvRows);
+  if (there) { elements.push(element); csvRows.set(element.id, element.attrs); } else csvRows.delete(element.id);
+  const next = { ...layer, tableName: element.tableName, discipline: element.discipline, geojsonContent: serializeToGeoJson(elements), csvRows } as LayerData;
+  if (layer) globalLayers[i] = next; else globalLayers.push(next);
   return { ...project, globalLayers };
 }
 

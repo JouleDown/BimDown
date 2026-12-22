@@ -206,7 +206,7 @@ export default function CanvasContextMenu({
         {!readonly && (
           <>
             <Item label={`${t('ctx.copyClipboard')}${label}`} shortcut={keyText('⌘C')} onClick={act(() => { if (copySelection(full)) showNotice('notice.copied', { count: selectedIds.size }); })} />
-            <Item label={`${t('ctx.cut')}${label}`} shortcut={keyText('⌘X')} onClick={act(() => cutSelection(full, dispatch))} />
+            <Item label={`${t('ctx.cut')}${label}`} shortcut={keyText('⌘X')} onClick={act(() => { if (!cutSelection(full, dispatch)) showNotice('notice.cutHere'); })} />
             {pasteItems}
             <Sep />
             <Item label={`${t('ctx.delete')}${label}`} shortcut="Del" danger onClick={act(() => requestDelete(full, dispatch))} />

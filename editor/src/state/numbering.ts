@@ -12,7 +12,7 @@ import {
 import { levelElements, type LevelPatches } from './levelEdits.ts';
 import { unitsPerMetreOf } from '../utils/units.ts';
 import { getProjectUnits } from '../utils/units.ts';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel } from '../model/ids.ts';
 
 type NumberingState = Pick<EditorState, 'project' | 'document' | 'currentLevel'>;
 
@@ -86,7 +86,7 @@ export function renumberCategories(state: EditorState, scope: RenumberScope): Ma
 function scopeElements(state: EditorState, scope: RenumberScope): Map<string, { all: CanonicalElement[]; targets: CanonicalElement[] }> {
   const out = new Map<string, { all: CanonicalElement[]; targets: CanonicalElement[] }>();
   const levels = scope === 'project' ? (state.project?.levels ?? []).map(l => l.id) : [state.currentLevel];
-  const selected = new Set([...state.selectedIds].map(toElementId));
+  const selected = new Set([...state.selectedIds].map(id => idOnLevel(id, state.currentLevel)));
   for (const levelId of levels) {
     const all = [...levelElements(state, levelId).values()];
     const targets = all.filter(e => NUMBERED_TABLES.has(e.tableName) && (scope !== 'selection' || selected.has(e.id)));

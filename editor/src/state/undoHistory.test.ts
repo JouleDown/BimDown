@@ -1,0 +1,289 @@
+/**
+ * One undo history for the whole project: steps on every level, sheets,
+ * sections, systems, types and levels, taken back and done again in order.
+ */
+import { describe, expect, it } from 'vitest';
+import { fc } from '../test/memoryDataSource.ts';
+import { modelOf, ProjectShell } from '../test/projectShell.ts';
+import type { LineElement } from '../model/elements.ts';
+import { generateId, toSelectionId } from '../model/ids.ts';
+import type { EditorAction, EditorState } from './editorTypes.ts';
+import { loadGrids, loadLayer, loadProject } from '../utils/loader.ts';
+import { stepNotice } from './stepNotice.ts';
+
+const feature = (id: string, type: string, coordinates: unknown) => ({ type: 'Feature', properties: { id }, geometry: { type, coordinates } });
+const files = (): Record<string, string> => ({
+  'project_metadata.json': JSON.stringify({ format_version: '3.0', units: 'm', spatial_z: 'absolute', project_name: 'P' }),
+  'global/level.csv': 'id,number,name,elevation\nlv-1,1,Level 1,0\nlv-2,2,Level 2,3\nlv-3,3,Level 3,6\n',
+  'global/grid.csv': 'id,number,start_x,start_y,end_x,end_y\ngr-1,1,0,-1,0,9\n',
+  'global/wall_type.csv': 'id,name,description,material,thickness\nwt-1,Brick,,brick,0.2\n',
+  ...Object.fromEntries(['lv-1', 'lv-2', 'lv-3'].flatMap(lv => [
+    [`${lv}/wall.csv`, 'id,number,type_id,thickness\nw-1,1,wt-1,\nw-2,2,wt-1,\nw-3,3,,0.3\n'],
+    [`${lv}/wall.geojson`, fc([feature('w-1', 'LineString', [[0, 0], [10, 0]]), feature('w-2', 'LineString', [[10, 0], [10, 5]]), feature('w-3', 'LineString', [[20, 0], [20, 5]])])],
+    [`${lv}/door.csv`, 'id,number,host_id,position,width,height\nd-1,D1,w-1,3,0.9,2.1\n'],
+    [`${lv}/slab.csv`, 'id,number,function,thickness,boundary_walls,boundary_face\nsl-1,S1,floor,0.2,w-1;w-2,centerline\n'],
+    [`${lv}/slab.geojson`, fc([feature('sl-1', 'Polygon', [[[0, 0], [10, 0], [10, 5], [0, 5], [0, 0]]])])],
+    [`${lv}/column.csv`, 'id,number,shape,size_x,size_y\nc-1,C1,rect,0.4,0.4\n'],
+    [`${lv}/column.geojson`, fc([feature('c-1', 'Point', [30, 0])])],
+    [`${lv}/beam.csv`, 'id,number,shape,size_x,size_y\nbm-1,B1,rect,0.3,0.5\n'],
+    [`${lv}/beam.geojson`, fc([feature('bm-1', 'LineString', [[30, 0, 3], [36, 0, 3]])])],
+  ])),
+});
+
+const wall = (s: EditorState, x: number): LineElement => ({
+  id: generateId('wall', new Set(s.document!.elements.keys())), tableName: 'wall', discipline: 'architecture', geometry: 'line',
+  start: { x, y: 0 }, end: { x, y: 4 }, strokeWidth: 0.2, attrs: { thickness: '0.2', number: '' },
+});
+const has = (s: EditorState, level: string, id: string) => id in (modelOf(s).elements as Record<string, object>)[level]!;
+const UNDO: EditorAction = { type: 'UNDO' }, REDO: EditorAction = { type: 'REDO' };
+const level2 = { id: 'lv-9', number: '9', name: 'New', elevation: 9 };
+const say = (s: EditorState) => {
+  const n = stepNotice((k, v) => (v?.what ? `${k}(${v.what})` : k), s);
+  return n && `${n.key}: ${n.values.what}${n.values.level ? ` @ ${n.values.level}` : ''}`;
+};
+
+describe('one history for the whole project', () => {
+  it('switching level drops no step: an undo opens the level of the step and takes only that back', async () => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'ADD_LEVEL', level: level2 });
+    expect(p.state.currentLevel).toBe('lv-9');
+    for (const x of [1, 2]) await p.dispatch({ type: 'CREATE_ELEMENT', element: wall(p.state, x) });
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' });
+    let s = await p.dispatch(UNDO);
+    expect([s.currentLevel, has(s, 'lv-9', 'w-1'), has(s, 'lv-9', 'w-2')]).toEqual(['lv-9', true, false]);
+    expect(say(s)).toBe('undo.undoneOn: undo.add(layer.wall) @ New');
+    s = await p.dispatch(UNDO);
+    expect([s.project!.levels.length, has(s, 'lv-9', 'w-1'), say(s)]).toEqual([4, false, null]);
+    s = await p.dispatch(UNDO);
+    expect([s.project!.levels.length, say(s)]).toEqual([3, 'undo.undone: undo.add(undo.level)']);
+    s = await p.dispatch(REDO, REDO, REDO);
+    expect([s.currentLevel, has(s, 'lv-9', 'w-1'), has(s, 'lv-9', 'w-2')]).toEqual(['lv-9', true, true]);
+    expect(p.ds.files['lv-9/wall.csv']).toContain('w-2');
+  });
+
+  it.each<[string, (s: EditorState) => EditorAction, string]>([
+    ['a section', () => ({ type: 'UPDATE_SECTIONS', persist: true, sections: [{ id: 'vw-1', name: 'A', start: { x: 0, y: 0 }, end: { x: 5, y: 0 } }] }), 'undo.undone: undo.add(undo.section A)'],
+    ['a sheet', () => ({ type: 'UPDATE_SHEETS', persist: true, sheets: { sheets: [{ id: 'sh-1', number: 'A-101', name: '', paper: 'A1', revision: '', revisionDate: '', revisionNote: '', issueDate: '', drawnBy: '', checkedBy: '' }], viewports: [] } }), 'undo.undone: undo.add(undo.sheet A-101)'],
+    ['a system', () => ({ type: 'UPDATE_MEP_SYSTEMS', mepSystems: [{ id: 'sys-1', system_type: 'SA', name: 'Supply', color: '', discipline: 'hvac' }] }), 'undo.undone: undo.add(undo.system Supply)'],
+    ['the project name', () => ({ type: 'UPDATE_METADATA', persist: true, fields: { project_name: 'Q' } }), 'undo.undone: undo.change(undo.projectInfo)'],
+    ['a note on a section', () => ({ type: 'UPDATE_VIEW_ANNOTATIONS', persist: true, layers: [{ tableName: 'text_note', discipline: 'annotation', geojsonContent: '', csvRows: new Map([['tx-1', { id: 'tx-1', text: 'a' }]]) }] }), 'undo.undone: undo.change(undo.viewAnnotation)'],
+  ])('%s is a step of its own: undo never reaches past it to the wall before', async (_, action, notice) => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'CREATE_ELEMENT', element: wall(p.state, 1) });
+    const before = modelOf(p.state);
+    await p.dispatch(action(p.state));
+    const after = modelOf(p.state);
+    expect(modelOf(await p.dispatch(UNDO))).toEqual(before);
+    expect(say(p.state)).toBe(notice);
+    expect(p.state.views).not.toEqual(expect.objectContaining({ sectionsSaveSeq: 1 }));
+    expect(modelOf(await p.dispatch(REDO))).toEqual(after);
+    expect(has(await p.dispatch(UNDO, UNDO), 'lv-1', 'w-4')).toBe(false);
+  });
+
+  it('an emptied annotation table is kept to be written, and a file read again is no step', async () => {
+    const p = await ProjectShell.open(files());
+    const layer = { tableName: 'text_note', discipline: 'annotation', geojsonContent: '', csvRows: new Map([['tx-1', { id: 'tx-1', text: 'a' }]]) };
+    await p.dispatch({ type: 'UPDATE_VIEW_ANNOTATIONS', persist: true, layers: [layer] }, UNDO);
+    expect(p.state.project!.viewAnnotations!.map(l => [l.tableName, l.csvRows.size])).toEqual([['text_note', 0]]);
+    const steps = p.state.history, views = p.state.views;
+    await p.dispatch({ type: 'UPDATE_SECTIONS', sections: [] });
+    expect([p.state.history.undoStack.length, p.state.views.sectionsSaveSeq]).toEqual([steps.undoStack.length, views.sectionsSaveSeq]);
+  });
+
+  it('grids and types belong to every level: undone where you are', async () => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'MOVE_ELEMENTS', ids: ['gr-1'], dx: 2, dy: 0 }, { type: 'SET_LEVEL', levelId: 'lv-2' });
+    expect((p.state.document!.elements.get('gr-1') as LineElement).start.x).toBe(2);
+    let s = await p.dispatch(UNDO);
+    expect([s.currentLevel, (s.document!.elements.get('gr-1') as LineElement).start.x]).toEqual(['lv-2', 0]);
+    expect(p.ds.files['global/grid.csv']).toContain('gr-1,1,0,-1,0,9');
+    const types = s.project!.types!;
+    await p.dispatch({ type: 'UPDATE_TYPES', types: { ...types, saved: true, types: types.types.map(t => (t.id === 'wt-1' ? { ...t, values: { ...t.values, thickness: '0.5' } } : t)) } });
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' });
+    expect(s.document!.elements.get('w-1')!.attrs.thickness).toBe('0.2');
+    s = await p.dispatch(UNDO);
+    expect([s.currentLevel, s.document!.elements.get('w-1')!.attrs.thickness]).toEqual(['lv-1', '0.2']);
+    expect(modelOf(s).elements).toEqual(modelOf((await ProjectShell.open(files())).state).elements);
+  });
+
+  it('typing in a field of the same wall id on another level is another step', async () => {
+    const p = await ProjectShell.open(files());
+    const type = (thickness: string): EditorAction => ({ type: 'UPDATE_ATTRS_MANY', ids: ['w-3'], attrs: { thickness } });
+    await p.dispatch(type('0.4'), type('0.45'), { type: 'SET_LEVEL', levelId: 'lv-2' }, type('0.5'));
+    expect(p.state.history.undoStack).toHaveLength(2);
+  });
+});
+
+// ─── Against a reference: the whole model after each step ────────────────────
+
+function random(seed: number) {
+  let a = seed >>> 0;
+  const next = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const int = (n: number) => Math.floor(next() * n);
+  return { int, pick: <T,>(list: readonly T[]): T | undefined => list[int(list.length)] };
+}
+type Rnd = ReturnType<typeof random>;
+
+/** A random edit of the user, whatever the state allows. */
+function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
+  const doc = s.document!, p = s.project!;
+  const els = [...doc.elements.values()];
+  const some = (table?: string) => r.pick(els.filter(e => !table || e.tableName === table));
+  const d = () => (r.int(41) - 20) / 10;
+  const el = some();
+  const levels = p.levels;
+  switch (r.int(24)) {
+    case 0: case 1: return { type: 'CREATE_ELEMENT', element: wall(s, r.int(40)) };
+    case 2: case 3: return el ? { type: 'MOVE_ELEMENTS', ids: [r.int(2) ? toSelectionId(doc.levelId, el.id) : el.id], dx: d(), dy: d() } : null;
+    case 4: { const ids = els.filter(() => r.int(4) === 0).map(e => e.id); return ids.length ? { type: 'MOVE_ELEMENTS', ids, dx: d(), dy: d() } : null; }
+    case 5: return el ? { type: 'DELETE_ELEMENTS', ids: [el.id] } : null;
+    case 6: { const ids = els.filter(() => r.int(6) === 0).map(e => e.id); return ids.length ? { type: 'DELETE_ELEMENTS', ids } : null; }
+    case 7: { const w = some('wall'); return w ? { type: 'UPDATE_ATTRS_MANY', ids: [w.id], attrs: { thickness: String((r.int(5) + 1) / 10) } } : null; }
+    case 8: { const w = some('wall') as LineElement; return w ? { type: 'RESIZE_ELEMENT', id: w.id, changes: { end: { x: w.end.x + d(), y: w.end.y + d() } } } : null; }
+    case 9: { const c = some('column') ?? some('wall'); return c ? { type: 'DUPLICATE_ELEMENTS', ids: [c.id], offset: { dx: 1.5, dy: 0.5 } } : null; }
+    case 10: return levels.length < 6 ? { type: 'ADD_LEVEL', level: { id: `lv-${20 + n}`, number: '', name: `N${n}`, elevation: 20 + n } } : null;
+    case 11: return levels.length > 2 ? { type: 'REMOVE_LEVEL', levelId: r.pick(levels)!.id } : null;
+    case 12: { const l = r.pick(levels)!; return { type: 'RENAME_LEVEL', levelId: l.id, name: `R${n}`, elevation: l.elevation + (r.int(2) ? 0.5 : 0), moveAbove: r.int(2) === 0 }; }
+    case 13: return levels.length < 6 ? { type: 'DUPLICATE_LEVEL', levelId: r.pick(levels)!.id, level: { id: `lv-${20 + n}`, number: '', name: `D${n}`, elevation: 20 + n } } : null;
+    case 14: { const w = some('wall') ?? some('column'); return w ? { type: 'COPY_TO_LEVELS', ids: [w.id], levelIds: [r.pick(levels)!.id, r.pick(levels)!.id] } : null; }
+    case 15: { const id = generateId('grid', new Set(doc.elements.keys())); return { type: 'CREATE_ELEMENT', element: { id, tableName: 'grid', discipline: 'reference', geometry: 'line', start: { x: n, y: 0 }, end: { x: n, y: 9 }, strokeWidth: 0.06, attrs: { number: String(n) } } as LineElement }; }
+    // (never an override's thickness: a value equal to the type's follows it from then on)
+    case 16: { const types = p.types!; return { type: 'UPDATE_TYPES', types: { types: types.types.map(t => (t.id === 'wt-1' ? { ...t, values: { ...t.values, thickness: String((201 + n) / 1000) } } : t)), saved: true } }; }
+    case 17: { const w = some('wall'); return w ? { type: 'SET_ELEMENT_TYPE', ids: [w.id], typeId: w.attrs.type_id ? '' : 'wt-1' } : null; }
+    case 18: case 19: {
+      const sections = [...(p.sections ?? [])], i = r.int(sections.length + 1);
+      if (i === sections.length) sections.push({ id: `vw-${n}`, name: `S${n}`, start: { x: 0, y: n }, end: { x: 9, y: n } });
+      else if (r.int(2)) sections[i] = { ...sections[i]!, name: `T${n}` }; else sections.splice(i, 1);
+      return { type: 'UPDATE_SECTIONS', sections, persist: true };
+    }
+    case 20: case 21: {
+      const set = p.sheets ?? { sheets: [], viewports: [] };
+      const sheet = r.pick(set.sheets);
+      if (!sheet || r.int(3) === 0) return { type: 'UPDATE_SHEETS', persist: true, sheets: { ...set, sheets: [...set.sheets, { id: `sh-${n}`, number: `A-${n}`, name: '', paper: 'A1', revision: '', revisionDate: '', revisionNote: '', issueDate: '', drawnBy: '', checkedBy: '' }] } };
+      if (r.int(3) === 0) return { type: 'UPDATE_SHEETS', persist: true, sheets: { sheets: set.sheets.filter(x => x !== sheet), viewports: set.viewports.filter(v => v.sheetId !== sheet.id) } };
+      const vp = r.pick(set.viewports);
+      const viewports = vp && r.int(2) ? set.viewports.map(v => (v === vp ? { ...v, x: n, scale: 50 } : v))
+        : [...set.viewports, { id: `vp-${n}`, sheetId: sheet.id, type: 'plan' as const, levelId: 'lv-1', viewId: '', schedule: '', discipline: 'architecture' as const, scale: 100, x: 10, y: n, title: '' }];
+      return { type: 'UPDATE_SHEETS', persist: true, sheets: { ...set, viewports } };
+    }
+    case 22: {
+      const s1 = r.pick(p.mepSystems);
+      return { type: 'UPDATE_MEP_SYSTEMS', mepSystems: s1 && r.int(2) ? p.mepSystems.filter(x => x !== s1) : [...p.mepSystems, { id: `sys-${n}`, system_type: `T${n}`, name: `Y${n}`, color: '#112233', discipline: 'hvac' }] };
+    }
+    default: return { type: 'UPDATE_METADATA', persist: true, fields: { project_name: `Name ${n}` } };
+  }
+}
+
+/** The project as it reads from the files that were written. */
+async function onDisk(p: ProjectShell): Promise<unknown> {
+  const f = Object.fromEntries(Object.entries(p.ds.files).filter(([, v]) => v !== ''));
+  return modelOf((await ProjectShell.open(f)).state);
+}
+
+/** Two models alike, up to the millimetre files keep. */
+function expectSame(got: unknown, want: unknown, message = '') {
+  const differs = (a: unknown, b: unknown, path: string): string | null => {
+    const x = typeof a === 'string' && typeof b === 'string' ? Number(a) - Number(b) : typeof a === 'number' && typeof b === 'number' ? a - b : NaN;
+    if (a === b || Math.abs(x) < 0.0025) return null;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return `${path}: ${JSON.stringify(a)}, not ${JSON.stringify(b)}`;
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const d = differs((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`);
+      if (d) return d;
+    }
+    return null;
+  };
+  expect(differs(got, want, ''), message).toBeNull();
+}
+
+const RUNS = Number(process.env.UNDO_RUNS ?? 25);
+
+describe('random edits, level switches, undo and redo', () => {
+  it.each(Array.from({ length: RUNS }, (_, i) => i + 1))('run %i matches the model after every step', { timeout: 60_000 }, async seed => {
+    const r = random(seed);
+    const p = await ProjectShell.open(files());
+    const models = [modelOf(p.state)];
+    let at = 0;
+    const log: string[] = [];
+    for (let n = 1; n <= 70; n++) {
+      const what = r.int(10);
+      const other = r.pick(p.state.project!.levels)!.id;
+      if (what < 2) { await p.dispatch({ type: 'SET_LEVEL', levelId: other }); log.push(`level ${other}`); }
+      else if (what < 4) { log.push('undo'); await p.dispatch(UNDO); if (at > 0) at--; }
+      else if (what < 5) { log.push('redo'); await p.dispatch(REDO); if (at < models.length - 1) at++; }
+      else {
+        const action = randomEdit(p.state, r, n);
+        if (!action) continue;
+        const { undoStack } = p.state.history;
+        await p.dispatch(action);
+        log.push(JSON.stringify(action, (k, v) => (k === 'types' ? '…' : v)).slice(0, 200));
+        if (p.state.history.undoStack === undoStack) continue; // nothing to change
+        models.length = ++at;
+        models.push(modelOf(p.state));
+        if (p.state.history.undoStack.length < undoStack.length + 1) { models.splice(at - 1, 1); at--; } // typed on
+      }
+      expectSame(modelOf(p.state), models[at], log.slice(-12).join('\n'));
+      expect(p.state.history.undoStack.length, log.slice(-12).join('\n')).toBe(at);
+      if (n % 10 === 0) expectSame(await onDisk(p), models[at], `on disk after\n${log.slice(-12).join('\n')}`);
+    }
+    while (at > 0) expectSame(modelOf(await p.dispatch(UNDO)), models[--at], `undo to ${at}: ${p.state.historyStep?.cmd.description} ${Object.keys(p.state.historyStep!.cmd)}`);
+    while (at < models.length - 1) expectSame(modelOf(await p.dispatch(REDO)), models[++at], `redo to ${at}`);
+    expectSame(await onDisk(p), models[at], 'on disk at the end');
+  });
+});
+
+describe('random edits with changes from outside between them', () => {
+  /** Someone else writes a level's walls: theirs (w-90…) and the material of the user's. The file read again. */
+  async function outside(p: ProjectShell, r: Rnd, theirs: Map<string, string>) {
+    const levelId = r.pick(['lv-1', 'lv-2', 'lv-3'])!;
+    const f = p.ds.files;
+    if (!f[`${levelId}/wall.csv`] || !f[`${levelId}/wall.geojson`]) return;
+    const shell = await ProjectShell.open({ ...f });
+    await shell.dispatch({ type: 'SET_LEVEL', levelId });
+    const id = `w-${90 + r.int(5)}`, material = `m${r.int(1000)}`;
+    const el: LineElement = { ...wall(shell.state, 50 + r.int(20)), id, attrs: { thickness: '0.2', material } };
+    await shell.dispatch({ type: 'APPLY_PATCH', description: 'x', patches: new Map([[id, el]]) });
+    theirs.set(`${levelId}:${id}`, material);
+    for (const t of ['csv', 'geojson']) f[`${levelId}/wall.${t}`] = shell.ds.files[`${levelId}/wall.${t}`]!;
+    const { history, lastMutation, mutationLog, floorWrites, views } = p.state;
+    if (r.int(3) === 0) {
+      await p.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(p.ds), grids: await loadGrids(p.ds) });
+    } else {
+      const level = p.state.project!.levels.find(l => l.id === levelId);
+      await p.dispatch({ type: 'EXTERNAL_LAYER_UPDATE', levelId, tableName: 'wall', layer: await loadLayer(p.ds, levelId, 'wall', level?.elevation, p.state.project!.types) });
+    }
+    // Never a step and never a save
+    expect(p.state.history.undoStack).toHaveLength(history.undoStack.length);
+    expect([p.state.lastMutation, p.state.mutationLog, p.state.floorWrites, p.state.views]).toEqual([lastMutation, mutationLog, floorWrites, views]);
+  }
+
+  it.each(Array.from({ length: RUNS }, (_, i) => i + 1))('run %i: undoing everything leaves theirs, and takes back all of the user\'s', { timeout: 60_000 }, async seed => {
+    const r = random(seed + 7000);
+    const p = await ProjectShell.open(files());
+    const start = modelOf(p.state);
+    const theirs = new Map<string, string>();
+    for (let n = 1; n <= 50; n++) {
+      const what = r.int(12);
+      if (what < 2) await p.dispatch({ type: 'SET_LEVEL', levelId: r.pick(p.state.project!.levels)!.id });
+      else if (what < 4) await p.dispatch(UNDO);
+      else if (what < 5) await p.dispatch(REDO);
+      else if (what < 7) await outside(p, r, theirs);
+      else {
+        const action = randomEdit(p.state, r, n);
+        // (their walls are not the user's to edit here, nor are whole levels)
+        if (!action || /LEVEL/.test(action.type) || JSON.stringify(action).match(/"(lv-\d+:)?w-9\d"/)) continue;
+        await p.dispatch(action);
+      }
+    }
+    while (p.state.history.undoStack.length > 0) await p.dispatch(UNDO);
+    const end = modelOf(p.state);
+    const elements = end.elements as Record<string, Record<string, { attrs: Record<string, string> }>>;
+    const left = new Map<string, string>();
+    for (const [levelId, els] of Object.entries(elements)) {
+      for (const id of Object.keys(els)) if (/^w-9\d$/.test(id)) { left.set(`${levelId}:${id}`, els[id]!.attrs.material!); delete els[id]; }
+    }
+    expect(left).toEqual(theirs);
+    expectSame(end, start);
+    while (p.state.history.redoStack.length > 0) await p.dispatch(REDO);
+    expectSame(await onDisk(p), modelOf(p.state), 'on disk');
+  });
+});

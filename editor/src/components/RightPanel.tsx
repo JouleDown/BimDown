@@ -31,7 +31,7 @@ import QuantitiesSection from './QuantitiesSection.tsx';
 import { selectedElsewhere } from '../state/selectionOps.ts';
 import ModulePropertyPanel from './ModulePropertyPanel.tsx';
 import { levelLabel } from '../model/displayNames.ts';
-import { toElementId } from '../model/ids.ts';
+import { toElementId, toLevelId } from '../model/ids.ts';
 import { ElementWarnings } from './WarningsPanel.tsx';
 import { NON_NEGATIVE_FIELDS, POSITIVE_FIELDS, numericFieldError } from '../geometry/modelChecks.ts';
 import { showNotice } from '../state/modifyUi.ts';
@@ -87,8 +87,8 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
   // Multi-selection: a field shows its value when every element agrees,
   // otherwise blank ("Mixed"); editing sets it on all of them (one undo step).
   const csv: CsvRow = isSingleSelection ? firstData.csv : commonValues([...selectedData.values()].map(d => d.csv));
-  // Only elements of the open level's document can be edited.
-  const editableSelection = [...selectedData.keys()].every(sid => state.document?.elements.has(sid.slice(sid.indexOf(':') + 1)));
+  // Each element is edited on its own level; those of global/ stand on several.
+  const editableSelection = [...selectedData.keys()].every(sid => toLevelId(sid) !== 'global');
 
   const handleChange = (key: string, value: string) => {
     if (isSingleSelection) dispatch({ type: 'UPDATE_ATTRS', id: firstId, attrs: { [key]: value } });
@@ -189,6 +189,9 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
         >
           &#x2715;
         </Button>
+        {!editableSelection && !readonly && (
+          <div className="mt-1 text-[10px] text-muted-foreground" data-testid="prop-global">{t('notice.globalElement')}</div>
+        )}
         {(selectedData.size > 1 || elsewhere > 0) && (
           <div className="mt-1 text-[10px] text-muted-foreground" data-testid="prop-selected-count">
             {elsewhere > 0
@@ -211,7 +214,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
               rememberDrawingType(firstData.tableName, id);
             }}
             triggerClassName={cn(FIELD_SELECT, 'text-left')}
-            disabled={readonly}
+            disabled={readonly || !editableSelection}
           />
           {!readonly && (
             <Button variant="ghost" size="icon-xs" className="size-5 shrink-0 text-muted-foreground"

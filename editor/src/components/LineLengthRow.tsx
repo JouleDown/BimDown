@@ -7,7 +7,7 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel } from '../model/ids.ts';
 import { wallLengthEdit } from '../model/wallLength.ts';
 import { setLengthOf } from '../state/modifyUi.ts';
 import { isJoinable, wallLength } from '../geometry/wallJoins.ts';
@@ -20,7 +20,7 @@ export default function LineLengthRow({ id, editable, inputClass }: { id: string
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   useEffect(() => () => setLengthOf(null), []);
-  const el = state.document?.elements.get(toElementId(id));
+  const el = state.document?.elements.get(idOnLevel(id, state.document.levelId));
   if (!isJoinable(el)) return null;
   const unit = getProjectUnits(state);
   const len = wallLength(el);

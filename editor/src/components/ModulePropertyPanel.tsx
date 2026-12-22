@@ -4,13 +4,13 @@
  */
 import { useEditorState } from '../state/EditorContext.tsx';
 import { getElementModule } from '../elements/registry.ts';
-import { toElementId } from '../model/ids.ts';
+import { idOnLevel } from '../model/ids.ts';
 
 export default function ModulePropertyPanel({ id, table, editable }: { id: string; table: string; editable: boolean }) {
   const state = useEditorState();
   const Panel = getElementModule(table)?.propertyPanel;
   if (!Panel) return null;
-  const element = state.document?.elements.get(toElementId(id));
+  const element = state.document?.elements.get(idOnLevel(id, state.document.levelId));
   if (!element) return null;
   return <Panel element={element} editable={editable} />;
 }

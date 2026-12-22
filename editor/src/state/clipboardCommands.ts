@@ -5,13 +5,14 @@
  * be read (permissions, headless browsers).
  */
 import type { EditorAction, EditorState } from './editorTypes.ts';
-import { toElementId, toSelectionId } from '../model/ids.ts';
+import { toSelectionId, idOnLevel } from '../model/ids.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import {
   buildClipboard, parseClipboard, pasteElements, pasteNeedsTypesSaved, rememberClipboard, rememberedClipboard, serializeClipboard, type ClipboardPayload,
 } from '../model/clipboard.ts';
 import { startPaste } from '../tools/modifyTools.ts';
-import { copyToLevelsPatches, levelCopyIds, levelElements, projectNumbers, takenIds, type LevelPatches } from './levelEdits.ts';
+import { copyToLevelsPatches, levelCopyIds, levelElements, projectNumbers, takenIds, withGrids, type LevelPatches } from './levelEdits.ts';
+import { withoutStacked } from '../model/stacked.ts';
 import { isInsert, missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
 import { withGlobalHosts } from '../model/globalHosts.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
@@ -24,7 +25,7 @@ export type PasteAligned = 'same' | 'current' | { levels: string[] };
 export function clipboardFromSelection(state: EditorState): ClipboardPayload | null {
   const doc = state.document;
   if (!doc || !state.project) return null;
-  const ids = [...state.selectedIds].map(toElementId);
+  const ids = [...state.selectedIds].map(id => idOnLevel(id, doc.levelId)).filter(Boolean);
   return buildClipboard(doc.elements, ids, {
     project: state.modelName, levelId: doc.levelId, levels: state.project.levels, units: getProjectUnits(state),
   });
@@ -42,7 +43,7 @@ export function copySelection(state: EditorState): string | null {
 
 export function cutSelection(state: EditorState, dispatch: Dispatch): boolean {
   if (!copySelection(state)) return false;
-  dispatch({ type: 'DELETE_ELEMENTS', ids: [...state.selectedIds] });
+  dispatch({ type: 'DELETE_ELEMENTS', ids: [...state.selectedIds], cut: true });
   return true;
 }
 
@@ -86,16 +87,25 @@ export function pasteAligned(state: EditorState, dispatch: Dispatch, p: Clipboar
   const patches: LevelPatches = new Map();
   let select: string[] | undefined;
   const missed: Missed[] = [];
+  let stacked = false;
   const numbers = getModifyOptions().renumberCopies ? projectNumbers(state) : undefined;
   const gridNames = new Set(state.grids.map(g => g.number));
   for (const levelId of levels) {
     if (!project.levels.some(l => l.id === levelId)) continue;
     const { elements, selected } = pasteElements(p, levelId, project.levels, takenIds(state, levelId), { x: 0, y: 0 }, project.types, numbers, gridNames);
-    const seated = seatLoose(elements, withGlobalHosts(project, levelId, levelElements(state, levelId)));
+    const there = withGrids(state, levelElements(state, levelId));
+    const fresh = withoutStacked(elements, there.values());
+    if (fresh.same.size > 0) stacked = true;
+    const seated = seatLoose(fresh.elements, withGlobalHosts(project, levelId, there));
     missed.push(...seated.missed);
+    if (levelId === state.currentLevel) select = selected.filter(id => !seated.dropped.has(id)).map(id => toSelectionId(levelId, fresh.same.get(id) ?? id));
     if (seated.elements.length === 0) continue;
     patches.set(levelId, new Map(seated.elements.map(el => [el.id, el])));
-    if (levelId === state.currentLevel) select = selected.filter(id => !seated.dropped.has(id)).map(id => toSelectionId(levelId, id));
+  }
+  if (stacked && patches.size === 0) {
+    // All of it is there already: that is what gets selected
+    if (select?.length) dispatch({ type: 'SELECT', ids: select, exact: true });
+    return 'notice.alreadyThere';
   }
   const left = missedNotice(missed, patches.size);
   if (patches.size === 0) return left ? (left.key === 'notice.insertNoWall' ? left.key : 'paste.insertTaken') : 'paste.noLevel';
@@ -103,14 +113,14 @@ export function pasteAligned(state: EditorState, dispatch: Dispatch, p: Clipboar
   // Pasted types of an unsaved starter catalog must be written to the project
   if (pasteNeedsTypesSaved(p, project.types)) dispatch({ type: 'SET_TYPES', types: { ...project.types!, saved: true, fromDisk: false } });
   dispatch({ type: 'APPLY_LEVEL_EDITS', description: 'Paste aligned', patches, select });
-  return left?.key ?? null;
+  return left?.key ?? (stacked ? 'notice.alreadyThere' : null);
 }
 
 /** Copy the selection to other levels. Returns a message (i18n key) when doors or windows were left out. */
 export function copyToLevels(state: EditorState, dispatch: Dispatch, levelIds: string[], roofOnTop = false): string | null {
   const source = state.document?.elements;
   if (!source) return null;
-  const ids = levelCopyIds(state, [...state.selectedIds].map(toElementId));
+  const ids = levelCopyIds(state, [...state.selectedIds].map(id => idOnLevel(id, state.currentLevel)).filter(Boolean));
   const missed: Missed[] = [];
   if (ids.some(id => isInsert(source.get(id)))) copyToLevelsPatches(state, source, ids, state.currentLevel, levelIds, undefined, undefined, false, missed);
   dispatch({ type: 'COPY_TO_LEVELS', ids: [...state.selectedIds], levelIds, roofOnTop });

@@ -21,8 +21,6 @@ import { collectLevels } from '../schedule/quantities.ts';
 import MepPanel from '../mep/MepPanel.tsx';
 import { resolveMepSystemColor } from '../elements/_mepLineShared.tsx';
 import { formatElevation, getProjectUnits } from '../utils/units.ts';
-import { useDataSource } from '../utils/DataSourceContext.tsx';
-import { persistMepSystems } from '../utils/persist.ts';
 import UnderlayPanel from '../underlay/UnderlayPanel.tsx';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
 import { copyToLevels } from '../state/clipboardCommands.ts';
@@ -248,7 +246,6 @@ export default function LeftPanel({
   const { activeDiscipline, selectedIds, readonly, project } = editorState;
   const projectUnit = getProjectUnits(editorState);
   const mepSystems: SystemDef[] = project?.mepSystems ?? [];
-  const ds = useDataSource();
   const [showAddLevel, setShowAddLevel] = useState(false);
   const [expandedLayer, setExpandedLayer] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; level: Level } | null>(null);
@@ -264,13 +261,8 @@ export default function LeftPanel({
     setPresetCodes(usedSystemCodes([...global, ...levels.flatMap(l => l.elements)]));
   };
 
-  // Persist any change to MEP systems via the data source. Dispatch updates
-  // local state immediately so the legend re-renders before the file write
-  // completes; the file-watcher loop in App.tsx re-syncs on disk change.
-  const saveMepSystems = (next: SystemDef[]) => {
-    dispatch({ type: 'UPDATE_MEP_SYSTEMS', mepSystems: next });
-    persistMepSystems(next, ds).catch(err => console.error('Persist MEP systems failed:', err));
-  };
+  // An undo step, saved by EditorShell
+  const saveMepSystems = (next: SystemDef[]) => dispatch({ type: 'UPDATE_MEP_SYSTEMS', mepSystems: next });
 
   const handleMepSystemSubmit = (system: SystemDef) => {
     if (system.id) {
