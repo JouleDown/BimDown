@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DrawingState, EditorAction } from '../state/editorTypes.ts';
+import type { TypedInput } from '../state/editorTypes.ts';
+import { setDisplayUnit } from '../utils/displayUnit.ts';
+import { parseTypedLength, typedKey } from './typedInput.ts';
 import { canFinish, cleanTyped, hasStarted, stepBack, typedEntry } from './drawingControl.ts';
 
 type State = Parameters<typeof stepBack>[0];
@@ -70,9 +73,23 @@ describe('what the buttons offer', () => {
   });
 
   it('keeps what the tools can read of a typed value', () => {
-    expect(cleanTyped('3,5 m', 'length')).toBe('3.5');
+    expect(cleanTyped('3,5 m', 'length')).toBe('3,5m');
     expect(cleanTyped('-4', 'length')).toBe('4');
     expect(cleanTyped('-45', 'angle')).toBe('-45');
     expect(cleanTyped('5’-6”', 'length')).toBe(`5'-6"`);
+  });
+
+  it('reads units and thousands from the touch bar as from the keyboard', () => {
+    // As the bar hands it over: key by key into the tool's own typed value
+    const typed = (text: string) => [...cleanTyped(text, 'length')].reduce<TypedInput | undefined>((t, key) => typedKey({ key } as KeyboardEvent, t).typed, undefined)!.length;
+    const metres = (text: string) => parseTypedLength(typed(text), 'm');
+    setDisplayUnit('m');
+    expect(['200mm', '200 毫米', '20cm', '0.2 m', '1,2', '12,000', '3500'].map(metres)).toEqual([0.2, 0.2, 0.2, 0.2, 1.2, 12, 3.5]);
+    setDisplayUnit('mm');
+    expect(['12,000', '3.6', '4.0', '3600'].map(metres)).toEqual([12, 3.6, 4, 3.6]);
+    setDisplayUnit(null);
+    // A rectangle's second value is a length too; an angle has no unit
+    expect(cleanTyped('200mm', 'angle', 'rect')).toBe('200mm');
+    expect([cleanTyped('45°', 'angle'), cleanTyped('-12,5', 'length', 'angle')]).toEqual(['45', '-12,5']);
   });
 });

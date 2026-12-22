@@ -8,7 +8,9 @@ import { insertSill } from '../tools/insertFit.ts';
 import { lengthLimitOf, type LengthLimit } from '../utils/lengthText.ts';
 
 export function fieldLimit(key: string, tables: string[], elements: CanonicalElement[], state: Pick<EditorState, 'document' | 'project'>, unit: ProjectUnit): LengthLimit {
-  let limit = tables.map(t => lengthLimitOf(t, key, unit)).reduce((a, b) => ((b.max ?? Infinity) < (a.max ?? Infinity) ? b : a));
+  // Piles only: any other foundation among them is as thick as it looks
+  const foundationKind = elements.length > 0 && elements.every(el => el.attrs.kind === 'pile') ? 'pile' : undefined;
+  let limit = tables.map(t => lengthLimitOf(t, key, unit, foundationKind)).reduce((a, b) => ((b.max ?? Infinity) < (a.max ?? Infinity) ? b : a));
   if (key === 'position') limit = { min: 0 };
   if (key !== 'width' && key !== 'height' && key !== 'position') return limit;
   const levels = state.project?.levels ?? [];

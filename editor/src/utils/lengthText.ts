@@ -4,7 +4,7 @@
  */
 import type { ProjectUnit } from '../types.ts';
 import { displayUnitOf, type LengthKind } from './displayUnit.ts';
-import { convertLength, readLength, unitsPerMetreOf } from './units.ts';
+import { convertLength, readLength, unitsPerMetreOf, type TypedLength } from './units.ts';
 
 /** What a field can hold, in the project's unit. */
 export interface LengthLimit {
@@ -14,6 +14,12 @@ export interface LengthLimit {
   positive?: boolean;
   /** Beyond `max` with a unit typed after it is taken as meant. */
   soft?: boolean;
+  /** Largest value a bare number may become when it is read as metres in a mm field (`max` unless given). */
+  asMetres?: number;
+  /** Bare numbers with a decimal point below this are metres in a mm field (10 unless given). */
+  pointBelow?: number;
+  /** A whole number too small to be mm is refused, never read as metres (thicknesses). */
+  noWhole?: boolean;
   /** i18n key said instead of "At most …" (gets `max`). */
   tooLarge?: string;
 }
@@ -30,8 +36,8 @@ export function lengthText(value: number, from: ProjectUnit, to: ProjectUnit): s
 
 /** A bare number this large can't be metres: 3500 is millimetres. */
 const NOT_METRES = 1000;
-/** Nor is a small fraction millimetres: 3.6 is metres. */
-const notMillimetres = (v: number, below: number) => !Number.isInteger(v) && Math.abs(v) < below;
+/** Nor is a small number typed with a decimal point millimetres: 4.5 is metres, and so is 4.0. */
+export const notMillimetres = (r: TypedLength, below: number) => !!r.point && Math.abs(r.value) < below;
 
 /**
  * Reads what was typed into a length field. A bare number is in the unit shown,
@@ -49,8 +55,10 @@ export function readLengthField(raw: string, project: ProjectUnit, limit: Length
   if (read.bare && !exact && (shown === 'm' || shown === 'mm')) {
     const other = shown === 'm' ? 'mm' : 'm';
     const alt = convertLength(read.value, other, project);
-    const absurd = shown === 'm' ? over(value) || Math.abs(read.value) >= NOT_METRES : value > 0 && under(value) || !limit.min && notMillimetres(read.value, 10);
-    if (absurd && !refused(alt)) {
+    const absurd = shown === 'm' ? over(value) || Math.abs(read.value) >= NOT_METRES
+      : notMillimetres(read, limit.pointBelow ?? 10) || value > 0 && under(value) && !limit.noWhole;
+    const tooBig = shown === 'mm' && limit.asMetres !== undefined && Math.abs(alt) > limit.asMetres * (1 + 1e-9);
+    if (absurd && !tooBig && !refused(alt)) {
       return { value: alt, note: { key: 'input.readAs', values: { typed: `${read.value} ${other}`, value: lengthText(alt, project, shown) } } };
     }
   }
@@ -66,7 +74,7 @@ export function readTypedLength(raw: string, project: ProjectUnit): { value: num
   if (!read) return null;
   const unit = !read.bare ? read.unit
     : read.unit === 'm' && Math.abs(read.value) >= NOT_METRES ? 'mm'
-    : read.unit === 'mm' && notMillimetres(read.value, 100) ? 'm' : read.unit;
+    : read.unit === 'mm' && notMillimetres(read, 100) ? 'm' : read.unit;
   return { value: convertLength(read.value, unit, project), unit, bare: read.bare };
 }
 
@@ -76,13 +84,23 @@ export function typedUnit(raw: string, project: ProjectUnit): string {
   return read ? (read.bare ? read.unit : '') : /[a-z'"]/i.test(raw) ? '' : displayUnitOf(project);
 }
 
-/** Largest size of a field that isn't a typing slip, in metres. */
+/** Largest size of a field that isn't a typing slip, in metres (`table/key` before `key`). */
 const MAX_METRES: Record<string, number> = {
-  thickness: 5, 'foundation.thickness': 100, insulation_thickness: 1, flange: 1, web: 1, root_radius: 1, frame_width: 1,
+  thickness: 1, 'foundation/thickness': 5, 'wall/thickness': 2, 'structure_wall/thickness': 2, 'roof/thickness': 2, 'stair_landing/thickness': 2,
+  'slab/thickness': 4, 'structure_slab/thickness': 4,
+  insulation_thickness: 1, flange: 1, web: 1, root_radius: 1, frame_width: 1,
   mullion_width: 2, mullion_depth: 2, baluster_size: 1, top_rail_size: 1, cable_size: 1,
-  width: 20, size_x: 20, size_y: 20, 'foundation.length': 100, length: 100, height: 100,
+  width: 20, size_x: 20, size_y: 20, 'foundation/length': 100, length: 100, height: 100,
   __dormer_width: 50, __dormer_front: 20, __overhang: 20,
   distance: 100, spacing: 50, u_spacing: 50, v_spacing: 50, baluster_spacing: 5,
+};
+/** Largest size a bare number is read as metres for where mm are shown: 3 is no 3 m thick web. */
+const AS_METRES: Record<string, number> = {
+  flange: 0.2, web: 0.2, root_radius: 0.2, thickness: 0.2, insulation_thickness: 0.5, cable_size: 0.2,
+  frame_width: 0.5, mullion_width: 0.5, mullion_depth: 0.5, baluster_size: 0.3, top_rail_size: 0.3, baluster_spacing: 2,
+  size_x: 3, size_y: 3, 'column/size_x': 2, 'column/size_y': 2, 'structure_column/size_x': 2, 'structure_column/size_y': 2,
+  'beam/size_x': 2, 'brace/size_x': 2, 'brace/size_y': 2,
+  'stair/width': 5, 'stair_run/width': 5, 'ramp/width': 10, 'door/width': 6, 'door/height': 6, 'railing/height': 3, 'furniture/height': 3,
 };
 const OPENINGS = new Set(['door', 'window', 'opening']);
 /** Main sizes and spacings: never under a centimetre, so 1.5 in a mm box is metres. */
@@ -90,16 +108,20 @@ const MAIN = new Set(['width', 'length', 'height', 'size_x', 'size_y', 'spacing'
 /** Built parts: at least a centimetre thick (a steel web may be a millimetre). */
 const THICK = new Set(['wall', 'structure_wall', 'slab', 'structure_slab', 'roof', 'foundation', 'stair_landing']);
 
-/** The limit of a table's length field (sizes; offsets and heights when bare numbers are beyond 100 m). */
-export function lengthLimitOf(table: string, key: string, project: ProjectUnit): LengthLimit {
+/** The limit of a table's length field (sizes; offsets and heights when bare numbers are beyond 100 m).
+ *  `kind`: of a foundation; the thickness of a pile is its depth. */
+export function lengthLimitOf(table: string, key: string, project: ProjectUnit, kind?: string): LengthLimit {
   const upm = unitsPerMetreOf(project);
   const t = table.replace(/_type$/, '');
-  const max = MAX_METRES[`${t}.${key}`] ?? MAX_METRES[key];
+  if (t === 'foundation' && key === 'thickness' && kind === 'pile') return { min: 0.1 * upm, max: 100 * upm, positive: true, pointBelow: 100 };
+  const max = MAX_METRES[`${t}/${key}`] ?? MAX_METRES[key];
   if (max === undefined) return /offset$|_z$/.test(key) ? { max: 100 * upm, soft: true } : {};
-  const min = OPENINGS.has(t) && (key === 'width' || key === 'height') ? 0.1 : MAIN.has(key) || THICK.has(t) && key === 'thickness' ? 0.01 : 0.001;
   // An offset distance may be a few mm, but 1.5 is still metres
   if (key === 'distance') return { max: max * upm, positive: true };
-  const mayBeZero = key === 'insulation_thickness' || key === 'root_radius' || key === '__overhang' || key === 'cable_size';
-  return mayBeZero ? { min: 0, max: max * upm } : { min: min * upm, max: max * upm, positive: true };
+  const built = THICK.has(t) && key === 'thickness', main = MAIN.has(key);
+  const asMetres = built ? max : AS_METRES[`${t}/${key}`] ?? AS_METRES[key] ?? max;
+  const shared = { max: max * upm, asMetres: asMetres * upm };
+  if (key === 'insulation_thickness' || key === 'root_radius' || key === '__overhang' || key === 'cable_size') return { min: 0, ...shared };
+  const min = OPENINGS.has(t) && (key === 'width' || key === 'height') ? 0.1 : main || built ? 0.01 : 0.001;
+  return { min: min * upm, ...shared, positive: true, ...(main ? { pointBelow: 100 } : {}), ...(/thickness$|^web$|^flange$/.test(key) ? { noWhole: true } : {}) };
 }
-

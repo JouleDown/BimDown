@@ -79,7 +79,7 @@ function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) 
       className="w-[80px] rounded-md border border-input bg-[var(--bg-input)] pl-1 pr-5 text-center tabular-nums text-foreground outline-none placeholder:text-[13px] focus:border-[var(--color-accent)]"
       inputMode="decimal" autoComplete="off" enterKeyHint="done" value={value} data-testid={`touch-${name}`}
       placeholder={label} aria-label={label}
-      onChange={e => typeValue(entry, name, cleanTyped(e.target.value, name))}
+      onChange={e => typeValue(entry, name, cleanTyped(e.target.value, name, entry.kind))}
       onKeyDown={e => {
         if (e.key !== 'Enter') return;
         e.preventDefault();

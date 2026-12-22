@@ -73,18 +73,23 @@ const LENGTH_SUFFIXES: Record<string, { unit: ProjectUnit; factor?: number }> = 
 };
 
 /** Full-width digits and signs (Chinese input), curly marks and the real minus, as plain characters. */
-const plain = (raw: string) => raw.replace(/[’′＇]/g, "'").replace(/[”″＂]/g, '"').normalize('NFKC').replace(/−/g, '-').replace(/。/g, '.').trim();
+export const plain = (raw: string) => raw.replace(/[’′＇]/g, "'").replace(/[”″＂]/g, '"').normalize('NFKC').replace(/−/g, '-').replace(/。/g, '.').trim();
+
+const hasThousands = (s: string) => /^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s);
 
 /** A typed number: `12,000` has thousands, `1,2` is 1.2. Null for anything else, never a part of it. */
 export function readNumber(raw: string): number | null {
   let s = plain(raw);
-  if (/^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s)) s = s.replace(/,/g, '');
+  if (hasThousands(s)) s = s.replace(/,/g, '');
   else if (/^[^,.]*,[^,.]*$/.test(s)) s = s.replace(',', '.');
   return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : null;
 }
 
+/** A length as read: `bare` without a unit of its own, `point` with a decimal point (`4.0` as well as `4.5`, not `4,000`). */
+export interface TypedLength { value: number; unit: ProjectUnit; bare: boolean; point?: boolean }
+
 /** A length as typed: `3000`, `200mm`, `-0.2 m`, `5'-6"`. A bare number is in `fallback` units (`bare`). */
-export function readLength(raw: string, fallback: ProjectUnit): { value: number; unit: ProjectUnit; bare: boolean } | null {
+export function readLength(raw: string, fallback: ProjectUnit): TypedLength | null {
   const text = plain(raw).toLowerCase();
   if (/['"]/.test(text)) {
     const unit = text.includes("'") ? 'ft' : 'in';
@@ -94,7 +99,7 @@ export function readLength(raw: string, fallback: ProjectUnit): { value: number;
   const m = text.match(/^([^a-z\u4e00-\u9fff]+)([a-z\u4e00-\u9fff]*)$/);
   const n = m ? readNumber(m[1]) : null;
   if (!m || n === null) return null;
-  if (!m[2]) return { value: n, unit: fallback, bare: true };
+  if (!m[2]) return { value: n, unit: fallback, bare: true, point: m[1].includes('.') || (m[1].includes(',') && !hasThousands(m[1])) };
   const suffix = Object.prototype.hasOwnProperty.call(LENGTH_SUFFIXES, m[2]) ? LENGTH_SUFFIXES[m[2]] : null;
   return suffix && { value: n * (suffix.factor ?? 1), unit: suffix.unit, bare: false };
 }

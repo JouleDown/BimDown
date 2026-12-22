@@ -8,6 +8,7 @@ import type { DrawingState, EditorAction, EditorState } from '../state/editorTyp
 import type { LineElement, Point, SpatialLineElement } from '../model/elements.ts';
 import { annotationToolState } from './annotationTools.ts';
 import { typesInto } from './typedInput.ts';
+import { plain } from '../utils/units.ts';
 import { isDrawingPolygon } from './drawPolygonTool.ts';
 import { isWallDrawTable, wallDrawOptions } from './wallDrawTool.ts';
 import { getRouteSnapshot, isRouting } from '../mep/routeTool.ts';
@@ -66,11 +67,13 @@ export function typesAtCursor(key: string, ds: DrawingState | null): boolean {
   return !!cur && typesInto(cur, key);
 }
 
-/** What a field of the entry accepts, as the tools read it. */
-export function cleanTyped(raw: string, field: TypedEntry['field']): string {
-  const v = raw.replace(/,/g, '.').replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/[^0-9.\-'"]/g, '');
+/** What a field of the entry takes of a text: what the same keys would type at the cursor. */
+export function cleanTyped(raw: string, field: TypedEntry['field'], kind: TypedEntry['kind'] = 'length'): string {
+  const text = plain(raw).toLowerCase().replace(/毫米/g, 'mm').replace(/厘米/g, 'cm').replace(/米/g, 'm');
+  const isLength = kind === 'rect' || (kind === 'length' && field === 'length');
+  if (!isLength) return text.replace(/[^\d.,-]/g, '');
   // A length can't start with a sign (its direction comes from the point)
-  return field === 'length' ? v.replace(/^[-'"]+/, '') : v;
+  return [...text.replace(/^[^\d.]+/, '')].reduce((typed, ch) => (typesInto(typed, ch) ? typed + ch : typed), '');
 }
 
 /** Change a typed value to `next`, key by key. */
