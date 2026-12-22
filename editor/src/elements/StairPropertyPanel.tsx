@@ -260,7 +260,7 @@ export function StairDrawHint() {
   const fmtLen = (m: number) => fmtProject(m * c.upm);
   const project = getProjectUnits(state);
   return (
-    <div className="flex items-center gap-1.5" data-testid="stair-draw-calc">
+    <div className="contents" data-testid="stair-draw-calc">
       <label className="text-[10px] text-muted-foreground" title={t('stair.calc.riserTip')}>{t('stair.calc.riserLabel')}</label>
       <LengthInput unit={project} className={cn(BAR_INPUT, !c.riserOk && 'border-amber-500')} value={fmtLen(c.riser)} testId="stair-draw-riser"
         title={c.riserOk ? undefined : t('stair.calc.riserWarn', { value: mm(c.riser), min: mm(L.riserMin), max: mm(L.riserMax) })}

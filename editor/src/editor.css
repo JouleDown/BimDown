@@ -44,6 +44,16 @@
 .dock > [data-dock] > * { flex-shrink: 0; }
 .dock > [data-dock='text'] > * { flex-shrink: 1; }
 
+/* A tool's options wrap onto a second line instead of running off screen; they
+   stay between the side panels. A narrow window's dock scrolls sideways instead. */
+.options-bar:not(.dock > *) {
+  width: max-content;
+  max-width: calc(100% - 480px);
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.options-bar:not(.dock > *) > * { flex-wrap: wrap; }
+
 /* ─── Glass Panel ────────────────────────────── */
 .glass-panel {
   background: var(--glass-bg);
