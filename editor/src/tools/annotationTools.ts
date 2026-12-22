@@ -107,7 +107,7 @@ export const drawDimensionTool: ToolHandler = {
     const p = ctx.screenToSvg(e.clientX, e.clientY);
     const state = ctx.getState();
     if (!p || !state.document) return;
-    const tol = 8 * pxToModel(ctx, e);
+    const tol = (ctx.pickPx ?? 8) * pxToModel(ctx, e);
     if (state.drawingAttrs.dim_mode === 'wall_run') {
       wallRun(ctx, p, tol);
       return;
@@ -132,7 +132,7 @@ export const drawDimensionTool: ToolHandler = {
     const p = ctx.screenToSvg(e.clientX, e.clientY);
     const state = ctx.getState();
     if (!p || !state.document) return;
-    const tol = 8 * pxToModel(ctx, e);
+    const tol = (ctx.pickPx ?? 8) * pxToModel(ctx, e);
     const els = state.drawingAttrs.dim_mode === 'wall_run'
       ? [...state.document.elements.values()].filter(x => ['wall', 'structure_wall', 'curtain_wall'].includes(x.tableName))
       : state.document.elements.values();
@@ -140,6 +140,10 @@ export const drawDimensionTool: ToolHandler = {
     // Picks reset by Esc / right-click (drawing state cleared) → forget them
     if ((state.drawingState?.points.length ?? 0) === 0 && annotationToolState.picks.length > 0) annotationToolState.picks = [];
     refresh(ctx, p);
+  },
+
+  onPointerCancel() {
+    annotationToolState.hover = null;
   },
 };
 

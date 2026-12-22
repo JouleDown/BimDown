@@ -199,6 +199,7 @@ function layout(state: ToolStateSnapshot, a: Point, b: Point, click: boolean): C
 let downScreen: { x: number; y: number } | null = null;
 
 export const drawRegionTool: ToolHandler = {
+  dragsBox: true,
   cursor: 'crosshair',
 
   onPointerDown(ctx, e) {

@@ -1,0 +1,178 @@
+/**
+ * What the buttons shown to a finger do in place of the keyboard: step back
+ * one point, finish, cancel, and type a length. Finishing and typing go
+ * through the tools' own key handling, so there is one implementation of each.
+ */
+import { flushSync } from 'react-dom';
+import type { DrawingState, EditorAction, EditorState } from '../state/editorTypes.ts';
+import type { LineElement, Point, SpatialLineElement } from '../model/elements.ts';
+import { annotationToolState } from './annotationTools.ts';
+import { isDrawingPolygon } from './drawPolygonTool.ts';
+import { isWallDrawTable, wallDrawOptions } from './wallDrawTool.ts';
+import { getRouteSnapshot, isRouting } from '../mep/routeTool.ts';
+import { getActiveUnderlayStore } from '../underlay/UnderlayContext.tsx';
+
+type Dispatch = (a: EditorAction) => void;
+type DrawState = Pick<EditorState, 'activeTool' | 'drawingState' | 'drawingTarget' | 'drawingAttrs' | 'history'>;
+
+/** Press a key for the tool in use (rendered before returning, so keys can follow each other). */
+export function pressKey(key: string): void {
+  flushSync(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+}
+
+// ─── Typed length ───────────────────────────────────────────────────────────
+
+export interface TypedEntry {
+  kind: 'length' | 'rect' | 'angle';
+  length: string;
+  /** Second value: the angle, or a rectangle's height. Absent when the tool takes one value. */
+  angle?: string;
+  field: 'length' | 'angle';
+}
+
+const entry = (kind: TypedEntry['kind'], typed: DrawingState['typed'], two = true): TypedEntry =>
+  ({ kind, length: typed?.length ?? '', angle: two ? typed?.angle ?? '' : undefined, field: typed?.field ?? 'length' });
+
+/** The value the tool takes at this step (after its first point), or null. */
+export function typedEntry(s: DrawState): TypedEntry | null {
+  const ds = s.drawingState;
+  if (s.activeTool === 'underlay') {
+    const snap = getActiveUnderlayStore()?.getSnapshot();
+    return snap?.mode?.kind === 'move' && snap.mode.base ? entry('length', snap.typed) : null;
+  }
+  if (!ds) return null;
+  if (s.activeTool === 'rotate') return ds.modify?.center && !ds.modify.pickCenter ? entry('angle', ds.typed, false) : null;
+  if (s.activeTool === 'array') return ds.modify?.ref ? entry('length', ds.typed) : null;
+  if (ds.points.length === 0 || ds.typed?.relative) return null;
+  if (s.activeTool === 'relocate' || isDrawingPolygon(s)) return entry('length', ds.typed);
+  if (s.activeTool !== 'draw_line') return null;
+  if (isRouting(s)) return { kind: 'length', length: getRouteSnapshot().typed, field: 'length' };
+  if (!isWallDrawTable(s.drawingTarget?.tableName) || ds.arcEnd) return null;
+  const { mode } = wallDrawOptions(s.drawingAttrs);
+  return mode === 'pick' ? null : entry(mode === 'rect' ? 'rect' : 'length', ds.typed);
+}
+
+/** Something is typed: the next point is at that length, whatever the pointer says. */
+export function hasTyped(ds: DrawingState | null): boolean {
+  const t = ds?.typed ?? getActiveUnderlayStore()?.getSnapshot().typed;
+  return !!(t && (t.length || t.angle)) || !!getRouteSnapshot().typed;
+}
+
+/** What a field of the entry accepts, as the tools read it. */
+export function cleanTyped(raw: string, field: TypedEntry['field']): string {
+  const v = raw.replace(/,/g, '.').replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/[^0-9.\-'"]/g, '');
+  // A length can't start with a sign (its direction comes from the point)
+  return field === 'length' ? v.replace(/^[-'"]+/, '') : v;
+}
+
+/** Change a typed value to `next`, key by key. */
+export function typeValue(cur: TypedEntry, field: TypedEntry['field'], next: string): void {
+  const from = (field === 'length' ? cur.length : cur.angle) ?? '';
+  if (from === next) return;
+  if (cur.field !== field) pressKey('Tab');
+  let same = 0;
+  while (same < from.length && same < next.length && from[same] === next[same]) same++;
+  for (let i = from.length; i > same; i--) pressKey('Backspace');
+  for (const ch of next.slice(same)) pressKey(ch);
+}
+
+// ─── Finish, step back, cancel ──────────────────────────────────────────────
+
+const isSketch = (s: DrawState) => s.drawingTarget?.tableName === 'stair' && s.drawingTarget.variantId === 'sketch';
+
+/** Points on screen that are placed, not a preview (a door's preview uses `points` too). */
+export function placedPoints(s: DrawState): number {
+  if (s.activeTool === 'draw_hosted' || s.activeTool === 'relocate_hosted') return 0;
+  return s.drawingState?.points.length ?? 0;
+}
+
+/** The key that finishes the drawing as it stands, or null when it can't be finished yet. */
+function finishKey(s: DrawState): 'Enter' | 'Escape' | null {
+  const ds = s.drawingState;
+  if (!ds) return null;
+  if (isSketch(s)) return ds.stairSketch?.risers.length ? 'Enter' : null;
+  if (isDrawingPolygon(s)) return ds.points.length >= 3 ? 'Enter' : null;
+  if (s.activeTool !== 'draw_line' || ds.points.length === 0) return null;
+  if (isRouting(s)) return 'Escape';
+  return ds.chain?.ids.length || s.drawingTarget?.tableName === 'railing' ? 'Enter' : null;
+}
+
+export const canFinish = (s: DrawState): boolean => finishKey(s) !== null;
+
+export function finishDrawing(s: DrawState): void {
+  const key = finishKey(s);
+  if (!key) return;
+  dropTyped(s);
+  pressKey(key);
+}
+
+/** Drop the drawing in progress; the tool stays. */
+export function cancelDrawing(s: DrawState): void {
+  dropTyped(s);
+  pressKey('Escape');
+}
+
+/** Esc and Enter act on a typed value first. */
+function dropTyped(s: DrawState): void {
+  if (hasTyped(s.drawingState)) pressKey('Escape');
+}
+
+export function leaveTool(dispatch: Dispatch): void {
+  dispatch({ type: 'SET_TOOL', tool: 'select' });
+  dispatch({ type: 'SET_DRAWING_TARGET', target: null });
+  dispatch({ type: 'SET_DRAWING_STATE', state: null });
+}
+
+/** The segment the last edit drew: the wall `id`, or a line ending at `at`. */
+function lastSegment(s: DrawState, id: string | undefined, at: Point): LineElement | SpatialLineElement | null {
+  const cmd = s.history.undoStack[s.history.undoStack.length - 1];
+  for (const [key, el] of cmd?.after ?? []) {
+    if (!el || cmd.before.get(key) || (el.geometry !== 'line' && el.geometry !== 'spatial_line')) continue;
+    if (id ? key === id : Math.hypot(el.end.x - at.x, el.end.y - at.y) < 1e-6) return el;
+  }
+  return null;
+}
+
+/** Take back the last placed point (and the wall it made). False when there is none. */
+export function stepBack(s: DrawState, dispatch: Dispatch): boolean {
+  const ds = s.drawingState;
+  if (!ds || s.activeTool === 'draw_text' || s.activeTool === 'draw_region') return false;
+  const set = (patch: Partial<DrawingState>) =>
+    dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: undefined, ghost: undefined, stairPreview: undefined, ...patch } });
+
+  // Rotate / mirror / array and the two-pick tools step back on Esc
+  if (ds.modify?.ref || ds.modify?.pickCenter || (ds.pick && s.activeTool !== 'match_type')) {
+    cancelDrawing(s);
+    return true;
+  }
+  if (isSketch(s) && ds.points.length === 0 && ds.stairSketch?.risers.length) {
+    pressKey('Backspace');
+    return true;
+  }
+  if (placedPoints(s) === 0) return false;
+  if (s.activeTool === 'draw_dimension') annotationToolState.picks.pop();
+
+  if (ds.arcEnd) {
+    set({ arcEnd: undefined, cursor: ds.points[0] });
+    return true;
+  }
+  const last = ds.points[ds.points.length - 1];
+  const chained = s.activeTool === 'draw_line' ? lastSegment(s, ds.chain?.ids[ds.chain.ids.length - 1], last) : null;
+  if (ds.chain?.ids.length) {
+    const path = ds.chain.path.slice(0, -1);
+    const at = path[path.length - 1];
+    if (chained) dispatch({ type: 'UNDO' });
+    set({ points: [at], cursor: at, chain: { path, ids: ds.chain.ids.slice(0, -1), through: ds.chain.through.slice(0, -1) } });
+    return true;
+  }
+  if (chained && (s.drawingTarget?.tableName === 'railing' || isRouting(s))) {
+    dispatch({ type: 'UNDO' });
+    // A railing goes on from the segment's start; a duct or pipe run ends (its next one starts on it)
+    const at = s.drawingTarget?.tableName === 'railing' ? chained.start : null;
+    set({ points: at ? [at] : [], cursor: at });
+    return true;
+  }
+  const points = ds.points.slice(0, -1);
+  set({ points, cursor: points[points.length - 1] ?? null });
+  return true;
+}

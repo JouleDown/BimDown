@@ -32,6 +32,8 @@ export interface ToolContext {
   /** Optional: resolve marquee selection in 3D (projects elements to screen space).
    *  If not provided, falls back to SVG DOM-based marquee. */
   resolveMarquee?: (rect: { x: number; y: number; w: number; h: number }, containerRect: DOMRect) => string[];
+  /** Pixels around the pointer a pick reaches, when wider than the tool's own (a finger). */
+  pickPx?: number;
 }
 
 export interface ToolStateSnapshot {
@@ -59,6 +61,10 @@ export interface ToolHandler {
   onPointerDown?(ctx: ToolContext, e: React.PointerEvent): void;
   onPointerMove?(ctx: ToolContext, e: React.PointerEvent): void;
   onPointerUp?(ctx: ToolContext, e: React.PointerEvent): void;
+  /** The gesture was taken back (a second finger started a pinch): undo what it previewed. */
+  onPointerCancel?(ctx: ToolContext): void;
+  /** Pulls a box open from press to release, by finger too; other tools place a point when the finger lifts. */
+  dragsBox?: boolean;
   /** Keys reach the active tool before the global shortcuts; return true to
    *  consume the key (typed lengths, Enter to finish a chain, ...). */
   onKeyDown?(ctx: ToolContext, e: KeyboardEvent): boolean;

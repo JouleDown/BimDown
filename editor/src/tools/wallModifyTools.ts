@@ -39,7 +39,7 @@ function svgAt(ctx: ToolContext, e: { clientX: number; clientY: number }): Point
 
 /** Nearest wall-like element under `p` (within its thickness plus a few px). */
 export function wallAt(ctx: ToolContext, state: ToolStateSnapshot, p: Point, straightOnly: boolean): string | null {
-  const tol = computePixelSize(ctx.screenToSvg) * 6;
+  const tol = computePixelSize(ctx.screenToSvg) * (ctx.pickPx ?? 6);
   let best: string | null = null, bestD = Infinity;
   for (const el of state.document?.elements.values() ?? []) {
     if (!isJoinable(el) || (straightOnly && el.arc) || isPinned(el)) continue;
@@ -51,7 +51,7 @@ export function wallAt(ctx: ToolContext, state: ToolStateSnapshot, p: Point, str
 }
 
 function gridAt(ctx: ToolContext, state: ToolStateSnapshot, p: Point): string | null {
-  const tol = computePixelSize(ctx.screenToSvg) * 6;
+  const tol = computePixelSize(ctx.screenToSvg) * (ctx.pickPx ?? 6);
   let best: string | null = null, bestD = tol;
   for (const g of state.grids) {
     const q = nearestPointOnSegment(p, { x: g.x1, y: g.y1 }, { x: g.x2, y: g.y2 });

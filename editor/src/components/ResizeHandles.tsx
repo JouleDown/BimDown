@@ -15,6 +15,8 @@ import { defaultAttrs } from '../model/defaults.ts';
 import { snapshotReshape, type WallJoin } from '../geometry/wallJoins.ts';
 import { insertVertexChanges, removeVertexChanges } from '../geometry/polygonEdit.ts';
 import type { PolygonElement } from '../model/elements.ts';
+import { useTouchInput } from '../hooks/useTouchInput.ts';
+import { LIFT_PX, SLOP_PX } from '../tools/touchGesture.ts';
 
 function LengthLabel({ from, to, scale, length, projectUnit }: { from: Point; to: Point; scale: number; length?: number; projectUnit: ProjectUnit }) {
   const dx = to.x - from.x;
@@ -58,6 +60,20 @@ interface ResizeHandlesProps {
 
 const HANDLE_RADIUS = 0.36;
 
+/** A finger's grab area around a handle (px), and the smallest box (px) whose corners it can tell from its middle. */
+const TOUCH_GRAB_PX = 22;
+const TOUCH_MIN_BOX_PX = 60;
+
+/** A drag handle; `grab` > 0 adds an invisible area around it for fingers. */
+function Handle({ grab, ...dot }: { grab: number } & React.SVGProps<SVGCircleElement>) {
+  return (
+    <>
+      {grab > 0 && <circle cx={dot.cx} cy={dot.cy} r={grab} fill="transparent" onPointerDown={dot.onPointerDown} />}
+      <circle {...dot} />
+    </>
+  );
+}
+
 export default function ResizeHandles({ element, svgRef, scale, onSnap }: ResizeHandlesProps) {
   // Connectors are pure derivatives of their host's position + local offset.
   // Their world position is recomputed each frame from `attrs.offset_*`, so
@@ -66,6 +82,16 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
   if (element.tableName === 'connector') return null;
   const r = HANDLE_RADIUS / scale;
   const sw = 0.09 / scale;
+
+  const px = 1 / (15 * scale);
+  const touch = useTouchInput();
+  /** Grab radius for handles at `pts`: neighbours keep their own, and room is left to grab the element between them. */
+  const grabFor = (pts: readonly Point[]) => {
+    if (!touch) return 0;
+    let gap = Infinity;
+    pts.forEach((a, i) => pts.slice(i + 1).forEach(b => { gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y)); }));
+    return Math.min(TOUCH_GRAB_PX * px, gap * 0.35);
+  };
 
   const dispatch = useEditorDispatch();
   const { t } = useTranslation();
@@ -152,20 +178,41 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
       lastSnapRef.current = null;
       // Remember pointerdown position in model coords so module-defined
       // handles can compute drag deltas from a stable origin.
-      const startPt = screenToSvg(e.clientX, e.clientY);
+      // A finger covers the handle: the point rides above it (tools/touchGesture.ts)
+      const byTouch = e.pointerType === 'touch';
+      const lift = byTouch ? LIFT_PX : 0;
+      const { pointerId, clientX: downX, clientY: downY } = e;
+      let moved = !byTouch;
+      const startPt = screenToSvg(downX, downY - lift);
       dragStartRef.current = startPt ?? { x: 0, y: 0 };
 
       const moveHandler = (me: PointerEvent) => {
-        const snap = snapSvgPoint(me.clientX, me.clientY);
+        if (me.pointerId !== pointerId) return;
+        moved ||= Math.hypot(me.clientX - downX, me.clientY - downY) >= SLOP_PX;
+        if (!moved) return;
+        const snap = snapSvgPoint(me.clientX, me.clientY - lift);
         if (snap) {
           lastSnapRef.current = snap;
           onMove(snap.point.x, snap.point.y, snap);
         }
       };
 
-      const upHandler = () => {
+      const stop = () => {
         target.removeEventListener('pointermove', moveHandler);
         target.removeEventListener('pointerup', upHandler);
+        window.removeEventListener('pointerdown', takeBack, true);
+        target.removeEventListener('pointercancel', takeBack);
+      };
+      // A second finger, or the browser taking the touch away: the drag never happened
+      const takeBack = () => {
+        stop();
+        if (moved && liveEls) dispatch({ type: 'CANCEL_PREVIEW', elements: liveEls });
+        beforeRef.current = null;
+        onSnap?.(null);
+      };
+
+      const upHandler = () => {
+        stop();
 
         // T-junction commit path: only triggers when this drag was a MEP-
         // curve endpoint, the cursor never landed on a connector port, and
@@ -241,6 +288,10 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
 
       target.addEventListener('pointermove', moveHandler);
       target.addEventListener('pointerup', upHandler);
+      if (byTouch) {
+        window.addEventListener('pointerdown', takeBack, true);
+        target.addEventListener('pointercancel', takeBack);
+      }
     };
   }, [snapSvgPoint, screenToSvg, element.id, element.tableName, dispatch, onSnap]);
 
@@ -256,11 +307,13 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
     if (facts != null) {
       const customHandles = mod.selectionHandles(facts, element);
       if (customHandles !== undefined) {
+        const grab = grabFor(customHandles.map(h => h.position));
         return (
           <g className="resize-handles" transform="scale(1,-1)">
             {customHandles.map(h => (
-              <circle
+              <Handle
                 key={h.id}
+                grab={grab}
                 cx={h.position.x} cy={h.position.y}
                 r={r * (h.id === 'move' || h.id === 'center' ? 1.3 : 1)}
                 fill={h.color ?? '#06b6d4'} stroke="white" strokeWidth={sw}
@@ -288,6 +341,11 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
       ? arcMidpoint(lineEl.start, lineEl.end, lineEl.arc)
       : { x: (lineEl.start.x + lineEl.end.x) / 2, y: (lineEl.start.y + lineEl.end.y) / 2 };
     const arcR = (HANDLE_RADIUS * 0.75) / scale;
+    const grab = grabFor([lineEl.start, lineEl.end]);
+    // A finger drags a straight wall by its middle, so the bend handle moves off to its side
+    const chord = Math.hypot(lineEl.end.x - lineEl.start.x, lineEl.end.y - lineEl.start.y) || 1;
+    const aside = touch && !lineEl.arc ? (lineEl.strokeWidth / 2 + 42 * px) / chord : 0;
+    const bendOff = { x: (lineEl.end.y - lineEl.start.y) * aside, y: (lineEl.start.x - lineEl.end.x) * aside };
 
     const displayLen = lineEl.arc
       ? arcLength(lineEl.start, lineEl.end, lineEl.arc)
@@ -295,7 +353,8 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
 
     return (
       <g className="resize-handles" transform="scale(1,-1)">
-        <circle
+        <Handle
+          grab={grab}
           cx={element.start.x} cy={element.start.y}
           r={r} fill="#06b6d4" stroke="white" strokeWidth={sw}
           cursor="move"
@@ -313,7 +372,8 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
             dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, changes, wallJoins: joinsRef.current, hostedBefore: hostedBeforeRef.current });
           }, { endpointSide: 'start' })}
         />
-        <circle
+        <Handle
+          grab={grab}
           cx={element.end.x} cy={element.end.y}
           r={r} fill="#06b6d4" stroke="white" strokeWidth={sw}
           cursor="move"
@@ -337,13 +397,14 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
             selection in selectTool. Grids and braces opt out as straight-only
             linear types. */}
         {supportsArcEdit(element.tableName) && (
-          <circle
-            cx={arcHandleMid.x} cy={arcHandleMid.y}
+          <Handle
+            grab={Math.min(grab, 16 * px)}
+            cx={arcHandleMid.x + bendOff.x} cy={arcHandleMid.y + bendOff.y}
             r={arcR}
             fill={lineEl.arc ? '#f59e0b' : '#06b6d4'} stroke="white" strokeWidth={sw}
             cursor="crosshair" opacity={0.9}
             onPointerDown={handleDrag((x, y) => {
-              const newArc = arcFromMidpoint(lineEl.start, lineEl.end, { x, y });
+              const newArc = arcFromMidpoint(lineEl.start, lineEl.end, { x: x - bendOff.x, y: y - bendOff.y });
               dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, changes: { arc: newArc }, wallJoins: joinsRef.current });
             })}
           />
@@ -375,12 +436,16 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
       { lx: -hw, ly: hh },
     ];
     const corners = localCorners.map(c => rotateCorner(c.lx, c.ly));
+    // Too small on screen for a finger to tell its corners from its middle: a drag moves it
+    if (touch && Math.min(width, height) < TOUCH_MIN_BOX_PX * px) return null;
+    const grab = grabFor(corners);
 
     return (
       <g className="resize-handles" transform="scale(1,-1)">
         {corners.map((c, i) => (
-          <circle
+          <Handle
             key={i}
+            grab={grab}
             cx={c.x} cy={c.y}
             r={r}
             fill="#06b6d4" stroke="white" strokeWidth={sw}
@@ -411,6 +476,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
   if (element.geometry === 'polygon') {
     const poly = element as PolygonElement;
     const n = poly.vertices.length;
+    const grab = grabFor(poly.vertices);
     return (
       <g className="resize-handles" transform="scale(1,-1)">
         {/* Edge midpoints: drag to insert a vertex there. */}
@@ -418,8 +484,9 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
           const b = poly.vertices[(i + 1) % n];
           if (Math.hypot(b.x - a.x, b.y - a.y) < r * 6) return null;
           return (
-            <circle
+            <Handle
               key={`m${i}`}
+              grab={grab * 0.7}
               cx={(a.x + b.x) / 2} cy={(a.y + b.y) / 2}
               r={r * 0.7}
               fill="white" stroke="#06b6d4" strokeWidth={sw}
@@ -432,12 +499,13 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
               })}
             >
               <title>{t('handle.insertVertex')}</title>
-            </circle>
+            </Handle>
           );
         })}
         {poly.vertices.map((v, i) => (
-          <circle
+          <Handle
             key={i}
+            grab={grab}
             cx={v.x} cy={v.y}
             r={r}
             fill="#06b6d4" stroke="white" strokeWidth={sw}
@@ -471,7 +539,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
             }}
           >
             <title>{t('handle.vertex')}</title>
-          </circle>
+          </Handle>
         ))}
       </g>
     );

@@ -252,7 +252,7 @@ function cleanupOrphanMepNodes(
 /** Actions that mutate the document — blocked in readonly mode. */
 const MUTATION_ACTIONS: Set<string> = new Set([
   'CREATE_ELEMENT', 'CREATE_ELEMENTS', 'DELETE_ELEMENTS', 'MOVE_ELEMENTS', 'RESIZE_ELEMENT',
-  'UPDATE_ATTRS', 'UPDATE_ATTRS_MANY', 'COMMIT_PREVIEW', 'DUPLICATE_ELEMENTS', 'APPLY_PATCH',
+  'UPDATE_ATTRS', 'UPDATE_ATTRS_MANY', 'COMMIT_PREVIEW', 'CANCEL_PREVIEW', 'DUPLICATE_ELEMENTS', 'APPLY_PATCH',
   'UNDO', 'REDO', 'ADD_LEVEL', 'REMOVE_LEVEL', 'RENAME_LEVEL',
   'UPDATE_TYPES', 'SET_ELEMENT_TYPE',
   'DUPLICATE_LEVEL', 'COPY_TO_LEVELS', 'APPLY_LEVEL_EDITS', 'START_GROUP_EDIT', 'FINISH_GROUP_EDIT', 'CANCEL_GROUP_EDIT',
@@ -1381,6 +1381,18 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         history: pushCommand(state.history, createCommand(action.description, before, after)),
         documentVersion: state.documentVersion + 1,
         lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(before, after) }
+      };
+    }
+
+    case 'CANCEL_PREVIEW': {
+      if (!state.document || state.document.elements === action.elements) return state;
+      const previewed = new Map<string, CanonicalElement | null>();
+      for (const [id, el] of state.document.elements) if (action.elements.get(id) !== el) previewed.set(id, el);
+      return {
+        ...state,
+        document: { ...state.document, elements: action.elements },
+        documentVersion: state.documentVersion + 1,
+        lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(previewed) },
       };
     }
 

@@ -11,6 +11,7 @@ import {
 } from '../annotation/geometry.ts';
 import { chainDirection, chainRows, dimensionElements, type PickedRef, type DimMode, type DimRowDraft } from '../annotation/pick.ts';
 import { tempDimsFor, parallelTempDims, type TempDim } from '../annotation/tempDims.ts';
+import { isTouchInput } from '../hooks/useTouchInput.ts';
 import { annotationToolState, placeDimensions } from '../tools/annotationTools.ts';
 
 const TEMP = '#0891b2';
@@ -47,6 +48,9 @@ function OverlayDim({ p1, p2, offset, label, color, px, onLabel, dashed }: {
 }) {
   const d = sub(p2, p1);
   const l = len(d);
+  // The tap that selects an element draws this label under the finger, and its
+  // click would open it: only a press on the label itself does
+  const pressed = useRef(false);
   if (l < 1e-6) return null;
   const u = mul(d, 1 / l);
   const n = { x: -u.y, y: u.x };
@@ -70,10 +74,11 @@ function OverlayDim({ p1, p2, offset, label, color, px, onLabel, dashed }: {
       ))}
       <g transform={`translate(${m.x},${m.y}) scale(1,-1) rotate(${-angle})`}
         style={{ pointerEvents: onLabel ? 'all' : 'none', cursor: onLabel ? 'text' : undefined }}
-        onPointerDown={onLabel ? e => e.stopPropagation() : undefined}
-        onClick={onLabel ? e => { e.stopPropagation(); onLabel((e.currentTarget as SVGGElement).getBoundingClientRect()); } : undefined}
+        onPointerDown={onLabel ? e => { e.stopPropagation(); pressed.current = true; } : undefined}
+        onClick={onLabel ? e => { e.stopPropagation(); if (pressed.current) onLabel((e.currentTarget as SVGGElement).getBoundingClientRect()); pressed.current = false; } : undefined}
         data-temp-dim="1"
       >
+        {onLabel && isTouchInput() && <rect x={-w / 2 - 6 * px} y={-20 * px} width={w + 12 * px} height={40 * px} fill="transparent" />}
         <rect x={-w / 2} y={-fs * 0.75} width={w} height={fs * 1.5} rx={3 * px} fill="white" stroke={color} strokeWidth={0.8 * px} opacity={0.95} />
         <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontSize={fs} fontFamily="Inter, sans-serif" fontWeight={600} fill={color}>{label}</text>
       </g>
@@ -291,7 +296,8 @@ function TextNoteInput({ at, placeholder, onDone }: { at: { x: number; y: number
       ref={ref}
       data-testid="text-note-input"
       className="fixed z-[60] h-7 w-56 -translate-x-1/2 -translate-y-1/2 rounded-md border border-[var(--color-accent)] bg-background px-2 text-[12px] shadow-lg outline-none"
-      style={{ left: at.x, top: at.y }}
+      // Kept on screen (a phone is not much wider than the box)
+      style={{ left: Math.max(120, Math.min(at.x, window.innerWidth - 120)), top: at.y }}
       placeholder={placeholder}
       onPointerDown={e => e.stopPropagation()}
       onKeyDown={e => {
@@ -299,8 +305,8 @@ function TextNoteInput({ at, placeholder, onDone }: { at: { x: number; y: number
         if (e.key === 'Enter') finish((e.target as HTMLInputElement).value);
         if (e.key === 'Escape') finish('');
       }}
-      // Clicking away keeps typed text; an empty box stays open until Esc
-      onBlur={e => { if (e.target.value.trim()) finish(e.target.value); }}
+      // Clicking away keeps typed text; an empty box stays open until Esc (a finger has no Esc: it closes)
+      onBlur={e => { if (e.target.value.trim() || isTouchInput()) finish(e.target.value); }}
     />
   );
 }

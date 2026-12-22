@@ -35,6 +35,8 @@ const gesture = {
   moveIds: null as string[] | null,
   /** Wall joins snapshotted at drag start so walls met mid-drag aren't picked up. */
   wallJoins: null as WallJoin[] | null,
+  /** The document's elements when the move started (a move taken back restores them). */
+  elementsBefore: null as Map<string, CanonicalElement> | null,
   reset() {
     this.isDragging = false;
     this.isMoving = false;
@@ -48,6 +50,7 @@ const gesture = {
     this.moveAnchor = null;
     this.moveIds = null;
     this.wallJoins = null;
+    this.elementsBefore = null;
   },
 };
 
@@ -85,6 +88,58 @@ export function picksAt(ctx: ToolContext, clientX: number, clientY: number): Ran
     else byId.set(sid, { sid, el, onLabel, pickAreaOnly: pickArea });
   }
   return rankPicks([...byId.values()], p, EDGE_PX * computePixelSize(ctx.screenToSvg));
+}
+
+/** Points around a finger tried for something to pick: rings a third, two thirds and the full reach away. */
+function* around(x: number, y: number, reach: number): Generator<[number, number][]> {
+  yield [[x, y]];
+  for (const k of [1 / 3, 2 / 3, 1]) {
+    yield Array.from({ length: 12 }, (_, i): [number, number] =>
+      [x + Math.cos(i * Math.PI / 6) * reach * k, y + Math.sin(i * Math.PI / 6) * reach * k]);
+  }
+}
+
+/**
+ * What a finger at the point picks (2D plan): the nearest wall, door, … within
+ * `ctx.pickPx`; the room or slab under it only when nothing else is in reach.
+ * `node` is where it was found, for tools that pick by event target.
+ */
+export function pickNear(ctx: ToolContext, clientX: number, clientY: number): { pick: RankedPick; node: Element } | null {
+  let fallback: { pick: RankedPick; node: Element } | null = null;
+  for (const ring of around(clientX, clientY, ctx.pickPx ?? 0)) {
+    let best: { pick: RankedPick; node: Element } | null = null;
+    for (const [x, y] of ring) {
+      const pick = picksAt(ctx, x, y)[0];
+      if (!pick || (best && best.pick.rank <= pick.rank)) continue;
+      const node = document.elementsFromPoint(x, y).find(n => ctx.findElementId(n) === pick.sid);
+      if (node) best = { pick, node };
+    }
+    if (best && !best.pick.soft) return best;
+    fallback ??= best;
+  }
+  return fallback;
+}
+
+/** The selected element a finger at the point can drag: any in reach, except from inside a room or slab. */
+export function selectedNear(ctx: ToolContext, clientX: number, clientY: number, reach: number): string | null {
+  const { selectedIds } = ctx.getState();
+  if (selectedIds.size === 0) return null;
+  for (const ring of around(clientX, clientY, reach)) {
+    for (const [x, y] of ring) {
+      const hit = picksAt(ctx, x, y).find(p => !p.soft && selectedIds.has(p.sid));
+      if (hit) return hit.sid;
+    }
+  }
+  return null;
+}
+
+/** A finger pressed on the selected element `sid`: the moves that follow drag the selection. */
+export function pressSelected(ctx: ToolContext, e: { clientX: number; clientY: number }, sid: string): void {
+  gesture.reset();
+  gesture.isDragging = true;
+  gesture.clickedId = sid;
+  gesture.startScreen = { x: e.clientX, y: e.clientY };
+  gesture.startSvg = ctx.screenToSvg(e.clientX, e.clientY) ?? { x: 0, y: 0 };
 }
 
 /**
@@ -286,6 +341,7 @@ export const selectTool: ToolHandler = {
         }
         const freshState = ctx.getState();
         const elements = freshState.document?.elements ?? new Map<string, CanonicalElement>();
+        gesture.elementsBefore = elements;
 
         // Expand each selected MEP pipe to its full collinear run (plus the
         // passive mep_nodes that join the run's segments). The expanded set
@@ -429,6 +485,12 @@ export const selectTool: ToolHandler = {
       }
     }
 
+    gesture.reset();
+    ctx.setSnap(null);
+  },
+
+  onPointerCancel(ctx: ToolContext) {
+    if (gesture.isMoving && gesture.elementsBefore) ctx.dispatch({ type: 'CANCEL_PREVIEW', elements: gesture.elementsBefore });
     gesture.reset();
     ctx.setSnap(null);
   },

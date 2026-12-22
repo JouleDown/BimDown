@@ -198,6 +198,8 @@ export type EditorAction =
   | { type: 'RESIZE_ELEMENT'; id: string; changes: Partial<CanonicalElement>; preview?: boolean; wallJoins?: WallJoin[];
       /** Hosted doors / windows as they were when the drag began: they keep that plan location. */
       hostedBefore?: ReadonlyMap<string, CanonicalElement> }
+  /** Drop the preview of a drag taken back half way: the document's elements as they were when it started. */
+  | { type: 'CANCEL_PREVIEW'; elements: Map<string, CanonicalElement> }
   | { type: 'COMMIT_PREVIEW'; description: string; before: Map<string, CanonicalElement | null>; after: Map<string, CanonicalElement | null> }
   | { type: 'SET_EDIT_MODE'; active: boolean }
   | { type: 'SET_DRAWING_STATE'; state: DrawingState | null }

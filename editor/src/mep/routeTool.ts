@@ -125,7 +125,7 @@ export function consumeRouteEnded(): boolean {
   return v;
 }
 
-export function isRouting(state: RouteState): boolean {
+export function isRouting(state: Pick<RouteState, 'drawingTarget' | 'drawingState' | 'drawingAttrs'>): boolean {
   return isMepLineTable(state.drawingTarget?.tableName) && (state.drawingState?.points.length ?? 0) > 0
     && state.drawingAttrs[VERTICAL_MODE_KEY] !== 'true';
 }

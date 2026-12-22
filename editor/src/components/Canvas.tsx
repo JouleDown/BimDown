@@ -4,7 +4,10 @@ import { useCoreEditorState, useSelectionState, useEditorDispatch } from '../sta
 import type { ProcessedLayer, EditorAction } from '../state/editorTypes.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { getToolHandler } from '../tools/registry.ts';
-import { hoverStack } from '../tools/selectTool.ts';
+import { hoverStack, pickNear, pressSelected, selectedNear, selectTool } from '../tools/selectTool.ts';
+import { TouchGesture, type Pt } from '../tools/touchGesture.ts';
+import { GRAB_REACH_PX, TAP_REACH_PX, touchDrawing, touchEvent } from '../tools/touchDrawing.ts';
+import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { useTranslation } from 'react-i18next';
 import { finishPolygon, isDrawingPolygon } from '../tools/drawPolygonTool.ts';
 import type { ToolContext, ToolStateSnapshot, TransformAction } from '../tools/types.ts';
@@ -72,10 +75,6 @@ interface GestureEvent extends UIEvent {
   clientX: number;
   clientY: number;
 }
-
-type Pt = { x: number; y: number };
-const touchDist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
-const touchMid = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 interface CanvasProps {
   layers: ProcessedLayer[];
@@ -181,13 +180,9 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   const middlePanning = useRef(false);
   const middleLastPos = useRef({ x: 0, y: 0 });
 
-  // ────── TOUCH GESTURE STATE ──────
-  const touchPointers = useRef(new Map<number, { x: number; y: number }>());
-  const touchMode = useRef<'none' | 'pan' | 'pinch'>('none');
-  const touchStartTime = useRef(0);
-  const touchStartPos = useRef({ x: 0, y: 0 });
-  const touchPrevDist = useRef(0);
-  const touchPrevMid = useRef({ x: 0, y: 0 });
+  const touchInput = useTouchInput();
+  /** Where a finger is aiming a drawing tool (screen px), for the crosshair. */
+  const [aim, setAim] = useState<Pt | null>(null);
 
   // ────── SVG HELPERS ──────
   const findElementId = useCallback((target: EventTarget | null): string | null => {
@@ -259,6 +254,48 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     findElementId,
     setSnap: setActiveSnap,
   }), [dispatch, screenToSvg, findElementId, transformRef]);
+
+  // ────── TOUCH ──────
+  // What fingers do is decided in tools/touchGesture.ts; the tools are the mouse's own.
+  const touch = useMemo(() => {
+    const ctx: ToolContext = { ...toolCtx, pickPx: TAP_REACH_PX };
+    const handler = () => getToolHandler(stateRef.current.activeTool);
+    const eventAt = (p: Pt) => touchEvent(p, () => pickNear(ctx, p.x, p.y)?.node ?? document.elementFromPoint(p.x, p.y));
+    const drawing = touchDrawing(ctx, handler, eventAt);
+    const selecting = () => stateRef.current.readonly || handler() === selectTool || ['pan', 'zoom'].includes(stateRef.current.activeTool);
+    /** The selected element the finger pressed on. */
+    let grabbed: string | null = null;
+    return new TouchGesture({
+      ...drawing,
+      press(p) {
+        grabbed = null;
+        if (!selecting()) return handler().dragsBox ? 'drag' : 'point';
+        if (!stateRef.current.readonly && handler() === selectTool) grabbed = selectedNear(ctx, p.x, p.y, GRAB_REACH_PX);
+        return grabbed ? 'drag' : 'pan';
+      },
+      aim(p) { setAim(p); drawing.aim(p); },
+      place(p) { setAim(null); drawing.place(p); },
+      cancelAim() { setAim(null); drawing.cancelAim(); },
+      dragStart(p) {
+        if (grabbed) pressSelected(ctx, eventAt(p), grabbed);
+        else drawing.dragStart(p);
+      },
+      dragCancel() {
+        if (grabbed) selectTool.onPointerCancel?.(ctx);
+        else drawing.dragCancel();
+      },
+      tap(p) {
+        if (!selecting()) { drawing.tapBox(p); return; }
+        const hit = pickNear(ctx, p.x, p.y);
+        globalDispatch(hit ? { type: 'SELECT', ids: [hit.pick.sid] } : { type: 'CLEAR_SELECTION' });
+      },
+      view(dx, dy, zoom, mid) {
+        updateTransform(t => ({ ...t, x: t.x + dx, y: t.y + dy }));
+        const rect = containerRef.current?.getBoundingClientRect();
+        if (zoom !== 1 && rect) applyZoomBy(zoom, mid.x - rect.left, mid.y - rect.top);
+      },
+    });
+  }, [toolCtx, globalDispatch, updateTransform, applyZoomBy]);
 
   // Drafting detail and pen widths follow the zoom (planDetail.ts)
   const upm = unitsPerMetreOf(getProjectUnits(state));
@@ -355,23 +392,10 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     setContextMenu(null);
 
-    // ── Touch input ──
     if (e.pointerType === 'touch') {
-      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-      touchPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-      if (touchPointers.current.size === 1) {
-        // Start single-finger pan
-        touchMode.current = 'pan';
-        touchStartTime.current = Date.now();
-        touchStartPos.current = { x: e.clientX, y: e.clientY };
-      } else if (touchPointers.current.size >= 2) {
-        // Switch to pinch mode
-        touchMode.current = 'pinch';
-        const pts = Array.from(touchPointers.current.values());
-        touchPrevDist.current = touchDist(pts[0], pts[1]);
-        touchPrevMid.current = touchMid(pts[0], pts[1]);
-      }
+      // On the container: what the finger pressed may be redrawn while it moves
+      containerRef.current?.setPointerCapture(e.pointerId);
+      touch.down(e.pointerId, { x: e.clientX, y: e.clientY }, e.timeStamp);
       return;
     }
 
@@ -383,41 +407,11 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     }
     const handler = getToolHandler(stateRef.current.activeTool);
     handler.onPointerDown?.(toolCtx, e);
-  }, [toolCtx]);
+  }, [toolCtx, touch]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
-    // ── Touch input ──
     if (e.pointerType === 'touch') {
-      const prev = touchPointers.current.get(e.pointerId);
-      if (!prev) return;
-      touchPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-      if (touchMode.current === 'pan' && touchPointers.current.size === 1) {
-        const dx = e.clientX - prev.x;
-        const dy = e.clientY - prev.y;
-        updateTransform(p => ({ ...p, x: p.x + dx, y: p.y + dy }));
-      } else if (touchMode.current === 'pinch' && touchPointers.current.size >= 2 && !gestureActive.current) {
-        const pts = Array.from(touchPointers.current.values());
-        const dist = touchDist(pts[0], pts[1]);
-        const mid = touchMid(pts[0], pts[1]);
-
-        // Pinch zoom
-        if (touchPrevDist.current > 0) {
-          const delta = dist / touchPrevDist.current;
-          const rect = containerRef.current?.getBoundingClientRect();
-          if (rect) {
-            applyZoomBy(delta, mid.x - rect.left, mid.y - rect.top);
-          }
-        }
-
-        // Two-finger pan
-        const dx = mid.x - touchPrevMid.current.x;
-        const dy = mid.y - touchPrevMid.current.y;
-        updateTransform(p => ({ ...p, x: p.x + dx, y: p.y + dy }));
-
-        touchPrevDist.current = dist;
-        touchPrevMid.current = mid;
-      }
+      touch.move(e.pointerId, { x: e.clientX, y: e.clientY });
       return;
     }
 
@@ -430,37 +424,11 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     }
     const handler = getToolHandler(stateRef.current.activeTool);
     handler.onPointerMove?.(toolCtx, e);
-  }, [toolCtx, updateTransform, applyZoomBy]);
+  }, [toolCtx, touch, updateTransform]);
 
   const handlePointerUp = useCallback((e: React.PointerEvent) => {
-    // ── Touch input ──
     if (e.pointerType === 'touch') {
-      const wasPointerCount = touchPointers.current.size;
-      touchPointers.current.delete(e.pointerId);
-
-      // Detect tap: single finger, short duration, minimal movement
-      if (wasPointerCount === 1 && touchPointers.current.size === 0 && touchMode.current === 'pan') {
-        const dt = Date.now() - touchStartTime.current;
-        const dx = Math.abs(e.clientX - touchStartPos.current.x);
-        const dy = Math.abs(e.clientY - touchStartPos.current.y);
-        if (dt < 300 && dx < 10 && dy < 10) {
-          // Tap → select element under finger
-          const targetId = findElementId(e.target);
-          if (targetId) {
-            globalDispatch({ type: 'SELECT', ids: [targetId] });
-          } else {
-            globalDispatch({ type: 'CLEAR_SELECTION' });
-          }
-        }
-      }
-
-      // Reset mode when all fingers lifted
-      if (touchPointers.current.size === 0) {
-        touchMode.current = 'none';
-      } else if (touchPointers.current.size === 1) {
-        // Went from 2 fingers to 1: switch to pan
-        touchMode.current = 'pan';
-      }
+      touch.up(e.pointerId, { x: e.clientX, y: e.clientY }, e.timeStamp);
       return;
     }
 
@@ -470,7 +438,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     }
     const handler = getToolHandler(stateRef.current.activeTool);
     handler.onPointerUp?.(toolCtx, e);
-  }, [toolCtx, findElementId, globalDispatch]);
+  }, [toolCtx, touch]);
 
   // ────── GEOMETRY CONTEXT INPUTS ──────
   // Hooks must run unconditionally — compute these before any early return.
@@ -514,8 +482,14 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerLeave={handlePointerUp}
+      onPointerCancel={e => { if (e.pointerType === 'touch') touch.cancel(); }}
       onContextMenu={(e) => {
         e.preventDefault();
+        // A finger held still: aiming goes on; without a drawing tool the menu takes over
+        if (touch.active) {
+          if (getToolHandler(stateRef.current.activeTool) !== selectTool) return;
+          touch.cancel();
+        }
         if (stateRef.current.readonly) {
           // In readonly mode, only show view-related context menu
           const targetId = findElementId(e.target);
@@ -583,7 +557,8 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
         {/* Lightweight overlays — only re-render when scale or selection changes */}
         <SelectionOverlay document={state.document} project={state.project} selectedIds={selectedIds} scale={scale} />
-        {!state.readonly && activeTool === 'select' && <WallFlipArrows document={state.document} selectedIds={selectedIds} scale={scale} />}
+        {/* The flip arrows sit where a finger grabs the wall; the selection bar has the same button */}
+        {!state.readonly && activeTool === 'select' && !touchInput && <WallFlipArrows document={state.document} selectedIds={selectedIds} scale={scale} />}
 
         {!state.readonly && (activeTool === 'select' || activeTool === 'orbit') && (() => {
           const handles = [];
@@ -604,6 +579,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
         <ClashMarkers2D scale={scale} />
         <WarningMarkers2D scale={scale} />
         <SnapOverlay snap={activeSnap} scale={scale} />
+        {aim && <TouchCrosshair at={activeSnap?.point ?? screenToSvg(aim.x, aim.y)} px={1 / (15 * scale)} />}
 
         <PortDragOverlay scale={scale} />
 
@@ -659,6 +635,20 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     </SVGGeometryProvider>
   );
 });
+
+/** The point a finger is aiming at (`px`: one screen pixel in plan units). */
+function TouchCrosshair({ at, px }: { at: Pt | null; px: number }) {
+  if (!at) return null;
+  const arms = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => `M${at.x + x * 5 * px},${-at.y + y * 5 * px} l${x * 17 * px},${y * 17 * px}`).join(' ');
+  return (
+    <g data-testid="touch-crosshair" pointerEvents="none" fill="none" strokeLinecap="round">
+      <path d={arms} stroke="#fff" strokeWidth={4 * px} />
+      <circle cx={at.x} cy={-at.y} r={12 * px} stroke="#fff" strokeWidth={4 * px} />
+      <path d={arms} stroke="#0891b2" strokeWidth={1.8 * px} />
+      <circle cx={at.x} cy={-at.y} r={12 * px} stroke="#0891b2" strokeWidth={1.8 * px} />
+    </g>
+  );
+}
 
 /** Applies CSS hover-highlight class via DOM manipulation — only re-renders on hoveredId change.
  *  The glow width reads `--canvas-scale`, kept on the highlighted nodes only. */

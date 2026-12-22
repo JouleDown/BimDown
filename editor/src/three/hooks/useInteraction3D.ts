@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { useThree } from '@react-three/fiber';
-import { Raycaster, Vector2, type Object3D, type Intersection } from 'three';
+import { Raycaster, TOUCH, Vector2, type Object3D, type Intersection } from 'three';
 
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { getToolHandler } from '../../tools/registry.ts';
@@ -9,6 +9,11 @@ import { useEditorState } from '../../state/EditorContext.tsx';
 import { resolveBatchElementId } from '../staticBatch.ts';
 import { isPointVisible } from '../clipHit.ts';
 import { requestDelete } from '../../state/selectionOps.ts';
+import { TouchGesture, type Pt } from '../../tools/touchGesture.ts';
+import { TAP_REACH_PX, touchDrawing, touchEvent } from '../../tools/touchDrawing.ts';
+
+/** Tools that place points in the 3D view (the others leave the pointer to the camera). */
+const placesPoints = (tool: string) => tool.startsWith('draw_') || tool === 'relocate' || tool === 'relocate_hosted' || tool === 'rotate';
 
 /**
  * Resolves an element ID from a raycast intersection.
@@ -101,6 +106,76 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, floorElevation: _fl
     return null;
   }, [camera, scene, gl]);
 
+  // ── Fingers ── (rule in tools/touchGesture.ts; OrbitControls moves the camera)
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const parent = canvas.parentElement;
+    // Marks the point a finger is aiming at, above the finger
+    const crosshair = document.createElement('div');
+    crosshair.className = 'touch-crosshair-3d';
+    crosshair.hidden = true;
+    parent?.appendChild(crosshair);
+    const mark = (p: Pt | null) => {
+      crosshair.hidden = !p;
+      const rect = canvas.getBoundingClientRect();
+      if (p) crosshair.style.transform = `translate(${p.x - rect.left}px, ${p.y - rect.top}px)`;
+    };
+
+    const eventAt = (p: Pt) => {
+      hitElementIdRef.current = findHitElementId(toNDC(p.x, p.y));
+      return touchEvent(p, () => canvas);
+    };
+    const tool = () => stateRef.current.activeTool;
+    const drawing = touchDrawing({ ...toolCtx, pickPx: TAP_REACH_PX }, () => getToolHandler(tool()), eventAt);
+    const gesture = new TouchGesture({
+      ...drawing,
+      press() {
+        if (stateRef.current.readonly || !placesPoints(tool())) return 'pan';
+        return getToolHandler(tool()).dragsBox ? 'drag' : 'point';
+      },
+      aim(p) { mark(p); drawing.aim(p); },
+      place(p) { mark(null); drawing.place(p); },
+      cancelAim() { mark(null); drawing.cancelAim(); },
+      tap(p) {
+        if (placesPoints(tool())) { drawing.tapBox(p); return; }
+        const id = findHitElementId(toNDC(p.x, p.y));
+        toolCtx.dispatch(id ? { type: 'SELECT', ids: [id] } : { type: 'CLEAR_SELECTION' });
+      },
+      view() {},
+    });
+
+    const at = (e: PointerEvent): Pt => ({ x: e.clientX, y: e.clientY });
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      gesture.down(e.pointerId, at(e), e.timeStamp);
+      // One finger turns the view unless it draws; two always pan and zoom
+      const aiming = placesPoints(tool()) && !stateRef.current.readonly;
+      if (controlsRef.current) controlsRef.current.touches = { ONE: aiming ? undefined : TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      if (resizeDraggingRef.current) gesture.cancel();
+      else gesture.move(e.pointerId, at(e));
+    };
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      if (resizeDraggingRef.current) gesture.cancel();
+      else gesture.up(e.pointerId, at(e), e.timeStamp);
+    };
+    const onCancel = (e: PointerEvent) => { if (e.pointerType === 'touch') gesture.cancel(); };
+    canvas.addEventListener('pointerdown', onDown, { capture: true });
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onCancel);
+    return () => {
+      canvas.removeEventListener('pointerdown', onDown, { capture: true });
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onCancel);
+      crosshair.remove();
+    };
+  }, [gl, toNDC, findHitElementId, toolCtx, hitElementIdRef, controlsRef, resizeDraggingRef]);
+
   useEffect(() => {
     const canvas = gl.domElement;
 
@@ -108,7 +183,7 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, floorElevation: _fl
     // This lets us disable orbit before it processes the event.
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.pointerType === 'touch') return;
       // Clear any stale pending deselect before this gesture starts (e.g. one
       // left over from a resize-handle drag whose move/up were guarded away).
       emptyClickRef.current = null;
@@ -116,13 +191,12 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, floorElevation: _fl
       if (resizeDraggingRef.current) return;
 
       const tool = stateRef.current.activeTool;
-      const isDrawTool = tool.startsWith('draw_');
 
       const ndc = toNDC(e.clientX, e.clientY);
       const elementId = findHitElementId(ndc);
       hitElementIdRef.current = elementId;
 
-      if (isDrawTool || tool === 'select' || tool === 'relocate' || tool === 'relocate_hosted' || tool === 'rotate') {
+      if (tool === 'select' || placesPoints(tool)) {
         // Draw tools and select tool: take over gesture, disable orbit
         toolOwnsGestureRef.current = true;
         if (controlsRef.current) controlsRef.current.enabled = false;
@@ -149,6 +223,7 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, floorElevation: _fl
     };
 
     const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return;
       if (resizeDraggingRef.current) return;
       const tool = stateRef.current.activeTool;
       if (tool === 'pan' || tool === 'zoom') return;
@@ -188,7 +263,7 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, floorElevation: _fl
     };
 
     const handlePointerUp = (e: PointerEvent) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.pointerType === 'touch') return;
       if (resizeDraggingRef.current) return;
 
       // Orbit tool: a bare click on a component selects it (a drag orbited)

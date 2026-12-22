@@ -3,7 +3,7 @@ import type { CanonicalElement, LineElement, Point } from '../model/elements.ts'
 import { hostTablesFor, widthAttrFor, isHostedTable } from '../model/elements.ts';
 import { generateId } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
-import { nearestPointOnSegment } from '../utils/snap.ts';
+import { computePixelSize, nearestPointOnSegment } from '../utils/snap.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
 import { nearestPointOnArc, arcLength } from '../geometry/arc.ts';
@@ -25,6 +25,7 @@ function findNearestHost(
   cursor: Point,
   elements: ReadonlyMap<string, CanonicalElement>,
   hostTables: Set<string>,
+  reach: number,
 ): HostHit | null {
   let best: { wall: LineElement; t: number; dist: number } | null = null;
 
@@ -57,7 +58,7 @@ function findNearestHost(
     }
 
     // Only near the wall itself: a click out in the room doesn't put a door on the nearest wall
-    if (dist < wall.strokeWidth / 2 + HOST_REACH * metre() && (!best || dist < best.dist)) {
+    if (dist < wall.strokeWidth / 2 + reach && (!best || dist < best.dist)) {
       best = { wall, t: tMeters, dist };
     }
   }
@@ -153,7 +154,9 @@ function resolveHostedPlacement(
   const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
   if (!svgPt) return null;
 
-  const hit = findNearestHost(svgPt, elements, hostTables);
+  // A finger reaches a few pixels further when the plan is zoomed out
+  const reach = Math.max(HOST_REACH * metre(), ctx.pickPx ? ctx.pickPx * computePixelSize(ctx.screenToSvg) : 0);
+  const hit = findNearestHost(svgPt, elements, hostTables, reach);
   if (!hit) return null;
 
   const { start, end } = resolveHostedGeometry(hit.wall, hit.t, width);
