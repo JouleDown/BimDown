@@ -1,3 +1,4 @@
+import { Label } from './ui/label';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -256,7 +257,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
     const shownUnit = m.kind === 'length' ? unit : m.unit;
     return (
       <div key={key} className="min-w-0">
-        <label className={LABEL}>{t(m.label, m.label)}{shownUnit && <span className="normal-case"> ({shownUnit})</span>}</label>
+        <Label className={LABEL}>{t(m.label, m.label)}{shownUnit && <span className="normal-case"> ({shownUnit})</span>}</Label>
         {m.kind === 'select' ? (
           <Select value={value} onValueChange={v => { if (v) setValue(key, v); }}>
             <SelectTrigger size="sm" className={cn(CELL_INPUT, 'justify-between')} data-testid={`type-param-${key}`}>
@@ -300,7 +301,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           {/* Type row */}
-          <label className={LABEL}>{t('type.label')}</label>
+          <Label className={LABEL}>{t('type.label')}</Label>
           <div className="mb-3 flex items-center gap-2">
             <Select value={selId} onValueChange={v => { if (v) setSelId(v); }}>
               <SelectTrigger size="sm" className="h-8 min-w-0 flex-1 rounded-md border border-input px-2 text-[12px]" data-testid="type-dialog-select">
@@ -339,7 +340,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
             const pickedKg = picked ? steelWeightPerMetre(sectionTypeValues(picked)) : undefined;
             const pick = (label: string, value: string, options: { value: string; label: string }[], on: (v: string) => void, testid: string) => (
               <div className="min-w-0">
-                <label className={LABEL}>{label}</label>
+                <Label className={LABEL}>{label}</Label>
                 <Select value={value} onValueChange={v => { if (v) on(v); }}>
                   <SelectTrigger size="sm" className={cn(CELL_INPUT, 'justify-between')} data-testid={testid}>
                     <span className="truncate">{options.find(o => o.value === value)?.label ?? '—'}</span>
@@ -391,12 +392,12 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
             <>
               <div className="mb-3 grid grid-cols-[1fr_1.4fr] gap-2">
                 <div>
-                  <label className={LABEL}>{t('type.name')}</label>
+                  <Label className={LABEL}>{t('type.name')}</Label>
                   <Input className={CELL_INPUT} value={sel.name} data-testid="type-name"
                     onChange={e => update({ ...sel, name: e.target.value })} />
                 </div>
                 <div>
-                  <label className={LABEL}>{t('type.description')}</label>
+                  <Label className={LABEL}>{t('type.description')}</Label>
                   <Input className={CELL_INPUT} value={sel.description} onChange={e => update({ ...sel, description: e.target.value })} />
                 </div>
               </div>

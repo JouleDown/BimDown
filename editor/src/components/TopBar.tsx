@@ -132,7 +132,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
       >
         <WarnIcon />
         {warningCount > 0 && (
-          <span data-testid="warnings-badge" className="min-w-4 rounded-full phone:absolute phone:right-0 phone:top-0 bg-amber-500 px-1 text-center text-[9px] font-semibold leading-4 text-white tabular-nums">
+          <span data-testid="warnings-badge" className="min-w-4 rounded-full phone:absolute phone:right-0 phone:top-0 bg-amber-700 px-1 text-center text-[9px] font-semibold leading-4 text-white tabular-nums">
             {warningCount > 99 ? '99+' : warningCount}
           </span>
         )}

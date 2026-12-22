@@ -4,6 +4,7 @@
  * (name, number, elevation, move the levels above), selection filter, save
  * selection, and the keyboard shortcut cheat sheet.
  */
+import { Label } from './ui/label';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -148,9 +149,9 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   return (
     <Modal title={t('levels.duplicate')} onClose={onClose} testId="duplicate-level-dialog">
       <p className="mb-3 text-[11px] text-muted-foreground">{t('levels.duplicateHint', { name: src?.name || levelId })}</p>
-      <label className={label}>{t('dialog.name')}</label>
+      <Label className={label}>{t('dialog.name')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)} autoFocus data-testid="dup-name" />
-      <label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</label>
+      <Label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>
       <LengthInput unit={unit} className="h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="dup-elevation" />
       <Buttons onClose={onClose} onOk={ok} okLabel={t('levels.duplicate')} />
     </Modal>
@@ -176,11 +177,11 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
   };
   return (
     <Modal title={t('levels.edit')} onClose={onClose} testId="edit-level-dialog">
-      <label className={label}>{t('dialog.name')}</label>
+      <Label className={label}>{t('dialog.name')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={ev => setName(ev.target.value)} autoFocus />
-      <label className={label}>{t('levels.number')}</label>
+      <Label className={label}>{t('levels.number')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={number} onChange={ev => setNumber(ev.target.value)} />
-      <label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</label>
+      <Label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>
       <LengthInput unit={unit} className="mb-2 h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="level-elevation" />
       {changed && (
         <label className="mb-1 flex cursor-pointer items-start gap-2 text-[11px] text-muted-foreground">
@@ -280,7 +281,7 @@ function SaveSetDialog({ onClose }: { onClose: () => void }) {
   useEffect(() => { setTimeout(() => ref.current?.select(), 0); }, []);
   return (
     <Modal title={t('selectionSet.save')} onClose={onClose} testId="save-set-dialog">
-      <label className={label}>{t('dialog.name')}</label>
+      <Label className={label}>{t('dialog.name')}</Label>
       <Input ref={ref} className="h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter') { dispatch({ type: 'SAVE_SELECTION_SET', name }); onClose(); } }} />
       <Buttons onClose={onClose} onOk={() => dispatch({ type: 'SAVE_SELECTION_SET', name })} okLabel={t('dialog.save')} disabled={!name.trim()} />

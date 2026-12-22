@@ -40,7 +40,7 @@ export default function WallAttachPanel({ element, editable }: PropertyPanelProp
         <div className="flex items-center gap-2">
           <Select value={value} disabled={!editable}
             onValueChange={v => { if (v) dispatch({ type: 'UPDATE_ATTRS', id: element.id, attrs: { top_attach_id: v === NONE ? '' : String(v) } }); }}>
-            <SelectTrigger className={SELECT} data-testid="wall-attach-select">
+            <SelectTrigger className={SELECT} aria-label={t('wall.attachTop')} data-testid="wall-attach-select">
               <span className="truncate">{value === NONE ? t('wall.notAttached') : labelOf(value)}</span>
             </SelectTrigger>
             <SelectContent>

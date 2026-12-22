@@ -1,3 +1,4 @@
+import { Label } from './ui/label';
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState } from '../state/EditorContext.tsx';
@@ -37,7 +38,7 @@ export default function GridDrawOptionsBar() {
         <Icon name="grid" width={20} height={20} /> {t('display.Grids')}
       </span>
       <Separator orientation="vertical" className="h-4" />
-      <label className="text-[10px] text-muted-foreground">{t('gridTool.labels')}</label>
+      <Label className="text-[10px] text-muted-foreground">{t('gridTool.labels')}</Label>
       <Select value={o.scheme} onValueChange={v => { if (v) setGridDrawOptions({ scheme: v as GridLabelScheme }); }}>
         <SelectTrigger size="sm" className={`${fieldClass} min-w-28 gap-1`} data-testid="grid-scheme">
           <span>{schemes.find(s => s.value === o.scheme)?.label}</span>
@@ -46,7 +47,7 @@ export default function GridDrawOptionsBar() {
       </Select>
       {o.scheme === 'auto' && (
         <>
-          <label className="text-[10px] text-muted-foreground">{t('gridTool.numbersOn')}</label>
+          <Label className="text-[10px] text-muted-foreground">{t('gridTool.numbersOn')}</Label>
           <Select value={o.numbersOn} onValueChange={v => { if (v) setGridDrawOptions({ numbersOn: v as 'vertical' | 'horizontal' }); }}>
             <SelectTrigger size="sm" className={`${fieldClass} min-w-20 gap-1`} data-testid="grid-numbers-on">
               <span>{directions.find(d => d.value === o.numbersOn)?.label}</span>
@@ -55,7 +56,7 @@ export default function GridDrawOptionsBar() {
           </Select>
         </>
       )}
-      <label className="text-[10px] text-muted-foreground">{t('gridTool.next')}</label>
+      <Label className="text-[10px] text-muted-foreground">{t('gridTool.next')}</Label>
       <Input className={`${fieldClass} w-20`} value={o.next} placeholder={preview} data-testid="grid-next"
         onChange={e => setGridDrawOptions({ next: e.target.value })} />
     </div>

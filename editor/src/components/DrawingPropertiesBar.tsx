@@ -1,3 +1,4 @@
+import { Label } from './ui/label';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { getDrawingFields } from '../model/drawingSchema.ts';
@@ -105,7 +106,7 @@ export default function DrawingPropertiesBar() {
       <Separator orientation="vertical" className="h-4" />
       {typed && (
         <div className="flex items-center gap-1" data-testid="drawing-type">
-          <label className="text-[10px] text-muted-foreground">{t('type.label')}</label>
+          <Label className="text-[10px] text-muted-foreground">{t('type.label')}</Label>
           <TypeSelect
             instanceTable={target.tableName}
             value={drawingTypeId}
@@ -128,7 +129,7 @@ export default function DrawingPropertiesBar() {
       )}
       {fields.map(f => (
         <div key={f.key} className="flex items-center gap-1.5">
-          <label className="text-[10px] text-muted-foreground">{t(`field.${f.label}`, f.label)}</label>
+          <Label className="text-[10px] text-muted-foreground">{t(`field.${f.label}`, f.label)}</Label>
           {f.key === 'top_level_id' ? (
             <LevelSelect
               value={attrs[f.key] ?? ''}

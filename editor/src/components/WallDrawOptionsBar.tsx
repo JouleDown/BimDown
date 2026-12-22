@@ -3,6 +3,7 @@
  * options bar): draw mode, chain, location line and offset. Values live in
  * reserved `__` drawingAttrs keys (never persisted, see wallDrawTool.ts).
  */
+import { Label } from './ui/label';
 import { useTranslation } from 'react-i18next';
 import { Slash, Square, Spline, MousePointerClick, Link } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -74,7 +75,7 @@ export default function WallDrawOptionsBar({ fieldClass, unit }: { fieldClass: s
         </button>
       </div>
       <Separator orientation="vertical" className="h-4" />
-      <label className="text-[10px] text-muted-foreground">{t('drawing.locationLine')}</label>
+      <Label className="text-[10px] text-muted-foreground">{t('drawing.locationLine')}</Label>
       <Select value={opts.loc} onValueChange={(v) => { if (v) set(WALL_OPT.loc, v); }}>
         <SelectTrigger size="sm" className={`${fieldClass} min-w-16 gap-1`} data-wall-loc>
           <span className="truncate">{t(LOCATIONS.find(l => l.value === opts.loc)!.key)}</span>
@@ -83,7 +84,7 @@ export default function WallDrawOptionsBar({ fieldClass, unit }: { fieldClass: s
           {LOCATIONS.map(l => <SelectItem key={l.value} value={l.value}>{t(l.key)}</SelectItem>)}
         </SelectContent>
       </Select>
-      <label className="text-[10px] text-muted-foreground" title={t('drawing.offsetHint')}>{t('drawing.offset')}</label>
+      <Label className="text-[10px] text-muted-foreground" title={t('drawing.offsetHint')}>{t('drawing.offset')}</Label>
       <div className="flex items-center gap-1" data-wall-offset>
         <LengthInput unit={unit}
           className={`${fieldClass} w-[52px] text-right`}

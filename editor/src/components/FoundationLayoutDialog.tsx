@@ -1,3 +1,4 @@
+import { Label } from './ui/label';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -127,7 +128,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
 
   const num = (key: string, label: string, step = 0.001) => (
     <div className="min-w-0" key={key} data-testid={`fdn-${key}`}>
-      <label className={LABEL}>{label} <span className="normal-case">({unit})</span></label>
+      <Label className={LABEL}>{label} <span className="normal-case">({unit})</span></Label>
       <LengthInput unit={project} className={cn(CELL, 'text-right')} value={v[key] ?? ''} onChange={val => set(key, val)} step={step} min={0} />
     </div>
   );
@@ -143,7 +144,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
         </div>
         <div className="grid grid-cols-3 gap-2 px-4 py-3">
           <div className="col-span-3">
-            <label className={LABEL}>{t('type.label')}</label>
+            <Label className={LABEL}>{t('type.label')}</Label>
             <Select value={typeId} onValueChange={x => { if (x) { if (x === CUSTOM) setTypeId(CUSTOM); else applyType(x); } }}>
               <SelectTrigger size="sm" className={cn(CELL, 'justify-between')} data-testid="fdn-type">
                 <span className="truncate">{types.find(x => x.id === typeId)?.name ?? t('fdn.custom')}</span>
@@ -156,7 +157,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
           </div>
           {piled && (
             <div className="min-w-0">
-              <label className={LABEL}>{t('fdn.count')}</label>
+              <Label className={LABEL}>{t('fdn.count')}</Label>
               <Select value={v.count ?? '4'} onValueChange={x => { if (x) set('count', x); }}>
                 <SelectTrigger size="sm" className={cn(CELL, 'justify-between')} data-testid="fdn-count"><span>{v.count ?? '4'}</span></SelectTrigger>
                 <SelectContent>{PILE_COUNTS.map(n => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
@@ -168,7 +169,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
           {mode === 'pads' && num('length', t('field.Length'))}
           {num('thickness', t(mode === 'pads' ? 'field.Thickness' : 'field.Pile Length'))}
           <div className="min-w-0">
-            <label className={LABEL}>{t('field.Grade')}</label>
+            <Label className={LABEL}>{t('field.Grade')}</Label>
             <Input className={CELL} value={v.material_grade ?? ''} onChange={e => setV(p => ({ ...p, material_grade: e.target.value }))} data-testid="fdn-grade" />
           </div>
           {mode === 'caps' && num('cap_thickness', t('fdn.capThickness'))}

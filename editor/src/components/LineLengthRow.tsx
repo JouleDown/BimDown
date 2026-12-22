@@ -3,6 +3,7 @@
  * it moves the wall's end along its direction (the start stays); joined walls
  * follow through RESIZE_ELEMENT's join cascade. Arc walls show it read-only.
  */
+import { Label } from './ui/label';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { toElementId } from '../model/ids.ts';
@@ -34,7 +35,7 @@ export default function LineLengthRow({ id, editable, inputClass }: { id: string
   return (
     <div className="px-3 pt-1" data-length-row>
       <div className="-mx-1 flex items-center gap-2 rounded-md px-1 py-[3px] transition-colors hover:bg-foreground/[0.03]">
-        <span className="w-[72px] shrink-0 truncate text-[10px] text-muted-foreground" title={t('prop.lengthHint')}>{label}</span>
+        <Label className="w-[72px] shrink-0 truncate text-[10px] text-muted-foreground" title={t('prop.lengthHint')}>{label}</Label>
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
           {canEdit ? (
             <>

@@ -1,3 +1,4 @@
+import { Label } from './ui/label';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from 'i18next';
@@ -199,7 +200,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
 
       {showType && (
         <div className="flex shrink-0 items-center gap-1 border-b border-border/50 px-3 py-1.5" data-testid="prop-type-row">
-          <span className="w-[34px] shrink-0 text-[10px] text-muted-foreground">{t('type.label')}</span>
+          <Label className="w-[34px] shrink-0 text-[10px] text-muted-foreground">{t('type.label')}</Label>
           <TypeSelect
             instanceTable={firstData.tableName}
             value={typeId}
@@ -363,7 +364,7 @@ function PropertyRow({
   return (
     <div className="-mx-1 flex items-center gap-2 rounded-md px-1 py-[3px] transition-colors hover:bg-foreground/[0.03]">
       <span className="flex w-[72px] shrink-0 items-center gap-0.5 truncate text-[10px] text-muted-foreground" title={label}>
-        <span className="truncate">{label}</span>
+        <Label nested className="truncate">{label}</Label>
         {typeState === 'type' && (
           <span className="size-1 shrink-0 rounded-full bg-[var(--color-accent)]/60" title={t('type.fromType')} data-testid={`from-type-${f.key}`} />
         )}

@@ -3,6 +3,7 @@
  * with live warnings), the risers of every run, the multi-storey top level and
  * the automatic railings on either side.
  */
+import { Label } from '../components/ui/label';
 import { levelLabel } from '../model/displayNames.ts';
 import { LengthInput } from '../components/LengthInput.tsx';
 import { annotationUnits, metre } from '../annotation/geometry.ts';
@@ -106,7 +107,7 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
       {calc && (
         <>
           <div className={ROW}>
-            <span className={LABEL}>{t('stair.calc.risers')}</span>
+            <Label className={LABEL}>{t('stair.calc.risers')}</Label>
             {single && editable ? (
               <NumberInput className={INPUT} value={String(calc.risers)} testId="stair-risers"
                 onCommit={v => {
@@ -122,7 +123,7 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
             <span className={VALUE}>{mm(calc.rise)}</span>
           </div>
           <div className={ROW}>
-            <span className={LABEL}>{t('stair.calc.going')}</span>
+            <Label className={LABEL}>{t('stair.calc.going')}</Label>
             {single && editable ? (
               <>
                 <LengthInput unit={project} className={INPUT} value={fmtProject(calc.going * upm)} testId="stair-going"
@@ -163,7 +164,7 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
         <div className="pt-1">
           {asm.runs.map((r, i) => (
             <div key={r.id} className={ROW}>
-              <span className={LABEL} title={t('stair.risersUnit')}>{t('stair.run', { n: i + 1 })}</span>
+              <Label className={LABEL} title={t('stair.risersUnit')}>{t('stair.run', { n: i + 1 })}</Label>
               {editable ? (
                 <NumberInput className={INPUT} value={String(r.stepCount)} min={1} step={1}
                   onChange={v => {
@@ -178,7 +179,7 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
       )}
 
       <div className={cn(ROW, 'pt-1')}>
-        <span className={LABEL} title={t('stair.multistoryTip')}>{t('stair.repeatTo')}</span>
+        <Label className={LABEL} title={t('stair.multistoryTip')}>{t('stair.repeatTo')}</Label>
         <Select value={multistory || NONE} disabled={!editable}
           onValueChange={v => dispatch({ type: 'UPDATE_ATTRS', id: element.id, attrs: { multistory_top_level_id: v === NONE || !v ? '' : v } })}>
           <SelectTrigger size="sm" className="h-6 min-w-24 flex-1 rounded-md border-input bg-transparent px-1.5 text-[11px]" data-testid="stair-multistory">
@@ -195,7 +196,7 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
       )}
 
       <div className={ROW}>
-        <span className={LABEL}>{t('stair.railings')}</span>
+        <Label className={LABEL}>{t('stair.railings')}</Label>
         {(['left', 'right'] as const).map(side => {
           const on = railings.some(r => (r.attrs.side || 'left') === side);
           return (
@@ -261,11 +262,11 @@ export function StairDrawHint() {
   const project = getProjectUnits(state);
   return (
     <div className="contents" data-testid="stair-draw-calc">
-      <label className="text-[10px] text-muted-foreground" title={t('stair.calc.riserTip')}>{t('stair.calc.riserLabel')}</label>
+      <Label className="text-[10px] text-muted-foreground" title={t('stair.calc.riserTip')}>{t('stair.calc.riserLabel')}</Label>
       <LengthInput unit={project} className={cn(BAR_INPUT, !c.riserOk && 'border-amber-500')} value={fmtLen(c.riser)} testId="stair-draw-riser"
         title={c.riserOk ? undefined : t('stair.calc.riserWarn', { value: mm(c.riser), min: mm(L.riserMin), max: mm(L.riserMax) })}
         onCommit={v => set({ step_count: String(Math.max(1, Math.round(c.rise / (parseFloat(v) / c.upm)))) })} />
-      <label className="text-[10px] text-muted-foreground" title={t('stair.calc.goingTip')}>{t('stair.calc.going')}</label>
+      <Label className="text-[10px] text-muted-foreground" title={t('stair.calc.goingTip')}>{t('stair.calc.going')}</Label>
       <LengthInput unit={project} className={cn(BAR_INPUT, !c.goingOk && 'border-amber-500')} value={da[STAIR_GOING_KEY] ?? ''} allowEmpty
         placeholder={c.going !== null && !(parseFloat(da[STAIR_GOING_KEY] ?? '') > 0) ? fmtLen(c.going) : t('stair.calc.auto')}
         testId="stair-draw-going" title={t('stair.calc.goingTip')}
@@ -282,7 +283,7 @@ export function StairDrawHint() {
         <button type="button" className="h-[22px] rounded-md border border-amber-500/50 px-1.5 text-[10px] text-amber-700 hover:bg-amber-500/10 dark:text-amber-400"
           onClick={fix} title={t('stair.calc.fixTip')} data-testid="stair-draw-fix">{t('stair.calc.fix')}</button>
       )}
-      <label className="ml-1 text-[10px] text-muted-foreground" title={t('stair.multistoryTip')}>{t('stair.repeatTo')}</label>
+      <Label className="ml-1 text-[10px] text-muted-foreground" title={t('stair.multistoryTip')}>{t('stair.repeatTo')}</Label>
       <Select value={multistory || NONE} onValueChange={v => set({ multistory_top_level_id: v === NONE || !v ? '' : v })}>
         <SelectTrigger size="sm" className="h-[22px] min-w-20 rounded-md border-input bg-transparent px-1.5 text-[11px]" data-testid="stair-draw-multistory">
           <span className="truncate">{multistory ? levelLabel(t, levels.find(l => l.id === multistory) ?? { id: multistory }) : t('stair.multistoryNone')}</span>
