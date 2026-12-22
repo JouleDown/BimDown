@@ -24,6 +24,7 @@ export { resolvedLayers, typeOfElement, typeValues, parseTypeFiles } from './mod
 export type { TypeCatalog, ElementType, TypeLayer, ResolvedLayer } from './model/types/catalog.ts';
 export { default as EditorShell } from './components/EditorShell.tsx';
 export type { EditorState, EditorAction } from './state/editorTypes.ts';
+export { startWallTool } from './tools/startDrawing.ts';
 export { hasModelContent } from './state/startViewMode.ts';
 export { liveProject } from './state/liveProject.ts';
 export { TooltipProvider } from './components/ui/tooltip.tsx';

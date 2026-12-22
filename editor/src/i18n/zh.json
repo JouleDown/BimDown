@@ -368,11 +368,16 @@
 
   "view.2d": "二维视图",
   "view.3d": "三维视图",
+  "view.loadingModel": "正在载入模型…",
+  "view.noFloors": "这个项目还没有楼层，请在“楼层”里添加。",
   "view.loading3d": "正在加载三维视图…",
   "view.noWebgl": "三维视图无法启动",
   "view.noWebglHint": "此浏览器或设备无法启动 WebGL。请开启硬件加速、关闭其他三维标签页，或换个浏览器。",
   "view.failed3d": "三维视图出错",
   "view.use2d": "切到二维视图",
+  "download.failed": "这部分需要联网",
+  "download.failedHint": "第一次打开时要先下载。你的模型还在，请检查网络后重试。",
+  "download.retry": "重试",
   "view.zoomToFit": "缩放至全部",
   "view.toggleMinimap": "切换小地图",
   "view.floor.current": "当前层",
@@ -466,14 +471,6 @@
   "hint.matchType2": "匹配类型：逐个点击目标图元，赋予源类型 · Esc / 右键结束",
 
   "prop.meshFallback": "网格体回退",
-
-  "tour.step1": "切换专业（建筑/结构/MEP）和 2D/3D 视图。",
-  "tour.step2": "选择绘图工具开始建模，快捷键显示在按钮上。",
-  "tour.step3": "管理楼层，点击切换当前层。",
-  "tour.step4": "缩放适应、切换小地图、控制 3D 楼层显示。",
-  "tour.next": "下一步",
-  "tour.skip": "跳过",
-  "tour.done": "完成",
 
   "landing.subtitle": "开源 2D/3D 建筑模型编辑器",
   "landing.new": "新建模型",
@@ -1568,9 +1565,6 @@
   "views.addDimension.touch": "尺寸：点按两点，再点按放置位置",
   "views.addText.touch": "文字：点按放置",
   "views.drawingHint.touch": "点按注释，再按 ✕ 删除",
-  "tour.step2.touch": "选择绘图工具，在平面上点按落点。拖动可瞄准，双指平移和缩放。",
-  "tour.step3.touch": "管理楼层，点按即可切换。",
-  "tour.step3.drawer": "楼层和图层在这里。",
   "touch.back": "退一步",
   "touch.cancel": "取消",
   "touch.finish": "完成",
@@ -1587,6 +1581,5 @@
   "touch.angle": "角度",
   "touch.width": "宽度",
   "touch.height": "高度",
-  "touch.options": "选项",
-  "tour.step4.touch": "缩放至全部、打开立面和剖面、选择 3D 显示哪些楼层。"
+  "touch.options": "选项"
 }

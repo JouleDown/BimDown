@@ -368,11 +368,16 @@
 
   "view.2d": "2D View",
   "view.3d": "3D View",
+  "view.loadingModel": "Loading the model…",
+  "view.noFloors": "This project has no floors yet. Add one under Floors.",
   "view.loading3d": "Loading 3D viewer…",
   "view.noWebgl": "3D view could not start",
   "view.noWebglHint": "This browser or device could not start WebGL. Turn on hardware acceleration, close other 3D tabs, or try another browser.",
   "view.failed3d": "The 3D view failed",
   "view.use2d": "Open 2D view",
+  "download.failed": "This part needs a connection",
+  "download.failedHint": "It is downloaded the first time you open it. Your work is still here. Check your connection and try again.",
+  "download.retry": "Try again",
   "view.zoomToFit": "Zoom to Fit",
   "view.toggleMinimap": "Toggle Minimap",
   "view.floor.current": "Current",
@@ -466,14 +471,6 @@
   "hint.matchType2": "Match type: click elements to give them the source's type · Esc / right-click to finish",
 
   "prop.meshFallback": "Mesh Fallback",
-
-  "tour.step1": "Switch disciplines (Architecture / Structure / MEP) and toggle 2D / 3D view.",
-  "tour.step2": "Pick a drawing tool to start modeling. Shortcut keys are shown on each button.",
-  "tour.step3": "Manage your building floors. Click to switch levels.",
-  "tour.step4": "Zoom to fit, toggle minimap, and control floor visibility in 3D.",
-  "tour.next": "Next",
-  "tour.skip": "Skip",
-  "tour.done": "Done",
 
   "landing.subtitle": "Open-source 2D/3D building model editor",
   "landing.new": "Create New Model",
@@ -1568,9 +1565,6 @@
   "views.addDimension.touch": "Dimension: tap two points, then its place",
   "views.addText.touch": "Text: tap to place",
   "views.drawingHint.touch": "Tap an annotation, then ✕ to remove it",
-  "tour.step2.touch": "Pick a drawing tool, then tap the plan to place points. Drag to aim, use two fingers to pan and zoom.",
-  "tour.step3.touch": "Manage your building floors. Tap one to switch to it.",
-  "tour.step3.drawer": "Floors and layers are in here.",
   "touch.back": "Back",
   "touch.cancel": "Cancel",
   "touch.finish": "Finish",
@@ -1587,6 +1581,5 @@
   "touch.angle": "Angle",
   "touch.width": "Width",
   "touch.height": "Height",
-  "touch.options": "Options",
-  "tour.step4.touch": "Zoom to fit, open elevations and sections, and choose which floors 3D shows."
+  "touch.options": "Options"
 }

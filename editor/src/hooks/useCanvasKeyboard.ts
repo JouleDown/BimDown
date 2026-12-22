@@ -7,6 +7,7 @@ import { placementTypeForTable } from '../model/elements.ts';
 import { finishPolygon, isDrawingPolygon } from '../tools/drawPolygonTool.ts';
 import { MODIFY_TOOL_SHORTCUTS, enterModifyTool } from '../tools/wallModifyTools.ts';
 import { consumeRouteEnded, isRouteTool } from '../mep/routeTool.ts';
+import { startDrawing } from '../tools/startDrawing.ts';
 import { rotatePlacement } from '../tools/placementRotate.ts';
 
 const PLACEMENT_TO_TOOL: Record<string, Tool> = {
@@ -145,9 +146,7 @@ export function useCanvasKeyboard({
           if (mod && mod.discipline === activeDiscipline) {
             const tool = PLACEMENT_TO_TOOL[placementTypeForTable(tableName)];
             if (tool) {
-              globalDispatch({ type: 'SET_TOOL', tool });
-              globalDispatch({ type: 'SET_DRAWING_TARGET', target: { tableName, discipline: mod.discipline } });
-              globalDispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
+              startDrawing(globalDispatch, tool, { tableName, discipline: mod.discipline });
             }
           }
         }

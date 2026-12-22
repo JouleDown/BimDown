@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch, unsavedMutationKeys } from '../state/EditorContext.tsx';
 import { settledDocument } from '../state/editorReducer.ts';
@@ -25,7 +25,9 @@ import RightPanel from './RightPanel.tsx';
 import DrawingHints from './DrawingHints.tsx';
 import MepOverlay from '../mep/MepOverlay.tsx';
 import SelectionActions from './SelectionActions.tsx';
-import OnboardingTour from './OnboardingTour.tsx';
+import EmptyStart from './EmptyStart.tsx';
+import { retryableLazy } from './retryableLazy.tsx';
+import { HostProjectName } from '../state/projectName.ts';
 import ModifyHost from './ModifyHost.tsx';
 import { useCompactLayout, usePhoneLayout, useShortLayout } from '../hooks/usePhoneLayout.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
@@ -42,17 +44,25 @@ import ViewPane from '../views/ViewPane.tsx';
 import View3DBoundary from '../three/View3DBoundary.tsx';
 import { SHEETS_TOGGLE_EVENT } from '../sheets/events.ts';
 
-const SheetsPanel = lazy(() => import('../sheets/SheetsPanel.tsx'));
+const SheetsPanel = retryableLazy(() => import('../sheets/SheetsPanel.tsx'), p => p.onClose);
 import { UnderlayProvider } from '../underlay/UnderlayContext.tsx';
 import { UnderlayHint, CalibrateDialog } from '../underlay/UnderlayDialogs.tsx';
 
 
-const Canvas3D = lazy(() => import('../three/Canvas3D.tsx'));
+const Canvas3D = retryableLazy(() => import('../three/Canvas3D.tsx'));
 
 /** Tools that hide the selection bar while they run. */
 const MODIFY_TOOLS = new Set(['rotate', 'mirror', 'array', 'align', 'offset', 'paste']);
 
-export default function EditorShell({ paddingRight = 0 }: { paddingRight?: number }) {
+interface EditorShellProps {
+  paddingRight?: number;
+  /** Ways to begin, shown over the canvas while the project is empty */
+  emptyStart?: ReactNode;
+  /** The host's name for the project, for file names while its metadata has none */
+  projectName?: string;
+}
+
+export default function EditorShell({ paddingRight = 0, emptyStart, projectName }: EditorShellProps) {
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
@@ -426,6 +436,7 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
   }, []);
 
   return (
+    <HostProjectName.Provider value={projectName}>
     <UnderlayProvider>
     <div className="relative h-full w-full">
       <div className="relative h-full overflow-hidden">
@@ -469,6 +480,7 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
             activeDiscipline={activeDiscipline}
           />
         )}
+        {emptyStart && <EmptyStart>{emptyStart}</EmptyStart>}
         {/* Elevation / section pane docked over the right of the canvas */}
         <ViewPane />
         {/* Hide the top discipline bar while the snap panel occupies the same slot. */}
@@ -521,11 +533,10 @@ export default function EditorShell({ paddingRight = 0 }: { paddingRight?: numbe
           </Suspense>
         )}
         <CalibrateDialog />
-        {/* The tour teaches editing tools: not for read-only / shared views */}
-        {!state.readonly && <OnboardingTour />}
       </div>
     </div>
     </UnderlayProvider>
+    </HostProjectName.Provider>
   );
 }
 
