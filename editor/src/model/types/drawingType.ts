@@ -41,6 +41,15 @@ export function drawingAttrsForType(
   return retypeAttrs(instanceTable, attrs, typeId, catalog);
 }
 
+/** Roof types carry no shape, only a build-up; their names say what it is for. */
+const FLAT_ROOF = /flat|平/i, PITCHED_ROOF = /pitch|坡/i;
+
+/** A flat build-up on a pitched roof, or tiles on a flat one. */
+function wrongRoof(instanceTable: string, attrs: Record<string, string>, t: { id: string; name: string }): boolean {
+  if (instanceTable !== 'roof' || !attrs.roof_type) return false;
+  return (attrs.roof_type === 'flat' ? PITCHED_ROOF : FLAT_ROOF).test(`${t.id} ${t.name}`);
+}
+
 export function withDefaultDrawingType(
   instanceTable: string,
   attrs: Record<string, string>,
@@ -48,11 +57,13 @@ export function withDefaultDrawingType(
 ): Record<string, string> {
   // A tool variant that fixes the kind (pad / pile / strip foundation) starts with a type of that kind.
   const fits = (t: { values: Record<string, string> }) => !attrs.kind || !t.values.kind || t.values.kind === attrs.kind;
-  const candidates = typesForInstanceTable(catalog, instanceTable).filter(fits);
+  let candidates = typesForInstanceTable(catalog, instanceTable).filter(fits);
   if (candidates.length === 0) return attrs;
+  const suited = candidates.filter(t => !wrongRoof(instanceTable, attrs, t));
+  if (suited.length) candidates = suited;
   const remembered = store().get(instanceTable);
   if (remembered === '') return attrs; // the user chose "no type" for this tool
   const r = remembered ? findType(catalog, remembered) : undefined;
-  const t = (r && fits(r) ? r : undefined) || (catalog?.saved ? candidates[0] : undefined);
+  const t = (r && candidates.some(c => c.id === r.id) ? r : undefined) || (catalog?.saved ? candidates[0] : undefined);
   return t ? drawingAttrsForType(instanceTable, attrs, t.id, catalog) : attrs;
 }
