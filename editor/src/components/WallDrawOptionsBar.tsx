@@ -75,6 +75,7 @@ export default function WallDrawOptionsBar({ fieldClass, unit }: { fieldClass: s
         </button>
       </div>
       <Separator orientation="vertical" className="h-4" />
+      <div className="flex items-center gap-2">
       <Label className="text-[10px] text-muted-foreground">{t('drawing.locationLine')}</Label>
       <Select value={opts.loc} onValueChange={(v) => { if (v) set(WALL_OPT.loc, v); }}>
         <SelectTrigger size="sm" className={`${fieldClass} min-w-16 gap-1`} data-wall-loc>
@@ -84,6 +85,8 @@ export default function WallDrawOptionsBar({ fieldClass, unit }: { fieldClass: s
           {LOCATIONS.map(l => <SelectItem key={l.value} value={l.value}>{t(l.key)}</SelectItem>)}
         </SelectContent>
       </Select>
+      </div>
+      <div className="flex items-center gap-2">
       <Label className="text-[10px] text-muted-foreground" title={t('drawing.offsetHint')}>{t('drawing.offset')}</Label>
       <div className="flex items-center gap-1" data-wall-offset>
         <LengthInput unit={unit}
@@ -93,6 +96,7 @@ export default function WallDrawOptionsBar({ fieldClass, unit }: { fieldClass: s
           step={0.05}
         />
         <span className="text-[9px] text-muted-foreground select-none">{shownUnitLabel(unit)}</span>
+      </div>
       </div>
     </>
   );

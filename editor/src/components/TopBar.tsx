@@ -42,7 +42,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
       {showArchToggle && (
         <button
           className={cn(
-            'flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-none px-2 text-[10px] transition-all',
+            'flex h-8 shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-1 rounded-lg border-none px-2 text-[10px] transition-all',
             showArchContext
               ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
               : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -58,7 +58,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
       {activeDiscipline === 'architecture' && (
         <button
           className={cn(
-            'flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-none px-2 text-[10px] transition-all',
+            'flex h-8 shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-1 rounded-lg border-none px-2 text-[10px] transition-all',
             state.viewOptions.showStructureInArch
               ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
               : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -72,10 +72,10 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
 
       <Separator orientation="vertical" className="mx-0.5 self-stretch phone:hidden" />
 
-      {/* Unit lengths are shown and typed in; the files keep the project's (hidden on phones for room) */}
+      {/* Unit lengths are shown and typed in; the files keep the project's (last on phones, where the bar scrolls) */}
       <Select value={unit} onValueChange={v => { if (v) setDisplayUnit(v === projectUnit ? null : v as ProjectUnit); }}>
         <SelectTrigger aria-label={`${t('topbar.unit')}: ${unit}`} title={t('topbar.unit')} data-testid="project-unit"
-          className="h-8 shrink-0 gap-1 border-none bg-transparent px-2 text-[11px] font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground phone:hidden">
+          className="h-8 shrink-0 gap-1 border-none bg-transparent px-2 text-[11px] font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground phone:order-last phone:px-1.5">
           <span>{unit}</span>
         </SelectTrigger>
         <SelectContent side="bottom" sideOffset={8} alignItemWithTrigger={false}>

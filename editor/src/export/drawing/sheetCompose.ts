@@ -19,7 +19,7 @@ import type { GridData, ProjectData } from '../../types.ts';
 import { LAYER_STYLES } from '../../types.ts';
 import type { SheetDef, ViewportDef, SheetSet } from '../../sheets/sheetTypes.ts';
 import { SHEET_PAPERS } from '../../sheets/sheetTypes.ts';
-import { SCHEDULES, scheduleRows, sortRows, totalsOf, formatCell, unitSuffix, scheduleGroups, columnDigits } from '../../schedule/schedules.ts';
+import { SCHEDULES, rowsInUnit, scheduleRows, sortRows, totalsOf, formatCell, unitSuffix, scheduleGroups, columnDigits } from '../../schedule/schedules.ts';
 import { getProjectUnits } from '../../utils/units.ts';
 import { sectionFrame } from '../../views/viewGeometry.ts';
 import { collectPlan, renderPlan, approxTextWidth, itemsBounds, isoDate, paperMm, type PlanSource } from './plan.ts';
@@ -348,7 +348,7 @@ function scheduleTable(vp: ViewportDef, ctx: ComposeContext, k: number): Paper {
     const s = LAYER_STYLES[table];
     return s ? drawingLabel(lang, `display.${s.displayName}`) : table;
   };
-  let rows = sortRows(scheduleRows(cat, project, unit, displayName, ctx.live?.levelId, ctx.live ? new Map(ctx.live.elements.map(e => [e.id, e])) : undefined, lang),
+  let rows = sortRows(rowsInUnit(scheduleRows(cat, project, unit, displayName, ctx.live?.levelId, ctx.live ? new Map(ctx.live.elements.map(e => [e.id, e])) : undefined, lang), cat, unit, unit),
     { key: cat.columns.some(c => c.key === 'number') ? 'number' : cat.columns[0].key, dir: 1 });
   // Printed door / window schedules list types (one row per mark and size, with a count);
   // other schedules list every element. Host ids mean nothing on paper.

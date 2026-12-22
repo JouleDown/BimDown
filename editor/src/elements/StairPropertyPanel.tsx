@@ -262,15 +262,19 @@ export function StairDrawHint() {
   const project = getProjectUnits(state);
   return (
     <div className="contents" data-testid="stair-draw-calc">
+      <div className="flex items-center gap-1.5">
       <Label className="text-[10px] text-muted-foreground" title={t('stair.calc.riserTip')}>{t('stair.calc.riserLabel')}</Label>
       <LengthInput unit={project} className={cn(BAR_INPUT, !c.riserOk && 'border-amber-500')} value={fmtLen(c.riser)} testId="stair-draw-riser"
         title={c.riserOk ? undefined : t('stair.calc.riserWarn', { value: mm(c.riser), min: mm(L.riserMin), max: mm(L.riserMax) })}
         onCommit={v => set({ step_count: String(Math.max(1, Math.round(c.rise / (parseFloat(v) / c.upm)))) })} />
+      </div>
+      <div className="flex items-center gap-1.5">
       <Label className="text-[10px] text-muted-foreground" title={t('stair.calc.goingTip')}>{t('stair.calc.going')}</Label>
       <LengthInput unit={project} className={cn(BAR_INPUT, !c.goingOk && 'border-amber-500')} value={da[STAIR_GOING_KEY] ?? ''} allowEmpty
         placeholder={c.going !== null && !(parseFloat(da[STAIR_GOING_KEY] ?? '') > 0) ? fmtLen(c.going) : t('stair.calc.auto')}
         testId="stair-draw-going" title={t('stair.calc.goingTip')}
         onCommit={v => set({ [STAIR_GOING_KEY]: v })} />
+      </div>
       <span className={cn('text-[10px] tabular-nums', ok ? 'text-muted-foreground' : warn)} data-testid="stair-draw-hint" data-ok={ok ? 'true' : 'false'}
         title={[
           !c.riserOk && t('stair.calc.riserWarn', { value: mm(c.riser), min: mm(L.riserMin), max: mm(L.riserMax) }),
@@ -283,6 +287,7 @@ export function StairDrawHint() {
         <button type="button" className="h-[22px] rounded-md border border-amber-500/50 px-1.5 text-[10px] text-amber-700 hover:bg-amber-500/10 dark:text-amber-400"
           onClick={fix} title={t('stair.calc.fixTip')} data-testid="stair-draw-fix">{t('stair.calc.fix')}</button>
       )}
+      <div className="flex items-center gap-1.5">
       <Label className="ml-1 text-[10px] text-muted-foreground" title={t('stair.multistoryTip')}>{t('stair.repeatTo')}</Label>
       <Select value={multistory || NONE} onValueChange={v => set({ multistory_top_level_id: v === NONE || !v ? '' : v })}>
         <SelectTrigger size="sm" className="h-[22px] min-w-20 rounded-md border-input bg-transparent px-1.5 text-[11px]" data-testid="stair-draw-multistory">
@@ -293,6 +298,7 @@ export function StairDrawHint() {
           {above.map(l => <SelectItem key={l.id} value={l.id}>{levelLabel(t, l)}</SelectItem>)}
         </SelectContent>
       </Select>
+      </div>
     </div>
   );
 }

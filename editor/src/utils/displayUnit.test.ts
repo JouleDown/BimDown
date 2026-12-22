@@ -3,7 +3,7 @@ import { fromShown, setDisplayUnit, shownStep, toShown } from './displayUnit.ts'
 import { formatElevation, formatLength } from './units.ts';
 import { parseTypedLength } from '../tools/typedInput.ts';
 import { parseShownDimension, showArea, showDimension } from '../annotation/geometry.ts';
-import { cellInUnit, formatCell } from '../schedule/schedules.ts';
+import { cellInUnit, formatCell, unitSuffix } from '../schedule/schedules.ts';
 
 afterEach(() => setDisplayUnit(null));
 
@@ -19,6 +19,10 @@ describe('display unit', () => {
     setDisplayUnit('mm');
     expect([formatLength(8, 'm'), toShown('8', 'm'), showDimension(8, 'm'), formatElevation(8, 'm')]).toEqual(['8000 mm', '8000', '8000', '8000 mm']);
     expect(formatCell(cellInUnit(8, 'length', 'm', 'mm'), 'length', 'mm')).toBe('8000');
+    // Areas and volumes stay readable: m² and m³ beside millimetres, whatever the file's unit
+    expect(formatCell(cellInUnit(7.5, 'area', 'm', 'mm'), 'area', 'mm') + unitSuffix('area', 'mm')).toBe('7.50m²');
+    expect(formatCell(cellInUnit(7_500_000, 'area', 'mm', 'mm'), 'area', 'mm')).toBe('7.50');
+    expect(unitSuffix('volume', 'in')).toBe('ft³');
     setDisplayUnit('m');
     expect([formatLength(8, 'm'), showDimension(8, 'm'), showDimension(3.625, 'm')]).toEqual(['8.000 m', '8.00', '3.625']);
     setDisplayUnit('ft');

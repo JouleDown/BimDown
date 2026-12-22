@@ -468,7 +468,7 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
   }
 
   return (
-    <div data-tour="toolbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 left-[calc(354px+(100%-366px)/2)] z-30 flex max-w-[calc(100%-366px)] -translate-x-1/2 items-center gap-0.5 compact:inset-x-3 compact:mx-auto compact:w-fit compact:max-w-[calc(100%-1.5rem)] compact:translate-x-0 short:static short:mx-0 short:min-w-0 short:max-w-none short:shrink glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
+    <div data-tour="toolbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 left-[calc(366px+(100%-378px)/2)] z-30 flex max-w-[calc(100%-378px)] -translate-x-1/2 items-center gap-0.5 compact:inset-x-3 compact:mx-auto compact:w-fit compact:max-w-[calc(100%-1.5rem)] compact:translate-x-0 short:static short:mx-0 short:min-w-0 short:max-w-none short:shrink glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
       {/* General tools (always in view, like undo / redo; the rest scrolls when it doesn't fit) */}
       <div className="flex shrink-0 items-center gap-0.5">
         {tools.map(tool => (

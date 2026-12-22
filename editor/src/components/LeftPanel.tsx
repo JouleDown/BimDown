@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTouchText } from '../hooks/useTouchText.ts';
 import type { Level, CsvRow, SystemDef } from '../types.ts';
@@ -52,6 +52,12 @@ function LevelContextMenu({
     window.addEventListener('mousedown', handle);
     return () => window.removeEventListener('mousedown', handle);
   }, [onClose]);
+
+  // Measured: it stays inside a phone's width
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    el.style.left = `${Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8))}px`;
+  });
 
   return (
     <div
@@ -135,14 +141,14 @@ function LevelRow({ level, current, readonly, elevation, onMenu }: {
         title={`${name} (${elevation})`}
       >
         <span className="flex-1 truncate">{name}</span>
-        <span className={cn('ml-2 text-[9px] tabular-nums', !readonly && 'group-hover:invisible group-focus-within:invisible pointer-coarse:visible! pointer-coarse:mr-9',
+        <span className={cn('ml-2 text-[9px] tabular-nums', !readonly && 'group-hover:invisible group-focus-within:invisible pointer-coarse:visible! pointer-coarse:mr-10',
           current ? 'text-[var(--color-accent)] opacity-60' : 'text-muted-foreground')}>
           {elevation}
         </span>
       </button>
       {!readonly && (
         <button
-          className="absolute inset-y-0 right-1 my-auto flex size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground opacity-0 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+          className="absolute inset-y-0 right-1 my-auto flex size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground opacity-0 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:right-0 pointer-coarse:opacity-100"
           onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.right + 6, r.top); }}
           title={t('levels.more')} aria-label={`${name}: ${t('levels.more')}`} aria-haspopup="menu" data-testid="level-menu"
         >
