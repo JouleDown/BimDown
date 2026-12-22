@@ -89,9 +89,9 @@ function CalibrateForm({ measured }: { measured: number }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={() => store.cancelCalibration()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 pb-[var(--keyboard,0px)]" onClick={() => store.cancelCalibration()}>
       <form
-        className="w-80 rounded-lg border border-border bg-card p-4 shadow-xl"
+        className="max-h-full w-80 overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-xl"
         onClick={e => e.stopPropagation()}
         onKeyDown={e => { if (e.key === 'Escape') store.cancelCalibration(); }}
         onSubmit={e => { e.preventDefault(); submit(); }}
