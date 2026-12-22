@@ -37,6 +37,7 @@ export default function UnderlayToolOverlay({ scale }: { scale: number }) {
   const { mode, cursor, calibration } = snap;
   const picks: Point[] = [];
   const lines: [Point, Point][] = [];
+  let turned: { at: Point; deg: number } | null = null;
   if (mode?.kind === 'calibrate') {
     picks.push(...mode.points);
     if (mode.points[0] && cursor) lines.push([mode.points[0], cursor]);
@@ -46,7 +47,14 @@ export default function UnderlayToolOverlay({ scale }: { scale: number }) {
   } else if (mode?.kind === 'rotate' && mode.center) {
     picks.push(mode.center);
     if (mode.ref) { picks.push(mode.ref); lines.push([mode.center, mode.ref]); }
-    if (cursor) lines.push([mode.center, cursor]);
+    if (cursor && mode.ref && snap.turn !== undefined) {
+      // The arm stands where the turn puts it, not under the pointer
+      const a = Math.atan2(mode.ref.y - mode.center.y, mode.ref.x - mode.center.x) + snap.turn * Math.PI / 180;
+      const l = Math.hypot(cursor.x - mode.center.x, cursor.y - mode.center.y);
+      const end = { x: mode.center.x + Math.cos(a) * l, y: mode.center.y + Math.sin(a) * l };
+      lines.push([mode.center, end]);
+      turned = { at: end, deg: snap.turn };
+    } else if (cursor) lines.push([mode.center, cursor]);
   }
   if (calibration) {
     picks.push(calibration.p1, calibration.p2);
@@ -68,6 +76,11 @@ export default function UnderlayToolOverlay({ scale }: { scale: number }) {
           <circle cx={p.x} cy={p.y} r={r * 0.35} fill={ACCENT} />
         </g>
       ))}
+      {turned && (
+        <text x={turned.at.x + 0.6 / scale} y={-turned.at.y - 0.6 / scale} transform="scale(1,-1)" fill={ACCENT} fontSize={1 / scale} fontFamily="monospace" data-testid="underlay-turn">
+          {Math.round(turned.deg * 10) / 10}°
+        </text>
+      )}
       {mode?.kind === 'move' && mode.base && cursor && snap.typed && (
         <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={snap.typed} scale={scale} unit={getProjectUnits(state)} labels={['L', '∠']} /></g>
       )}

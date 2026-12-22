@@ -3,18 +3,13 @@ import type { Point } from '../model/elements.ts';
 import { snapPoint, type SnapResult, type SnapType } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { getActiveUnderlayStore } from '../underlay/UnderlayContext.tsx';
-import type { UnderlayMode } from '../underlay/store.ts';
+import { steppedTurn } from '../underlay/transform.ts';
+import { drawSnap } from './drawSnap.ts';
+import { typedFrom } from './typedPoint.ts';
 import { typedKey, resolveTypedPoint } from './typedInput.ts';
 
-/** Previous pick of the running interaction: anchors angle / length snaps. */
-function anchorOf(mode: UnderlayMode): Point | undefined {
-  if (mode.kind === 'calibrate') return undefined;
-  if (mode.kind === 'move') return mode.base ?? undefined;
-  return mode.center ?? undefined;
-}
-
-/** Calibration measures the drawing as drawn: only object snaps (model, DXF). */
-const CALIBRATE_OFF: SnapType[] = ['grid', 'gridline', 'length', 'angle'];
+/** Calibration and rotation pick points of the drawing as drawn: only object snaps (model, DXF). */
+const AS_DRAWN: SnapType[] = ['grid', 'gridline', 'length', 'angle'];
 
 /** The move's base point is a point of the underlay: only its own DXF
  *  geometry snaps (a raster has none, so it is picked exactly). */
@@ -23,24 +18,30 @@ const ALL_BUT_UNDERLAY: SnapType[] = ['endpoint', 'center', 'gridline', 'edge', 
 /** Pointer position last seen, in plan coordinates (typed moves follow it). */
 let lastCursor: Point | null = null;
 
-function snapped(ctx: ToolContext, e: React.PointerEvent): SnapResult | null {
+/** What the pointer picks; for a rotation's last pick, the turn it makes. */
+interface Pick { snap: SnapResult; turn?: number }
+
+function pickAt(ctx: ToolContext, e: React.PointerEvent): Pick | null {
   const store = getActiveUnderlayStore();
   const mode = store?.getSnapshot().mode;
   const raw = ctx.screenToSvg(e.clientX, e.clientY);
   if (!store || !mode || !raw) return null;
   const s = ctx.getState();
-  // Rotation snaps to 15° steps; Alt/Option picks freely.
-  if (e.altKey) return { point: raw, snapX: null, snapY: null, guides: [] };
-  let disabled = s.disabledSnapTypes;
-  if (mode.kind === 'calibrate') disabled = new Set([...disabled, ...CALIBRATE_OFF]);
-  if (store.pickingMoveBase) {
-    if (store.assetKind(mode.id) !== 'dxf') return { point: raw, snapX: null, snapY: null, guides: [] };
-    disabled = new Set([...disabled, ...ALL_BUT_UNDERLAY]);
+  const bare: SnapResult = { point: raw, snapX: null, snapY: null, guides: [] };
+  const objects = (off: readonly SnapType[]) =>
+    snapPoint(raw, ctx.screenToSvg, s.document?.elements, undefined, undefined, undefined, s.grids, undefined, undefined, getProjectUnits(s), new Set([...s.disabledSnapTypes, ...off]));
+  if (mode.kind === 'rotate' && mode.center && mode.ref) {
+    // Steps of 15°; with Alt the angle is free, and can point at something in the model
+    const snap = e.altKey ? objects(['grid', 'gridline', 'length', 'angle']) : bare;
+    return { snap, turn: steppedTurn(mode.center, mode.ref, snap.point, { free: e.altKey, shift: e.shiftKey }) };
   }
-  return snapPoint(
-    raw, ctx.screenToSvg, s.document?.elements, undefined, anchorOf(mode),
-    mode.kind === 'rotate' ? 15 : 45, s.grids, undefined, undefined, getProjectUnits(s), disabled,
-  );
+  if (e.altKey) return { snap: bare };
+  if (mode.kind === 'move' && mode.base) {
+    const snap = drawSnap(ctx, e, { anchor: mode.base, move: true });
+    return snap && { snap };
+  }
+  if (store.pickingMoveBase) return { snap: store.assetKind(mode.id) === 'dxf' ? objects(ALL_BUT_UNDERLAY) : bare };
+  return { snap: objects(AS_DRAWN) };
 }
 
 /**
@@ -53,18 +54,22 @@ export const underlayTool: ToolHandler = {
 
   onPointerDown(ctx, e) {
     if (e.button !== 0) return;
-    const snap = snapped(ctx, e);
-    if (!snap) return;
-    getActiveUnderlayStore()?.click(snap.point);
+    const pick = pickAt(ctx, e);
+    if (!pick) return;
+    const store = getActiveUnderlayStore();
+    const { mode, typed } = store?.getSnapshot() ?? {};
+    // A typed distance decides where the click lands
+    const to = mode?.kind === 'move' && mode.base ? typedFrom(mode.base, pick.snap.point, typed, getProjectUnits(ctx.getState())) : pick.snap.point;
+    store?.click(to, pick.turn);
     ctx.setSnap(null);
   },
 
   onPointerMove(ctx, e) {
-    const snap = snapped(ctx, e);
-    if (!snap) return;
-    lastCursor = snap.point;
-    getActiveUnderlayStore()?.pointerMove(snap.point);
-    ctx.setSnap(snap);
+    const pick = pickAt(ctx, e);
+    if (!pick) return;
+    lastCursor = pick.snap.point;
+    getActiveUnderlayStore()?.pointerMove(pick.snap.point, pick.turn);
+    ctx.setSnap(pick.snap);
   },
 
   onKeyDown(ctx, e) {

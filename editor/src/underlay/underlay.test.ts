@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseUnderlayCsv, serializeUnderlayCsv, nextUnderlayId, underlayFileName } from './csv.ts';
-import { calibrate, localToWorld, worldToLocal, rotateAbout, sweepDeg, placeInView, normalizeDeg } from './transform.ts';
+import { calibrate, localToWorld, worldToLocal, rotateAbout, steppedTurn, sweepDeg, placeInView, normalizeDeg } from './transform.ts';
 import { decodeDxf, parseDxf, plainMtext } from './dxf.ts';
 import { dxfUnitToMeters } from './dxfUnits.ts';
 import { SegmentIndex } from './snapIndex.ts';
@@ -302,5 +302,23 @@ describe('underlay store', () => {
     expect(store.getSnapshot().underlays.map(u => u.id)).toEqual(['ul-1', 'ul-2']);
     store.pruneLevels(new Set(['lv-1']));
     expect(store.getSnapshot().underlays.map(u => u.id)).toEqual(['ul-1']);
+  });
+});
+
+describe('turning an underlay by hand (44)', () => {
+  const at = (deg: number, r = 5) => ({ x: Math.cos(deg * Math.PI / 180) * r, y: Math.sin(deg * Math.PI / 180) * r });
+  const O = { x: 0, y: 0 };
+  it('turns in whole steps of 15°, whatever the reference direction', () => {
+    for (const ref of [0, 13.7, 90]) for (const [by, want] of [[17, 15], [23, 30], [-41, -45], [181, 180]]) {
+      expect(steppedTurn(O, at(ref), at(ref + by, 9))).toBeCloseTo(want, 9);
+    }
+    expect(steppedTurn(O, at(0), at(50), { shift: true })).toBe(45);
+    expect(steppedTurn(O, at(0), at(17.3), { free: true })).toBeCloseTo(17.3, 9);
+  });
+  it('a small turn straightens a crooked scan, and nothing less than that', () => {
+    expect(steppedTurn(O, at(3.2), at(0.4))).toBeCloseTo(-3.2, 9);
+    expect(steppedTurn(O, at(87), at(89))).toBeCloseTo(3, 9);
+    expect(steppedTurn(O, at(3.2), at(3.3))).toBe(0);
+    expect(steppedTurn(O, at(0), at(4))).toBe(0);
   });
 });

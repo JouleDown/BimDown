@@ -74,6 +74,25 @@ export function sweepDeg(center: Point, from: Point, to: Point): number {
   return normalizeDeg((b - a) / RAD);
 }
 
+/** Rotating by hand turns in steps of this. */
+const TURN_STEP = 15;
+
+/**
+ * The turn the pointer asks for: whole steps of 15° (`shift`: 45°) from the
+ * reference direction. Less than half a step sets the reference direction
+ * level or upright instead: that straightens a crooked scan. `free`: as pointed.
+ */
+export function steppedTurn(center: Point, ref: Point, p: Point, { free, shift }: { free?: boolean; shift?: boolean } = {}): number {
+  const sweep = sweepDeg(center, ref, p);
+  if (free) return sweep;
+  const size = shift ? 45 : TURN_STEP;
+  const steps = Math.round(sweep / size) * size;
+  if (steps !== 0 || shift) return normalizeDeg(steps);
+  const arm = Math.atan2(ref.y - center.y, ref.x - center.x) / RAD;
+  const level = normalizeDeg(Math.round(arm / 90) * 90 - arm);
+  return Math.abs(level) < TURN_STEP / 2 && Math.abs(sweep - level) <= Math.abs(sweep) ? level : 0;
+}
+
 /**
  * Placement that centers `local` bounds on `target`'s center. With no `scale`,
  * sizes the underlay to `fill` of the target box (fit both ways).

@@ -13,9 +13,10 @@ import type { TypedInput } from '../state/editorTypes.ts';
 import type { ExternalSnapTarget } from '../utils/snap.ts';
 import { IMAGE_MIME, MAX_UNDERLAY_BYTES, UNDERLAY_CSV, underlayKind, type Underlay, type UnderlayKind } from './types.ts';
 import { nextUnderlayId, parseUnderlayCsv, serializeUnderlayCsv, underlayFileName } from './csv.ts';
-import { calibrate, localToWorld, moveBy, placeInView, rotateAbout, sweepDeg, worldBounds, type Bounds, type Placement } from './transform.ts';
+import { calibrate, localToWorld, moveBy, placeInView, rotateAbout, steppedTurn, worldBounds, type Bounds, type Placement } from './transform.ts';
 import type { DxfDrawing } from './dxf.ts';
 import { dxfUnitToMeters } from './dxfUnits.ts';
+import { typedFrom } from '../tools/typedPoint.ts';
 import { SegmentIndex } from './snapIndex.ts';
 
 export type AssetState =
@@ -42,6 +43,8 @@ export interface UnderlaySnapshot {
   importing: boolean;
   /** Distance / angle typed for the running move (Revit's listening dimension). */
   typed?: TypedInput;
+  /** Degrees the running rotation has turned (once its reference direction is picked). */
+  turn?: number;
 }
 
 export type ImportError = 'unsupported' | 'too_large' | 'read_only' | 'damaged' | 'other_kind' | 'failed';
@@ -542,11 +545,11 @@ export class UnderlayStore {
     const mode: UnderlayMode = kind === 'calibrate'
       ? { kind, id, points: [] }
       : kind === 'move' ? { kind, id, base: null } : { kind, id, center: null, ref: null };
-    this.set({ mode, selectedId: id, cursor: null, calibration: null, typed: undefined });
+    this.set({ mode, selectedId: id, cursor: null, calibration: null, typed: undefined, turn: undefined });
   }
 
   cancelMode() {
-    if (this.snap.mode || this.snap.cursor) this.set({ mode: null, cursor: null, typed: undefined });
+    if (this.snap.mode || this.snap.cursor) this.set({ mode: null, cursor: null, typed: undefined, turn: undefined });
   }
 
   setTyped(typed: TypedInput | undefined) {
@@ -566,12 +569,13 @@ export class UnderlayStore {
     return a?.status === 'ready' ? a.kind : null;
   }
 
-  pointerMove(p: Point) {
-    if (this.snap.mode) this.set({ cursor: p });
+  /** `turn`: the degrees a rotation makes of it. */
+  pointerMove(p: Point, turn?: number) {
+    if (this.snap.mode) this.set({ cursor: p, turn });
   }
 
   /** A click in the active mode. Returns true when the interaction finished. */
-  click(p: Point): boolean {
+  click(p: Point, turn?: number): boolean {
     const mode = this.snap.mode;
     if (!mode) return true;
     const u = this.snap.underlays.find(x => x.id === mode.id);
@@ -597,8 +601,9 @@ export class UnderlayStore {
           this.set({ mode: { ...mode, ref: p } });
           return false;
         }
-        this.set({ mode: null, cursor: null });
-        this.place(u.id, rotateAbout(u, mode.center, sweepDeg(mode.center, mode.ref, p)));
+        const deg = turn ?? steppedTurn(mode.center, mode.ref, p);
+        this.set({ mode: null, cursor: null, turn: undefined });
+        if (deg !== 0) this.place(u.id, rotateAbout(u, mode.center, deg));
         return true;
       }
     }
@@ -635,9 +640,12 @@ export class UnderlayStore {
   displayed(u: Underlay): Underlay {
     const { mode, cursor } = this.snap;
     if (!mode || mode.id !== u.id || !cursor) return u;
-    if (mode.kind === 'move' && mode.base) return { ...u, ...moveBy(u, cursor.x - mode.base.x, cursor.y - mode.base.y) };
+    if (mode.kind === 'move' && mode.base) {
+      const to = typedFrom(mode.base, cursor, this.snap.typed, this.unit);
+      return { ...u, ...moveBy(u, to.x - mode.base.x, to.y - mode.base.y) };
+    }
     if (mode.kind === 'rotate' && mode.center && mode.ref) {
-      return { ...u, ...rotateAbout(u, mode.center, sweepDeg(mode.center, mode.ref, cursor)) };
+      return { ...u, ...rotateAbout(u, mode.center, this.snap.turn ?? 0) };
     }
     return u;
   }
