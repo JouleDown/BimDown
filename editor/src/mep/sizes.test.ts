@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { formatMepSize, parseSizeText, sizeFromDisplay, sizeOptions, sizeSeries, sizeToDisplay, upToSeries, ROUND_DUCT_MM } from './sizes.ts';
+import { formatMepSize, readSize, sizeFromDisplay, sizeOptions, sizeSeries, sizeToDisplay, upToSeries, ROUND_DUCT_MM } from './sizes.ts';
 import { sizeFieldText } from './MepSizeInput.tsx';
 import { mepTypeName } from './mepTypes.ts';
 import { sizeDuct, sizePipe } from './calc.ts';
+import type { ProjectUnit } from '../types.ts';
 import type { CanonicalElement } from '../model/elements.ts';
 
 describe('MEP sizes', () => {
@@ -23,14 +24,28 @@ describe('MEP sizes', () => {
   });
 
   it('parse typed sizes back to project units', () => {
-    expect(sizeFromDisplay(parseSizeText('DN65', 'm')!, 'm')).toBe(0.065);
-    expect(sizeFromDisplay(parseSizeText('400', 'm')!, 'm')).toBe(0.4);
-    expect(sizeFromDisplay(parseSizeText('Ø250', 'mm')!, 'mm')).toBe(250);
-    expect(parseSizeText('1-1/2"', 'in')).toBe(1.5);
-    expect(parseSizeText('abc', 'm')).toBeNull();
-    // Units after the number, a decimal comma, metres typed out of habit; nothing absurd
-    expect(['200mm', '20cm', '0.2m', '0.2', '1,5m', '6"'].map(s => parseSizeText(s, 'm'))).toEqual([200, 200, 200, 200, 1500, 152]);
-    expect(['40000', '0', '-5', '1.2.3'].map(s => parseSizeText(s, 'm'))).toEqual([null, null, null, null]);
+    const stored = (raw: string, unit: ProjectUnit, table?: string) => { const r = readSize(raw, unit, table); return 'error' in r ? r.error : sizeFromDisplay(r.value, unit); };
+    expect([stored('DN65', 'm'), stored('400', 'm'), stored('Ø250', 'mm'), stored('1-1/2"', 'in'), stored('abc', 'm')]).toEqual([0.065, 0.4, 250, 1.5, 'input.notSize']);
+    // Units after the number, a decimal comma
+    expect(['200mm', '20cm', '0.2m', '1,5m', '6"', '3/4"'].map(s => stored(s, 'mm'))).toEqual([200, 200, 200, 1500, 152, 19]);
+    expect(['40000', '0', '-5', '1.2.3', '2'].map(s => stored(s, 'm'))).toEqual(['input.tooLarge', 'input.tooSmall', 'input.tooSmall', 'input.notSize', 'input.tooSmall']);
+  });
+
+  it('a small number typed with a decimal point is metres where a run can be that big', () => {
+    const read = (raw: string, table: string) => { const r = readSize(raw, 'm', table); return 'error' in r ? r.error : [r.value, r.note?.value]; };
+    expect([read('0.2', 'duct'), read('1.0', 'duct'), read('1,5', 'duct'), read('1.5', 'pipe')]).toEqual([[200, '200 mm'], [1000, '1000 mm'], [1500, '1500 mm'], [1500, '1500 mm']]);
+    // 9.5 mm tube, and no 4 m pipe or 1.5 m conduit
+    expect([read('9.5', 'pipe'), read('4.0', 'pipe'), read('1.5', 'conduit'), read('4.0', 'duct')]).toEqual([[9.5, undefined], [4, undefined], 'input.tooSmall', 'input.tooSmall']);
+  });
+
+  it('DN, de and mm are millimetres in a feet and inch project', () => {
+    const feet = (raw: string) => { const r = readSize(raw, 'ft', 'pipe'); return 'error' in r ? r.error : sizeFromDisplay(r.value, 'ft'); };
+    const picked = sizeOptions('pipe', 'size_x', 'round', '', 'ft').find(o => o.label === '2-1/2"')!.value;
+    expect(feet('DN65')).toBeCloseTo(picked, 4);
+    expect(feet('65mm')).toBeCloseTo(picked, 4);
+    expect(feet('de110')).toBeCloseTo(0.11 / 0.3048, 4);
+    expect(sizeFieldText('pipe', 'size_x', {}, String(feet('DN65')), 'ft')).toBe('2-1/2"');
+    expect([feet('6'), feet('2-1/2'), feet('DN65"')]).toEqual([0.5, 0.20833, 'input.notSize']);
   });
 
   it('offer the standard series by table, shape and material', () => {

@@ -453,7 +453,7 @@
   "input.tooLarge": "不能大于 {{max}}",
   "input.tooLongForWall": "所在的墙只有 {{max}} 长",
   "input.tooHighForWall": "到墙顶只有 {{max}} 高",
-  "input.notSize": "请输入 5 m 以内的尺寸，例如 200、DN65 或 20cm",
+  "input.notSize": "请输入尺寸，例如 200、DN65、20cm 或 2-1/2\"",
   "input.readAs": "已读作 {{typed}}，即 {{value}}",
 
   "draw.tooltip": "绘制{{name}}",
