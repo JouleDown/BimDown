@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeCornerAdjustments, type WallSegment } from './miter.ts';
 
 describe('T-junction corner adjustments', () => {
-  it('ends the T-wall inside the main wall, short of its far face', () => {
+  it('ends the T-wall on the centreline of the main wall, away from both its faces', () => {
     const walls: WallSegment[] = [
       // exterior wall along y = 0, 0.3 thick (faces at y = ±0.15)
       { id: 'w-1', x1: 0, y1: 0, x2: 10, y2: 0, halfWidth: 0.15, fill: '#000' },
@@ -12,10 +12,7 @@ describe('T-junction corner adjustments', () => {
     const adj = computeCornerAdjustments(walls).adjustments.get('w-2:start');
     expect(adj).toBeDefined();
     for (const p of [adj!.left, adj!.right]) {
-      // past the centre line (fills the joint) but not coplanar with the outer face
-      expect(p.y).toBeLessThan(0);
-      expect(p.y).toBeGreaterThan(-0.15);
-      expect(p.y).toBeCloseTo(-0.15, 2);
+      expect(p.y).toBeCloseTo(0, 9);
     }
   });
 });
@@ -44,7 +41,7 @@ describe('walls meeting at a grazing angle', () => {
       { id: 'w-2', x1: 5, y1: 0, x2: 11, y2: 0.003, halfWidth: 0.05, fill: '#000' },
     ];
     const r = computeCornerAdjustments(walls);
-    for (const adj of [...r.adjustments.values(), ...r.planAdjustments.values()]) {
+    for (const adj of r.adjustments.values()) {
       for (const p of [adj.left, adj.right]) expect(Math.hypot(p.x - 5, p.y)).toBeLessThan(2);
     }
   });

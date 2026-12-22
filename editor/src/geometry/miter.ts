@@ -80,12 +80,9 @@ export interface TJunction {
   tWhich: 'start' | 'end';
   /** The main wall being hit */
   mainWallId: string;
-  /** The two points where the T-wall sides meet the main wall outline */
+  /** Where the T-wall sides meet the main wall's centreline. */
   left: Pt;
   right: Pt;
-  /** Where the T-wall sides meet the main wall centreline (plan drawing). */
-  centreLeft: Pt;
-  centreRight: Pt;
 }
 
 function buildJunctions(walls: WallSegment[]): JunctionMap {
@@ -108,7 +105,7 @@ function buildJunctions(walls: WallSegment[]): JunctionMap {
 
 /**
  * Detect T-junctions: a wall endpoint landing on another wall's centerline (not at its endpoints).
- * Returns adjustments for the T-wall's endpoint so its sides extend to the main wall's outline.
+ * Returns adjustments for the T-wall's endpoint: its sides end on that centreline.
  */
 function detectTJunctions(walls: WallSegment[]): TJunction[] {
   const result: TJunction[] = [];
@@ -199,28 +196,22 @@ function detectTJunctions(walls: WallSegment[]): TJunction[] {
           return best;
         };
 
-        let left = pick([intL1, intL2], tLeft);
-        let right = pick([intR1, intR2], tRight);
+        const left = pick([intL1, intL2], tLeft);
+        const right = pick([intR1, intR2], tRight);
         if (!left || !right) continue;
         // A wall meeting another at a grazing angle (nearly along it) is no
         // tee: its sides would only meet the main wall's faces far away.
         const reach = MITER_LIMIT * (mainHw + tHw);
         if (Math.hypot(left.x - tLeft.x, left.y - tLeft.y) > reach || Math.hypot(right.x - tRight.x, right.y - tRight.y) > reach) continue;
 
-        // Stop a hair short of the main wall's far face. Ending exactly on it
-        // makes the T-wall's end face coplanar with that (usually exterior)
-        // face, which z-fights in 3D as light stripes down the facade. The
-        // end edge stays inside the main wall, so 2D outline clipping is unchanged.
-        const inset = mainHw * 0.02;
-        left = { x: left.x - backDir.x * inset, y: left.y - backDir.y * inset };
-        right = { x: right.x - backDir.x * inset, y: right.y - backDir.y * inset };
-
-        // Plan drawing stops the T-wall on the main centreline instead: its
-        // fill then never paints over the main wall's far-face outline.
+        // The T-wall ends on the main wall's centreline, inside it: in plan its
+        // fill never paints over the far-face outline, and in 3D its end face is
+        // nowhere near a visible one (a hair behind the facade it showed through
+        // as a vertical slit, the depth buffer being coarser than that far away).
         const centreLeft = rayIntersect(tLeft, backDir, A, mainDir) ?? tLeft;
         const centreRight = rayIntersect(tRight, backDir, A, mainDir) ?? tRight;
 
-        result.push({ tWallId: seg.id, tWhich: which, mainWallId: other.id, left, right, centreLeft, centreRight });
+        result.push({ tWallId: seg.id, tWhich: which, mainWallId: other.id, left: centreLeft, right: centreRight });
         break;
       }
     }
@@ -295,9 +286,6 @@ function teeAtJunction(P: Pt, walls: JunctionWall[]): { stem: JunctionWall; stem
  */
 export interface MiterResult {
   adjustments: Map<string, CornerAdjustment>;
-  /** Same as `adjustments`, except T-walls end on the main wall's centreline
-   *  (2D plan polygons; 3D keeps `adjustments`). */
-  planAdjustments: Map<string, CornerAdjustment>;
   /** Fill polygons at junctions (to cover gaps between wall fills) */
   junctionFills: { points: Pt[]; fill: string }[];
   /** Walls ending on the middle of another (fine-detail layer joins). */
@@ -305,10 +293,10 @@ export interface MiterResult {
 }
 
 export function computeCornerAdjustments(walls: WallSegment[]): MiterResult {
-  const empty: MiterResult = { adjustments: new Map(), planAdjustments: new Map(), junctionFills: [], tJunctions: [] };
+  const empty: MiterResult = { adjustments: new Map(), junctionFills: [], tJunctions: [] };
   if (walls.length < 2) return empty;
   const junctions = buildJunctions(walls);
-  const result: MiterResult = { adjustments: new Map(), planAdjustments: new Map(), junctionFills: [], tJunctions: [] };
+  const result: MiterResult = { adjustments: new Map(), junctionFills: [], tJunctions: [] };
 
   for (const junc of junctions.values()) {
     if (junc.walls.length < 2) continue;
@@ -362,14 +350,12 @@ export function computeCornerAdjustments(walls: WallSegment[]): MiterResult {
     }
   }
 
-  // T-junction handling: extend T-wall sides to meet main wall outline
+  // T-junction handling: T-walls end on the main wall's centreline
   const tJunctions = detectTJunctions(walls);
   result.tJunctions = tJunctions;
-  result.planAdjustments = new Map(result.adjustments);
   for (const tj of tJunctions) {
     const key = `${tj.tWallId}:${tj.tWhich}`;
     result.adjustments.set(key, { left: tj.left, right: tj.right });
-    result.planAdjustments.set(key, { left: tj.centreLeft, right: tj.centreRight });
   }
 
   return result;

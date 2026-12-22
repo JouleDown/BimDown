@@ -9,6 +9,10 @@
  * CSG subtraction (a box through the wall) would cut them. Roughly 100× faster
  * than CSG, which matters at thousands of doors.
  *
+ * The pieces share one skin: no faces between them, and where a tall piece
+ * meets a short one it gets a vertex at the short one's corners. Faces inside
+ * and T-junctions show as thin vertical slits beside the openings.
+ *
  * Returns null for cases the CSG path handles instead (arc walls, round /
  * arched or overlapping openings, unusual footprints).
  */
@@ -32,6 +36,9 @@ export interface WallSolidInput {
    *  (absolute elevation). Replaces the flat top at `height`. */
   topPieces?: TopPiece[];
 }
+
+/** A solid stretch of height, relative to the wall base; `y1` may be a sloped (absolute) top. */
+interface Range { y0: number; y1: number | TopPlane }
 
 const EPS = 1e-9;
 
@@ -67,19 +74,34 @@ export function buildStraightWallSolid(w: WallSolidInput): BufferGeometry | null
     let tMin = Infinity, tMax = -Infinity;
     for (const p of pc.poly) { const t = tOf(p); tMin = Math.min(tMin, t); tMax = Math.max(tMax, t); }
     const topAt = (span: Point[]) => typeof pc.top === 'number' ? pc.top : maxRel(span, pc.top, w.baseY);
+    // The wall along its axis: spans, each with its solid height ranges
+    const spans: { lo: number; hi: number; poly: Point[]; solid: Range[] }[] = [];
+    const add = (lo: number, hi: number, solid: (span: Point[]) => Range[]) => {
+      if (hi - lo <= EPS) return;
+      const poly = clipToSpan(pc.poly, tOf, lo, hi);
+      if (poly.length >= 3) spans.push({ lo, hi, poly, solid: solid(poly) });
+    };
     let cursor = tMin;
     for (const c of cuts) {
-      if (c.lo > cursor) out.prism(clipToSpan(pc.poly, tOf, cursor, Math.min(c.lo, tMax)), 0, pc.top);
-      const lo = Math.max(c.lo, tMin), hi = Math.min(c.hi, tMax);
-      if (hi > lo) {
-        const span = clipToSpan(pc.poly, tOf, lo, hi);
+      add(cursor, Math.min(c.lo, tMax), () => [{ y0: 0, y1: pc.top }]);
+      add(Math.max(c.lo, tMin), Math.min(c.hi, tMax), span => {
         const top = topAt(span);
-        if (c.y0 > 0) out.prism(span, 0, Math.min(c.y0, top));
-        if (c.y1 < top) out.prism(span, Math.max(c.y1, 0), pc.top);
-      }
+        return [
+          ...(c.y0 > 0 ? [{ y0: 0, y1: Math.min(c.y0, top) }] : []),
+          ...(c.y1 < top ? [{ y0: Math.max(c.y1, 0), y1: pc.top }] : []),
+        ];
+      });
       cursor = Math.max(cursor, c.hi);
     }
-    if (cursor < tMax) out.prism(clipToSpan(pc.poly, tOf, cursor, tMax), 0, pc.top);
+    add(cursor, tMax, () => [{ y0: 0, y1: pc.top }]);
+    spans.forEach((s, i) => {
+      const prev = spans[i - 1]?.hi === s.lo ? spans[i - 1].solid : null, next = spans[i + 1]?.lo === s.hi ? spans[i + 1].solid : null;
+      const at = (p: Point): Range[] | null => {
+        const t = tOf(p);
+        return prev && Math.abs(t - s.lo) < 1e-7 ? prev : next && Math.abs(t - s.hi) < 1e-7 ? next : null;
+      };
+      for (const r of s.solid) out.prism(s.poly, r.y0, r.y1, at);
+    });
   }
   return out.geometry();
 }
@@ -123,8 +145,12 @@ class PrismWriter {
   private baseY: number;
   constructor(baseY: number) { this.baseY = baseY; }
 
-  /** Prism from y0 up to y1 (relative to baseY), or up to a sloped top plane (absolute). */
-  prism(poly: Point[], y0: number, y1: number | TopPlane): void {
+  /**
+   * Prism from y0 up to y1 (relative to baseY), or up to a sloped top plane
+   * (absolute). `beside(p)`: what stands on the other side of the cut `p` lies
+   * on, if any; a side on a cut is only drawn where that is open.
+   */
+  prism(poly: Point[], y0: number, y1: number | TopPlane, beside?: (p: Point) => Range[] | null): void {
     if (poly.length < 3) return;
     const flat = typeof y1 === 'number' ? y1 : null;
     const plane = typeof y1 === 'number' ? null : y1;
@@ -160,9 +186,49 @@ class PrismWriter {
       if (el < 1e-9) continue;
       // Outward normal of a CCW edge is (ey, -ex) in model XY → (ey, 0, ex) in world.
       const nx = ey / el, nz = ex / el;
-      const ta = top(a), tb = top(b);
-      this.tri(a.x, yb, -a.y, b.x, yb, -b.y, b.x, tb, -b.y, nx, 0, nz);
-      this.tri(a.x, yb, -a.y, b.x, tb, -b.y, a.x, ta, -a.y, nx, 0, nz);
+      const ra = beside?.(a) ?? null, rb = beside?.(b) ?? null;
+      if (ra && ra === rb) {
+        for (const [lo, hi] of this.open(a, b, yb, top, ra)) this.side(a, b, [lo(a), hi(a)], [lo(b), hi(b)], nx, nz);
+        continue;
+      }
+      this.side(a, b, this.stops(a, yb, top(a), ra), this.stops(b, yb, top(b), rb), nx, nz);
+    }
+  }
+
+  /** Elevations of the vertices on the upright at `p`: its ends, and the corners of what stands beside it. */
+  private stops(p: Point, lo: number, hi: number, beside: Range[] | null): number[] {
+    const ys = (beside ?? []).flatMap(r => [this.baseY + r.y0, this.topOf(p, r.y1)]).filter(y => y > lo + 1e-7 && y < hi - 1e-7);
+    return [lo, ...ys.sort((a, b) => a - b), hi];
+  }
+
+  private topOf(p: Point, y1: number | TopPlane): number {
+    return typeof y1 === 'number' ? this.baseY + y1 : y1.a * p.x + y1.b * p.y + y1.c;
+  }
+
+  /** The parts of the side a–b (from yb up to top) that nothing in `beside` covers. */
+  private open(a: Point, b: Point, yb: number, top: (p: Point) => number, beside: Range[]): [(p: Point) => number, (p: Point) => number][] {
+    const out: [(p: Point) => number, (p: Point) => number][] = [];
+    let lo: (p: Point) => number = () => yb;
+    const push = (l: (p: Point) => number, h: (p: Point) => number) => {
+      if (h(a) - l(a) > 1e-7 || h(b) - l(b) > 1e-7) out.push([l, p => Math.max(l(p), h(p))]);
+    };
+    for (const r of [...beside].sort((p, q) => p.y0 - q.y0)) {
+      const r0 = this.baseY + r.y0;
+      push(lo, p => Math.min(r0, top(p)));
+      const under = lo;
+      lo = p => Math.max(under(p), Math.min(this.topOf(p, r.y1), top(p)));
+    }
+    push(lo, top);
+    return out;
+  }
+
+  /** A side between two uprights with their own vertices (no T-junctions along them). */
+  private side(a: Point, b: Point, ya: number[], yb: number[], nx: number, nz: number): void {
+    let i = 0, j = 0;
+    while (i < ya.length - 1 || j < yb.length - 1) {
+      const upA = j === yb.length - 1 || (i < ya.length - 1 && ya[i + 1] <= yb[j + 1]);
+      if (upA) { this.tri(a.x, ya[i], -a.y, b.x, yb[j], -b.y, a.x, ya[i + 1], -a.y, nx, 0, nz); i++; }
+      else { this.tri(a.x, ya[i], -a.y, b.x, yb[j], -b.y, b.x, yb[j + 1], -b.y, nx, 0, nz); j++; }
     }
   }
 

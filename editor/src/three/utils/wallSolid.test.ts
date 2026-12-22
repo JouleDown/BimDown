@@ -20,6 +20,50 @@ function volume(geo: BufferGeometry): number {
   return v;
 }
 
+/** Triangles as vertex keys. */
+function triangles(geo: BufferGeometry): string[][] {
+  const p = geo.attributes.position;
+  const key = (i: number) => [p.getX(i), p.getY(i), p.getZ(i)].map(v => (Math.round(v * 1e4) / 1e4 + 0).toFixed(4)).join(',');
+  return Array.from({ length: p.count / 3 }, (_, t) => [key(t * 3), key(t * 3 + 1), key(t * 3 + 2)]);
+}
+
+/** Triangle sides without a partner running the other way: a gap or a T-junction. */
+function openEdges(geo: BufferGeometry): string[] {
+  const n = new Map<string, number>();
+  for (const t of triangles(geo)) for (let i = 0; i < 3; i++) {
+    const a = t[i], b = t[(i + 1) % 3];
+    const [k, d] = a < b ? [`${a} ${b}`, 1] : [`${b} ${a}`, -1];
+    n.set(k, (n.get(k) ?? 0) + d);
+  }
+  return [...n].filter(([, d]) => d !== 0).map(([k]) => k);
+}
+
+/** Vertices lying inside another triangle's side: that side can leave hairline cracks. */
+function tJunctions(geo: BufferGeometry): number {
+  const tris = triangles(geo).map(t => t.map(k => new Vector3(...k.split(',').map(Number) as [number, number, number])));
+  const pts = [...new Map(tris.flat().map(v => [v.toArray().join(), v])).values()];
+  let count = 0;
+  for (const t of tris) for (let i = 0; i < 3; i++) {
+    const a = t[i], ab = t[(i + 1) % 3].clone().sub(a), len = ab.length();
+    for (const p of pts) {
+      const ap = p.clone().sub(a), along = ap.dot(ab) / len;
+      if (along > 1e-3 && along < len - 1e-3 && ap.cross(ab).length() / len < 2e-4) count++;
+    }
+  }
+  return count;
+}
+
+function area(geo: BufferGeometry): number {
+  const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position;
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  let s = 0;
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+    s += b.sub(a).cross(c.sub(a)).length() / 2;
+  }
+  return s;
+}
+
 function opening(position: number, width: number, height: number, sillHeight = 0, shape: WallOpening['shape'] = 'rect'): WallOpening {
   return { hostedId: 'd-1', hostedTable: 'door', position, width, height, sillHeight, shape };
 }
@@ -65,6 +109,20 @@ describe('direct wall solid', () => {
       const face = b.sub(a).cross(c.sub(a)).normalize();
       expect(face.dot(m.fromBufferAttribute(n, i))).toBeGreaterThan(0.999);
     }
+  });
+
+  it.each(cases)('%s: one closed skin, no faces inside and no T-junctions (slits beside the openings)', (_name, ops) => {
+    const direct = buildStraightWallSolid({ start, end, footprint, thickness: 0.2, height: 3, baseY: 4, openings: ops })!;
+    expect(openEdges(direct)).toEqual([]);
+    expect(tJunctions(direct)).toBe(0);
+    expect(area(direct)).toBeCloseTo(area(extrudeWallWithCsg(facts(start, end, footprint, ops))), 3);
+  });
+
+  it('under a sloped top too', () => {
+    const topPieces = [{ poly: footprint, top: { a: 0.2, b: 0, c: 6 } }];
+    const direct = buildStraightWallSolid({ start, end, footprint, thickness: 0.2, height: 3, baseY: 4, topPieces, openings: [opening(1, 0.9, 1.5), opening(3, 1.2, 1, 0.5)] })!;
+    expect(openEdges(direct)).toEqual([]);
+    expect(tJunctions(direct)).toBe(0);
   });
 
   it('leaves round / overlapping openings to CSG', () => {

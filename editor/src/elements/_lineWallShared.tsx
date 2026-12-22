@@ -190,7 +190,7 @@ export function getWallNetwork(ctx: GeometryContext): WallNetwork {
     const elIdxRanges: { elId: string; from: number; to: number }[] = [];
     for (const w of walls) {
       const openings = collectWallOpenings(w.el, ctx);
-      const wallPolys = buildWallPolygons(w.el, openings, miter.planAdjustments, w.startKey, w.endKey);
+      const wallPolys = buildWallPolygons(w.el, openings, miter.adjustments, w.startKey, w.endKey);
       const from = polys.length;
       polys.push(...wallPolys);
       elIdxRanges.push({ elId: w.el.id, from, to: polys.length });
@@ -230,7 +230,7 @@ function fineTeeJoins(
   }
   const joins = fineJoins(byId, miter.tJunctions);
   if (joins.stems.size === 0) return out;
-  const adj = new Map(miter.planAdjustments);
+  const adj = new Map(miter.adjustments);
   const stems = new Set<string>();
   for (const [key, end] of joins.stems) {
     adj.set(key, { left: end.left, right: end.right });
