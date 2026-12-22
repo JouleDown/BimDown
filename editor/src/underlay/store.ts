@@ -416,7 +416,7 @@ export class UnderlayStore {
     const b = asset && localBounds(asset);
     if (!u || !b) return;
     const center = localToWorld(u, { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 });
-    this.place(id, rotateAbout(u, center, deg - u.rotation), `underlay-rotation:${id}`);
+    this.place(id, rotateAbout(u, center, deg - u.rotation));
   }
 
   remove(id: string) {

@@ -1318,17 +1318,10 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         for (const [id, el] of c.before) if (!before.has(id)) before.set(id, el);
         for (const [id, el] of c.after) after.set(id, el);
       }
-      let kept = s.history.undoStack.filter(c => original.has(c));
-      // Typing "0.35" edits the field three times: keep it one undo step.
-      const mergeKey = `${[...action.ids].sort().join(',')}|${Object.keys(action.attrs).sort().join(',')}`;
-      const prev = kept[kept.length - 1];
-      if (prev?.mergeKey === mergeKey && !prev.external) {
-        for (const [id, el] of prev.before) before.set(id, el);
-        kept = kept.slice(0, -1);
-      }
+      const kept = s.history.undoStack.filter(c => original.has(c));
       return {
         ...s,
-        history: { undoStack: [...kept, { ...createCommand('Update properties', before, after), mergeKey }], redoStack: [] },
+        history: { undoStack: [...kept, createCommand('Update properties', before, after)], redoStack: [] },
         lastMutation: { version: s.documentVersion, keys: [...keys] },
       };
     }

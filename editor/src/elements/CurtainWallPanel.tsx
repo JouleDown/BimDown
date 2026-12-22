@@ -12,7 +12,8 @@ import type { PropertyPanelProps } from './archetypes.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { Select, SelectTrigger, SelectContent, SelectItem } from '../components/ui/select';
 import { LengthInput } from '../components/LengthInput.tsx';
-import { getProjectUnits } from '../utils/units.ts';
+import { lengthLimitOf } from '../utils/lengthText.ts';
+import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { MATERIAL_OPTIONS, SHAPE_OPTIONS } from './_options.ts';
 import { cn } from '../lib/utils';
 import {
@@ -100,7 +101,7 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
     return (
       <div data-testid={`cw-${axis}-grids`}>
         <div className="flex items-center gap-1">
-          <div className={cn(SECTION, 'flex-1')}>{t(axis === 'v' ? 'cw.vGrids' : 'cw.uGrids')}</div>
+          <div className={cn(SECTION, 'flex-1')}>{t(axis === 'v' ? 'cw.vGrids' : 'cw.uGrids')} <span className="font-normal normal-case">({shownUnitLabel(unit)})</span></div>
           <button type="button" className={BTN} disabled={!editable} onClick={() => addLine(axis)} data-testid={`cw-add-${axis}`}>
             <Plus className="size-3" />{t('cw.add')}
           </button>
@@ -110,6 +111,7 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
           {lines.map((v, i) => (
             <div key={`${axis}${i}`} className="flex items-center">
               <LengthInput unit={unit} className={INPUT} value={String(Number(v.toFixed(6)))} disabled={!editable} testId={`cw-${axis}-line-${i}`}
+                limit={{ positive: true, max: axis === 'v' ? length : height }}
                 onCommit={val => apply(moveGridLine(grid, axis, i, parseFloat(val)))} />
               <button type="button" className="inline-flex size-4 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30"
                 title={t('cw.remove')} aria-label={t('cw.remove')} disabled={!editable}
@@ -179,12 +181,12 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
 
       <div className={SECTION}>{t('cw.mullions')}</div>
       <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
-        <span>{t('cw.mullionWidth')}</span>
+        <span>{t('cw.mullionWidth')} ({shownUnitLabel(unit)})</span>
         <LengthInput unit={unit} className={INPUT} value={attrs.mullion_width ?? ''} placeholder={String(DEFAULT_MULLION)} allowEmpty disabled={!editable}
-          onCommit={v => apply({ mullion_width: v })} />
-        <span>{t('cw.mullionDepth')}</span>
+          limit={lengthLimitOf('curtain_wall', 'mullion_width', unit)} onCommit={v => apply({ mullion_width: v })} />
+        <span>{t('cw.mullionDepth')} ({shownUnitLabel(unit)})</span>
         <LengthInput unit={unit} className={INPUT} value={attrs.mullion_depth ?? ''} placeholder={String(DEFAULT_MULLION)} allowEmpty disabled={!editable}
-          onCommit={v => apply({ mullion_depth: v })} />
+          limit={lengthLimitOf('curtain_wall', 'mullion_depth', unit)} onCommit={v => apply({ mullion_depth: v })} />
         <span>{t('cw.mullionProfile')}</span>
         <Select value={attrs.mullion_profile || 'rect'} onValueChange={v => { if (v) apply({ mullion_profile: v }); }} disabled={!editable}>
           <SelectTrigger size="sm" className={cn(INPUT, 'w-[88px] justify-between')} data-testid="cw-profile">

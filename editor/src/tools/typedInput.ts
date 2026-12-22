@@ -1,19 +1,24 @@
 /**
  * Typed dimensions while drawing or moving (Revit's listening dimension):
  * type a number for the length along the cursor direction, Tab to the angle
- * field, Enter to place. Values are in the project unit (store-as-displayed);
- * ft / in projects accept 5'-6" notation.
+ * field, Enter to place. A bare number is in the unit shown; a unit may follow
+ * it (200mm, 3.6m, 5'-6").
  */
 import type { TypedInput } from '../state/editorTypes.ts';
 import type { Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
-import { convertLength, parseImperialLength } from '../utils/units.ts';
-import { displayUnitOf } from '../utils/displayUnit.ts';
+import { readNumber } from '../utils/units.ts';
+import { readTypedLength } from '../utils/lengthText.ts';
 
 /** Keys that start a typed value; once open, a sign and feet/inch marks too.
  *  (Space stays pan, '-' stays zoom-out until a value is open.) */
 const START_CHAR = /^[0-9.]$/;
-const NUMBER_CHAR = /^[0-9.\-'"]$/;
+const NUMBER_CHAR = /^[0-9.,\-'"]$/;
+/** A number with the letters of a unit after it, as far as typed ("200m" on the way to "200mm"). */
+const WITH_UNIT = /^-?[\d.,]*\d[.,]?(m|mm|c|cm|f|ft|i|in)$/i;
+
+/** `key` goes on the value typed so far (`cur`): a digit, a mark, or a letter of a unit. */
+export const typesInto = (cur: string, key: string): boolean => NUMBER_CHAR.test(key) || (key.length === 1 && WITH_UNIT.test(cur + key));
 
 export interface TypedKeyResult {
   /** The key was consumed. */
@@ -27,7 +32,7 @@ export interface TypedKeyResult {
 export function typedKey(e: KeyboardEvent, typed: TypedInput | undefined): TypedKeyResult {
   if (e.ctrlKey || e.metaKey || e.altKey) return { handled: false, typed };
   const cur = typed ?? { length: '', angle: '', field: 'length' as const };
-  if (typed ? NUMBER_CHAR.test(e.key) : START_CHAR.test(e.key)) {
+  if (typed ? typesInto(cur[cur.field], e.key) : START_CHAR.test(e.key)) {
     const v = cur[cur.field] + e.key;
     return { handled: true, typed: { ...cur, [cur.field]: v } };
   }
@@ -41,17 +46,19 @@ export function typedKey(e: KeyboardEvent, typed: TypedInput | undefined): Typed
     return { handled: true, typed: next.length === '' && next.angle === '' ? undefined : next };
   }
   if (e.key === 'Escape') return { handled: true, typed: undefined };
-  if (e.key === 'Enter') return { handled: true, typed, commit: parseTypedLength(typed.length, 'm') != null || typed.angle.trim() !== '' };
+  if (e.key === 'Enter') return { handled: true, typed, commit: complete(typed) };
   return { handled: false, typed };
 }
 
-/** A typed length (in the display unit) in project units. */
+/** Enter places: something is typed, and none of it is half a number. */
+function complete({ length, angle }: TypedInput): boolean {
+  const ok = (s: string) => s === '' || parseTypedLength(s, 'm') !== null;
+  return (length !== '' || angle !== '') && ok(length) && ok(angle);
+}
+
+/** A typed length (bare: in the display unit) in project units. */
 export function parseTypedLength(raw: string, project: ProjectUnit): number | null {
-  const s = raw.trim();
-  if (s === '') return null;
-  const unit = displayUnitOf(project);
-  const v = unit === 'ft' || unit === 'in' ? parseImperialLength(s, unit) : parseFloat(s);
-  return v != null && Number.isFinite(v) ? convertLength(v, unit, project) : null;
+  return readTypedLength(raw, project)?.value ?? null;
 }
 
 /** The point the typed values describe from `anchor`: length along the typed
@@ -62,10 +69,10 @@ export function resolveTypedPoint(
   typed: TypedInput,
   unit: ProjectUnit,
 ): Point | null {
-  const angleRaw = typed.angle.trim();
+  const angle = readNumber(typed.angle);
   let dir: Point;
-  if (angleRaw !== '' && Number.isFinite(parseFloat(angleRaw))) {
-    const a = parseFloat(angleRaw) * Math.PI / 180;
+  if (angle !== null) {
+    const a = angle * Math.PI / 180;
     dir = { x: Math.cos(a), y: Math.sin(a) };
   } else {
     const dx = (cursor?.x ?? anchor.x + 1) - anchor.x, dy = (cursor?.y ?? anchor.y) - anchor.y;

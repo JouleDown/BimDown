@@ -11,6 +11,7 @@ import { WALL_OPT, wallDrawOptions, withWallDrawOption, type WallDrawMode } from
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { Separator } from './ui/separator';
 import { LengthInput } from './LengthInput.tsx';
+import { lengthLimitOf } from '../utils/lengthText.ts';
 import { shownUnitLabel } from '../utils/units.ts';
 import type { ProjectUnit } from '../types.ts';
 import { cn } from '../lib/utils.ts';
@@ -92,7 +93,8 @@ export default function WallDrawOptionsBar({ fieldClass, unit }: { fieldClass: s
         <LengthInput unit={unit}
           className={`${fieldClass} w-[52px] text-right`}
           value={String(opts.offset)}
-          onChange={v => set(WALL_OPT.offset, v)}
+          onCommit={v => set(WALL_OPT.offset, v)}
+          limit={lengthLimitOf('wall', 'base_offset', unit)}
           step={0.05}
         />
         <span className="text-[9px] text-muted-foreground select-none">{shownUnitLabel(unit)}</span>

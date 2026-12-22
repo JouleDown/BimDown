@@ -5,7 +5,7 @@
 // stored values; the screen may show another unit (utils/displayUnit.ts).
 
 import type { ProjectUnit } from '../types.ts';
-import { displayUnitOf } from './displayUnit.ts';
+import { displayUnitOf, type LengthKind } from './displayUnit.ts';
 
 const VALID_UNITS: readonly ProjectUnit[] = ['m', 'ft', 'in', 'mm'];
 
@@ -55,7 +55,8 @@ export function parseImperialLength(raw: string, target: 'ft' | 'in'): number | 
     const n = parseFloat(trimmed);
     return Number.isFinite(n) ? n : null;
   }
-  const m = body.match(/^(?:(\d+(?:\.\d+)?)\s*')?\s*-?\s*(?:(\d+(?:\.\d+)?)\s*")?$/);
+  // The inch mark may be left out after feet (5'6)
+  const m = body.match(/^(?:(\d+(?:\.\d+)?)\s*')?\s*-?\s*(?:(\d+(?:\.\d+)?)\s*"?)?$/);
   if (!m || (!m[1] && !m[2])) return null;
   const feet = m[1] ? parseFloat(m[1]) : 0;
   const inches = m[2] ? parseFloat(m[2]) : 0;
@@ -71,30 +72,42 @@ const LENGTH_SUFFIXES: Record<string, { unit: ProjectUnit; factor?: number }> = 
   in: { unit: 'in' }, inch: { unit: 'in' }, inches: { unit: 'in' }, '英寸': { unit: 'in' },
 };
 
-/**
- * A length as written on a drawing: `12000`, `12,000`, `12000mm`, `12 m`,
- * `39.4 ft`, `39'-4"`. A bare number is in `fallback` units. Null when it isn't
- * a positive length.
- */
-export function parseLength(raw: string, fallback: ProjectUnit): { value: number; unit: ProjectUnit } | null {
-  const text = raw.trim().toLowerCase().replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/,(?=\d{3}(?!\d))/g, '');
-  let value: number | null, unit = fallback;
+/** Full-width digits and signs (Chinese input), curly marks and the real minus, as plain characters. */
+const plain = (raw: string) => raw.replace(/[’′＇]/g, "'").replace(/[”″＂]/g, '"').normalize('NFKC').replace(/−/g, '-').replace(/。/g, '.').trim();
+
+/** A typed number: `12,000` has thousands, `1,2` is 1.2. Null for anything else, never a part of it. */
+export function readNumber(raw: string): number | null {
+  let s = plain(raw);
+  if (/^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s)) s = s.replace(/,/g, '');
+  else if (/^[^,.]*,[^,.]*$/.test(s)) s = s.replace(',', '.');
+  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : null;
+}
+
+/** A length as typed: `3000`, `200mm`, `-0.2 m`, `5'-6"`. A bare number is in `fallback` units (`bare`). */
+export function readLength(raw: string, fallback: ProjectUnit): { value: number; unit: ProjectUnit; bare: boolean } | null {
+  const text = plain(raw).toLowerCase();
   if (/['"]/.test(text)) {
-    unit = text.includes("'") ? 'ft' : 'in';
-    value = parseImperialLength(text, unit as 'ft' | 'in');
-  } else {
-    const m = text.match(/^(\d+\.?\d*|\.\d+)\s*(\D*)$/);
-    const suffix = m?.[2] ? LENGTH_SUFFIXES[m[2]] : { unit: fallback };
-    if (!m || !suffix) return null;
-    unit = suffix.unit;
-    value = Number(m[1]) * (suffix.factor ?? 1);
+    const unit = text.includes("'") ? 'ft' : 'in';
+    const value = parseImperialLength(text, unit);
+    return value === null ? null : { value, unit, bare: false };
   }
-  return value !== null && value > 0 && Number.isFinite(value) ? { value, unit } : null;
+  const m = text.match(/^([^a-z\u4e00-\u9fff]+)([a-z\u4e00-\u9fff]*)$/);
+  const n = m ? readNumber(m[1]) : null;
+  if (!m || n === null) return null;
+  if (!m[2]) return { value: n, unit: fallback, bare: true };
+  const suffix = Object.prototype.hasOwnProperty.call(LENGTH_SUFFIXES, m[2]) ? LENGTH_SUFFIXES[m[2]] : null;
+  return suffix && { value: n * (suffix.factor ?? 1), unit: suffix.unit, bare: false };
+}
+
+/** A length as written on a drawing (`readLength`), null when it isn't positive. */
+export function parseLength(raw: string, fallback: ProjectUnit): { value: number; unit: ProjectUnit } | null {
+  const r = readLength(raw, fallback);
+  return r && r.value > 0 ? { value: r.value, unit: r.unit } : null;
 }
 
 /** Unit label of a length field on screen (the display unit). */
-export function shownUnitLabel(project: ProjectUnit): string {
-  return displayUnitOf(project);
+export function shownUnitLabel(project: ProjectUnit, kind?: LengthKind): string {
+  return displayUnitOf(project, kind);
 }
 
 /** Convert a length between units. */
@@ -115,7 +128,7 @@ export function formatLength(value: number, project: ProjectUnit): string {
 /** Format a level elevation on screen, in the display unit: one fixed precision
  *  per unit, so a floor list reads `0.000 m`, `4.000 m`, `12.000 m`. */
 export function formatElevation(value: number, project: ProjectUnit): string {
-  const unit = displayUnitOf(project);
+  const unit = displayUnitOf(project, 'elevation');
   const v = Number.isFinite(value) ? convertLength(value, project, unit) : 0;
   const digits = unit === 'm' ? 3 : unit === 'mm' ? 0 : 2;
   // toFixed keeps the sign of a tiny negative (-0.000); elevation 0 reads as 0

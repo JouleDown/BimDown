@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { getDrawingFields } from '../model/drawingSchema.ts';
 import { LAYER_STYLES, DISCIPLINE_COLORS } from '../types.ts';
-import { Input } from './ui/input';
+import { TextInput } from './TextInput.tsx';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { Button } from './ui/button';
 import { Separator } from './ui/separator';
@@ -14,7 +14,10 @@ import { NumberField } from './LengthInput.tsx';
 import { getElementModule } from '../elements/registry.ts';
 import { VERTICAL_MODE_KEY } from '../tools/drawLineTool.ts';
 import { systemFitsTable } from '../model/mepTopology.ts';
-import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
+import { lengthLimitOf } from '../utils/lengthText.ts';
+import { isCount } from '../elements/_propertyFields.ts';
+import { POSITIVE_FIELDS } from '../geometry/modelChecks.ts';
 import { cn } from '../lib/utils.ts';
 import { isWallDrawTable } from '../tools/wallDrawTool.ts';
 import WallDrawOptionsBar from './WallDrawOptionsBar.tsx';
@@ -61,7 +64,6 @@ export default function DrawingPropertiesBar() {
   if (fields.length === 0 && !typed) return null;
 
   const projectUnit = getProjectUnits(state);
-  const projectUnitLabel = shownUnitLabel(projectUnit);
 
   const style = LAYER_STYLES[target.tableName];
   const disciplineColor = DISCIPLINE_COLORS[target.discipline] || '#888';
@@ -162,22 +164,25 @@ export default function DrawingPropertiesBar() {
           ) : f.type === 'number' ? (
             <div className="flex items-center gap-1">
               <NumberField unit={f.unit === 'm' ? projectUnit : undefined}
+                kind={f.kind}
                 className={`${fieldInputClass} w-[60px] text-right`}
                 value={attrs[f.key] ?? ''}
-                onChange={v => handleChange(f.key, v)}
+                onCommit={v => handleChange(f.key, v)}
+                limit={f.unit === 'm' ? lengthLimitOf(target.tableName, f.key, projectUnit) : { positive: POSITIVE_FIELDS.has(f.key) }}
+                integer={isCount(f)}
+                testId={`draw-${f.key}`}
                 step={f.step}
-                min={f.min}
+                min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min}
                 max={f.max}
               />
-              {f.unit && <span className="text-[9px] text-muted-foreground select-none">{f.unit === 'm' ? projectUnitLabel : f.unit}</span>}
+              {f.unit && <span className="text-[9px] text-muted-foreground select-none">{f.unit === 'm' ? shownUnitLabel(projectUnit, f.kind) : f.unit}</span>}
             </div>
           ) : (
-            <Input
+            <TextInput
               className={`${fieldInputClass} w-20`}
-              type="text"
               value={attrs[f.key] ?? ''}
               placeholder={f.label}
-              onChange={e => handleChange(f.key, e.target.value)}
+              onCommit={v => handleChange(f.key, v)}
             />
           )}
         </div>

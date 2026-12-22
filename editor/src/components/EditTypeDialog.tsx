@@ -26,6 +26,7 @@ import { Input } from './ui/input';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { NumberInput } from './NumberInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
+import { lengthLimitOf } from '../utils/lengthText.ts';
 import { LengthInput, NumberField } from './LengthInput.tsx';
 import { numericFieldError } from '../geometry/modelChecks.ts';
 import { countTypeUsage } from '../state/typeEdits.ts';
@@ -125,9 +126,6 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
   /** The catalog the draft started from. */
   const baseRef = useRef(draft);
   const [selId, setSelId] = useState(typeId);
-  // Layer numbers as typed ("0.", "0.1"…), keyed `${layerId}:${field}`; the
-  // layer keeps the parsed number.
-  const [raw, setRaw] = useState<Record<string, string>>({});
   // "From library" picker (column / beam types): standard, family, section.
   const [lib, setLib] = useState<{ standard: SectionStandard; family: string; designation: string } | null>(null);
 
@@ -136,7 +134,6 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
     const base = state.project?.types ?? starterCatalog(upm);
     setDraft(base);
     baseRef.current = base;
-    setRaw({});
     setLib(null);
     const first = base.types.find(x => x.table === def?.table)?.id ?? '';
     setSelId(findType(base, typeId)?.table === def?.table ? typeId : first);
@@ -222,14 +219,6 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
     [layers[i], layers[j]] = [layers[j], layers[i]];
     update({ ...sel, layers });
   };
-  const setLayerNumber = (i: number, l: TypeLayer, field: 'thickness' | 'conductivity', v: string) => {
-    setRaw(r => ({ ...r, [`${l.id}:${field}`]: v }));
-    const n = Number(v);
-    if (field === 'conductivity' && v.trim() === '') setLayer(i, { conductivity: undefined });
-    else if (v.trim() !== '' && Number.isFinite(n)) setLayer(i, { [field]: n });
-  };
-  const layerNumber = (l: TypeLayer, field: 'thickness' | 'conductivity') =>
-    raw[`${l.id}:${field}`] ?? (l[field] !== undefined ? String(l[field]) : '');
 
   const addLayer = () => {
     if (!sel) return;
@@ -273,8 +262,9 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
         ) : m.kind === 'text' ? (
           <Input className={CELL_INPUT} value={value} onChange={e => setValue(key, e.target.value)} />
         ) : (
-          <NumberField unit={m.kind === 'length' ? project : undefined} className={cn(CELL_INPUT, 'text-right')} value={value} onChange={v => setValue(key, v)}
-            step={m.step} min={m.min} max={m.max} />
+          <NumberField unit={m.kind === 'length' ? project : undefined} className={cn(CELL_INPUT, 'text-right')} value={value} onCommit={v => setValue(key, v)} allowEmpty
+            limit={m.kind === 'length' ? lengthLimitOf(def.table, key, project) : undefined} testId={`type-param-${key}`}
+            step={m.step} min={m.kind === 'length' && m.min !== undefined ? m.min * upm : m.min} max={m.max} />
         )}
       </div>
     );
@@ -450,12 +440,12 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
                             </Select>
                           </td>
                           <td className="py-0.5 pr-1">
-                            <LengthInput unit={project} className={cn(CELL_INPUT, 'text-right')} value={layerNumber(l, 'thickness')} step={0.0005} min={0}
-                              onChange={v => setLayerNumber(i, l, 'thickness', v)} />
+                            <LengthInput unit={project} className={cn(CELL_INPUT, 'text-right')} value={String(l.thickness)} step={0.0005} min={0} limit={{ positive: true, min: 0.0001 * upm, max: 5 * upm }}
+                              onCommit={v => setLayer(i, { thickness: Number(v) })} />
                           </td>
                           <td className="py-0.5 pr-1">
-                            <NumberInput className={cn(CELL_INPUT, 'text-right')} value={layerNumber(l, 'conductivity')} step={0.001} min={0}
-                              onChange={v => setLayerNumber(i, l, 'conductivity', v)} />
+                            <NumberInput className={cn(CELL_INPUT, 'text-right')} value={l.conductivity === undefined ? '' : String(l.conductivity)} step={0.001} min={0} positive allowEmpty
+                              onCommit={v => setLayer(i, { conductivity: v === '' ? undefined : Number(v) })} />
                           </td>
                           <td className="py-0.5 pr-1">
                             <Input className={CELL_INPUT} value={l.name} onChange={e => setLayer(i, { name: e.target.value })} />

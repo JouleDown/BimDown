@@ -3,6 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Check, Magnet, RotateCw, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { EditorState } from '../state/editorTypes.ts';
+import type { ProjectUnit } from '../types.ts';
+import { getProjectUnits } from '../utils/units.ts';
+import { typedUnit } from '../utils/lengthText.ts';
 import { cn } from '../lib/utils';
 import { getRouteSnapshot, subscribeRoute } from '../mep/routeTool.ts';
 import { useUnderlaySnapshot } from '../underlay/UnderlayContext.tsx';
@@ -42,7 +45,7 @@ export default function TouchDrawBar({ snapOpen, onToggleSnap, optionsOpen = fal
   return (
     <div data-testid="touch-draw-bar" data-bar data-dock
       className="glass-panel flex items-center gap-1 rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] select-none">
-      {entry && <TypedFields entry={entry} />}
+      {entry && <TypedFields entry={entry} unit={getProjectUnits(state)} />}
       {canTurn(state) && (
         <BarButton label={t('touch.rotate')} testId="touch-rotate" onClick={() => rotatePlacement(state, dispatch)}><RotateCw size={18} /></BarButton>
       )}
@@ -63,14 +66,17 @@ export default function TouchDrawBar({ snapOpen, onToggleSnap, optionsOpen = fal
   );
 }
 
-function TypedFields({ entry }: { entry: TypedEntry }) {
+function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) {
   const { t } = useTranslation();
   const [first, second] = entry.kind === 'rect' ? ['touch.width', 'touch.height'] : entry.kind === 'angle' ? ['touch.angle', ''] : ['touch.length', 'touch.angle'];
   // A length alone gets its direction from a tap; with the second value nothing is missing
   const complete = !!entry.length && (entry.kind === 'angle' || !!entry.angle);
+  // The unit sits inside the box: the bar has no room to spare on a phone
+  const unitOf = (name: TypedEntry['field'], value: string) => (name === 'length' ? entry.kind !== 'angle' : entry.kind === 'rect') ? typedUnit(value, unit) : '°';
   const field = (name: TypedEntry['field'], label: string, value: string) => (
+    <span className="relative flex">
     <input
-      className="w-[72px] rounded-md border border-input bg-[var(--bg-input)] px-1.5 text-center tabular-nums text-foreground outline-none placeholder:text-[13px] focus:border-[var(--color-accent)]"
+      className="w-[80px] rounded-md border border-input bg-[var(--bg-input)] pl-1 pr-5 text-center tabular-nums text-foreground outline-none placeholder:text-[13px] focus:border-[var(--color-accent)]"
       inputMode="decimal" autoComplete="off" enterKeyHint="done" value={value} data-testid={`touch-${name}`}
       placeholder={label} aria-label={label}
       onChange={e => typeValue(entry, name, cleanTyped(e.target.value, name))}
@@ -82,6 +88,8 @@ function TypedFields({ entry }: { entry: TypedEntry }) {
         if (complete) pressKey('Enter');
       }}
     />
+    <span className="pointer-events-none absolute inset-y-0 right-1 flex items-center text-[10px] text-muted-foreground">{unitOf(name, value)}</span>
+    </span>
   );
   return (
     <>

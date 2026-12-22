@@ -37,8 +37,8 @@ export const rampModule: ElementModule<RampFacts> = {
   defaults: { base_offset: '0', start_z: '0', end_z: '3', width: '1.2' },
   drawingFields: [
     { key: 'width', label: 'Width', type: 'number', unit: 'm', min: 0.3, step: 0.1 },
-    { key: 'start_z', label: 'Start Z', type: 'number', unit: 'm', step: 0.1 },
-    { key: 'end_z', label: 'End Z', type: 'number', unit: 'm', step: 0.1 },
+    { key: 'start_z', label: 'Start Z', type: 'number', unit: 'm', kind: 'elevation', step: 0.1 },
+    { key: 'end_z', label: 'End Z', type: 'number', unit: 'm', kind: 'elevation', step: 0.1 },
     BASE_OFFSET_FIELD,
   ],
   propertyFields: [],

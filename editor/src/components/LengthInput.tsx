@@ -1,31 +1,37 @@
 import type { ComponentProps } from 'react';
 import type { ProjectUnit } from '../types.ts';
 import { convertLength } from '../utils/units.ts';
-import { fromShown, shownStep, toShown, useDisplayUnit } from '../utils/displayUnit.ts';
-import { NumberInput } from './NumberInput.tsx';
+import { shownStep, storedLength, toShown, useDisplayUnit, type LengthKind } from '../utils/displayUnit.ts';
+import { readLengthField, type LengthLimit } from '../utils/lengthText.ts';
+import { NumberInput, type FieldReading } from './NumberInput.tsx';
 
-type Props = Omit<ComponentProps<typeof NumberInput>, 'parseImperial' | 'deferred'> & {
-  /** The project's unit: `value`, `step`, `min`, `max` and what comes back are in it. */
+type Props = Omit<ComponentProps<typeof NumberInput>, 'read' | 'integer' | 'positive'> & {
+  /** The project's unit: `value`, `step`, `min`, `max`, `limit` and what comes back are in it. */
   unit: ProjectUnit;
+  /** What the field takes; `min` and `max` only stop the wheel. */
+  limit?: LengthLimit;
+  kind?: LengthKind;
 };
 
-/** A number field for a length: shows and takes the display unit, gives and gets project units. */
-export function LengthInput({ unit, value, onChange, onCommit, step, min, max, placeholder, ...rest }: Props) {
-  const shown = useDisplayUnit(unit);
-  const imperial = shown === 'ft' || shown === 'in' ? shown : undefined;
-  if (shown === unit) {
-    return <NumberInput {...rest} value={value} onChange={onChange} onCommit={onCommit} step={step} min={min} max={max} placeholder={placeholder} parseImperial={imperial} />;
-  }
-  const back = (f?: (v: string) => void) => f && ((v: string) => f(fromShown(v, unit)));
-  const limit = (v?: number) => (v === undefined ? undefined : convertLength(v, unit, shown));
+/** A number field for a length: shows the display unit, takes any (`200mm`, `0.2 m`, `5'-6"`), gives and gets project units. */
+export function LengthInput({ unit, limit, kind, value, step, min, max, placeholder, ...rest }: Props) {
+  const shown = useDisplayUnit(unit, kind);
+  const inShown = (v?: number) => (v === undefined ? undefined : convertLength(v, unit, shown));
+  const read = (text: string, exact: boolean): FieldReading => {
+    const r = readLengthField(text, unit, limit, kind, exact);
+    if ('error' in r) return r;
+    const stored = storedLength(r.value, unit);
+    return { value: stored, shown: toShown(stored, unit, kind), note: r.note };
+  };
   return (
-    <NumberInput {...rest} value={toShown(value, unit)} onChange={back(onChange)} onCommit={back(onCommit)} deferred
-      step={step === undefined ? undefined : shownStep(step, unit)} min={limit(min)} max={limit(max)}
-      placeholder={placeholder && toShown(placeholder, unit)} parseImperial={imperial} />
+    <NumberInput {...rest} value={toShown(value, unit, kind)} read={read}
+      step={step === undefined ? undefined : shownStep(step, unit, kind)} min={inShown(min)} max={inShown(max)}
+      placeholder={placeholder && toShown(placeholder, unit, kind)} />
   );
 }
 
 /** A number field that is a length when it has a `unit` (the project's), a plain number without. */
-export function NumberField({ unit, ...props }: Omit<Props, 'unit'> & { unit?: ProjectUnit }) {
-  return unit ? <LengthInput unit={unit} {...props} /> : <NumberInput {...props} />;
+export function NumberField({ unit, limit, kind, integer, ...props }: Omit<Props, 'unit'> & { unit?: ProjectUnit; integer?: boolean }) {
+  return unit ? <LengthInput unit={unit} limit={limit} kind={kind} {...props} />
+    : <NumberInput integer={integer} positive={limit?.positive} {...props} />;
 }

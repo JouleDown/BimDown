@@ -13,6 +13,7 @@
  * time, so they are safe to use during module init even before all
  * element modules have self-registered.
  */
+import type { LengthKind } from '../utils/displayUnit.ts';
 import type { Level } from '../types.ts';
 import {
   getElementModule,
@@ -35,6 +36,8 @@ export interface DrawingField {
   min?: number;
   max?: number;
   step?: number;
+  /** See PropertyField.kind. */
+  kind?: LengthKind;
   /** Options that depend on the row (e.g. a family's variants) or the UI
    *  language; overrides `options` where present. */
   optionsFor?: (attrs: Record<string, string>, lang: string) => { value: string; label: string }[];
