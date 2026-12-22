@@ -9,12 +9,16 @@ import { MODIFY_TOOL_SHORTCUTS, enterModifyTool } from '../tools/wallModifyTools
 import { consumeRouteEnded, isRouteTool } from '../mep/routeTool.ts';
 import { startDrawing } from '../tools/startDrawing.ts';
 import { isTyping, usesKey } from '../utils/typing.ts';
+import { lastTwoLetter } from '../tools/shortcuts.ts';
 import { rotatePlacement } from '../tools/placementRotate.ts';
 
 const PLACEMENT_TO_TOOL: Record<string, Tool> = {
   hosted: 'draw_hosted', free_line: 'draw_line', spatial_line: 'draw_line',
   free_point: 'draw_point', free_polygon: 'draw_polygon', grid: 'draw_grid', region: 'draw_region', pick: 'draw_pick',
 };
+
+/** How long a letter that opens the plan waits for a second one. */
+const FIRST_LETTER_MS = 250;
 
 interface UseCanvasKeyboardOptions {
   globalDispatch: React.Dispatch<EditorAction>;
@@ -45,6 +49,9 @@ export function useCanvasKeyboard({
         case 'h': case 'H':
           if (!e.ctrlKey && !e.metaKey) globalDispatch({ type: 'SET_TOOL', tool: 'pan' });
           break;
+        case 'o': case 'O':
+          if (!e.ctrlKey && !e.metaKey && stateRef.current.viewMode === '3d') globalDispatch({ type: 'SET_TOOL', tool: 'orbit' });
+          break;
         case 'z': case 'Z':
           if (e.ctrlKey || e.metaKey) {
             if (stateRef.current.readonly) break;
@@ -54,7 +61,7 @@ export function useCanvasKeyboard({
             } else {
               globalDispatch({ type: 'UNDO' });
             }
-          } else {
+          } else if (stateRef.current.viewMode === '2d') {
             globalDispatch({ type: 'SET_TOOL', tool: 'zoom' });
           }
           break;
@@ -147,7 +154,12 @@ export function useCanvasKeyboard({
           if (mod && mod.discipline === activeDiscipline) {
             const tool = PLACEMENT_TO_TOOL[placementTypeForTable(tableName)];
             if (tool) {
-              startDrawing(globalDispatch, tool, { tableName, discipline: mod.discipline });
+              const start = () => startDrawing(globalDispatch, tool, { tableName, discipline: mod.discipline });
+              // In 3D it takes the view to the plan: not for the first letter of a two-letter shortcut
+              if (stateRef.current.viewMode === '3d') {
+                const at = Date.now();
+                setTimeout(() => { if (lastTwoLetter.at < at) start(); }, FIRST_LETTER_MS);
+              } else start();
             }
           }
         }

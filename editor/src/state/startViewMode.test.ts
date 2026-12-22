@@ -25,7 +25,7 @@ describe('start view mode', () => {
     expect(hasModelContent(gridOnly)).toBe(false);
     const built = load(initialState, project(3));
     expect(built.viewMode).toBe('3d');
-    expect(built.activeTool).toBe('orbit');
+    expect(built.activeTool).toBe('select');
     expect(load(initialState, project(0)).viewMode).toBe('2d');
   });
 
@@ -77,8 +77,26 @@ describe('authoring tools in 3D', () => {
     expect(drawn.activeTool).toBe('draw_line');
     expect(drawn.viewModePref).toBeNull();
     for (const tool of ['select', 'orbit', 'pan', 'rotate'] as const) {
-      expect(editorReducer(s, { type: 'SET_TOOL', tool }).viewMode).toBe('3d');
+      const next = editorReducer(s, { type: 'SET_TOOL', tool });
+      expect(next.viewMode).toBe('3d');
+      expect(next.activeTool).toBe(tool);
     }
+  });
+
+  it('3D returns when the tool ends', () => {
+    const s = load(initialState, project(3));
+    const drawn = editorReducer(s, { type: 'SET_TOOL', tool: 'draw_line' });
+    expect(drawn.backTo3D).toBe(true); // the hint line says so
+    const next = editorReducer(drawn, { type: 'SET_TOOL', tool: 'draw_hosted' });
+    expect(next.viewMode).toBe('2d');
+    const done = editorReducer(next, { type: 'SET_TOOL', tool: 'select' });
+    expect(done.viewMode).toBe('3d');
+    // Not after the user has gone to the plan, nor when they were there to begin with
+    const stay = editorReducer(drawn, { type: 'SET_VIEW_MODE', mode: '2d', explicit: true });
+    expect(editorReducer(stay, { type: 'SET_TOOL', tool: 'select' }).viewMode).toBe('2d');
+    const plan = editorReducer(editorReducer(s, { type: 'SET_VIEW_MODE', mode: '2d' }), { type: 'SET_TOOL', tool: 'draw_line' });
+    expect(plan.backTo3D).toBeFalsy();
+    expect(editorReducer(plan, { type: 'SET_TOOL', tool: 'select' }).viewMode).toBe('2d');
   });
 });
 

@@ -12,7 +12,7 @@ import type { EditorState } from '../state/editorTypes.ts';
 import { clearNotice, showNotice, toggleShortcuts, useModifyUi } from '../state/modifyUi.ts';
 import { clipboardFromSelection, copySelection, pasteAtCursor } from '../state/clipboardCommands.ts';
 import { parseClipboard, rememberClipboard, rememberedClipboard, serializeClipboard } from '../model/clipboard.ts';
-import { createSequence } from '../tools/shortcuts.ts';
+import { createSequence, PLAN_ONLY } from '../tools/shortcuts.ts';
 import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import { isTyping } from '../utils/typing.ts';
@@ -30,8 +30,7 @@ function useClipboard(stateRef: React.MutableRefObject<EditorState>, dispatch: R
   const pasteHandled = useRef(0);
   useEffect(() => {
     const usable = (e: Event) => {
-      const s = stateRef.current;
-      return s.viewMode === '2d' && !isTyping(e.target) && !pageTextSelected();
+      return !isTyping(e.target) && !pageTextSelected();
     };
     const active = (e: Event) => usable(e) && !stateRef.current.readonly;
     const onCopy = (e: ClipboardEvent) => {
@@ -108,7 +107,7 @@ function useShortcuts(stateRef: React.MutableRefObject<EditorState>, dispatch: R
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const s = stateRef.current;
       if (e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); toggleShortcuts(); seq.reset(); return; }
-      if (s.readonly || s.viewMode !== '2d') return;
+      if (s.readonly) return;
       const hit = seq.onKey(e.key, s);
       if (!hit) return;
       // The second letter is ours: no single-key action for it
@@ -123,7 +122,8 @@ function useShortcuts(stateRef: React.MutableRefObject<EditorState>, dispatch: R
       const restored: EditorState = {
         ...stateRef.current, activeTool: 'select', drawingTarget: null, drawingState: null, selectedIds: hit.before.selection,
       };
-      hit.shortcut.run?.({ state: restored, dispatch });
+      if (restored.viewMode === '3d' && PLAN_ONLY.has(hit.shortcut.keys)) showNotice('notice.planOnly');
+      else hit.shortcut.run?.({ state: restored, dispatch });
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);

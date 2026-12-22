@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
+import { useCoreEditorState, useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { LAYER_STYLES, DISCIPLINE_TABLES, DISCIPLINE_COLORS } from '../types.ts';
 import { placementTypeForTable } from '../model/elements.ts';
 import { getElementModule } from '../elements/registry.ts';
@@ -190,6 +190,9 @@ export function entryKeys(e: Pick<ToolbarEntry, 'table' | 'variantId'>): string 
   return keys.length ? ` (${keys.join(', ')})` : '';
 }
 
+/** Drawing tools work in the plan: in 3D their tooltip says that the view goes there. */
+const useDrawTip = () => (useCoreEditorState().viewMode === '3d' ? 'draw.tooltipInPlan' : 'draw.tooltip');
+
 /** Render an entry's icon: variant SVG → variant glyph → table SVG. */
 function EntryIcon({ entry, size = 22 }: { entry: ToolbarEntry; size?: number }) {
   const v = entry.variant;
@@ -222,6 +225,7 @@ interface ToolGroupButtonProps {
 
 function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, activeVariantId, activeDiscipline, onToolClick }: ToolGroupButtonProps) {
   const { t } = useTranslation();
+  const drawTip = useDrawTip();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [open, setOpen] = useState(false);
   // Tooltip always controlled (suppressed while the dropdown is open)
@@ -326,8 +330,8 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
         </TooltipTrigger>
         <TooltipContent side="top">
           {displayEntry.variant
-            ? t('draw.tooltip', { name: t(labelKey) })
-            : (style ? t('draw.tooltip', { name: t(`display.${style.displayName}`) }) : displayEntry.table)}
+            ? t(drawTip, { name: t(labelKey) })
+            : (style ? t(drawTip, { name: t(`display.${style.displayName}`) }) : displayEntry.table)}
           {entryKeys(displayEntry)}
         </TooltipContent>
       </Tooltip>
@@ -678,6 +682,7 @@ function SingleToolButton({ table, variant, discipline, disciplineColor, isActiv
   onClick: (table: string, discipline: string, variantId?: string) => void;
 }) {
   const { t } = useTranslation();
+  const drawTip = useDrawTip();
   const style = LAYER_STYLES[table];
 
   // Variant entries use the variant's single-char icon (rendered as plain text)
@@ -713,8 +718,8 @@ function SingleToolButton({ table, variant, discipline, disciplineColor, isActiv
       </TooltipTrigger>
       <TooltipContent side="top">
         {isVariant
-          ? t('draw.tooltip', { name: t(labelKey) })
-          : (style ? t('draw.tooltip', { name: t(`display.${style.displayName}`) }) : table)}
+          ? t(drawTip, { name: t(labelKey) })
+          : (style ? t(drawTip, { name: t(`display.${style.displayName}`) }) : table)}
         {entryKeys({ table, variantId: variant?.id })}
       </TooltipContent>
     </Tooltip>

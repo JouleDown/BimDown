@@ -188,6 +188,10 @@ export const SINGLE_KEYS: Shortcut[] = [
 const FIRST = new Set(TWO_LETTER.map(s => s.keys[0]));
 const BY_KEYS = new Map(TWO_LETTER.map(s => [s.keys, s]));
 const WINDOW_MS = 1200;
+/** When a two-letter shortcut last ran. */
+export const lastTwoLetter = { at: 0 };
+/** These hide in the plan only. */
+export const PLAN_ONLY = new Set(['HH', 'HI', 'HC', 'IC', 'HR']);
 
 /**
  * Key sequence tracker. `onKey` is called (capture phase, before any other
@@ -206,6 +210,7 @@ export function createSequence() {
         if (hit) {
           const before = { tool: first.tool, selection: first.selection };
           first = null;
+          lastTwoLetter.at = now;
           return { shortcut: hit, before };
         }
       }
