@@ -20,10 +20,12 @@ import {
 } from '../families/sections/steelLibrary.ts';
 import { typeUValue } from '../model/types/thermal.ts';
 import { LayerHatchDefs, layerFill } from '../elements/_layerHatch.tsx';
-import { getProjectUnits, getUnitSuffix, unitsPerMetreOf } from '../utils/units.ts';
+import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import { Input } from './ui/input';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { NumberInput } from './NumberInput.tsx';
+import { toShown } from '../utils/displayUnit.ts';
+import { LengthInput, NumberField } from './LengthInput.tsx';
 import { numericFieldError } from '../geometry/modelChecks.ts';
 import { countTypeUsage } from '../state/typeEdits.ts';
 import { cn } from '../lib/utils';
@@ -115,7 +117,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const def = typeTableFor(instanceTable);
-  const unit = getUnitSuffix(getProjectUnits(state)).trim();
+  const project = getProjectUnits(state), unit = shownUnitLabel(project);
   const upm = unitsPerMetreOf(getProjectUnits(state));
 
   const [draft, setDraft] = useState<TypeCatalog>(() => state.project?.types ?? starterCatalog(upm));
@@ -270,7 +272,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
         ) : m.kind === 'text' ? (
           <Input className={CELL_INPUT} value={value} onChange={e => setValue(key, e.target.value)} />
         ) : (
-          <NumberInput className={cn(CELL_INPUT, 'text-right')} value={value} onChange={v => setValue(key, v)}
+          <NumberField unit={m.kind === 'length' ? project : undefined} className={cn(CELL_INPUT, 'text-right')} value={value} onChange={v => setValue(key, v)}
             step={m.step} min={m.min} max={m.max} />
         )}
       </div>
@@ -404,7 +406,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
                   <div className="mb-1.5 flex items-baseline justify-between">
                     <div className="text-[11px] font-semibold">{t('type.structure')}</div>
                     <div className="text-[11px] tabular-nums text-muted-foreground" data-testid="type-total">
-                      {t('type.total')}: <span className="font-semibold text-foreground">{total !== undefined ? `${+total.toFixed(4)} ${unit}` : '—'}</span>
+                      {t('type.total')}: <span className="font-semibold text-foreground">{total !== undefined ? `${toShown(total.toFixed(4), project)} ${unit}` : '—'}</span>
                     </div>
                   </div>
                   <LayerPreview layers={sel.layers} outerLabel={t(isWall ? 'type.exterior' : 'type.top')} innerLabel={t(isWall ? 'type.interior' : 'type.bottom')} />
@@ -447,7 +449,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
                             </Select>
                           </td>
                           <td className="py-0.5 pr-1">
-                            <NumberInput className={cn(CELL_INPUT, 'text-right')} value={layerNumber(l, 'thickness')} step={0.0005} min={0}
+                            <LengthInput unit={project} className={cn(CELL_INPUT, 'text-right')} value={layerNumber(l, 'thickness')} step={0.0005} min={0}
                               onChange={v => setLayerNumber(i, l, 'thickness', v)} />
                           </td>
                           <td className="py-0.5 pr-1">

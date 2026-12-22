@@ -11,9 +11,10 @@ import { openDialog, showNotice, useModifyUi, type ModifyDialog } from '../state
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
 import { pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
 import { LAYER_STYLES } from '../types.ts';
-import { formatElevation, getProjectUnits } from '../utils/units.ts';
+import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
 import { Input } from './ui/input';
+import { LengthInput } from './LengthInput.tsx';
 import RenumberDialog from './RenumberDialog.tsx';
 import { FLOOR_SLAB_TABLES } from '../state/levelEdits.ts';
 import { toElementId } from '../model/ids.ts';
@@ -126,6 +127,7 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   const dispatch = useEditorDispatch();
   const levels = state.project?.levels ?? [];
   const src = levels.find(l => l.id === levelId);
+  const unit = getProjectUnits(state);
   const sorted = [...levels].sort((a, b) => a.elevation - b.elevation);
   const top = sorted[sorted.length - 1];
   const storey = (() => {
@@ -147,8 +149,8 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
       <p className="mb-3 text-[11px] text-muted-foreground">{t('levels.duplicateHint', { name: src?.name || levelId })}</p>
       <label className={label}>{t('dialog.name')}</label>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)} autoFocus data-testid="dup-name" />
-      <label className={label}>{t('dialog.elevation')}</label>
-      <Input className="h-7 text-[12px]" type="number" step="any" value={elevation} onChange={e => setElevation(e.target.value)} data-testid="dup-elevation" />
+      <label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</label>
+      <LengthInput unit={unit} className="h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="dup-elevation" />
       <Buttons onClose={onClose} onOk={ok} okLabel={t('levels.duplicate')} />
     </Modal>
   );
@@ -159,6 +161,7 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const level = state.project?.levels.find(l => l.id === levelId);
+  const unit = getProjectUnits(state);
   const [name, setName] = useState(level?.name ?? '');
   const [number, setNumber] = useState(level?.number ?? '');
   const [elevation, setElevation] = useState(String(level?.elevation ?? 0));
@@ -176,8 +179,8 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={ev => setName(ev.target.value)} autoFocus />
       <label className={label}>{t('levels.number')}</label>
       <Input className="mb-3 h-7 text-[12px]" value={number} onChange={ev => setNumber(ev.target.value)} />
-      <label className={label}>{t('dialog.elevation')}</label>
-      <Input className="mb-2 h-7 text-[12px]" type="number" step="any" value={elevation} onChange={ev => setElevation(ev.target.value)} data-testid="level-elevation" />
+      <label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</label>
+      <LengthInput unit={unit} className="mb-2 h-7 text-[12px]" step={0.1} value={elevation} onChange={setElevation} testId="level-elevation" />
       {changed && (
         <label className="mb-1 flex cursor-pointer items-start gap-2 text-[11px] text-muted-foreground">
           <input type="checkbox" className="mt-0.5" checked={moveAbove} onChange={ev => setMoveAbove(ev.target.checked)} data-testid="move-above" />

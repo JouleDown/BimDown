@@ -3,6 +3,8 @@
  * the plan view-range popover (cut height, overhead style, RCP) and the 3D
  * section-box buttons.
  */
+import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { fromShown, shownStep, toShown } from '../utils/displayUnit.ts';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -125,9 +127,10 @@ function ViewsMenu() {
 
 function ViewRangePopover() {
   const { t } = useTranslation();
-  const { views, currentLevel, document: doc } = useEditorState();
+  const { views, currentLevel, document: doc, project } = useEditorState();
   const dispatch = useEditorDispatch();
   const cut = views.planCut[currentLevel] ?? DEFAULT_CUT_HEIGHT;
+  const unit = getProjectUnits({ project });
   const hasCeilings = !!doc && Array.from(doc.elements.values()).some(e => e.tableName === 'ceiling');
   return (
     <Popover
@@ -159,15 +162,15 @@ function ViewRangePopover() {
             </select>
           </label>
           <label className="flex items-center justify-between gap-2 text-[11px]">
-            <span>{t('views.cutHeight')}</span>
+            <span>{t('views.cutHeight')} ({shownUnitLabel(unit)})</span>
             <input
-              key={currentLevel}
+              key={`${currentLevel}-${shownUnitLabel(unit)}`}
               data-testid="cut-height"
-              type="number" step={0.1} min={0}
+              type="number" step={shownStep(0.1, unit)} min={0}
               className="h-6 w-16 rounded-md border border-border bg-[var(--bg-input)] px-1 text-right text-[11px] tabular-nums"
-              defaultValue={cut}
+              defaultValue={toShown(String(cut), unit)}
               onChange={e => {
-                const v = parseFloat(e.target.value);
+                const v = parseFloat(fromShown(e.target.value, unit));
                 if (Number.isFinite(v) && v >= 0) dispatch({ type: 'SET_PLAN_CUT', levelId: currentLevel, height: v });
               }}
             />

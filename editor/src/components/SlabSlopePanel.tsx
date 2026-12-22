@@ -7,8 +7,9 @@ import type { PropertyPanelProps } from '../elements/archetypes.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { formatSlopeArrow, parseSlopeArrow, slopeDegrees, slopePlane } from '../geometry/slabSlope.ts';
 import { startSlopeArrow } from '../tools/slopeArrowTool.ts';
-import { getProjectUnits } from '../utils/units.ts';
-import { NumberInput } from './NumberInput.tsx';
+import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { LengthInput } from './LengthInput.tsx';
+import { toShown } from '../utils/displayUnit.ts';
 
 const INPUT = 'h-[20px] w-[64px] rounded-md border border-transparent bg-transparent px-1 text-right text-[11px] tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)] focus-visible:bg-[var(--bg-input)]';
 const BTN = 'cursor-pointer rounded border border-border/60 bg-transparent px-1.5 py-0.5 text-[10px] text-foreground/80 hover:bg-foreground/[0.06]';
@@ -37,10 +38,10 @@ export default function SlabSlopePanel({ element, editable }: PropertyPanelProps
               <div key={end} className="flex items-center gap-1.5 text-[10px]" data-testid={`slab-slope-${end}`}>
                 <span className="w-[76px] shrink-0 text-muted-foreground">{t(end === 'tail' ? 'slab.tailHeight' : 'slab.headHeight')}</span>
                 {editable ? (
-                  <NumberInput className={INPUT} value={String(arrow[end].z)} step={unit === 'mm' ? 10 : 0.01}
+                  <LengthInput unit={unit} className={INPUT} value={String(arrow[end].z)} step={unit === 'mm' ? 10 : 0.01}
                     onChange={v => setZ(end, v)} />
-                ) : <span className="w-[64px] text-right tabular-nums">{arrow[end].z}</span>}
-                <span className="text-[9px] text-muted-foreground/60">{unit}</span>
+                ) : <span className="w-[64px] text-right tabular-nums">{toShown(String(arrow[end].z), unit)}</span>}
+                <span className="text-[9px] text-muted-foreground/60">{shownUnitLabel(unit)}</span>
               </div>
             ))}
             <div className="text-[10px] tabular-nums text-muted-foreground" data-testid="slab-slope-value">

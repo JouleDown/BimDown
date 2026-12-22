@@ -7,7 +7,8 @@
 import type { TypedInput } from '../state/editorTypes.ts';
 import type { Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
-import { parseImperialLength } from '../utils/units.ts';
+import { convertLength, parseImperialLength } from '../utils/units.ts';
+import { displayUnitOf } from '../utils/displayUnit.ts';
 
 /** Keys that start a typed value; once open, a sign and feet/inch marks too.
  *  (Space stays pan, '-' stays zoom-out until a value is open.) */
@@ -44,11 +45,13 @@ export function typedKey(e: KeyboardEvent, typed: TypedInput | undefined): Typed
   return { handled: false, typed };
 }
 
-export function parseTypedLength(raw: string, unit: ProjectUnit): number | null {
+/** A typed length (in the display unit) in project units. */
+export function parseTypedLength(raw: string, project: ProjectUnit): number | null {
   const s = raw.trim();
   if (s === '') return null;
+  const unit = displayUnitOf(project);
   const v = unit === 'ft' || unit === 'in' ? parseImperialLength(s, unit) : parseFloat(s);
-  return v != null && Number.isFinite(v) ? v : null;
+  return v != null && Number.isFinite(v) ? convertLength(v, unit, project) : null;
 }
 
 /** The point the typed values describe from `anchor`: length along the typed

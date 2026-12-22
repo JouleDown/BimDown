@@ -6,7 +6,7 @@ import type { CanonicalElement, LineElement, Point } from '../model/elements.ts'
 import { toElementId, generateId } from '../model/ids.ts';
 import { ANNOTATION_DISCIPLINE, fmtCoord } from '../annotation/model.ts';
 import {
-  formatDimension, parseDimensionInput, thicknessOf, sub, add, mul, len, mid, readableAngle,
+  showDimension, parseShownDimension, thicknessOf, sub, add, mul, len, mid, readableAngle,
   type Lookup,
 } from '../annotation/geometry.ts';
 import { chainDirection, chainRows, dimensionElements, type PickedRef, type DimMode, type DimRowDraft } from '../annotation/pick.ts';
@@ -132,7 +132,7 @@ export default function AnnotationOverlay({ scale }: Props) {
   }, [state, dispatch]);
 
   const apply = (dim: TempDim, raw: string) => {
-    const v = parseDimensionInput(raw);
+    const v = parseShownDimension(raw);
     if (v === null || !dim.apply) return;
     const action = dim.apply(v);
     if (action) dispatch(action);
@@ -163,7 +163,7 @@ export default function AnnotationOverlay({ scale }: Props) {
         const rows = chainRows(picks, cursor, chainDirection(picks, cursor, mode));
         rows.forEach((r, i) => {
           const g = rowLine(r);
-          if (g) overlay.push(<OverlayDim key={`r${i}`} p1={g.p1} p2={g.p2} offset={0} label={formatDimension(g.value)} color={PICK} px={px} />);
+          if (g) overlay.push(<OverlayDim key={`r${i}`} p1={g.p1} p2={g.p2} offset={0} label={showDimension(g.value)} color={PICK} px={px} />);
         });
       } else if (cursor && picks.length === 1) {
         overlay.push(<line key="rb" x1={picks[0].point.x} y1={picks[0].point.y} x2={cursor.x} y2={cursor.y}
@@ -174,7 +174,7 @@ export default function AnnotationOverlay({ scale }: Props) {
 
   // ── Temporary dimensions ──
   tempDims.forEach(dim => overlay.push(
-    <OverlayDim key={dim.key} p1={dim.p1} p2={dim.p2} offset={dim.offset} label={formatDimension(dim.value)}
+    <OverlayDim key={dim.key} p1={dim.p1} p2={dim.p2} offset={dim.offset} label={showDimension(dim.value)}
       color={TEMP} px={px} dashed
       onLabel={dim.apply || dim.row ? rect => setEditing({ dim, rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height } }) : undefined} />,
   ));
@@ -254,7 +254,7 @@ function TempDimEditor({ dim, rect, onApply, onPin, onClose, pinLabel }: {
           ref={ref}
           data-testid="temp-dim-input"
           className="h-6 w-20 rounded border border-input bg-transparent px-1.5 text-right text-[12px] tabular-nums outline-none focus:border-[var(--color-accent)]"
-          defaultValue={formatDimension(dim.value)}
+          defaultValue={showDimension(dim.value)}
           onKeyDown={e => {
             if (e.key === 'Enter') onApply((e.target as HTMLInputElement).value);
             if (e.key === 'Escape') onClose();

@@ -3,6 +3,8 @@
  * whether it slopes and at what angle, plus one-click shape presets. Edge
  * numbers match the labels drawn on the selected roof in plan.
  */
+import { annotationUnits } from '../annotation/geometry.ts';
+import { formatLength } from '../utils/units.ts';
 import { useTranslation } from 'react-i18next';
 import type { PropertyPanelProps } from '../elements/archetypes.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -74,7 +76,7 @@ export default function RoofEdgesPanel({ element, editable }: PropertyPanelProps
           return (
             <div key={i} className="-mx-1 flex items-center gap-1.5 rounded-md px-1 py-[2px] hover:bg-foreground/[0.03]" data-testid={`roof-edge-${i + 1}`}>
               <span className={cn('w-4 shrink-0 text-right text-[10px] font-semibold tabular-nums', on ? 'text-[#3a7bff]' : 'text-muted-foreground/70')}>{i + 1}</span>
-              <span className="w-[42px] shrink-0 text-[10px] tabular-nums text-muted-foreground">{len.toFixed(2)}</span>
+              <span className="w-[50px] shrink-0 text-[10px] tabular-nums text-muted-foreground">{formatLength(len, annotationUnits())}</span>
               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-[10px] text-foreground/80">
                 <input type="checkbox" checked={on} disabled={!editable} className="size-3 accent-[var(--color-accent)]"
                   onChange={e => {

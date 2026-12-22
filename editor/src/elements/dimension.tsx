@@ -4,7 +4,7 @@ import { registerElement } from './registry.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import { ANNOTATION_DISCIPLINE, DIMENSION_HEADERS, fmtCoord } from '../annotation/model.ts';
 import {
-  resolveDimension, formatDimension, readableAngle, draft, add, sub, mul, mid, dot, len,
+  resolveDimension, showDimension, readableAngle, draft, add, sub, mul, mid, dot, len,
 } from '../annotation/geometry.ts';
 
 export interface DimensionFacts {
@@ -74,7 +74,7 @@ export const dimensionModule: ElementModule<DimensionFacts> = {
     const angle = readableAngle(g.u);
     const a = angle * Math.PI / 180;
     const up = { x: -Math.sin(a), y: Math.cos(a) };
-    const label = (el.attrs.text ?? '').trim() || formatDimension(g.value);
+    const label = (el.attrs.text ?? '').trim() || showDimension(g.value);
     const broken = [el.attrs.start_ref, el.attrs.end_ref].some(r => {
       const id = (r ?? '').split(':')[0];
       return !!id && !ctx.elementById(id);

@@ -9,7 +9,9 @@ import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { WALL_OPT, wallDrawOptions, withWallDrawOption, type WallDrawMode } from '../tools/wallDrawTool.ts';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { Separator } from './ui/separator';
-import { NumberInput } from './NumberInput.tsx';
+import { LengthInput } from './LengthInput.tsx';
+import { shownUnitLabel } from '../utils/units.ts';
+import type { ProjectUnit } from '../types.ts';
 import { cn } from '../lib/utils.ts';
 
 const MODES: { mode: WallDrawMode; icon: typeof Slash; key: string }[] = [
@@ -27,7 +29,7 @@ const LOCATIONS = [
 
 const btn = 'flex size-7 items-center justify-center rounded-md transition-colors';
 
-export default function WallDrawOptionsBar({ fieldClass, unitLabel }: { fieldClass: string; unitLabel: string }) {
+export default function WallDrawOptionsBar({ fieldClass, unit }: { fieldClass: string; unit: ProjectUnit }) {
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
@@ -83,13 +85,13 @@ export default function WallDrawOptionsBar({ fieldClass, unitLabel }: { fieldCla
       </Select>
       <label className="text-[10px] text-muted-foreground" title={t('drawing.offsetHint')}>{t('drawing.offset')}</label>
       <div className="flex items-center gap-1" data-wall-offset>
-        <NumberInput
+        <LengthInput unit={unit}
           className={`${fieldClass} w-[52px] text-right`}
           value={String(opts.offset)}
           onChange={v => set(WALL_OPT.offset, v)}
           step={0.05}
         />
-        <span className="text-[9px] text-muted-foreground select-none">{unitLabel}</span>
+        <span className="text-[9px] text-muted-foreground select-none">{shownUnitLabel(unit)}</span>
       </div>
     </>
   );

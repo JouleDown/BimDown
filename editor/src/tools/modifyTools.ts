@@ -21,7 +21,7 @@ import type { CanonicalElement, Point } from '../model/elements.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { toElementId, toSelectionId } from '../model/ids.ts';
-import { typedKey, resolveTypedPoint } from './typedInput.ts';
+import { parseTypedLength, typedKey, resolveTypedPoint } from './typedInput.ts';
 import { getModifyOptions, setModifyOptions } from './modifyOptions.ts';
 import { expandCopySet } from '../model/copySet.ts';
 import { projectNumbers } from '../state/levelEdits.ts';
@@ -426,8 +426,8 @@ export const offsetTool: ToolHandler = {
     const r = typedKey(e, ds.typed);
     if (r.handled && e.key !== 'Tab') {
       e.preventDefault();
-      const v = parseFloat(r.typed?.length ?? '');
-      if (r.commit && Number.isFinite(v) && v > 0) {
+      const v = parseTypedLength(r.typed?.length ?? '', getProjectUnits(ctx.getState()));
+      if (r.commit && v !== null && v > 0) {
         setModifyOptions({ offsetDistance: v });
         ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: undefined } });
       } else {

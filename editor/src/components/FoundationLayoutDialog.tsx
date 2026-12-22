@@ -9,10 +9,11 @@ import type { CanonicalElement, PolygonElement } from '../model/elements.ts';
 import { typesOfTable, typeValues, type ElementType } from '../model/types/catalog.ts';
 import { starterTypes } from '../model/types/starter.ts';
 import { capPilePositions, capSizeFor, capsUnderColumns, maxPileSpacing, padsUnderColumns, pileEdgeCheck, pilesInCap, PILE_COUNTS } from '../model/foundationLayout.ts';
-import { getProjectUnits, getUnitSuffix, unitsPerMetreOf } from '../utils/units.ts';
+import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import { Input } from './ui/input';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
-import { NumberInput } from './NumberInput.tsx';
+import { LengthInput } from './LengthInput.tsx';
+import { toShown } from '../utils/displayUnit.ts';
 import { cn } from '../lib/utils';
 
 const LABEL = 'mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground';
@@ -32,7 +33,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
-  const unit = getUnitSuffix(getProjectUnits(state)).trim();
+  const project = getProjectUnits(state), unit = shownUnitLabel(project);
   const upm = unitsPerMetreOf(getProjectUnits(state));
   const kind = mode === 'pads' ? 'pad' : 'pile';
   const piled = mode !== 'pads';
@@ -127,7 +128,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
   const num = (key: string, label: string, step = 0.001) => (
     <div className="min-w-0" key={key} data-testid={`fdn-${key}`}>
       <label className={LABEL}>{label} <span className="normal-case">({unit})</span></label>
-      <NumberInput className={cn(CELL, 'text-right')} value={v[key] ?? ''} onChange={val => set(key, val)} step={step} min={0} />
+      <LengthInput unit={project} className={cn(CELL, 'text-right')} value={v[key] ?? ''} onChange={val => set(key, val)} step={step} min={0} />
     </div>
   );
 
@@ -173,17 +174,17 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
           {mode === 'caps' && num('cap_thickness', t('fdn.capThickness'))}
           {capSize && (
             <div className="col-span-3 text-[11px] text-muted-foreground" data-testid="fdn-cap-size">
-              {t('fdn.capSize', { x: fmt(capSize.x), y: fmt(capSize.y), unit })}
+              {t('fdn.capSize', { x: toShown(fmt(capSize.x), project), y: toShown(fmt(capSize.y), project), unit })}
             </div>
           )}
           {edge && !edge.ok && (
             <div className="col-span-3 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300" data-testid="fdn-edge-warning">
               <span className="flex-1">{edge.outside > 0
                 ? t('fdn.edgeOutside', { count: edge.outside })
-                : t('fdn.edgeTooClose', { least: fmt(edge.least), required: fmt(edge.required), unit })}</span>
+                : t('fdn.edgeTooClose', { least: toShown(fmt(edge.least), project), required: toShown(fmt(edge.required), project), unit })}</span>
               {fitSpacing > 0 && (
                 <button type="button" className={BTN} data-testid="fdn-fit-spacing" onClick={() => set('spacing', fmt(fitSpacing))}>
-                  {t('fdn.fitSpacing', { spacing: fmt(fitSpacing), unit })}
+                  {t('fdn.fitSpacing', { spacing: toShown(fmt(fitSpacing), project), unit })}
                 </button>
               )}
               {fitSpacing === 0 && <span>{t('fdn.capTooSmall')}</span>}

@@ -1,3 +1,5 @@
+import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { fromShown, toShown } from '../utils/displayUnit.ts';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -17,6 +19,7 @@ const BTN = 'flex h-7 cursor-pointer items-center justify-center rounded-md bord
 export default function ViewPane() {
   const { t } = useTranslation();
   const { views, project, readonly } = useCoreEditorState();
+  const unit = getProjectUnits({ project });
   const dispatch = useEditorDispatch();
   const [width, setWidth] = useState(() => Math.round(Math.min(720, Math.max(380, window.innerWidth * 0.42))));
   const resize = useRef<{ x: number; w: number } | null>(null);
@@ -84,13 +87,14 @@ export default function ViewPane() {
             <label className="flex items-center gap-0.5 text-[10px] text-muted-foreground" title={t('views.depthTitle')}>
               {t('views.depth')}
               <input
-                key={`${section.id}-depth`}
-                type="number" min={0} step={0.5}
+                key={`${section.id}-depth-${shownUnitLabel(unit)}`}
+                type="number" min={0} step="any"
                 className="h-6 w-12 rounded-md border border-transparent bg-transparent px-1 text-right text-[11px] tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)]"
-                defaultValue={section.depth ?? ''}
+                defaultValue={toShown(String(section.depth ?? ''), unit)}
                 placeholder="∞"
                 onBlur={e => {
-                  const v = parseFloat(e.target.value);
+                  if (e.target.value === toShown(String(section.depth ?? ''), unit)) return;
+                  const v = parseFloat(fromShown(e.target.value, unit));
                   const depth = Number.isFinite(v) && v > 0 ? v : undefined;
                   if (depth !== section.depth) updateSection({ ...section, depth });
                 }}

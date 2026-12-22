@@ -1,3 +1,4 @@
+import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -5,7 +6,7 @@ import { LAYER_STYLES } from '../types.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { triggerDownload } from '../export/download.ts';
 import {
-  SCHEDULES, scheduleRows, scheduleGroups, totalsOf, formatCell, unitSuffix, scheduleCsv, columnDigits,
+  SCHEDULES, rowsInUnit, scheduleRows, scheduleGroups, totalsOf, formatCell, unitSuffix, scheduleCsv, columnDigits,
   type ScheduleCategory, type ScheduleRow, type RowGroup,
 } from '../schedule/schedules.ts';
 import { buildXlsx } from '../schedule/xlsx.ts';
@@ -58,7 +59,7 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
-  const unit = getProjectUnits(state);
+  const project = getProjectUnits(state), unit = useDisplayUnit(project);
   const [saved] = useState(() => loadScheduleSettings(state.modelName));
   const [catKey, setCatKeyState] = useState(() =>
     saved.catKey && SCHEDULES.some(c => c.key === saved.catKey) ? saved.catKey
@@ -82,9 +83,9 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
 
   const rows = useMemo(() => {
     if (!state.project) return [];
-    return scheduleRows(cat, state.project, unit, displayName, state.document?.levelId, state.document?.elements);
+    return rowsInUnit(scheduleRows(cat, state.project, project, displayName, state.document?.levelId, state.document?.elements), cat, project, unit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cat, state.project, state.document, state.documentVersion, unit, t]);
+  }, [cat, state.project, state.document, state.documentVersion, project, unit, t]);
 
   const columns = cat.columns.filter(c => config.columns.includes(c.key));
   const groups = scheduleGroups(rows, columns, config.groupBy, config.sort, config.itemize);
@@ -135,7 +136,7 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   const exportXlsx = async () => {
     // One sheet per schedule with the user's columns / grouping for each
     if (!state.project) return;
-    const sheets = scheduleWorkbook(state.project, unit, t, { configs, live: { levelId: state.document?.levelId, elements: state.document?.elements } });
+    const sheets = scheduleWorkbook(state.project, project, t, { configs, showIn: unit, live: { levelId: state.document?.levelId, elements: state.document?.elements } });
     if (sheets.length === 0) return;
     triggerDownload(await buildXlsx(sheets), `${fileSafe(state.modelName)}-schedules.xlsx`);
   };

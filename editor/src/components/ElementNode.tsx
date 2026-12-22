@@ -1,3 +1,5 @@
+import { useDisplayUnit } from '../utils/displayUnit.ts';
+import { getProjectUnits } from '../utils/units.ts';
 import React from 'react';
 import type { CanonicalElement } from '../model/elements.ts';
 import { getElementModule } from '../elements/registry.ts';
@@ -34,6 +36,8 @@ interface ElementNodeBodyProps {
   display: RangeDisplay;
   /** Plan view scale for annotations (their text and ticks are paper-sized); 0 for other elements. */
   annotationScale: number;
+  /** Display unit, for elements that write a measure on the plan. */
+  unit: string;
   labels?: 'only' | 'none';
 }
 
@@ -43,6 +47,7 @@ interface ElementNodeBodyProps {
 export function ElementNode({ element, labels }: ElementNodeProps) {
   const { selectedRawIds, hoveredRawId } = useSelectionState();
   const core = useCoreEditorState();
+  const unit = useDisplayUnit(getProjectUnits(core));
   const selected = selectedRawIds.has(element.id);
   const hovered = hoveredRawId === element.id;
   // Hosted-element augmentation: only meaningful for `connector` today, but
@@ -68,12 +73,13 @@ export function ElementNode({ element, labels }: ElementNodeProps) {
       gridBubblesBothEnds={core.viewOptions?.gridBubblesBothEnds ?? false}
       display={display}
       annotationScale={isAnnotationTable(element.tableName) ? core.views.planScale : 0}
+      unit={isAnnotationTable(element.tableName) || element.tableName === 'space' ? unit : ''}
       labels={labels}
     />
   );
 }
 
-// annotationScale is only a memo key: annotation modules read the scale set by the shell
+// annotationScale and unit are only memo keys: the modules read them from their stores
 const ElementNodeBody = React.memo(function ElementNodeBody({ element, selected, hovered, hostSelected, hostHovered, mepToolActive, showNumbers, gridBubblesBothEnds, display, labels }: ElementNodeBodyProps) {
   const ctx = useGeometryContext();
   if (display === 'hidden' && !selected) return null;

@@ -21,7 +21,7 @@ import { drawingLabel, drawingLang, type DrawingLang } from '../export/drawing/l
 import { typeOfElement, type TypeCatalog } from '../model/types/catalog.ts';
 import { foundationKind } from '../elements/foundation.tsx';
 import { curtainDoors, curtainGrid } from '../elements/curtainWallLayout.ts';
-import { unitsPerMetreOf } from '../utils/units.ts';
+import { convertLength, unitsPerMetreOf } from '../utils/units.ts';
 import { globalLinesOnLevel } from '../model/globalHosts.ts';
 
 export type ColumnKind = 'text' | 'length' | 'area' | 'volume' | 'count' | 'weight';
@@ -446,6 +446,18 @@ export function scheduleGroups(rows: ScheduleRow[], columns: ScheduleColumn[], g
 /** Decimals for a column in `unit` (undefined = the kind's default). */
 export function columnDigits(c: Pick<ScheduleColumn, 'digits'>, unit: ProjectUnit): number | undefined {
   return typeof c.digits === 'number' ? c.digits : c.digits?.[unit];
+}
+
+/** A cell converted from the project's unit to another. */
+export function cellInUnit<T extends string | number | undefined>(v: T, kind: ColumnKind, from: ProjectUnit, to: ProjectUnit): T {
+  const power = kind === 'length' ? 1 : kind === 'area' ? 2 : kind === 'volume' ? 3 : 0;
+  return (typeof v === 'number' && power && from !== to ? v * convertLength(1, from, to) ** power : v) as T;
+}
+
+/** Schedule rows with their measures converted from the project's unit to another. */
+export function rowsInUnit(rows: ScheduleRow[], cat: Pick<ScheduleCategory, 'columns'>, from: ProjectUnit, to: ProjectUnit): ScheduleRow[] {
+  if (from === to) return rows;
+  return rows.map(r => ({ ...r, values: { ...r.values, ...Object.fromEntries(cat.columns.map(c => [c.key, cellInUnit(r.values[c.key], c.kind, from, to)])) } }));
 }
 
 /** Cell text in project units (`digits` overrides the kind's decimals). */

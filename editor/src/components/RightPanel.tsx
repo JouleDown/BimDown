@@ -8,7 +8,7 @@ import { getElementModule } from '../elements/registry.ts';
 import { PROPERTY_GROUPS, type PropertyField } from '../elements/_propertyFields.ts';
 import { MepSizeInput, isMepSizeField } from '../mep/MepSizeInput.tsx';
 import { systemFitsTable } from '../model/mepTopology.ts';
-import { getProjectUnits, getUnitSuffix } from '../utils/units.ts';
+import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import type { ProjectUnit } from '../types.ts';
 import { Input } from './ui/input';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
@@ -17,7 +17,8 @@ import { Button } from './ui/button';
 import { Icon } from './Icons.tsx';
 import { ChevronRight, Pencil, RotateCcw } from 'lucide-react';
 import { LevelSelect } from './LevelSelect.tsx';
-import { NumberInput } from './NumberInput.tsx';
+import { NumberField } from './LengthInput.tsx';
+import { toShown } from '../utils/displayUnit.ts';
 import { ScrollArea } from './ui/scroll-area';
 import { cn } from '../lib/utils';
 import LineLengthRow from './LineLengthRow.tsx';
@@ -333,10 +334,9 @@ function PropertyRow({
 }) {
   const label = t(`field.${f.label}`, f.label);
   // Length fields are tagged with `unit: 'm'` in the registry; substitute the
-  // project's declared unit at render time. Non-length units (°, etc.) pass
-  // through unchanged. Underlying CSV values are NOT converted — they're
-  // interpreted as the project unit per BimDown's store-as-displayed model.
-  const renderedUnit = f.unit === 'm' ? getUnitSuffix(projectUnit).trim() : f.unit;
+  // display unit at render time (LengthInput converts; what is stored stays in
+  // the project's unit). Non-length units (°, etc.) pass through unchanged.
+  const renderedUnit = f.unit === 'm' ? shownUnitLabel(projectUnit) : f.unit;
   const mixedLabel = t('prop.mixed', 'Mixed');
   // Sign rules (thickness, widths… > 0, geometry/modelChecks.ts, as `bimdown
   // validate`): a breaking value stays a local draft, shown in red, and is
@@ -387,7 +387,7 @@ function PropertyRow({
           />
         ) : f.type === 'readonly' || !editable ? (
           <span className="truncate px-1.5 text-right text-[11px] tabular-nums text-foreground/70">
-            {value !== '' ? value : <span className="text-muted-foreground/40">{mixed ? mixedLabel : <>&mdash;</>}</span>}
+            {value !== '' ? (f.unit === 'm' ? toShown(value, projectUnit) : value) : <span className="text-muted-foreground/40">{mixed ? mixedLabel : <>&mdash;</>}</span>}
           </span>
         ) : f.type === 'select' && f.options ? (
           <Select value={value} onValueChange={(v) => { if (v) onChange(f.key, v); }}>
@@ -414,7 +414,7 @@ function PropertyRow({
             onChange={v => onChange(f.key, v)} className={FIELD_INPUT} />
         ) : f.type === 'number' ? (
           <div className="contents" onBlur={dropDraft} title={draftError ? i18next.t(`field.error.${draftError}`, { field: label }) : undefined}>
-            <NumberInput
+            <NumberField unit={f.unit === 'm' ? projectUnit : undefined}
               className={cn(FIELD_INPUT, draftError && 'border-destructive text-destructive ring-1 ring-destructive/40')}
               // An unset offset is 0 (base / top / height offsets), shown as such
               value={draft ?? (value === '' && !mixed && /_offset$/.test(f.key) ? '0' : value)}
@@ -423,7 +423,6 @@ function PropertyRow({
               step={f.step}
               min={f.min}
               max={f.max}
-              parseImperial={f.unit === 'm' && (projectUnit === 'ft' || projectUnit === 'in') ? projectUnit : undefined}
             />
             <span className="w-3 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{renderedUnit ?? ''}</span>
           </div>

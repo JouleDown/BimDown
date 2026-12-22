@@ -8,7 +8,9 @@ import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { useModifyOptions, setModifyOptions } from '../tools/modifyOptions.ts';
 import { pickRotateCenter } from '../tools/modifyTools.ts';
 import { NumberInput } from './NumberInput.tsx';
+import { LengthInput } from './LengthInput.tsx';
 import { Separator } from './ui/separator';
+import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { cn } from '../lib/utils.ts';
 
 const fieldClass = 'h-7 w-16 rounded-lg border-input bg-transparent px-2 text-[11px] tabular-nums';
@@ -36,6 +38,7 @@ export default function ModifyOptionsBar() {
   if (!TOOLS.has(tool) || state.viewMode !== '2d') return null;
   const ds = state.drawingState;
   const typed = ds?.typed?.length;
+  const unit = getProjectUnits(state);
 
   return (
     <div
@@ -105,8 +108,9 @@ export default function ModifyOptionsBar() {
       {tool === 'offset' && (
         <>
           <span className="text-[11px] text-muted-foreground">{t('modify.distance')}</span>
-          <NumberInput className={fieldClass} value={typed ?? String(o.offsetDistance)} step={0.05} min={0.001}
-            onChange={v => { const n = parseFloat(v); if (n > 0) setModifyOptions({ offsetDistance: n }); }} />
+          {typed ? <span className="rounded-md border border-border px-2 py-1 text-[11px] tabular-nums text-foreground">{typed}</span> : <LengthInput unit={unit} className={fieldClass} value={String(o.offsetDistance)} step={0.05} min={0.001}
+            onChange={v => { const n = parseFloat(v); if (n > 0) setModifyOptions({ offsetDistance: n }); }} />}
+          <span className="text-[9px] text-muted-foreground select-none">{shownUnitLabel(unit)}</span>
           <Toggle checked={o.offsetCopy} onChange={v => setModifyOptions({ offsetCopy: v })} label={t('modify.copy')} testId="offset-copy" />
         </>
       )}

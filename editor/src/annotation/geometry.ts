@@ -12,6 +12,8 @@
  */
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
+import { convertLength } from '../utils/units.ts';
+import { displayUnitOf } from '../utils/displayUnit.ts';
 import { nearestPointOnArc, pointOnArc } from '../geometry/arc.ts';
 
 export type Lookup = (id: string) => CanonicalElement | undefined;
@@ -217,7 +219,7 @@ export function readableAngle(u: Point): number {
 // ─── Formatting ─────────────────────────────────────────────────────────────
 
 /** Drafting text for a length in project units: mm for metric, feet-inches for imperial. */
-export function formatDimension(value: number, unit: ProjectUnit = currentUnit): string {
+export function formatDimension(value: number, unit: ProjectUnit): string {
   if (unit === 'm') return String(Math.round(value * 1000));
   if (unit === 'mm') return String(Math.round(value));
   const totalIn = unit === 'ft' ? value * 12 : value;
@@ -228,7 +230,7 @@ export function formatDimension(value: number, unit: ProjectUnit = currentUnit):
 }
 
 /** Parse what a user typed into a temporary / permanent dimension back into project units. */
-export function parseDimensionInput(raw: string, unit: ProjectUnit = currentUnit): number | null {
+export function parseDimensionInput(raw: string, unit: ProjectUnit): number | null {
   const s = raw.trim();
   if (!s) return null;
   if (unit === 'ft' || unit === 'in') {
@@ -252,8 +254,32 @@ export function parseDimensionInput(raw: string, unit: ProjectUnit = currentUnit
   return v;
 }
 
-export function formatArea(area: number, unit: ProjectUnit = currentUnit): string {
-  return `${area.toFixed(unit === 'mm' ? 0 : 2)} ${unit}²`;
+/** An area in the unit people quote: m² for metric, ft² for imperial. */
+export function formatArea(area: number, unit: ProjectUnit): string {
+  const to = unit === 'ft' || unit === 'in' ? 'ft' : 'm';
+  return `${(area * convertLength(1, unit, to) ** 2).toFixed(2)} ${to}²`;
+}
+
+// On screen lengths follow the display unit (utils/displayUnit.ts); drawings keep the drafting text above.
+
+/** A dimension figure on the canvas: `value` in project units. */
+export function showDimension(value: number, unit: ProjectUnit = currentUnit): string {
+  const to = displayUnitOf(unit), v = convertLength(value, unit, to);
+  if (to === 'm') { const s = String(Math.round(v * 1000) / 1000); return s.length - s.indexOf('.') > 3 && s.includes('.') ? s : v.toFixed(2); }
+  return to === 'in' ? `${Math.round(v * 100) / 100}"` : formatDimension(v, to);
+}
+
+/** What was typed over a dimension on the canvas, in project units. */
+export function parseShownDimension(raw: string, unit: ProjectUnit = currentUnit): number | null {
+  const from = displayUnitOf(unit), s = raw.trim();
+  // In metres a bare number is metres; in the thousands it can only be a drafting figure ("3600")
+  const v = from === 'm' && /^\d+$/.test(s) && Number(s) < 1000 ? Number(s) : parseDimensionInput(s, from);
+  return v === null ? null : convertLength(v, from, unit);
+}
+
+export function showArea(area: number, unit: ProjectUnit = currentUnit): string {
+  const to = displayUnitOf(unit);
+  return formatArea(area * convertLength(1, unit, to) ** 2, to);
 }
 
 // ─── Tags ───────────────────────────────────────────────────────────────────
@@ -261,11 +287,11 @@ export function formatArea(area: number, unit: ProjectUnit = currentUnit): strin
 export const TAG_CONTENTS = ['auto', 'number', 'name', 'type', 'size', 'area'] as const;
 
 /** Size descriptor: door/window width×height, section size, wall thickness. */
-export function sizeText(el: CanonicalElement, unit: ProjectUnit = currentUnit): string {
+export function sizeText(el: CanonicalElement, unit?: ProjectUnit): string {
   const a = el.attrs;
   const f = (v: string | undefined) => {
     const n = parseFloat(v ?? '');
-    return Number.isFinite(n) ? formatDimension(n, unit) : '';
+    return !Number.isFinite(n) ? '' : unit ? formatDimension(n, unit) : showDimension(n);
   };
   if (a.width && a.height) return `${f(a.width)}×${f(a.height)}`;
   if (a.size_x && a.size_y) return `${f(a.size_x)}×${f(a.size_y)}`;
@@ -275,12 +301,12 @@ export function sizeText(el: CanonicalElement, unit: ProjectUnit = currentUnit):
   return '';
 }
 
-/** Lines a tag shows for its host. `roomArea` is the derived area of a room host. */
-export function tagLines(host: CanonicalElement, content: string | undefined, roomArea: number | null, unit: ProjectUnit = currentUnit): string[] {
+/** Lines a tag shows for its host. `roomArea` is the derived area of a room host. With `unit` (project's) as printed, without as on screen. */
+export function tagLines(host: CanonicalElement, content: string | undefined, roomArea: number | null, unit?: ProjectUnit): string[] {
   const a = host.attrs;
   const number = (a.number ?? '').trim();
   const name = (a.name ?? '').trim();
-  const area = roomArea !== null && roomArea > 0 ? formatArea(roomArea, unit) : '';
+  const area = roomArea !== null && roomArea > 0 ? (unit ? formatArea(roomArea, unit) : showArea(roomArea)) : '';
   switch (content || 'auto') {
     case 'number': return [number || host.id];
     case 'name': return [name || number || host.id];

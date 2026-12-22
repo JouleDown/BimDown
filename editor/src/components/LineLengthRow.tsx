@@ -7,8 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { toElementId } from '../model/ids.ts';
 import { isJoinable, wallFrame, wallLength } from '../geometry/wallJoins.ts';
-import { formatLength, getProjectUnits, getUnitSuffix } from '../utils/units.ts';
-import { NumberInput } from './NumberInput.tsx';
+import { formatLength, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { LengthInput } from './LengthInput.tsx';
 
 export default function LineLengthRow({ id, editable, inputClass }: { id: string; editable: boolean; inputClass: string }) {
   const { t } = useTranslation();
@@ -38,8 +38,8 @@ export default function LineLengthRow({ id, editable, inputClass }: { id: string
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
           {canEdit ? (
             <>
-              <NumberInput className={inputClass} value={String(Math.round(len * 1000) / 1000)} onChange={onChange} step={0.01} min={0.01} />
-              <span className="w-3 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{getUnitSuffix(unit).trim()}</span>
+              <LengthInput unit={unit} className={inputClass} value={String(Number(len.toFixed(6)))} onChange={onChange} step={0.01} min={0.01} />
+              <span className="w-3 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{shownUnitLabel(unit)}</span>
             </>
           ) : (
             <span className="truncate px-1.5 text-right text-[11px] tabular-nums text-foreground/70">{formatLength(len, unit)}</span>

@@ -1,3 +1,5 @@
+import { DISPLAY_UNITS, setDisplayUnit, useDisplayUnit } from '../utils/displayUnit.ts';
+import type { ProjectUnit } from '../types.ts';
 import { SHEETS_TOGGLE_EVENT } from '../sheets/events.ts';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -15,6 +17,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
   const state = useEditorState();
   const { viewMode, activeDiscipline, showArchContext } = state;
   const projectUnit = getProjectUnits(state);
+  const unit = useDisplayUnit(projectUnit);
   const dispatch = useEditorDispatch();
 
   const showArchToggle = activeDiscipline !== 'architecture' && activeDiscipline !== 'all';
@@ -69,14 +72,20 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
 
       <Separator orientation="vertical" className="mx-0.5 self-stretch phone:hidden" />
 
-      {/* Project unit indicator (read-only in phase 1; hidden on phones for room) */}
-      <div
-        className="flex h-8 select-none phone:hidden items-center px-2 text-[10px] font-medium tracking-wide text-muted-foreground"
-        title={t('topbar.projectUnit', 'Project unit (set in project_metadata.json)')}
-        data-testid="project-unit"
-      >
-        {t(`unit.${projectUnit}`, projectUnit)}
-      </div>
+      {/* Unit lengths are shown and typed in; the files keep the project's (hidden on phones for room) */}
+      <Select value={unit} onValueChange={v => { if (v) setDisplayUnit(v === projectUnit ? null : v as ProjectUnit); }}>
+        <SelectTrigger aria-label={`${t('topbar.unit')}: ${unit}`} title={t('topbar.unit')} data-testid="project-unit"
+          className="h-8 shrink-0 gap-1 border-none bg-transparent px-2 text-[11px] font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground phone:hidden">
+          <span>{unit}</span>
+        </SelectTrigger>
+        <SelectContent side="bottom" sideOffset={8} alignItemWithTrigger={false}>
+          {DISPLAY_UNITS.map(u => (
+            <SelectItem key={u} value={u} className="text-[11px]" data-testid={`unit-${u}`}>
+              <span className="w-6 tabular-nums">{u}</span><span className="text-muted-foreground">{t(`unit.name.${u}`)}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
       <Separator orientation="vertical" className="mx-0.5 self-stretch phone:hidden" />
 

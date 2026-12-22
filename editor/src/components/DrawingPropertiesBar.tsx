@@ -9,11 +9,11 @@ import { Separator } from './ui/separator';
 import { Icon } from './Icons.tsx';
 import { LevelSelect } from './LevelSelect.tsx';
 import { MepSizeInput, isMepSizeField } from '../mep/MepSizeInput.tsx';
-import { NumberInput } from './NumberInput.tsx';
+import { NumberField } from './LengthInput.tsx';
 import { getElementModule } from '../elements/registry.ts';
 import { VERTICAL_MODE_KEY } from '../tools/drawLineTool.ts';
 import { systemFitsTable } from '../model/mepTopology.ts';
-import { getProjectUnits, getUnitSuffix } from '../utils/units.ts';
+import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { cn } from '../lib/utils.ts';
 import { isWallDrawTable } from '../tools/wallDrawTool.ts';
 import WallDrawOptionsBar from './WallDrawOptionsBar.tsx';
@@ -60,7 +60,7 @@ export default function DrawingPropertiesBar() {
   if (fields.length === 0 && !typed) return null;
 
   const projectUnit = getProjectUnits(state);
-  const projectUnitLabel = getUnitSuffix(projectUnit).trim();
+  const projectUnitLabel = shownUnitLabel(projectUnit);
 
   const style = LAYER_STYLES[target.tableName];
   const disciplineColor = DISCIPLINE_COLORS[target.discipline] || '#888';
@@ -160,14 +160,13 @@ export default function DrawingPropertiesBar() {
               onChange={v => handleChange(f.key, v)} className={`${fieldInputClass} w-[60px]`} />
           ) : f.type === 'number' ? (
             <div className="flex items-center gap-1">
-              <NumberInput
+              <NumberField unit={f.unit === 'm' ? projectUnit : undefined}
                 className={`${fieldInputClass} w-[60px] text-right`}
                 value={attrs[f.key] ?? ''}
                 onChange={v => handleChange(f.key, v)}
                 step={f.step}
                 min={f.min}
                 max={f.max}
-                parseImperial={f.unit === 'm' && (projectUnit === 'ft' || projectUnit === 'in') ? projectUnit : undefined}
               />
               {f.unit && <span className="text-[9px] text-muted-foreground select-none">{f.unit === 'm' ? projectUnitLabel : f.unit}</span>}
             </div>
@@ -183,7 +182,7 @@ export default function DrawingPropertiesBar() {
         </div>
       ))}
       {isWallDrawTable(target.tableName) && state.activeTool === 'draw_line' && (
-        <WallDrawOptionsBar fieldClass={fieldInputClass} unitLabel={projectUnitLabel} />
+        <WallDrawOptionsBar fieldClass={fieldInputClass} unit={projectUnit} />
       )}
       {supportsVertical && (
         <>
