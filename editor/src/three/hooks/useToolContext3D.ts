@@ -1,30 +1,12 @@
-import { isPointVisible } from '../clipHit.ts';
 import { useRef, useCallback, useMemo, useState, useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
-import { Raycaster, Vector2, Vector3, Plane, type Object3D, type Intersection } from 'three';
+import { Vector3, Plane } from 'three';
 import type { ToolContext, ToolStateSnapshot, TransformAction } from '../../tools/types.ts';
 import type { EditorAction, EditorState } from '../../state/editorTypes.ts';
 import type { SnapResult } from '../../utils/snap.ts';
 import { useEditorState, useEditorDispatch } from '../../state/EditorContext.tsx';
 import { isBackgroundDiscipline } from '../../state/selectors.ts';
-import { resolveBatchElementId } from '../staticBatch.ts';
-
-/** Resolve element ID from a raycast intersection (walks up object tree). */
-function resolveElementId(intersection: Intersection): string | null {
-  const batched = resolveBatchElementId(intersection);
-  if (batched !== undefined) return batched;
-  let obj: Object3D | null = intersection.object;
-  while (obj) {
-    if (obj.userData.indexToId && intersection.instanceId !== undefined) {
-      return obj.userData.indexToId[intersection.instanceId] ?? null;
-    }
-    if (obj.userData.elementId) {
-      return obj.userData.elementId as string;
-    }
-    obj = obj.parent;
-  }
-  return null;
-}
+import { pickElement, rayAt } from '../pick.ts';
 
 type ToolDispatchAction = EditorAction | TransformAction;
 
@@ -60,44 +42,25 @@ export function useToolContext3D(floorElevation: number, stateRef: React.RefObje
   // Dummy svgRef — only used by 2D marquee (we override via resolveMarquee)
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const raycasterRef = useRef(new Raycaster());
-  const floorPlane = useMemo(() => new Plane(new Vector3(0, 1, 0), -floorElevation), [floorElevation]);
+  /** Height of the horizontal plane the pointer runs on: the level's, or the point a dragged element was taken by. */
+  const dragHeightRef = useRef<number | null>(null);
 
-  // Convert screen (client) coords to model (x, y) via floor plane raycast
+  // Convert screen (client) coords to model (x, y) via a horizontal plane raycast
   const screenToSvg = useCallback((clientX: number, clientY: number): { x: number; y: number } | null => {
-    const rect = gl.domElement.getBoundingClientRect();
-    const ndc = new Vector2(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    raycasterRef.current.setFromCamera(ndc, camera);
-
-    const intersection = new Vector3();
-    const hit = raycasterRef.current.ray.intersectPlane(floorPlane, intersection);
-    if (!hit) return null;
-
+    const height = dragHeightRef.current ?? floorElevation;
+    const hit = new Vector3();
+    if (!rayAt(clientX, clientY, gl, camera).ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -height), hit)) return null;
+    // Near the horizon a pixel is worth half the site: a dragged element stays where it is
+    if (dragHeightRef.current !== null && hit.distanceTo(camera.position) > (camera as { far?: number }).far! * 0.4) return null;
     // 3D coords (x, elev, z) → model coords (x, y) where model y = -z
-    return { x: intersection.x, y: -intersection.z };
-  }, [camera, gl, floorPlane]);
+    return { x: hit.x, y: -hit.z };
+  }, [camera, gl, floorElevation]);
 
   // Raycast screen point against scene meshes, returns element ID + model coords + elevation
   const screenToScenePoint = useCallback((clientX: number, clientY: number): { elementId: string; x: number; y: number; elevation: number } | null => {
-    const rect = gl.domElement.getBoundingClientRect();
-    const ndc = new Vector2(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      -((clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    raycasterRef.current.setFromCamera(ndc, camera);
-    const intersections = raycasterRef.current.intersectObjects(scene.children, true);
-    for (const hit of intersections) {
-      if (!isPointVisible(hit.point, gl.clippingPlanes)) continue;
-      const id = resolveElementId(hit);
-      if (id) {
-        // 3D (x, y, z) → model (x, -z) + elevation y
-        return { elementId: id, x: hit.point.x, y: -hit.point.z, elevation: hit.point.y };
-      }
-    }
-    return null;
+    const hit = pickElement(clientX, clientY, gl, camera, scene);
+    // 3D (x, y, z) → model (x, -z) + elevation y
+    return hit && { elementId: hit.id, x: hit.point.x, y: -hit.point.z, elevation: hit.point.y };
   }, [camera, gl, scene]);
 
   // Find element ID — reads from the ref that useInteraction3D populates
@@ -107,7 +70,7 @@ export function useToolContext3D(floorElevation: number, stateRef: React.RefObje
 
   // Dispatch: pass through EditorActions, ignore TransformActions
   const dispatch = useCallback((action: ToolDispatchAction) => {
-    if (isTransformAction(action)) return; // OrbitControls handles camera
+    if (isTransformAction(action)) return; // useCameraMoves and OrbitControls move the camera
     globalDispatch(action);
   }, [globalDispatch]);
 
@@ -194,5 +157,5 @@ export function useToolContext3D(floorElevation: number, stateRef: React.RefObje
   // so the interaction layer should skip its own handling.
   const resizeDraggingRef = useRef(false);
 
-  return { toolCtx, hitElementIdRef, activeSnap, setActiveSnap, resizeDraggingRef };
+  return { toolCtx, hitElementIdRef, activeSnap, resizeDraggingRef, dragHeightRef };
 }

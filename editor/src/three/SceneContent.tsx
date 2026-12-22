@@ -6,9 +6,10 @@ import { useThree } from '@react-three/fiber';
 import FloorGroup from './FloorGroup.tsx';
 import { useEditorState, useCoreEditorState } from '../state/EditorContext.tsx';
 import type { EditorState } from '../state/editorTypes.ts';
-import { parseLayer } from '../model/parse.ts';
 import { idOnLevel } from '../model/ids.ts';
-import { computeBounds } from '../model/elements.ts';
+import { sameData } from '../utils/sameData.ts';
+import { useCameraMoves } from './hooks/useCameraMoves.ts';
+import { groundUnder, type Ground } from './ground.ts';
 import { useToolContext3D } from './hooks/useToolContext3D.ts';
 import { useInteraction3D } from './hooks/useInteraction3D.ts';
 import DrawingOverlay3D from './overlays/DrawingOverlay3D.tsx';
@@ -16,99 +17,40 @@ import SnapOverlay3D from './overlays/SnapOverlay3D.tsx';
 import ResizeHandles3D from './overlays/ResizeHandles3D.tsx';
 import Grids3D from './overlays/Grids3D.tsx';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { TOUCH, MOUSE, DirectionalLight, Vector3, Plane, PerspectiveCamera, type Group } from 'three';
+import { MOUSE, DirectionalLight, Vector3, Plane, PerspectiveCamera, type Group } from 'three';
 import { visibleBox, fitCameraToBox, type Vec3 } from './cameraFit.ts';
 import { SectionBoxController, type SectionBoxBridge } from './SectionBox.tsx';
+import KeptShaders from './primitives/KeptShaders.tsx';
 import SectionCaps from './SectionCaps.tsx';
 import { sectionBoxPlanes, toWorldPlane } from '../views/viewGeometry.ts';
 import type { SectionBoxBounds } from '../views/viewTypes.ts';
 
-function TrackpadOrbitControls({ controlsRef }: { controlsRef: React.RefObject<OrbitControlsImpl | null> }) {
-  const gl = useThree(s => s.gl);
-
-  useEffect(() => {
-    const controls = controlsRef.current;
-    if (!controls) return;
-
-    controls.touches = { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN };
-
-    const canvas = gl.domElement;
-
-    const handleWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey) return;
-      if (e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) > 0)) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      const camera = controls.object;
-      const offset = camera.position.clone().sub(controls.target);
-      const distance = offset.length();
-      const panSpeed = distance * 0.001;
-      const right = camera.up.clone().crossVectors(camera.up, offset).normalize();
-      const up = offset.clone().cross(right).normalize();
-
-      const panX = e.deltaX * panSpeed;
-      const panY = -e.deltaY * panSpeed;
-
-      const panDelta = right.multiplyScalar(panX).add(up.multiplyScalar(panY));
-      controls.target.add(panDelta);
-      camera.position.add(panDelta);
-      controls.update();
-    };
-
-    canvas.addEventListener('wheel', handleWheel, { passive: false });
-    return () => canvas.removeEventListener('wheel', handleWheel);
-  }, [gl, controlsRef]);
-
+/** Left drag and one finger turn the view; everything else that moves it is in useCameraMoves. */
+function ViewControls3D({ controlsRef }: { controlsRef: React.RefObject<OrbitControlsImpl | null> }) {
   return (
     <OrbitControls
       ref={controlsRef}
       makeDefault
-      screenSpacePanning
       enableDamping
       dampingFactor={0.1}
-      mouseButtons={{ LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.PAN, RIGHT: MOUSE.DOLLY }}
+      enablePan={false}
+      enableZoom={false}
+      mouseButtons={{ LEFT: MOUSE.ROTATE }}
     />
   );
 }
 
-/** Extract model center and size from element bounds. */
-function useModelBounds(currentLevel: string) {
-  const { project } = useEditorState();
-  return useMemo(() => {
-    if (!project) return null;
-
-    let elevation = 0;
-    for (const l of project.levels) {
-      if (l.id === currentLevel) { elevation = l.elevation; break; }
-    }
-
-    // Try current floor first, then any floor with data
-    const floorsToTry = [project.floors.get(currentLevel), ...project.floors.values()];
-    for (const floor of floorsToTry) {
-      if (!floor) continue;
-      const allElements = floor.layers.flatMap(l => parseLayer(l));
-      const bounds = computeBounds(allElements);
-      if (bounds) {
-        return {
-          cx: bounds.x + bounds.w / 2,
-          cz: -(bounds.y + bounds.h / 2),
-          size: Math.max(bounds.w, bounds.h) * 1.5,
-          elevation,
-        };
-      }
-    }
-    return null;
-  }, [project, currentLevel]);
-}
+/** Where the 3D camera was when the view was left (2D), and in which model. */
+export interface View3D { model: string; position: Vec3; target: Vec3 }
 
 /**
  * Frames the model: orbit target at the centre of the rendered floors, camera
  * far enough back that every corner is in view. Runs once per opened project
  * (an empty project is framed as soon as it gets content, e.g. the AI's first
  * build) and on the toolbar's zoom-to-fit (`zoom-to-fit-3d` window event).
+ * Back from the plan, the view is as it was left.
  */
-function CameraFit({ modelRef }: { modelRef: React.RefObject<Group | null> }) {
+function CameraFit({ modelRef, memory }: { modelRef: React.RefObject<Group | null>; memory?: React.RefObject<View3D | null> }) {
   const { project, modelName, floor3DMode, currentLevel, views } = useEditorState();
   const sectionBoxRef = useRef(views.sectionBox.enabled ? views.sectionBox.bounds : null);
   sectionBoxRef.current = views.sectionBox.enabled ? views.sectionBox.bounds : null;
@@ -136,13 +78,25 @@ function CameraFit({ modelRef }: { modelRef: React.RefObject<Group | null> }) {
   }, [project, floor3DMode, currentLevel, modelRef, controls, camera, width, height]);
 
   useEffect(() => {
-    if (fittedFor.current !== modelName && fit()) fittedFor.current = modelName;
-  }, [fit, modelName]);
+    if (fittedFor.current === modelName) return;
+    const left = memory?.current;
+    if (left?.model === modelName && controls) {
+      controls.target.set(...left.target);
+      camera.position.set(...left.position);
+      controls.update();
+      fittedFor.current = modelName;
+    } else if (fit()) fittedFor.current = modelName;
+  }, [fit, modelName, memory, controls, camera]);
+
+  useEffect(() => () => {
+    if (memory && controls && fittedFor.current) memory.current = { model: fittedFor.current, position: camera.position.toArray(), target: controls.target.toArray() };
+  }, [memory, controls, camera]);
 
   useEffect(() => {
     const onFit = () => { fit(); };
-    window.addEventListener('zoom-to-fit-3d', onFit);
-    return () => window.removeEventListener('zoom-to-fit-3d', onFit);
+    const events = ['zoom-to-fit-3d', 'bimdown:zoom-fit']; // the button, the ZF shortcut
+    for (const name of events) window.addEventListener(name, onFit);
+    return () => { for (const name of events) window.removeEventListener(name, onFit); };
   }, [fit]);
 
   return null;
@@ -257,11 +211,18 @@ function useFloorElevation(): number {
   }, [project, currentLevel]);
 }
 
-function InteractionLayer({ controlsRef, stateRef }: { controlsRef: React.RefObject<OrbitControlsImpl | null>; stateRef: React.RefObject<EditorState> }) {
+function InteractionLayer({ controlsRef, stateRef, groundRef, onMenu }: {
+  controlsRef: React.RefObject<OrbitControlsImpl | null>;
+  stateRef: React.RefObject<EditorState>;
+  /** Height of the ground, where the camera goes when it aims beside the model. */
+  groundRef: React.RefObject<number>;
+  onMenu: Parameters<typeof useInteraction3D>[0]['onMenu'];
+}) {
   const elevation = useFloorElevation();
-  const { toolCtx, hitElementIdRef, activeSnap, resizeDraggingRef } = useToolContext3D(elevation, stateRef);
+  const { toolCtx, hitElementIdRef, activeSnap, resizeDraggingRef, dragHeightRef } = useToolContext3D(elevation, stateRef);
+  const moves = useCameraMoves(controlsRef, stateRef, groundRef);
 
-  useInteraction3D({ toolCtx, hitElementIdRef, floorElevation: elevation, controlsRef, resizeDraggingRef });
+  useInteraction3D({ toolCtx, hitElementIdRef, controlsRef, resizeDraggingRef, dragHeightRef, moves, onMenu });
 
   const state = useEditorState();
   const selectedElement = useMemo(() => {
@@ -287,7 +248,12 @@ function InteractionLayer({ controlsRef, stateRef }: { controlsRef: React.RefObj
   );
 }
 
-export default function SceneContent({ sectionBox, stateRef }: { sectionBox: SectionBoxBridge; stateRef: React.RefObject<EditorState> }) {
+export default function SceneContent({ sectionBox, stateRef, view, onMenu }: {
+  sectionBox: SectionBoxBridge;
+  stateRef: React.RefObject<EditorState>;
+  view?: React.RefObject<View3D | null>;
+  onMenu: Parameters<typeof useInteraction3D>[0]['onMenu'];
+}) {
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const modelRef = useRef<Group>(null);
   const zRange = useFloorZRange();
@@ -296,6 +262,12 @@ export default function SceneContent({ sectionBox, stateRef }: { sectionBox: Sec
   const state = useCoreEditorState();
   const { enabled: boxOn, bounds: boxBounds } = state.views.sectionBox;
   const upm = unitsPerMetreOf(getProjectUnits(state));
+  const ground = useGround(modelRef, zRange, upm);
+  const groundRef = useRef(0);
+  groundRef.current = ground?.y ?? 0;
+  // A drag in progress is not cut (and capped) at every step
+  const settledDoc = useRef(state.document);
+  if (!state.preview) settledDoc.current = state.document;
   const capPlanes = useMemo(() => (boxOn && boxBounds ? sectionBoxPlanes(boxBounds).map(p => {
     const w = toWorldPlane(p);
     return new Plane(new Vector3(...w.normal), w.constant);
@@ -319,74 +291,57 @@ export default function SceneContent({ sectionBox, stateRef }: { sectionBox: Sec
       <directionalLight position={[0, -10, 50]} intensity={0.15} color="#e8e0d4" />
       <hemisphereLight args={['#dce8f5', '#8090a0', 0.4]} />
 
-      <TrackpadOrbitControls controlsRef={controlsRef} />
-      <CameraFit modelRef={modelRef} />
+      <ViewControls3D controlsRef={controlsRef} />
+      <CameraFit modelRef={modelRef} memory={view} />
 
+      <KeptShaders />
       <group ref={modelRef}>
         <FloorGroup />
       </group>
 
       <ClippingController zRange={zRange} bridge={sectionBox} />
       <SectionCaps rootRef={modelRef} planes={capPlanes} color="#4b5563" isHidden={() => sectionBox.dragging}
-        deps={[state.project, state.document, state.documentVersion, state.visibleLayers, state.activeDiscipline, state.showArchContext, state.floor3DMode, state.currentLevel]} />
+        deps={[state.project, settledDoc.current, state.documentVersion, state.visibleLayers, state.activeDiscipline, state.showArchContext, state.floor3DMode, state.currentLevel]} />
       <SectionBoxController modelRef={modelRef} bridge={sectionBox} zRange={zRange} />
 
-      {/* Grid axes at the current level (view option) */}
-      <Grids3D />
+      {/* Grid axes on the ground (view option) */}
+      <Grids3D y={(ground?.y ?? 0) + 0.01 * upm} />
 
       {/* 3D editing interaction + overlays */}
-      <InteractionLayer stateRef={stateRef} controlsRef={controlsRef} />
+      <InteractionLayer stateRef={stateRef} controlsRef={controlsRef} groundRef={groundRef} onMenu={onMenu} />
 
       {/* Screen-space ambient occlusion for depth/contact shadows */}
       <EffectComposer>
         <N8AO aoRadius={upm} intensity={1} distanceFalloff={0.5 * upm} halfRes />
       </EffectComposer>
 
-      {/* Dynamic ground grid + shadow plane at model center and current elevation */}
-      <GroundPlane />
+      {ground && <GroundPlane ground={ground} />}
     </>
   );
 }
 
-/** Ground grid + shadow plane positioned at model center, set once after CameraFit. */
-function GroundPlane() {
-  const groupRef = useRef<any>(null);
-  const controls = useThree(s => s.controls) as OrbitControlsImpl | null;
-  const state = useEditorState();
-  const upm = unitsPerMetreOf(getProjectUnits(state));
-  // Clicking an element opens its level; the ground must not jump up to it then.
-  // It follows once a tool draws there, or the level is picked in the panel.
-  const picking = state.activeTool === 'select' || state.activeTool === 'orbit';
-  const picked = state.floor3DMode === 'all' && picking && state.selectedIds.size > 0;
-  const [currentLevel, setGroundLevel] = useState(state.currentLevel);
-  const pickedRef = useRef(picked);
-  pickedRef.current = picked;
-  useEffect(() => { if (!pickedRef.current) setGroundLevel(state.currentLevel); }, [state.currentLevel, state.floor3DMode, picking]);
-  const modelBounds = useModelBounds(currentLevel);
-  const size = modelBounds?.size ?? 200 * upm;
-  const elevation = modelBounds?.elevation ?? 0;
-  // About 2 m cells, whatever the project unit
-  const gridDivisions = Math.min(400, Math.max(10, Math.round(size / (2 * upm))));
-
-  // After CameraFit, orbit target = model center. Snap grid there once.
-  const prevLevel = useRef('');
+/** The ground under what is shown. Picking an element of another level moves nothing: only the model and the floors shown count. */
+function useGround(modelRef: React.RefObject<Group | null>, zRange: [number, number] | null, upm: number): Ground | null {
+  const { project, document, preview, visibleLayers, activeDiscipline, floor3DMode } = useEditorState();
+  const [ground, setGround] = useState<Ground | null>(null);
+  const dragging = !!preview;
+  const bottom = zRange?.[0] ?? null;
   useEffect(() => {
-    if (!groupRef.current || !controls || currentLevel === prevLevel.current) return;
-    prevLevel.current = currentLevel;
-    // Small delay to let CameraFit run first
-    const timer = setTimeout(() => {
-      const target = (controls as any).target as Vector3;
-      groupRef.current.position.set(target.x, elevation, target.z);
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [controls, currentLevel, elevation]);
+    if (dragging || !modelRef.current) return;
+    const next = groundUnder(modelRef.current, upm, bottom);
+    setGround(was => (was && sameData(was, next) ? was : next));
+  }, [modelRef, project, document, dragging, visibleLayers, activeDiscipline, floor3DMode, bottom, upm]);
+  return ground;
+}
 
+/** Ground grid + the plane the shadows fall on. */
+function GroundPlane({ ground: { x, y, z, size, cell } }: { ground: Ground }) {
   return (
-    <group ref={groupRef} position={[modelBounds?.cx ?? 0, elevation, modelBounds?.cz ?? 0]}>
-      <gridHelper args={[size, gridDivisions, '#c8cdd3', '#d8dce2']} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.05 * upm, 0]} receiveShadow>
+    <group position={[x, y, z]}>
+      <gridHelper args={[size, size / cell, '#c8cdd3', '#d8dce2']} raycast={() => null} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -cell / 40, 0]} receiveShadow raycast={() => null}>
         <planeGeometry args={[size * 3, size * 3]} />
-        <shadowMaterial opacity={0.2} />
+        <shadowMaterial opacity={0.2} depthWrite={false} />
       </mesh>
     </group>
   );

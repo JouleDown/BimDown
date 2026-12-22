@@ -16,6 +16,7 @@ import { saveQueue } from '../utils/saveQueue.ts';
 import SaveNotice from './SaveNotice.tsx';
 import LeftPanel from './LeftPanel.tsx';
 import type { PlanView } from '../hooks/useCanvasTransform.ts';
+import type { View3D } from '../three/SceneContent.tsx';
 import Canvas from './Canvas.tsx';
 import type { CanvasHandle } from './Canvas.tsx';
 import FloatingToolbar from './FloatingToolbar.tsx';
@@ -448,6 +449,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
   // Canvas ref for view toolbar integration
   const canvasRef = useRef<CanvasHandle>(null);
   const planViewRef = useRef<PlanView | null>(null);
+  const view3DRef = useRef<View3D | null>(null);
   const [canvasScale, setCanvasScale] = useState(1);
   const handleZoomToFit2D = useCallback(() => canvasRef.current?.zoomToFit(), []);
   const handleZoomToFit3D = useCallback(() => window.dispatchEvent(new Event('zoom-to-fit-3d')), []);
@@ -495,7 +497,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
         {state.viewMode === '3d' ? (
           <Suspense fallback={<div className="flex h-full items-center justify-center"><div className="text-center"><div className="mx-auto mb-3 size-8 animate-spin rounded-full border-2 border-border border-t-[var(--color-accent)]" /><p className="text-xs text-muted-foreground">{t('view.loading3d')}</p></div></div>}>
             <View3DBoundary onUse2D={() => dispatch({ type: 'SET_VIEW_MODE', mode: '2d', explicit: true })}>
-              <Canvas3D elevation={currentElevation} />
+              <Canvas3D elevation={currentElevation} view={view3DRef} />
             </View3DBoundary>
           </Suspense>
         ) : (
