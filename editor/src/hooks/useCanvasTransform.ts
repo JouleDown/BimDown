@@ -1,5 +1,6 @@
 import { useRef, useCallback, useLayoutEffect, useState } from 'react';
 import type { ViewTransform } from '../state/editorTypes.ts';
+import { metre } from '../annotation/geometry.ts';
 import { MAX_SCALE, MIN_SCALE, boxInView, fitTransform, keepInPlace, measureOverlayInsets, sameBox, shouldAutoFit, unionBox, type Box } from '../utils/fitView.ts';
 
 /** The plan's view while the plan is not on screen (3D). */
@@ -68,10 +69,10 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
   }, [setTransform]);
 
   /** Fit the level's content into the canvas area not covered by floating panels. */
-  const fitView = useCallback((animated: boolean) => {
+  const fitView = useCallback((animated: boolean, box?: Box) => {
     const el = containerRef.current;
     if (!el || !viewBox) return;
-    const bounds = unionBox(contentBounds, getUnderlayBounds?.() ?? null);
+    const bounds = box ?? unionBox(contentBounds, getUnderlayBounds?.() ?? null);
     const next = bounds
       ? fitTransform(bounds, viewBox, { w: el.clientWidth, h: el.clientHeight }, measureOverlayInsets(el))
       : { x: 0, y: 0, scale: 1 };
@@ -158,23 +159,11 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
   }, [updateTransform]);
 
   const applyZoomToBBox = useCallback((minX: number, minY: number, maxX: number, maxY: number) => {
-    const el = containerRef.current;
-    if (!el || !viewBox) return;
-    const cw = el.clientWidth, ch = el.clientHeight;
-    const margin = 80;
-    const bw = maxX - minX || 1;
-    const bh = maxY - minY || 1;
-    const svgToPixel = Math.min(cw / viewBox.w, ch / viewBox.h);
-    const scale = Math.min((cw - margin * 2) / (bw * svgToPixel), (ch - margin * 2) / (bh * svgToPixel));
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    // The viewBox is centred in the SVG element (preserveAspectRatio meet), as in fitTransform.
-    const px = (cw - viewBox.w * svgToPixel) / 2 + (cx - viewBox.x) * svgToPixel;
-    const py = (ch - viewBox.h * svgToPixel) / 2 + (-cy - viewBox.y) * svgToPixel;
-    const tx = cw / 2 - px * scale;
-    const ty = ch / 2 - py * scale;
-    updateTransform({ x: tx, y: ty, scale });
-  }, [viewBox, containerRef, updateTransform]);
+    userMovedRef.current = true;
+    // Room around it (at least a metre), so the neighbours show
+    const m = Math.max((maxX - minX) * 0.15, (maxY - minY) * 0.15, metre());
+    fitView(true, { x: minX - m, y: -maxY - m, w: maxX - minX + 2 * m, h: maxY - minY + 2 * m });
+  }, [fitView]);
 
   /** Subscribe to transform changes (for Minimap etc.) */
   const subscribeTransform = useCallback((cb: () => void) => {
