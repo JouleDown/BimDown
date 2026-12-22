@@ -371,7 +371,7 @@
   "view.2d": "2D View",
   "view.3d": "3D View",
   "view.loadingModel": "Loading the model…",
-  "view.noFloors": "This project has no floors yet. Add one under Floors.",
+  "view.noFloors": "This project has no levels yet. Add one under Levels.",
   "view.loading3d": "Loading 3D viewer…",
   "view.noWebgl": "3D view could not start",
   "view.noWebglHint": "This browser or device could not start WebGL. Turn on hardware acceleration, close other 3D tabs, or try another browser.",
