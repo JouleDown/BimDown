@@ -44,7 +44,7 @@ export interface UnderlaySnapshot {
   typed?: TypedInput;
 }
 
-export type ImportError = 'unsupported' | 'too_large' | 'read_only' | 'failed';
+export type ImportError = 'unsupported' | 'too_large' | 'read_only' | 'damaged' | 'failed';
 
 export class UnderlayImportError extends Error {
   readonly reason: ImportError;
@@ -82,6 +82,13 @@ export function localBounds(asset: AssetState): Bounds | null {
   return { minX: 0, minY: 0, maxX: asset.width, maxY: asset.height };
 }
 
+/** Whether a drawing's own coordinates put it with the model (50 m of play), or near the origin (1 km) of an empty plan. */
+function isNear(b: Bounds, content: Bounds | null, perMetre: number): boolean {
+  const c = content ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const play = (content ? 50 : 1000) * perMetre;
+  return b.minX <= c.maxX + play && b.maxX >= c.minX - play && b.minY <= c.maxY + play && b.maxY >= c.minY - play;
+}
+
 async function imageSize(url: string): Promise<{ width: number; height: number }> {
   const img = new Image();
   img.src = url;
@@ -107,6 +114,8 @@ export class UnderlayStore {
   private unit: ProjectUnit = 'm';
   /** Visible plan rectangle, supplied by the 2D canvas (for placing imports). */
   private viewport: (() => Bounds | null) | null = null;
+  /** Extent of what is drawn on the plan; null when it is empty. */
+  private content: (() => Bounds | null) | null = null;
   /** Zoom to fit on the 2D canvas (after a rescale). */
   private fitView: (() => void) | null = null;
   private onEdit: ((edit: UnderlayEdit, mergeKey?: string) => void) | null = null;
@@ -142,8 +151,9 @@ export class UnderlayStore {
     this.unit = unit;
   }
 
-  setViewport(fn: (() => Bounds | null) | null, fitView: (() => void) | null = null) {
+  setViewport(fn: (() => Bounds | null) | null, fitView: (() => void) | null = null, content: (() => Bounds | null) | null = null) {
     this.viewport = fn;
+    this.content = content;
     this.fitView = fitView;
   }
 
@@ -328,7 +338,7 @@ export class UnderlayStore {
       try {
         asset = await this.decode(draft, data);
       } catch (e) {
-        throw new UnderlayImportError('failed', (e as Error)?.message);
+        throw new UnderlayImportError('damaged', (e as Error)?.message);
       }
       const placement = this.initialPlacement(kind, asset);
       await this.ds.saveBinary!(path, data);
@@ -348,6 +358,7 @@ export class UnderlayStore {
       };
       this.setAsset(assetKey(u), asset);
       this.set({ underlays: [...this.snap.underlays, u], selectedId: u.id });
+      if (kind === 'dxf' && !this.inView(u, asset)) this.fitView?.();
       await this.writeCsv();
       return u;
     } finally {
@@ -355,15 +366,26 @@ export class UnderlayStore {
     }
   }
 
-  /** Center on the visible plan; DXF keeps its own units, rasters fill 80% of the view. */
+  /**
+   * A DXF keeps its own units and coordinates, so it lines up with the model it
+   * belongs to; one from somewhere else (survey coordinates) and rasters go in
+   * the middle of the view.
+   */
   private initialPlacement(kind: UnderlayKind, asset: AssetState) {
     const local = localBounds(asset)!;
     const view = this.viewport?.() ?? { minX: -10, minY: -10, maxX: 10, maxY: 10 };
     if (kind === 'dxf' && asset.status === 'ready' && asset.kind === 'dxf') {
       const scale = dxfUnitToMeters(asset.drawing.insUnits, asset.drawing.bounds) / UNIT_TO_M[this.unit];
-      return placeInView(local, view, scale);
+      const own: Placement = { x: 0, y: 0, rotation: 0, scale };
+      return isNear(worldBounds(own, local), this.content?.() ?? null, 1 / UNIT_TO_M[this.unit]) ? own : placeInView(local, view, scale);
     }
     return placeInView(local, view);
+  }
+
+  private inView(u: Underlay, asset: AssetState): boolean {
+    const view = this.viewport?.();
+    const b = worldBounds(u, localBounds(asset)!);
+    return !view || (b.minX >= view.minX && b.maxX <= view.maxX && b.minY >= view.minY && b.maxY <= view.maxY);
   }
 
   // ── edits ──

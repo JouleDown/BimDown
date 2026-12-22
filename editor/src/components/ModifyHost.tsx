@@ -162,9 +162,9 @@ function Notice() {
   const n = ui.notice;
   useEffect(() => {
     if (!n) return;
-    const id = setTimeout(clearNotice, 3500);
+    const id = setTimeout(clearNotice, Math.max(3500, t(n.key, n.values).length * 90));
     return () => clearTimeout(id);
-  }, [n]);
+  }, [n, t]);
   if (!n) return null;
   return (
     <div data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute bottom-[124px] left-1/2 z-40 -translate-x-1/2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-[11px] text-foreground shadow-[var(--shadow-panel)]">

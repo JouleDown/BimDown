@@ -1,4 +1,4 @@
-import { useTranslation } from 'react-i18next';
+import { showNotice } from '../state/modifyUi.ts';
 import { useUnderlayStore } from './UnderlayContext.tsx';
 import { UnderlayImportError } from './store.ts';
 import { UNDERLAY_ACCEPT } from './types.ts';
@@ -13,7 +13,6 @@ export function pickUnderlayFile(): void {
 /** The file input behind every "import underlay" button. Always mounted: the
  *  Underlays card may be in a closed drawer when the File menu asks for it. */
 export function UnderlayFileInput() {
-  const { t } = useTranslation();
   const store = useUnderlayStore();
   if (!store?.canEdit) return null;
   const onFile = async (file: File | undefined) => {
@@ -22,8 +21,8 @@ export function UnderlayFileInput() {
       await store.importFile(file);
     } catch (e) {
       const reason = e instanceof UnderlayImportError ? e.reason : 'failed';
-      const detail = e instanceof Error && e.message !== reason ? ` (${e.message})` : '';
-      window.alert(t(`underlay.error.${reason}`) + detail);
+      console.warn('Underlay import failed:', e);
+      showNotice(`underlay.error.${reason}`, { name: file.name });
     }
   };
   return (
