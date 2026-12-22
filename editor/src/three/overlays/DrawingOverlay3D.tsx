@@ -7,7 +7,8 @@ import { resolveHeight } from '../utils/elementTo3D.ts';
 import { createExtrudeGeometry } from '../utils/extrudePolygon.ts';
 import { formatLength, getProjectUnits } from '../../utils/units.ts';
 import type { ProjectUnit } from '../../types.ts';
-import type { Point } from '../../model/elements.ts';
+import type { CanonicalElement, Point } from '../../model/elements.ts';
+import { toElementId } from '../../model/ids.ts';
 
 // ─── Shared geometries & materials ───────────────────────────────────────────
 const SPHERE_GEO_LG = new SphereGeometry(0.15, 8, 8);
@@ -117,6 +118,25 @@ function HostedBoxPreview({ position, rotation, args }: {
   );
 }
 
+/** What Move / Copy would leave, as boxes and outlines on the level. */
+function GhostPreview({ el, elevation }: { el: CanonicalElement; elevation: number }) {
+  if (el.geometry === 'polygon') {
+    return <Line points={[...el.vertices, el.vertices[0]].map(p => toWorld(p.x, p.y, elevation))} color="#4fc3f7" lineWidth={2} />;
+  }
+  if (el.tableName === 'connector' || el.tableName === 'tag') return null;
+  const height = parseFloat(el.attrs.height) || resolveHeightFallback(el.tableName, el.attrs);
+  const y = elevation + (parseFloat(el.attrs.base_offset) || 0) + height / 2;
+  if (el.geometry === 'point') {
+    const turn = (parseFloat(el.attrs.rotation) || 0) * Math.PI / 180;
+    return <BoxPreview position={[el.position.x, y, -el.position.y]} rotation={[0, turn, 0]} args={[Math.max(el.width, 0.1), height, Math.max(el.height, 0.1)]} />;
+  }
+  const dx = el.end.x - el.start.x, dy = el.end.y - el.start.y;
+  return (
+    <BoxPreview position={[(el.start.x + el.end.x) / 2, y, -(el.start.y + el.end.y) / 2]} rotation={[0, Math.atan2(dy, dx), 0]}
+      args={[Math.hypot(dx, dy), height, Math.max(el.strokeWidth, 0.1)]} />
+  );
+}
+
 // ─── Main component ──────────────────────────────────────────────────────────
 
 interface DrawingOverlay3DProps {
@@ -183,14 +203,22 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
     return null;
   }
 
-  // ─── Hosted element preview (draw_hosted) ───────────────────────────────────
-  if (activeTool === 'draw_hosted') {
+  // ─── Move / copy ───────────────────────────────────────────────────────────
+  if (activeTool === 'relocate') {
+    return <group>{drawingState.modify?.preview?.map(el => <GhostPreview key={el.id} el={el} elevation={elevation} />)}</group>;
+  }
+
+  // ─── Hosted element preview (draw_hosted, relocate_hosted) ─────────────────
+  if (activeTool === 'draw_hosted' || activeTool === 'relocate_hosted') {
+    const moved = activeTool === 'relocate_hosted' ? state.document?.elements.get(toElementId([...state.selectedIds][0] ?? '')) : undefined;
+    const hostedTable = moved?.tableName ?? tableName;
+    const hostedAttrs = moved?.attrs ?? drawingAttrs;
     if (points.length === 1 && cursor) {
       const dx = cursor.x - points[0].x;
       const dy = cursor.y - points[0].y;
       const length = Math.sqrt(dx * dx + dy * dy);
-      const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_WALL_HEIGHT;
-      const height = parseFloat(drawingAttrs.height) || fallbackH;
+      const fallbackH = hostedTable ? resolveHeightFallback(hostedTable, hostedAttrs) : DEFAULT_WALL_HEIGHT;
+      const height = parseFloat(hostedAttrs.height) || fallbackH;
       const hostedBaseOffset = drawingState.baseOffset ?? 0;
       const baseY = elevation + hostedBaseOffset;
       const cx = (points[0].x + cursor.x) / 2;

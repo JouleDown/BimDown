@@ -28,10 +28,13 @@ import { projectNumbers } from '../state/levelEdits.ts';
 import { mirrorAcross, rotationAbout, transformElements, translation, type Xform } from '../model/transform.ts';
 import {
   alignDelta, arrayPatch, canOffset, linearArrayTransforms, nearestAlignLine, offsetElement, offsetPatch, offsetSide,
-  radialArrayTransforms, selectionCenter, transformPatch, type AlignLine,
+  radialArrayTransforms, selectionCenter, transformedCopies, transformPatch, type AlignLine,
 } from '../model/modifyOps.ts';
 import { nextGroupName, GROUP_TABLE } from '../model/groups.ts';
 import { pasteElements, pasteNeedsTypesSaved, type ClipboardPayload } from '../model/clipboard.ts';
+import { isInsert, missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
+import { hostReach } from './drawHostedTool.ts';
+import { clearNotice, showNotice } from '../state/modifyUi.ts';
 
 type Dispatch = (a: EditorAction) => void;
 
@@ -92,13 +95,13 @@ function setModify(ctx: ToolContext, patch: Partial<ModifyState>, cursor?: Point
 }
 
 /** Ghosts of the selection under each transform. */
-function ghosts(state: ToolStateSnapshot, transforms: readonly Xform[]): CanonicalElement[] {
+export function ghosts(state: ToolStateSnapshot, transforms: readonly Xform[]): CanonicalElement[] {
   const doc = state.document;
   if (!doc) return [];
   const set = [...expandCopySet(doc.elements, selRaw(state))].slice(0, PREVIEW_CAP);
   const out: CanonicalElement[] = [];
   for (const T of transforms) {
-    for (const el of transformElements(doc.elements, set, T).values()) {
+    for (const el of transformedCopies(doc.elements, set, T).values()) {
       out.push(el);
       if (out.length >= PREVIEW_CAP) return out;
     }
@@ -107,7 +110,9 @@ function ghosts(state: ToolStateSnapshot, transforms: readonly Xform[]): Canonic
 }
 
 /** Commit a patch, select the result (whole groups) and go back to Select. */
-function commit(ctx: ToolContext, description: string, r: { patch: Map<string, CanonicalElement | null>; select: string[] }, stay = false) {
+function commit(ctx: ToolContext, description: string, r: { patch: Map<string, CanonicalElement | null>; select: string[]; missed?: Missed[] }, stay = false) {
+  const left = missedNotice(r.missed ?? [], r.patch.size);
+  if (left) showNotice(left.key, left.values); else clearNotice();
   if (r.patch.size === 0) return;
   const s = ctx.getState();
   ctx.dispatch({ type: 'APPLY_PATCH', description, patches: r.patch });
@@ -459,30 +464,42 @@ function takenIdsFor(s: ToolStateSnapshot): Set<string> {
   return taken;
 }
 
-function pastePreview(p: ClipboardPayload, at: Point): CanonicalElement[] {
+function pastePreview(p: ClipboardPayload, at: Point, elements: ReadonlyMap<string, CanonicalElement>, reach: number): CanonicalElement[] {
   const T = translation(at.x - p.base.x, at.y - p.base.y);
   const map = new Map(p.elements.slice(0, PREVIEW_CAP).map(e => [e.id, e]));
-  return [...transformElements(map, map.keys(), T).values()];
+  const free = [...transformElements(map, map.keys(), T).values()];
+  // Not over a wall: the door or window still follows the cursor
+  const seated = seatLoose(free.map(e => ({ ...e, id: `paste:${e.id}`, ...(e.hostId ? { hostId: `paste:${e.hostId}` } : {}) })), elements, reach).elements;
+  return seated.length ? seated : free;
+}
+
+/** Where the copy goes: the snapped cursor; a door or window alone takes the wall under the bare cursor. */
+function pastePoint(ctx: ToolContext, e: React.PointerEvent, p: ClipboardPayload): Point | null {
+  if (p.selected.length === 1 && isInsert(p.elements.find(el => el.id === p.selected[0]))) return ctx.screenToSvg(e.clientX, e.clientY);
+  return snapped(ctx, e, undefined, new Set());
 }
 
 export const pasteTool: ToolHandler = {
   cursor: 'copy',
   onPointerMove(ctx, e) {
     const p = pasting.payload;
-    const at = snapped(ctx, e, undefined, new Set());
-    if (!p || !at) return;
-    setModify(ctx, { preview: pastePreview(p, at) }, at);
+    const at = p && pastePoint(ctx, e, p);
+    const doc = ctx.getState().document;
+    if (!p || !at || !doc) return;
+    setModify(ctx, { preview: pastePreview(p, at, doc.elements, hostReach(ctx)) }, at);
   },
   onPointerDown(ctx, e) {
     if (e.button !== 0) return;
     const p = pasting.payload;
     const s = ctx.getState();
-    const at = snapped(ctx, e, undefined, new Set());
+    const at = p && pastePoint(ctx, e, p);
     if (!p || !at || !s.document || !s.project) return;
     const { elements, selected } = pasteElements(p, s.currentLevel, s.project.levels, takenIdsFor(s), { x: at.x - p.base.x, y: at.y - p.base.y }, s.project.types, copyNumbers(s), new Set(s.grids.map(g => g.number)));
-    if (pasteNeedsTypesSaved(p, s.project.types)) ctx.dispatch({ type: 'SET_TYPES', types: { ...s.project.types!, saved: true, fromDisk: false } });
-    commit(ctx, 'Paste', { patch: new Map(elements.map(el => [el.id, el])), select: selected });
-    pasting.payload = null;
+    const seated = seatLoose(elements, s.document.elements, hostReach(ctx));
+    if (seated.elements.length && pasteNeedsTypesSaved(p, s.project.types)) ctx.dispatch({ type: 'SET_TYPES', types: { ...s.project.types!, saved: true, fromDisk: false } });
+    commit(ctx, 'Paste', { patch: new Map(seated.elements.map(el => [el.id, el])), select: selected.filter(id => !seated.dropped.has(id)), missed: seated.missed });
+    // Nothing placed: the copy stays on the cursor for another try
+    if (seated.elements.length) pasting.payload = null;
   },
   onKeyDown(ctx, e) {
     return escape(ctx, e, () => { pasting.payload = null; return false; });

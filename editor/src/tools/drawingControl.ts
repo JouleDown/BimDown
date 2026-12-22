@@ -82,7 +82,7 @@ const isSketch = (s: DrawState) => s.drawingTarget?.tableName === 'stair' && s.d
 
 /** Points on screen that are placed, not a preview (a door's preview uses `points` too). */
 export function placedPoints(s: DrawState): number {
-  if (s.activeTool === 'draw_hosted' || s.activeTool === 'relocate_hosted') return 0;
+  if (s.activeTool === 'draw_hosted' || s.activeTool === 'relocate_hosted' || s.activeTool === 'relocate') return 0;
   return s.drawingState?.points.length ?? 0;
 }
 

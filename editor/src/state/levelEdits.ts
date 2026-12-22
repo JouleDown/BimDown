@@ -16,6 +16,7 @@
  * shift every higher level by the same amount (storey heights above kept).
  * Global (multi-storey) elements keep their absolute coordinates.
  */
+import { seatLoose, type Missed } from '../model/seatInsert.ts';
 import type { EditorState } from './editorTypes.ts';
 import type { CanonicalElement } from '../model/elements.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
@@ -301,6 +302,8 @@ export function copyToLevelsPatches(
   sourceLevels?: readonly Level[],
   numbers?: NumberPool,
   roofOnTop = false,
+  /** Filled with why doors / windows copied without their wall were left out. */
+  missed: Missed[] = [],
 ): LevelPatches {
   const levels = state.project?.levels ?? [];
   const set = expandCopySet(source, ids);
@@ -318,7 +321,10 @@ export function copyToLevelsPatches(
       if (roofOnTop && to === top && FLOOR_SLAB_TABLES.has(el.tableName) && (attrs.function || 'floor') === 'floor') attrs = { ...attrs, function: 'roof' };
       patch.set(id, attrs === el.attrs ? el : { ...el, attrs });
     }
-    out.set(to, patch);
+    // Doors and windows copied without their wall go on the one below / above it
+    const seated = seatLoose([...patch.values()].filter(el => el !== null), levelElements(state, to));
+    missed.push(...seated.missed);
+    out.set(to, new Map(seated.elements.map(el => [el.id, el])));
   }
   return out;
 }

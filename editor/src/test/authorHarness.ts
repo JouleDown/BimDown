@@ -28,6 +28,8 @@ export interface Harness {
   pick(table: string, attrs?: Record<string, string>, variantId?: string): void;
   /** Click at model coordinates with the active placement tool. */
   click(x: number, y: number, button?: number, mods?: { shiftKey?: boolean }): void;
+  /** Drive this tool with `click`; `under` = the element (raw id) it finds below the pointer. */
+  use(handler: ToolHandler, under?: string): void;
   /** Leave the placement tool (Esc). */
   done(): void;
   /** A key press for the active placement tool (typed values); true when the tool took it. */
@@ -50,10 +52,11 @@ export function createHarness(levels: Level[] = [{ id: 'lv-1', number: '1', name
     containerRef: { current: null },
     getState: () => ({ ...state, transform: { x: 0, y: 0, scale: PX } }),
     screenToSvg: (cx, cy) => ({ x: cx / PX, y: cy / PX }),
-    findElementId: () => null,
+    findElementId: () => over,
     setSnap: () => {},
   };
   let tool: ToolHandler | null = null;
+  let over: string | null = null;
 
   return {
     get state() { return state; },
@@ -79,6 +82,7 @@ export function createHarness(levels: Level[] = [{ id: 'lv-1', number: '1', name
       const e = { key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, preventDefault() {}, stopPropagation() {} } as unknown as KeyboardEvent;
       return tool.onKeyDown?.(ctx, e) ?? false;
     },
+    use(handler, under) { tool = handler; over = under ?? null; },
     done() {
       dispatch({ type: 'SET_DRAWING_TARGET', target: null });
       dispatch({ type: 'SET_DRAWING_STATE', state: null });

@@ -11,7 +11,8 @@ import {
   buildClipboard, parseClipboard, pasteElements, pasteNeedsTypesSaved, rememberClipboard, rememberedClipboard, serializeClipboard, type ClipboardPayload,
 } from '../model/clipboard.ts';
 import { startPaste } from '../tools/modifyTools.ts';
-import { projectNumbers, takenIds, type LevelPatches } from './levelEdits.ts';
+import { levelElements, projectNumbers, takenIds, type LevelPatches } from './levelEdits.ts';
+import { missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
 
 type Dispatch = (a: EditorAction) => void;
@@ -70,7 +71,8 @@ export function pasteAtCursor(state: EditorState, dispatch: Dispatch, p: Clipboa
 
 /**
  * Paste Aligned: same plan coordinates on the source level (same place), on
- * the open level, or on each selected level. One undo step.
+ * the open level, or on each selected level. One undo step. Returns a message
+ * (i18n key) when nothing, or not all of it, could be pasted.
  */
 export function pasteAligned(state: EditorState, dispatch: Dispatch, p: ClipboardPayload, where: PasteAligned): string | null {
   const err = canPasteHere(state, p);
@@ -82,17 +84,23 @@ export function pasteAligned(state: EditorState, dispatch: Dispatch, p: Clipboar
     : where === 'same' && sameProject && project.levels.some(l => l.id === p.levelId) ? [p.levelId] : [state.currentLevel];
   const patches: LevelPatches = new Map();
   let select: string[] | undefined;
+  const missed: Missed[] = [];
   const numbers = getModifyOptions().renumberCopies ? projectNumbers(state) : undefined;
   const gridNames = new Set(state.grids.map(g => g.number));
   for (const levelId of levels) {
     if (!project.levels.some(l => l.id === levelId)) continue;
     const { elements, selected } = pasteElements(p, levelId, project.levels, takenIds(state, levelId), { x: 0, y: 0 }, project.types, numbers, gridNames);
-    patches.set(levelId, new Map(elements.map(el => [el.id, el])));
-    if (levelId === state.currentLevel) select = selected.map(id => toSelectionId(levelId, id));
+    const seated = seatLoose(elements, levelElements(state, levelId));
+    missed.push(...seated.missed);
+    if (seated.elements.length === 0) continue;
+    patches.set(levelId, new Map(seated.elements.map(el => [el.id, el])));
+    if (levelId === state.currentLevel) select = selected.filter(id => !seated.dropped.has(id)).map(id => toSelectionId(levelId, id));
   }
-  if (patches.size === 0) return 'paste.noLevel';
+  const left = missedNotice(missed, patches.size);
+  if (patches.size === 0) return left ? (left.key === 'notice.insertNoWall' ? left.key : 'paste.insertTaken') : 'paste.noLevel';
+
   // Pasted types of an unsaved starter catalog must be written to the project
   if (pasteNeedsTypesSaved(p, project.types)) dispatch({ type: 'SET_TYPES', types: { ...project.types!, saved: true, fromDisk: false } });
   dispatch({ type: 'APPLY_LEVEL_EDITS', description: 'Paste aligned', patches, select });
-  return null;
+  return left?.key ?? null;
 }

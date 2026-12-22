@@ -58,7 +58,8 @@ export default function DrawingHints() {
       ? (modifyOpts.mirrorMode === 'draw' ? (m?.ref ? 'hint.mirrorDraw2' : 'hint.mirrorDraw') : 'hint.mirror')
       : activeTool === 'array'
         ? (modifyOpts.arrayMode === 'radial' ? 'hint.arrayRadial' : m?.ref ? 'hint.array2' : 'hint.array')
-        : activeTool === 'align' && drawingState?.pick ? 'hint.align2' : null;
+        : activeTool === 'align' && drawingState?.pick ? 'hint.align2'
+          : activeTool === 'relocate_hosted' && drawingTarget?.tableName === 'copy' ? 'hint.copyHosted' : null;
 
   // Vertical mode short-circuits the line hint with a single-click prompt.
   const isVerticalLine =

@@ -1,6 +1,7 @@
 import type { EditorState, EditorAction, ViewMode } from './editorTypes.ts';
 import type { SnapType } from '../utils/snap.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, PolygonElement } from '../model/elements.ts';
+import { isInsert, seatTransformed } from '../model/seatInsert.ts';
 import { emptyHistory, pushCommand, pushedCommand, applyUndo, applyRedo, createCommand } from '../model/history.ts';
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
 import { toElementId, toSelectionId } from '../model/ids.ts';
@@ -1151,10 +1152,11 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const newSelectionIds: string[] = [];
       for (const [rawId, newId] of idMap) {
         const el = elements.get(rawId)!;
-        let cloned = moved.get(newId) ?? clones.get(newId)!;
+        let cloned = (el.hostId && !set.has(el.hostId) ? undefined : moved.get(newId)) ?? clones.get(newId)!;
         if (el.hostId && !set.has(el.hostId)) {
-          // Copied without its host: stay on the same host, slid along it.
-          cloned = slideOnHost(clones.get(newId)!, el, elements.get(el.hostId), offset);
+          // Copied without its host: on the wall it lands on, else slid along its own.
+          const seat = isInsert(cloned) ? seatTransformed(cloned, translation(offset.dx, offset.dy), next) : null;
+          cloned = seat && 'el' in seat ? seat.el : slideOnHost(clones.get(newId)!, el, elements.get(el.hostId), offset);
         }
         next.set(newId, cloned);
         before.set(newId, null);

@@ -4,11 +4,12 @@ import FoundationLayoutDialog, { type FoundationLayoutMode } from './FoundationL
 import { useEditorDispatch, useCoreEditorState } from '../state/EditorContext.tsx';
 import { Move, Copy, Trash2, FlipHorizontal, FlipVertical, RotateCw, ArrowLeftRight, FlipHorizontal2, Grid3x3, Layers, Pin, PinOff, Group, Ungroup, PencilRuler, Filter } from 'lucide-react';
 import { enterModifyToolFor } from '../tools/modifyTools.ts';
+import { startRelocate } from '../tools/relocateHostedTool.ts';
 import { allPinned, createGroup, flipSelectedWalls, requestDelete, selectedGroup, setPinned, ungroup } from '../state/selectionOps.ts';
 import { openDialog } from '../state/modifyUi.ts';
 import type { EditorState } from '../state/editorTypes.ts';
 import { toElementId } from '../model/ids.ts';
-import { isHostedTable, type Point } from '../model/elements.ts';
+import type { Point } from '../model/elements.ts';
 import { canFlipWalls } from '../state/typeEdits.ts';
 import { Icon } from './Icons.tsx';
 import { beamsBetweenColumns, gridDirections, type Segment } from '../model/structuralLayout.ts';
@@ -30,7 +31,6 @@ export default function SelectionActions() {
   // Inspect single-selected element for type-specific actions
   const singleId = selectedIds.size === 1 ? [...selectedIds][0] : null;
   const el = singleId && doc ? doc.elements.get(toElementId(singleId)) : null;
-  const isHosted = el ? isHostedTable(el.tableName) : false;
   const isDoor = el?.tableName === 'door';
   const full = state as EditorState;
   const pinned = allPinned(full);
@@ -74,16 +74,7 @@ export default function SelectionActions() {
     });
   };
 
-  const enterRelocate = (mode: 'move' | 'copy') => {
-    if (mode === 'move' && isHosted) {
-      dispatch({ type: 'SET_TOOL', tool: 'relocate_hosted' });
-      dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
-    } else {
-      dispatch({ type: 'SET_TOOL', tool: 'relocate' });
-      dispatch({ type: 'SET_DRAWING_TARGET', target: { tableName: mode, discipline: '' } });
-      dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
-    }
-  };
+  const enterRelocate = (mode: 'move' | 'copy') => startRelocate(state, dispatch, mode);
 
   return (
     <div
@@ -97,14 +88,12 @@ export default function SelectionActions() {
       >
         <Move size={14} />
       </button>
-      {!isHosted && (
-        <button className={btnClass} title={t('ctx.copy', 'Copy')}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => { e.stopPropagation(); enterRelocate('copy'); }}
-        >
-          <Copy size={14} />
-        </button>
-      )}
+      <button className={btnClass} title={t('ctx.copy', 'Copy')} data-testid="sel-copy"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); enterRelocate('copy'); }}
+      >
+        <Copy size={14} />
+      </button>
       <button className={`${btnClass} hover:!text-red-400`} title={t('ctx.delete', 'Delete')}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {

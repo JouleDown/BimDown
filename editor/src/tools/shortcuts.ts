@@ -11,8 +11,7 @@ import { placementTypeForTable } from '../model/elements.ts';
 import { enterModifyTool } from './wallModifyTools.ts';
 import { enterMatchType } from './matchTypeTool.ts';
 import { enterModifyToolFor } from './modifyTools.ts';
-import { toElementId } from '../model/ids.ts';
-import { isHostedTable } from '../model/tableRegistry.ts';
+import { startRelocate } from './relocateHostedTool.ts';
 import { createGroup, selectAllInstances, selectedGroup, setPinned, ungroup } from '../state/selectionOps.ts';
 import { openDialog, showNotice, toggleShortcuts } from '../state/modifyUi.ts';
 import { ANNOTATION_DISCIPLINE } from '../annotation/model.ts';
@@ -79,17 +78,7 @@ function needSelection(api: ShortcutApi): boolean {
 
 function relocate(api: ShortcutApi, mode: 'move' | 'copy') {
   if (!needSelection(api)) return;
-  const { state, dispatch } = api;
-  const ids = [...state.selectedIds];
-  const one = ids.length === 1 ? state.document?.elements.get(toElementId(ids[0])) : undefined;
-  if (mode === 'move' && one && isHostedTable(one.tableName)) {
-    dispatch({ type: 'SET_TOOL', tool: 'relocate_hosted' });
-    dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
-    return;
-  }
-  dispatch({ type: 'SET_TOOL', tool: 'relocate' });
-  dispatch({ type: 'SET_DRAWING_TARGET', target: { tableName: mode, discipline: '' } });
-  dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
+  startRelocate(api.state, api.dispatch, mode);
 }
 
 function modify(api: ShortcutApi, tool: Tool, opts?: { mirrorMode?: 'pick' | 'draw' }) {

@@ -22,6 +22,7 @@ import { svgArcToCenterParams } from '../geometry/arc.ts';
 import { parseRef, formatRef } from '../annotation/geometry.ts';
 import { generateId } from './ids.ts';
 import { createGroupPatch, GROUP_TABLE } from './groups.ts';
+import { isInsert, seatTransformed, type Missed } from './seatInsert.ts';
 
 export type Patch = Map<string, CanonicalElement | null>;
 
@@ -76,8 +77,42 @@ function reversedIds(before: ReadonlyMap<string, CanonicalElement>, after: Reado
 }
 
 /**
+ * Seat what `T` moves without its wall (a door mirrored or copied alone) on the
+ * wall at its new place, into `out`. What finds none leaves `out` with its tags.
+ */
+function seatAlone(
+  source: ReadonlyMap<string, CanonicalElement>, ids: Iterable<string>, T: Xform,
+  elements: ReadonlyMap<string, CanonicalElement>, out: Map<string, CanonicalElement>,
+): Missed[] {
+  const set = new Set(ids);
+  const missed: Missed[] = [], dropped = new Set<string>();
+  const alone = [...set].map(id => source.get(id)).filter(isInsert).filter(el => !(el.hostId && set.has(el.hostId)));
+  if (alone.length === 0) return missed;
+  const walls = new Map(elements);
+  for (const [id, el] of out) walls.set(id, el);
+  for (const el of alone) walls.delete(el.id);
+  for (const el of alone) {
+    const id = el.id;
+    const seat = seatTransformed(el, T, walls);
+    if ('el' in seat) { out.set(id, seat.el); walls.set(id, seat.el); }
+    else { missed.push(seat.missed); out.delete(id); dropped.add(id); }
+  }
+  if (dropped.size) for (const [id, el] of out) if (el.attrs.host_id && dropped.has(el.attrs.host_id)) out.delete(id);
+  return missed;
+}
+
+/** The elements `ids` as `T` leaves them (previews): doors on their walls, or out where there is none. */
+export function transformedCopies(elements: ReadonlyMap<string, CanonicalElement>, ids: Iterable<string>, T: Xform): Map<string, CanonicalElement> {
+  const set = [...ids];
+  const out = transformElements(elements, set, T);
+  seatAlone(elements, set, T, elements, out);
+  return out;
+}
+
+/**
  * Transform the selection in place (`copy` = false) or add transformed copies.
- * Returns the patch and the ids to select afterwards (raw).
+ * Returns the patch, the ids to select afterwards (raw) and why any door or
+ * window was left out.
  */
 export function transformPatch(
   elements: ReadonlyMap<string, CanonicalElement>,
@@ -85,11 +120,12 @@ export function transformPatch(
   T: Xform,
   copy: boolean,
   numbers?: NumberPool,
-): { patch: Patch; select: string[] } {
+): { patch: Patch; select: string[]; missed: Missed[] } {
   const selected = [...ids].filter(id => elements.has(id));
   if (!copy) {
     const set = movingSet(elements, selected);
     const moved = transformElements(elements, set, T);
+    const missed = seatAlone(elements, set, T, elements, moved);
     const patch: Patch = new Map(moved);
     // Walls joined to moved walls keep their corners / tees
     const next = new Map(elements);
@@ -105,21 +141,26 @@ export function transformPatch(
       }
     }
     swapEndAnchors(elements, reversedIds(elements, moved, T), patch);
-    return { patch, select: selected.filter(id => set.has(id) || isPinned(elements.get(id))) };
+    return { patch, select: selected.filter(id => set.has(id) || isPinned(elements.get(id))), missed };
   }
   const set = expandCopySet(elements, selected);
   const taken = new Set(elements.keys());
   const { clones, idMap } = cloneElements(elements, set, { taken, keepOutsideRefs: true, numbers });
-  // A door copied without its wall can't follow a rotation: leave it out
-  for (const [src, nid] of idMap) {
-    const el = elements.get(src)!;
-    if (el.hostId && !set.has(el.hostId) && el.tableName !== 'connector') { clones.delete(nid); idMap.delete(src); }
-  }
+  dropUnhosted(elements, set, clones, idMap);
   const placed = transformElements(clones, clones.keys(), T);
+  const missed = seatAlone(clones, clones.keys(), T, elements, placed);
   const patch: Patch = new Map(placed);
   swapEndAnchors(clones, reversedIds(clones, placed, T), patch);
-  const select = selected.map(id => idMap.get(id)).filter((x): x is string => !!x);
-  return { patch, select };
+  const select = selected.map(id => idMap.get(id)).filter((x): x is string => !!x && placed.has(x));
+  return { patch, select, missed };
+}
+
+/** A stair part or railing copied without its host has nowhere to go: leave it out (doors find a wall, `seatAlone`). */
+function dropUnhosted(source: ReadonlyMap<string, CanonicalElement>, set: ReadonlySet<string>, clones: Map<string, CanonicalElement>, idMap: Map<string, string>) {
+  for (const [src, nid] of idMap) {
+    const el = source.get(src)!;
+    if (el.hostId && !set.has(el.hostId) && el.tableName !== 'connector' && !isInsert(el)) { clones.delete(nid); idMap.delete(src); }
+  }
 }
 
 /**
@@ -133,7 +174,7 @@ export function arrayPatch(
   transforms: readonly Xform[],
   group?: { name: string },
   numbers?: NumberPool,
-): { patch: Patch; select: string[] } {
+): { patch: Patch; select: string[]; missed: Missed[] } {
   let source: Map<string, CanonicalElement> = new Map(elements);
   const patch: Patch = new Map();
   let selected = [...ids].filter(id => elements.has(id));
@@ -149,18 +190,18 @@ export function arrayPatch(
   const taken = new Set(source.keys());
   const names = gridNames(source.values()); // copies 2, 3, 4 of grid 1
   const select: string[] = [];
+  const missed: Missed[] = [];
+  const all = new Map(source); // with the copies so far, so doors don't land on each other
   for (const T of transforms) {
     // Group instances stay identical in shape; each takes its own door / window / room marks
     const { clones, idMap } = cloneElements(source, set, { taken, keepOutsideRefs: true, numbers, gridNames: names });
-    for (const [src, nid] of idMap) {
-      const el = source.get(src)!;
-      if (el.hostId && !set.has(el.hostId) && el.tableName !== 'connector') { clones.delete(nid); idMap.delete(src); }
-    }
+    dropUnhosted(source, set, clones, idMap);
     const placed = transformElements(clones, clones.keys(), T);
-    for (const [id, el] of placed) patch.set(id, el);
-    for (const id of selected) { const n = idMap.get(id); if (n) select.push(n); }
+    missed.push(...seatAlone(clones, clones.keys(), T, all, placed));
+    for (const [id, el] of placed) { patch.set(id, el); all.set(id, el); }
+    for (const id of selected) { const n = idMap.get(id); if (n && placed.has(n)) select.push(n); }
   }
-  return { patch, select };
+  return { patch, select, missed };
 }
 
 /** Linear array: copy i (1..count-1) at i·step; `fit` = `vector` spans first → last. */

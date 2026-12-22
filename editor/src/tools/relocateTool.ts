@@ -1,5 +1,8 @@
-import type { ToolHandler, ToolContext } from './types.ts';
-import { snapPoint } from '../utils/snap.ts';
+import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
+import type { Point } from '../model/elements.ts';
+import { ghosts } from './modifyTools.ts';
+import { translation } from '../model/transform.ts';
+import { computePixelSize, snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { toElementId } from '../model/ids.ts';
 import { typedKey, resolveTypedPoint } from './typedInput.ts';
@@ -12,14 +15,51 @@ function toRawIdSet(ids: Set<string>): Set<string> {
   return raw;
 }
 
+/** The points a selection is held by: ends and middles of lines, corners, positions. */
+function holdPoints(state: ToolStateSnapshot): Point[] {
+  const out: Point[] = [];
+  for (const id of toRawIdSet(state.selectedIds)) {
+    const el = state.document?.elements.get(id);
+    if (!el) continue;
+    if (el.geometry === 'point') out.push(el.position);
+    else if (el.geometry === 'polygon') out.push(...el.vertices);
+    else out.push(el.start, el.end, { x: (el.start.x + el.end.x) / 2, y: (el.start.y + el.end.y) / 2 });
+  }
+  return out;
+}
+
+function nearestHold(state: ToolStateSnapshot, p: Point): Point | null {
+  let best: Point | null = null, dist = Infinity;
+  for (const h of holdPoints(state)) {
+    const d = Math.hypot(h.x - p.x, h.y - p.y);
+    if (d < dist) { dist = d; best = h; }
+  }
+  return best && { x: best.x, y: best.y };
+}
+
+/** Pixels around one of the selection's own points within which a first click takes hold there. */
+const HOLD_PX = 8;
+
+/** Where the pointer takes the selection: held by `points[0]`, with ghosts of the result. */
+function follow(ctx: ToolContext, state: ToolStateSnapshot, origin: Point, cursor: Point) {
+  const d = translation(cursor.x - origin.x, cursor.y - origin.y);
+  ctx.dispatch({
+    type: 'SET_DRAWING_STATE',
+    state: { ...state.drawingState, points: [origin], cursor, modify: { preview: ghosts(state, [d]) } },
+  });
+}
+
 /**
- * Relocate tool: precise move/copy via click-start, click-end.
+ * Relocate tool: move / copy. The selection follows the pointer at once, held
+ * by its own point nearest to it, and one click places it. To place it by
+ * another point, click that point of the selection first.
  *
  * Uses `drawingTarget.tableName` to distinguish mode:
  *   - 'move'  → dispatches MOVE_ELEMENTS
  *   - 'copy'  → dispatches DUPLICATE_ELEMENTS
  *
- * Drawing state tracks origin (points[0]) and cursor for preview.
+ * Drawing state tracks the held point (points[0]) and cursor for preview;
+ * `pick` marks a hold the user chose.
  */
 export const relocateTool: ToolHandler = {
   cursor: 'crosshair',
@@ -36,18 +76,13 @@ export const relocateTool: ToolHandler = {
     const pt = snap.point;
     ctx.setSnap(snap);
 
-    const points = state.drawingState?.points || [];
-
-    if (points.length === 0) {
-      // First click — set origin
-      ctx.dispatch({
-        type: 'SET_DRAWING_STATE',
-        state: { points: [pt], cursor: pt },
-      });
-    } else {
-      // Second click — execute move/copy
-      execute(ctx, points[0], pt);
+    const hold = nearestHold(state, svgPt);
+    if (!state.drawingState?.pick && hold && Math.hypot(hold.x - svgPt.x, hold.y - svgPt.y) <= HOLD_PX * computePixelSize(ctx.screenToSvg)) {
+      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [hold], cursor: hold, pick: { id: '', point: hold } } });
+      return;
     }
+    const origin = anchor ?? hold;
+    if (origin) execute(ctx, origin, pt);
   },
 
   /** Typed distance (and Tab → angle) after the origin click, Enter to apply. */
@@ -74,12 +109,8 @@ export const relocateTool: ToolHandler = {
     const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, toRawIdSet(state.selectedIds), anchor, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
     const pt = snap.point;
 
-    if (state.drawingState && state.drawingState.points.length > 0) {
-      ctx.dispatch({
-        type: 'SET_DRAWING_STATE',
-        state: { ...state.drawingState, cursor: pt },
-      });
-    }
+    const origin = anchor ?? nearestHold(state, svgPt);
+    if (origin) follow(ctx, state, origin, pt);
     ctx.setSnap(snap);
   },
 };

@@ -3,70 +3,17 @@ import type { CanonicalElement, LineElement, Point } from '../model/elements.ts'
 import { hostTablesFor, widthAttrFor, isHostedTable } from '../model/elements.ts';
 import { generateId } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
-import { computePixelSize, nearestPointOnSegment } from '../utils/snap.ts';
+import { computePixelSize } from '../utils/snap.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
-import { nearestPointOnArc, arcLength } from '../geometry/arc.ts';
+import { arcLength } from '../geometry/arc.ts';
 import { metre } from '../annotation/geometry.ts';
 import { fitInsert, insertSill, occupiedSpans } from './insertFit.ts';
+import { HOST_REACH, nearestHost } from '../model/seatInsert.ts';
 import { showNotice } from '../state/modifyUi.ts';
 
-/** Reach beyond a wall's face (metres) within which the cursor picks it as the host. */
-const HOST_REACH = 0.3;
-
-interface HostHit {
-  wall: LineElement;
-  /** Parameter along wall (0 = start, 1 = end) */
-  t: number;
-}
-
-/** Find the nearest host wall to a 2D cursor point (floor-plane fallback). */
-function findNearestHost(
-  cursor: Point,
-  elements: ReadonlyMap<string, CanonicalElement>,
-  hostTables: Set<string>,
-  reach: number,
-): HostHit | null {
-  let best: { wall: LineElement; t: number; dist: number } | null = null;
-
-  for (const el of elements.values()) {
-    if (el.geometry !== 'line' && el.geometry !== 'spatial_line') continue;
-    if (!hostTables.has(el.tableName)) continue;
-    const wall = el as LineElement;
-    const { start, end } = wall;
-
-    let tMeters: number;
-    let dist: number;
-
-    if (wall.arc) {
-      const wallLen = arcLength(start, end, wall.arc);
-      if (wallLen < 1e-6) continue;
-      const near = nearestPointOnArc(cursor, start, end, wall.arc);
-      tMeters = near.t * wallLen;
-      dist = near.distance;
-    } else {
-      const dx = end.x - start.x;
-      const dy = end.y - start.y;
-      const lenSq = dx * dx + dy * dy;
-      if (lenSq < 1e-10) continue;
-      const wallLen = Math.sqrt(lenSq);
-      tMeters = Math.max(0, Math.min(wallLen, ((cursor.x - start.x) * dx + (cursor.y - start.y) * dy) / lenSq * wallLen));
-      const projected = nearestPointOnSegment(cursor, start, end);
-      const ddx = cursor.x - projected.x;
-      const ddy = cursor.y - projected.y;
-      dist = Math.sqrt(ddx * ddx + ddy * ddy);
-    }
-
-    // Only near the wall itself: a click out in the room doesn't put a door on the nearest wall
-    if (dist < wall.strokeWidth / 2 + reach && (!best || dist < best.dist)) {
-      best = { wall, t: tMeters, dist };
-    }
-  }
-  return best;
-}
-
 /** Find a host wall by element ID (for 3D scene raycast results). */
-function findHostById(
+export function findHostById(
   elementId: string,
   elements: ReadonlyMap<string, CanonicalElement>,
   hostTables: Set<string>,
@@ -80,8 +27,12 @@ function findHostById(
   return el as LineElement;
 }
 
+/** How far from a wall's face the pointer picks it: a finger reaches a few pixels further when the plan is zoomed out. */
+export const hostReach = (ctx: ToolContext) =>
+  Math.max(HOST_REACH * metre(), ctx.pickPx ? ctx.pickPx * computePixelSize(ctx.screenToSvg) : 0);
+
 /** Get the current level's elevation from project data. */
-function getLevelElevation(state: ToolStateSnapshot): number {
+export function getLevelElevation(state: ToolStateSnapshot): number {
   if (!state.project) return 0;
   const level = state.project.levels.find(l => l.id === state.currentLevel);
   return level?.elevation ?? 0;
@@ -116,7 +67,7 @@ function fitOnWall(
  * Resolve hosted element placement from screen position.
  * Strategy:
  * 1. Try 3D scene raycast (screenToScenePoint) — directly hits wall mesh, gives exact position + elevation
- * 2. Fall back to floor-plane raycast (screenToSvg + findNearestHost) for 2D mode
+ * 2. Fall back to floor-plane raycast (screenToSvg + nearestHost) for 2D mode
  */
 function resolveHostedPlacement(
   ctx: ToolContext,
@@ -154,9 +105,8 @@ function resolveHostedPlacement(
   const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
   if (!svgPt) return null;
 
-  // A finger reaches a few pixels further when the plan is zoomed out
-  const reach = Math.max(HOST_REACH * metre(), ctx.pickPx ? ctx.pickPx * computePixelSize(ctx.screenToSvg) : 0);
-  const hit = findNearestHost(svgPt, elements, hostTables, reach);
+  const reach = hostReach(ctx);
+  const hit = nearestHost(svgPt, elements, hostTables, reach);
   if (!hit) return null;
 
   const { start, end } = resolveHostedGeometry(hit.wall, hit.t, width);

@@ -1,142 +1,75 @@
-import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
-import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
-import { hostTablesFor, widthAttrFor } from '../model/elements.ts';
-import { nearestPointOnSegment } from '../utils/snap.ts';
-import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
-import { toElementId } from '../model/ids.ts';
-import { nearestPointOnArc, arcLength } from '../geometry/arc.ts';
+import type { ToolHandler, ToolContext } from './types.ts';
+import type { EditorAction } from '../state/editorTypes.ts';
+import type { CanonicalElement, LineElement } from '../model/elements.ts';
+import { hostTablesFor } from '../model/elements.ts';
+import { computeHostedPosition } from '../geometry/hosted.ts';
+import { toElementId, toSelectionId } from '../model/ids.ts';
+import { cloneElements, expandCopySet } from '../model/copySet.ts';
+import { transformElements, translation } from '../model/transform.ts';
+import { insertCenter, isInsert, nearestHost, seatOnWall, type Seat } from '../model/seatInsert.ts';
+import { projectNumbers } from '../state/levelEdits.ts';
+import { clearNotice, showNotice } from '../state/modifyUi.ts';
+import { findHostById, getLevelElevation, hostReach } from './drawHostedTool.ts';
+import { getModifyOptions } from './modifyOptions.ts';
 
-const HOST_SNAP_THRESHOLD = 1;
+/** Copy instead of move (`drawingTarget`, as in the relocate tool). */
+const copies = (ctx: ToolContext) => ctx.getState().drawingTarget?.tableName === 'copy';
 
-function findNearestHost(
-  cursor: Point,
-  elements: ReadonlyMap<string, CanonicalElement>,
-  hostTables: Set<string>,
-): { wall: LineElement; t: number } | null {
-  let best: { wall: LineElement; t: number; dist: number } | null = null;
-  for (const el of elements.values()) {
-    if (el.geometry !== 'line' && el.geometry !== 'spatial_line') continue;
-    if (!hostTables.has(el.tableName)) continue;
-    const wall = el as LineElement;
+/** The selected door / window / opening and where the pointer puts it. */
+function resolve(ctx: ToolContext, e: React.PointerEvent): { el: LineElement; seat: Seat } | null {
+  const state = ctx.getState();
+  const doc = state.document;
+  if (!doc || state.selectedIds.size !== 1) return null;
+  const el = doc.elements.get(toElementId([...state.selectedIds][0]));
+  if (!isInsert(el)) return null;
+  const tables = hostTablesFor(el.tableName);
+  // A copy keeps clear of the original too
+  const moving = copies(ctx) ? { ...el, id: '' } : el;
 
-    let tMeters: number;
-    let dist: number;
-
-    if (wall.arc) {
-      const wallLen = arcLength(wall.start, wall.end, wall.arc);
-      if (wallLen < 1e-6) continue;
-      const near = nearestPointOnArc(cursor, wall.start, wall.end, wall.arc);
-      tMeters = near.t * wallLen;
-      dist = near.distance;
-    } else {
-      const projected = nearestPointOnSegment(cursor, wall.start, wall.end);
-      const ddx = cursor.x - projected.x;
-      const ddy = cursor.y - projected.y;
-      dist = Math.sqrt(ddx * ddx + ddy * ddy);
-      const dx = wall.end.x - wall.start.x;
-      const dy = wall.end.y - wall.start.y;
-      const lenSq = dx * dx + dy * dy;
-      const wallLen = Math.sqrt(lenSq);
-      tMeters = lenSq > 1e-10 ? Math.max(0, Math.min(wallLen, ((cursor.x - wall.start.x) * dx + (cursor.y - wall.start.y) * dy) / lenSq * wallLen)) : 0;
-    }
-
-    if (dist < HOST_SNAP_THRESHOLD && (!best || dist < best.dist)) {
-      best = { wall, t: tMeters, dist };
-    }
+  // 3D: the wall mesh under the pointer; a window takes the height pointed at
+  const hit = ctx.screenToScenePoint?.(e.clientX, e.clientY);
+  const wall = hit ? findHostById(hit.elementId, doc.elements, tables) : null;
+  if (hit && wall) {
+    const raw = hit.elevation - getLevelElevation(state) - parseFloat(el.attrs.height || '2.1') / 2;
+    const sill = el.tableName === 'door' ? undefined : Math.max(0, Math.round(raw * 100) / 100);
+    return { el, seat: seatOnWall(moving, wall, computeHostedPosition(wall, hit), doc.elements, sill) };
   }
-  return best;
+
+  const p = ctx.screenToSvg(e.clientX, e.clientY);
+  if (!p) return null;
+  const near = nearestHost(p, doc.elements, tables, hostReach(ctx));
+  return { el, seat: near ? seatOnWall(moving, near.wall, near.t, doc.elements) : { missed: { key: 'notice.insertNoWall' } } };
 }
 
-function findHostById(
-  elementId: string,
-  elements: ReadonlyMap<string, CanonicalElement>,
-  hostTables: Set<string>,
-): LineElement | null {
-  const rawId = toElementId(elementId);
-  const el = elements.get(rawId);
-  if (!el) return null;
-  if (el.geometry !== 'line' && el.geometry !== 'spatial_line') return null;
-  if (!hostTables.has(el.tableName)) return null;
-  return el as LineElement;
-}
-
-function getLevelElevation(state: ToolStateSnapshot): number {
-  if (!state.project) return 0;
-  const level = state.project.levels.find(l => l.id === state.currentLevel);
-  return level?.elevation ?? 0;
+function commitCopy(ctx: ToolContext, el: LineElement, seated: LineElement) {
+  const s = ctx.getState();
+  const elements = s.document!.elements;
+  const { clones, idMap } = cloneElements(elements, expandCopySet(elements, [el.id]), {
+    taken: new Set(elements.keys()), keepOutsideRefs: true, numbers: getModifyOptions().renumberCopies ? projectNumbers(s) : undefined,
+  });
+  const a = insertCenter(el), b = insertCenter(seated);
+  const patches = new Map<string, CanonicalElement | null>(transformElements(clones, clones.keys(), translation(b.x - a.x, b.y - a.y)));
+  const id = idMap.get(el.id)!;
+  patches.set(id, { ...seated, id, attrs: { ...clones.get(id)!.attrs, host_id: seated.attrs.host_id, position: seated.attrs.position, base_offset: seated.attrs.base_offset ?? '' } });
+  ctx.dispatch({ type: 'APPLY_PATCH', description: 'Copy hosted element', patches });
+  ctx.dispatch({ type: 'SELECT', ids: [s.currentLevel ? toSelectionId(s.currentLevel, id) : id] });
 }
 
 /**
- * Relocate-hosted tool: click on a wall to move the selected hosted element there.
- * Supports both 2D (floor-plane snap) and 3D (scene raycast).
+ * Relocate-hosted tool: the selected door / window follows the pointer along
+ * the walls; a click puts it (or a copy of it) there. 2D and 3D.
  */
 export const relocateHostedTool: ToolHandler = {
   cursor: 'crosshair',
 
   onPointerDown(ctx: ToolContext, e: React.PointerEvent) {
     if (e.button !== 0) return;
-
-    const state = ctx.getState();
-    const { selectedIds, document: doc } = state;
-    if (!doc || selectedIds.size !== 1) return;
-
-    const sid = [...selectedIds][0];
-    const el = doc.elements.get(toElementId(sid));
-    if (!el || el.geometry !== 'line') return;
-
-    const hostTables = hostTablesFor(el.tableName);
-    const wAttr = widthAttrFor(el.tableName);
-    const width = parseFloat(el.attrs[wAttr] || '0.9');
-    const elementHeight = parseFloat(el.attrs.height || '2.1');
-    const levelElevation = getLevelElevation(state);
-
-    // Try 3D scene raycast
-    const sceneHit = ctx.screenToScenePoint?.(e.clientX, e.clientY);
-    let wall: LineElement | null = null;
-    let t = 0;
-    let baseOffset = 0;
-
-    if (sceneHit) {
-      wall = findHostById(sceneHit.elementId, doc.elements, hostTables);
-      if (wall) {
-        t = computeHostedPosition(wall, { x: sceneHit.x, y: sceneHit.y });
-        if (el.tableName !== 'door') {
-          const raw = sceneHit.elevation - levelElevation - elementHeight / 2;
-          baseOffset = Math.max(0, Math.round(raw * 100) / 100);
-        }
-      }
-    }
-
-    // Fallback: 2D floor-plane
-    if (!wall) {
-      const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-      if (!svgPt) return;
-      const hit = findNearestHost(svgPt, doc.elements, hostTables);
-      if (!hit) return;
-      wall = hit.wall;
-      t = hit.t;
-    }
-
-    if (!wall) return;
-
-    // Resolve new geometry
-    const { start, end } = resolveHostedGeometry(wall, t, width);
-    const position = t.toFixed(3);
-
-    // Build updated element with new attrs and geometry
-    const rawId = toElementId(sid);
-    const before = new Map([[rawId, el as CanonicalElement | null]]);
-    const updated: CanonicalElement = {
-      ...el,
-      start,
-      end,
-      hostId: wall.id,
-      locationParam: t,
-      attrs: { ...el.attrs, host_id: wall.id, position, base_offset: String(baseOffset) },
-    } as LineElement;
-    const after = new Map([[rawId, updated as CanonicalElement | null]]);
-    ctx.dispatch({ type: 'COMMIT_PREVIEW', description: 'Move hosted element', before, after });
-
+    const r = resolve(ctx, e);
+    if (!r) return;
+    if ('missed' in r.seat) { showNotice(r.seat.missed.key, r.seat.missed.values); return; }
+    if (copies(ctx)) commitCopy(ctx, r.el, r.seat.el);
+    else ctx.dispatch({ type: 'APPLY_PATCH', description: 'Move hosted element', patches: new Map([[r.el.id, r.seat.el]]) });
+    clearNotice();
     // Return to select tool
     ctx.dispatch({ type: 'SET_TOOL', tool: 'select' });
     ctx.dispatch({ type: 'SET_DRAWING_STATE', state: null });
@@ -145,56 +78,26 @@ export const relocateHostedTool: ToolHandler = {
   },
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
-    const state = ctx.getState();
-    const { selectedIds, document: doc } = state;
-    if (!doc || selectedIds.size !== 1) return;
-
-    const sid = [...selectedIds][0];
-    const el = doc.elements.get(toElementId(sid));
-    if (!el || el.geometry !== 'line') return;
-
-    const hostTables = hostTablesFor(el.tableName);
-    const wAttr = widthAttrFor(el.tableName);
-    const width = parseFloat(el.attrs[wAttr] || '0.9');
-    const elementHeight = parseFloat(el.attrs.height || '2.1');
-    const levelElevation = getLevelElevation(state);
-
-    // Try 3D scene raycast
-    const sceneHit = ctx.screenToScenePoint?.(e.clientX, e.clientY);
-    if (sceneHit) {
-      const wall = findHostById(sceneHit.elementId, doc.elements, hostTables);
-      if (wall) {
-        const t = computeHostedPosition(wall, { x: sceneHit.x, y: sceneHit.y });
-        const { start, end } = resolveHostedGeometry(wall, t, width);
-        let baseOffset = 0;
-        if (el.tableName !== 'door') {
-          const raw = sceneHit.elevation - levelElevation - elementHeight / 2;
-          baseOffset = Math.max(0, Math.round(raw * 100) / 100);
-        }
-        ctx.dispatch({
-          type: 'SET_DRAWING_STATE',
-          state: { points: [start], cursor: end, baseOffset },
-        });
-        return;
-      }
-    }
-
-    // Fallback: 2D
-    const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
-    if (!svgPt) return;
-
-    const hit = findNearestHost(svgPt, doc.elements, hostTables);
-    if (hit) {
-      const { start, end } = resolveHostedGeometry(hit.wall, hit.t, width);
-      ctx.dispatch({
-        type: 'SET_DRAWING_STATE',
-        state: { points: [start], cursor: end },
-      });
-    } else {
-      ctx.dispatch({
-        type: 'SET_DRAWING_STATE',
-        state: { points: [], cursor: svgPt },
-      });
-    }
+    const r = resolve(ctx, e);
+    if (!r) return;
+    const seated = 'el' in r.seat ? r.seat.el : null;
+    ctx.dispatch({
+      type: 'SET_DRAWING_STATE',
+      state: seated
+        ? { points: [seated.start], cursor: seated.end, ...(seated.attrs.base_offset ? { baseOffset: parseFloat(seated.attrs.base_offset) || 0 } : {}) }
+        : { points: [], cursor: ctx.screenToSvg(e.clientX, e.clientY) },
+    });
   },
 };
+
+/** Start Move / Copy of the selection (selection bar, MV / CO). A door or window alone goes along the walls. */
+export function startRelocate(
+  state: { selectedIds: Set<string>; document: { elements: ReadonlyMap<string, CanonicalElement> } | null },
+  dispatch: (a: EditorAction) => void,
+  mode: 'move' | 'copy',
+) {
+  const one = state.selectedIds.size === 1 ? state.document?.elements.get(toElementId([...state.selectedIds][0])) : undefined;
+  dispatch({ type: 'SET_TOOL', tool: isInsert(one) ? 'relocate_hosted' : 'relocate' });
+  dispatch({ type: 'SET_DRAWING_TARGET', target: { tableName: mode, discipline: '' } });
+  dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
+}

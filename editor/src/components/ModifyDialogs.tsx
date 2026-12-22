@@ -4,6 +4,8 @@
  * (name, number, elevation, move the levels above), selection filter, save
  * selection, and the keyboard shortcut cheat sheet.
  */
+import { isInsert, type Missed } from '../model/seatInsert.ts';
+import { copyToLevelsPatches } from '../state/levelEdits.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -75,7 +77,11 @@ function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () =
     const ids = [...picked];
     if (mode === 'copy') {
       dispatch({ type: 'COPY_TO_LEVELS', ids: [...state.selectedIds], levelIds: ids, roofOnTop: hasFloorSlabs && roofOnTop });
-      showNotice('notice.copiedToLevels', { count: ids.length });
+      const missed: Missed[] = [];
+      const source = state.document?.elements;
+      const raw = [...state.selectedIds].map(toElementId);
+      if (source && raw.some(id => isInsert(source.get(id)))) copyToLevelsPatches(state, source, raw, state.currentLevel, ids, undefined, undefined, false, missed);
+      showNotice(missed.length ? 'notice.insertsLeftOut' : 'notice.copiedToLevels', { count: ids.length });
       return;
     }
     const p = await readClipboard();

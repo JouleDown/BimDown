@@ -22,7 +22,7 @@ import { globalLinesOnLevel, parseLevelLayers } from '../model/globalHosts.ts';
 import { edgeDistance, pileEdgeMin } from '../model/foundationLayout.ts';
 import { foundationKind } from '../elements/foundation.tsx';
 
-export type WarningKind = 'insert_overlap' | 'wall_overlap' | 'redundant_room' | 'unbounded_room' | 'stair' | 'duplicate_number' | 'duplicate_id' | 'mesh' | 'pile_edge' | 'mep';
+export type WarningKind = 'no_host' | 'insert_overlap' | 'wall_overlap' | 'redundant_room' | 'unbounded_room' | 'stair' | 'duplicate_number' | 'duplicate_id' | 'mesh' | 'pile_edge' | 'mep';
 
 export interface ModelWarning {
   /** Stable key (kind + level + ids). */
@@ -61,6 +61,14 @@ export function levelWarnings(
   const lv = level.id;
   const add = (kind: WarningKind, ids: string[], text: string, params: ModelWarning['params'] = {}, at?: Point) =>
     out.push({ key: `${kind}:${lv}:${ids.join(',')}${kind === 'stair' ? `:${text}` : ''}`, kind, levelId: lv, ids, text, params, at });
+  // Doors / windows with no wall to cut: 3D doesn't show them
+  const globalIds = new Set(opts.project?.globalLayers.flatMap(l => [...l.csvRows.keys()]) ?? []);
+  for (const g of opts.global ?? []) globalIds.add(g.id);
+  for (const el of elements.values()) {
+    if (el.tableName !== 'door' && el.tableName !== 'window') continue;
+    const host = el.hostId || el.attrs.host_id;
+    if (!host || (!elements.has(host) && !globalIds.has(host))) add('no_host', [el.id], 'warnings.noHost', { id: el.attrs.number || el.id });
+  }
   const levelGlobals = (opts.global ?? []).filter((e): e is LineElement => e.geometry === 'line');
   const ctx = buildGeometryContext({ level, allLevels: levels, allElements: elements as Map<string, CanonicalElement>, unitsPerMetre: upm, levelGlobals });
   const tol = 0.01 * upm;
