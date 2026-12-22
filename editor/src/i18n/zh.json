@@ -75,7 +75,7 @@
   "warnings.roomUnbounded": "未闭合：墙或房间分隔线围合后才有面积",
 
   "panel.addMepSystem": "添加机电系统",
-  "panel.mepSystem.empty": "还没有系统——点 + 添加。",
+  "panel.mepSystem.empty": "还没有系统，点 + 添加。",
   "panel.mepSystem.delete": "删除系统",
   "panel.mepSystem.deleteConfirm": "确定删除这个机电系统？",
   "panel.mepSystems": "机电系统",
@@ -399,7 +399,7 @@
   "ctx.flipHinge": "翻转铰链",
   "ctx.flipSwing": "翻转开启方向",
   "drawing.vertical": "竖向",
-  "drawing.verticalOn": "竖向模式——单击放置一根立管",
+  "drawing.verticalOn": "竖向模式：单击放置一根立管",
   "drawing.verticalOff": "切换为单击放置竖向管线",
   "drawing.mode": "绘制方式",
   "drawing.modeLine": "直线（连续）",
@@ -467,7 +467,7 @@
 
   "prop.meshFallback": "网格体回退",
 
-  "tour.step1": "切换专业（建筑/结构/MEP）和 2D/3D 视图。",
+  "tour.step1": "切换专业（建筑/结构/机电）和 2D/3D 视图。",
   "tour.step2": "选择绘图工具开始建模，快捷键显示在按钮上。",
   "tour.step3": "管理楼层，点击切换当前层。",
   "tour.step4": "缩放适应、切换小地图、控制 3D 楼层显示。",
@@ -697,7 +697,7 @@
   "drawing.down": "下",
   "drawing.systems": "系统",
   "drawing.generatedBy": "BimDown 出图",
-  "hint.section": "点击剖切线的起点和终点 — 视图朝向线的左侧",
+  "hint.section": "点击剖切线的起点和终点，视图朝向线的左侧",
   "views.menu": "视图：立面和剖面",
   "views.elevations": "立面",
   "views.sections": "剖面",
