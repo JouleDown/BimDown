@@ -8,7 +8,7 @@ import { resolveNextLevelId } from './levelUtil.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
 import { arcLength } from '../geometry/arc.ts';
 import { metre } from '../annotation/geometry.ts';
-import { fitInsert, insertSill, occupiedSpans } from './insertFit.ts';
+import { fitInsert, insertSill, markOf, occupiedSpans } from './insertFit.ts';
 import { HOST_REACH, nearestHost } from '../model/seatInsert.ts';
 import { showNotice } from '../state/modifyUi.ts';
 
@@ -148,7 +148,7 @@ export const drawHostedTool: ToolHandler = {
     const placement = placed?.placement;
     if (!placement) return;
     if ('blockedBy' in placement) {
-      showNotice('notice.insertOverlap', { id: placement.blockedBy });
+      showNotice('notice.insertOverlap', { id: markOf(ctx.getState().document?.elements.get(placement.blockedBy), placement.blockedBy) });
       return;
     }
 

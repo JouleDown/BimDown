@@ -77,12 +77,12 @@ export function EditorProvider({ children, readonly, viewModeKey }: { children: 
   const coreState = useMemo(() => state, [
     state.modelName, state.project, state.grids, state.loading,
     state.currentLevel, state.viewMode, state.floor3DMode,
-    state.readonly, state.visibleLayers, state.showGrid, state.showMinimap, state.disabledSnapTypes,
+    state.readonly, state.visibleLayers, state.hiddenLayers, state.showGrid, state.showMinimap, state.disabledSnapTypes,
     state.activeTool, state.previousTool, state.activeFilter, state.activeDiscipline, state.showArchContext, state.viewOptions, state.spaceHeld,
     state.selectedIds, state.marquee,
     state.document, state.history, state.editMode,
     state.drawingTarget, state.drawingAttrs, state.drawingState,
-    state.documentVersion, state.lastMutation, state.views,
+    state.documentVersion, state.lastMutation, state.views, state.preview,
   ]);
 
   // Full state for useEditorState(): a hover-only change keeps the previous

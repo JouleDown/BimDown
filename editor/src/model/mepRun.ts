@@ -138,32 +138,3 @@ export function expandSelectionForCoMove(
   }
   return out;
 }
-
-/** Given the set that will be passed to MOVE_ELEMENTS, return every id whose
- *  pre-drag state needs to be captured for a clean undo — including pipes
- *  that the reducer's cascade will partial-move (branches hanging off the
- *  passive mep_nodes that are inside the move set). */
-export function collectCascadeBranches(
-  elements: ReadonlyMap<string, CanonicalElement>,
-  moveIds: Iterable<string>,
-): Set<string> {
-  const branches = new Set<string>();
-  const moveSet = new Set(moveIds);
-  for (const id of moveSet) {
-    const node = elements.get(id);
-    if (!node || node.tableName !== 'mep_node') continue;
-    // Find every pipe referencing this node that ISN'T already in the move
-    // set — those will be partial-moved (one endpoint follows the node).
-    for (const el of elements.values()) {
-      if (!isMepCurve(el)) continue;
-      if (moveSet.has(el.id)) continue;
-      if (
-        portRefTargetsHost(el.attrs.from, node.id) ||
-        portRefTargetsHost(el.attrs.to, node.id)
-      ) {
-        branches.add(el.id);
-      }
-    }
-  }
-  return branches;
-}

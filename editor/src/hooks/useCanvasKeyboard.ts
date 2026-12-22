@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { EditorState, EditorAction, Tool } from '../state/editorTypes.ts';
 import { requestDelete, selectAllInView } from '../state/selectionOps.ts';
 import { DRAW_TOOL_SHORTCUTS } from '../components/FloatingToolbar.tsx';
@@ -10,6 +10,7 @@ import { consumeRouteEnded, isRouteTool } from '../mep/routeTool.ts';
 import { startDrawing } from '../tools/startDrawing.ts';
 import { isTyping, usesKey } from '../utils/typing.ts';
 import { rotatePlacement } from '../tools/placementRotate.ts';
+import { createNudge, duplicateOffset } from '../tools/nudge.ts';
 
 const PLACEMENT_TO_TOOL: Record<string, Tool> = {
   hosted: 'draw_hosted', free_line: 'draw_line', spatial_line: 'draw_line',
@@ -22,14 +23,31 @@ interface UseCanvasKeyboardOptions {
   applyZoomBy: (delta: number) => void;
   applyZoomToFit: () => void;
   applyZoomToPercent: (pct: number) => void;
+  zoomToSelection: () => void;
+  /** Plan units per screen pixel now. */
+  unitsPerPx: () => number;
   activeDiscipline: string | null;
   /** Active tool's key handler; runs first and may consume the key. */
   onToolKeyDown?: (e: KeyboardEvent) => boolean;
 }
 
 export function useCanvasKeyboard({
-  globalDispatch, stateRef, applyZoomBy, applyZoomToFit, applyZoomToPercent, activeDiscipline, onToolKeyDown,
+  globalDispatch, stateRef, applyZoomBy, applyZoomToFit, applyZoomToPercent, zoomToSelection, unitsPerPx, activeDiscipline, onToolKeyDown,
 }: UseCanvasKeyboardOptions) {
+  // Apart from the other keys: held down, it lasts through the renders its own moves cause
+  const nudge = useMemo(() => createNudge(() => stateRef.current, globalDispatch), [stateRef, globalDispatch]);
+  useEffect(() => {
+    const up = (e: KeyboardEvent) => nudge.release(e.key);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', nudge.end);
+    window.addEventListener('pointerdown', nudge.end, true);
+    return () => {
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', nudge.end);
+      window.removeEventListener('pointerdown', nudge.end, true);
+      nudge.end();
+    };
+  }, [nudge]);
   useEffect(() => {
     // Space: held = pan; a quick tap while placing turns the element (tools/placementRotate.ts)
     let spaceTap: { at: number; tool: Tool; panned: boolean } | null = null;
@@ -38,7 +56,24 @@ export function useCanvasKeyboard({
       if (isTyping(e.target) || usesKey(e.target, e.key)) return;
       if (!stateRef.current.readonly && onToolKeyDown?.(e)) return;
 
+      if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Digit1' || e.code === 'Digit2')) {
+        if (e.code === 'Digit1') applyZoomToFit(); else zoomToSelection();
+        return;
+      }
+      if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (nudge.press(e.key, e.shiftKey, unitsPerPx())) e.preventDefault();
+        return;
+      }
+
       switch (e.key) {
+        case 'd': case 'D':
+          // (the browser's bookmark dialog)
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            const { readonly, selectedIds } = stateRef.current;
+            if (!readonly && !e.repeat && selectedIds.size > 0) globalDispatch({ type: 'DUPLICATE_ELEMENTS', ids: [...selectedIds], offset: duplicateOffset() });
+          }
+          break;
         case 'v': case 'V':
           if (!e.ctrlKey && !e.metaKey) globalDispatch({ type: 'SET_TOOL', tool: 'select' });
           break;
@@ -173,5 +208,5 @@ export function useCanvasKeyboard({
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [globalDispatch, applyZoomBy, applyZoomToFit, applyZoomToPercent, activeDiscipline, stateRef, onToolKeyDown]);
+  }, [globalDispatch, applyZoomBy, applyZoomToFit, applyZoomToPercent, zoomToSelection, unitsPerPx, activeDiscipline, stateRef, onToolKeyDown, nudge]);
 }

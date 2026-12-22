@@ -10,6 +10,7 @@ import { copySelection, cutSelection, pasteAligned, pasteAtCursor, readClipboard
 import {
   allPinned, createGroup, requestDelete, selectAllInstances, selectAllInView, selectBySystem, selectedGroup, selectionHasSystem, setPinned, ungroup,
 } from '../state/selectionOps.ts';
+import { duplicateOffset } from '../tools/nudge.ts';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
 interface ContextMenuState {
   x: number;
@@ -77,13 +78,14 @@ export default function CanvasContextMenu({
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // The menu closes first; the selection stays
+      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
     };
     window.addEventListener('mousedown', handleMouseDown);
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('mousedown', handleMouseDown);
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [onClose]);
 
@@ -114,7 +116,6 @@ export default function CanvasContextMenu({
   const pasteItems = !readonly && (
     <>
       <Item label={t('ctx.paste')} shortcut={keyText('⌘V')} onClick={paste('cursor')} />
-      <Heading label={t('ctx.pasteAligned')} />
       <Item label={t('ctx.pasteSamePlace')} onClick={paste('same')} />
       <Item label={t('ctx.pasteCurrentLevel')} onClick={paste('current')} />
       {(full.project?.levels.length ?? 0) > 1 && <Item label={t('ctx.pasteSelectedLevels')} onClick={act(() => openDialog({ kind: 'levels', mode: 'paste' }))} />}
@@ -210,7 +211,7 @@ export default function CanvasContextMenu({
             {pasteItems}
             <Sep />
             <Item label={`${t('ctx.delete')}${label}`} shortcut="Del" danger onClick={act(() => requestDelete(full, dispatch))} />
-            <Item label={`${t('ctx.duplicate')}${label}`} onClick={act(() => dispatch({ type: 'DUPLICATE_ELEMENTS', ids: [...selectedIds], offset: { dx: 0.5, dy: 0.5 } }))} />
+            <Item label={`${t('ctx.duplicate')}${label}`} shortcut={keyText('⌘D')} onClick={act(() => dispatch({ type: 'DUPLICATE_ELEMENTS', ids: [...selectedIds], offset: duplicateOffset() }))} />
             {(full.project?.levels.length ?? 0) > 1 && <Item label={t('levels.copyTo')} onClick={act(() => openDialog({ kind: 'levels', mode: 'copy' }))} />}
             <Item label={t(allPinned(full) ? 'ctx.unpin' : 'ctx.pin')} shortcut={allPinned(full) ? 'UP' : 'PN'} onClick={act(() => setPinned(full, dispatch, !allPinned(full)))} />
             {selectedGroup(full) ? (

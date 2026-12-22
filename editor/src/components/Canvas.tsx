@@ -4,7 +4,7 @@ import { useCoreEditorState, useSelectionState, useEditorDispatch } from '../sta
 import type { ProcessedLayer, EditorAction } from '../state/editorTypes.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { getToolHandler } from '../tools/registry.ts';
-import { hoverStack, pickNear, pressSelected, selectedNear, selectTool } from '../tools/selectTool.ts';
+import { hoverStack, pickNear, picksAt, pressSelected, selectedNear, selectTool } from '../tools/selectTool.ts';
 import { TouchGesture, type Pt } from '../tools/touchGesture.ts';
 import { GRAB_REACH_PX, TAP_REACH_PX, touchDrawing, touchEvent } from '../tools/touchDrawing.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
@@ -13,9 +13,10 @@ import { finishPolygon, isDrawingPolygon } from '../tools/drawPolygonTool.ts';
 import type { ToolContext, ToolStateSnapshot, TransformAction } from '../tools/types.ts';
 import type { SnapResult } from '../utils/snap.ts';
 import { useCanvasTransform, type PlanView } from '../hooks/useCanvasTransform.ts';
+import { useWheel } from '../hooks/useWheel.ts';
 import { useCanvasKeyboard } from '../hooks/useCanvasKeyboard.ts';
 import SVGLayers from './SVGLayers.tsx';
-import SelectionOverlay from './SelectionOverlay.tsx';
+import SelectionOverlay, { findSelected, HoverOutline } from './SelectionOverlay.tsx';
 import WallFlipArrows from './WallFlipArrows.tsx';
 import TempHideFrame from './TempHideFrame.tsx';
 import MarqueeSelection from './MarqueeSelection.tsx';
@@ -45,30 +46,9 @@ import { ClashMarkers2D } from '../mep/clashView.tsx';
 import { WarningMarkers2D } from './WarningsPanel.tsx';
 import { useUnderlayStore } from '../underlay/UnderlayContext.tsx';
 
-import type { ProjectData } from '../types.ts';
-import type { DocumentState } from '../model/document.ts';
-import type { CanonicalElement } from '../model/elements.ts';
-import { parseLayer } from '../model/parse.ts';
+import { computeBounds, type CanonicalElement } from '../model/elements.ts';
 import SectionMarks2D from '../views/SectionMarks2D.tsx';
 import { consumeRouteEnded, isRouteTool } from '../mep/routeTool.ts';
-
-/** Look up an element by selection ID, checking document first, then globalLayers. */
-function findCanonicalElement(
-  sid: string,
-  document: DocumentState | null,
-  project: ProjectData | null,
-): CanonicalElement | undefined {
-  if (sid.startsWith('global:') && project) {
-    const rawId = sid.slice('global:'.length);
-    for (const gl of project.globalLayers) {
-      const parsed = parseLayer(gl);
-      const el = parsed.find(e => e.id === rawId);
-      if (el) return el;
-    }
-    return undefined;
-  }
-  return document?.elements.get(toElementId(sid));
-}
 
 // Safari-only event for trackpad pinch gestures
 interface GestureEvent extends UIEvent {
@@ -140,8 +120,6 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   const upm = unitsPerMetreOf(getProjectUnits(state));
   const applyZoomToPercent = useCallback(
     (percent: number) => applyZoomToScale(percent / 100 * PX_PER_M_100 / (15 * uiScaleRef.current * upm)), [applyZoomToScale, upm]);
-
-  const getCanvasScale = useCallback(() => transformRef.current.scale * uiScaleRef.current, [transformRef]);
 
   useImperativeHandle(ref, () => ({
     zoomToFit: applyZoomToFit,
@@ -354,8 +332,14 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     (e: KeyboardEvent) => getToolHandler(stateRef.current.activeTool).onKeyDown?.(toolCtx, e) ?? false,
     [toolCtx],
   );
+  const zoomToSelection = useCallback(() => {
+    const { document: doc, selectedIds: ids } = stateRef.current;
+    const b = doc && computeBounds([...ids].flatMap(id => doc.elements.get(toElementId(id)) ?? []));
+    if (b) applyZoomToBBox(b.x, -b.y - b.h, b.x + b.w, -b.y);
+  }, [applyZoomToBBox]);
+  const unitsPerPx = useCallback(() => 1 / (15 * transformRef.current.scale * uiScaleRef.current), [transformRef]);
   useCanvasKeyboard({
-    globalDispatch, stateRef, applyZoomBy, applyZoomToFit, applyZoomToPercent, activeDiscipline, onToolKeyDown,
+    globalDispatch, stateRef, applyZoomBy, applyZoomToFit, applyZoomToPercent, zoomToSelection, unitsPerPx, activeDiscipline, onToolKeyDown,
   });
 
   // ────── WHEEL + GESTURE LISTENERS ──────
@@ -384,25 +368,6 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     const el = containerRef.current;
     if (!el) return;
 
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      if (e.ctrlKey || e.metaKey) {
-        const delta = Math.pow(2, -e.deltaY * 0.01);
-        const rect = el.getBoundingClientRect();
-        applyZoomBy(delta, e.clientX - rect.left, e.clientY - rect.top);
-      } else if (e.deltaX === 0 && e.deltaMode === 0 && Math.abs(e.deltaY) >= 4) {
-        const delta = e.deltaY > 0 ? 0.9 : 1.1;
-        const rect = el.getBoundingClientRect();
-        applyZoomBy(delta, e.clientX - rect.left, e.clientY - rect.top);
-      } else {
-        updateTransform(prev => ({
-          ...prev,
-          x: prev.x - e.deltaX,
-          y: prev.y - e.deltaY,
-        }));
-      }
-    };
-
     const onGestureStart = (e: Event) => {
       e.preventDefault();
       lastGestureScale.current = (e as GestureEvent).scale;
@@ -421,17 +386,26 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       applyZoomBy(delta, ge.clientX - rect.left, ge.clientY - rect.top);
     };
 
-    el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('gesturestart', onGestureStart, { passive: false });
     el.addEventListener('gesturechange', onGestureChange, { passive: false });
     el.addEventListener('gestureend', onGestureEnd, { passive: false });
     return () => {
-      el.removeEventListener('wheel', onWheel);
       el.removeEventListener('gesturestart', onGestureStart);
       el.removeEventListener('gesturechange', onGestureChange);
       el.removeEventListener('gestureend', onGestureEnd);
     };
-  }, [applyZoomBy, updateTransform, hasViewBox]);
+  }, [applyZoomBy, hasViewBox]);
+
+  useWheel(containerRef, (move, x, y) => {
+    if ('zoom' in move) applyZoomBy(move.zoom, x, y);
+    else updateTransform(prev => ({ ...prev, x: prev.x - move.dx, y: prev.y - move.dy }));
+  }, hasViewBox);
+
+  /** What a click there picks. */
+  const pickAt = useCallback((e: React.MouseEvent) => {
+    const id = picksAt(toolCtx, e.clientX, e.clientY)[0]?.sid ?? findElementId(e.target);
+    return id && stateRef.current.document?.elements.get(toElementId(id))?.tableName === 'connector' ? null : id;
+  }, [toolCtx, findElementId]);
 
   // ────── POINTER HANDLERS ──────
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
@@ -535,7 +509,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
         }
         if (stateRef.current.readonly) {
           // In readonly mode, only show view-related context menu
-          const targetId = findElementId(e.target);
+          const targetId = pickAt(e);
           if (targetId && !stateRef.current.selectedIds.has(targetId)) {
             globalDispatch({ type: 'SELECT', ids: [targetId] });
           }
@@ -562,7 +536,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
           }
           return;
         }
-        const targetId = findElementId(e.target);
+        const targetId = pickAt(e);
         if (targetId && !stateRef.current.selectedIds.has(targetId)) {
           globalDispatch({ type: 'SELECT', ids: [targetId] });
         }
@@ -570,7 +544,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       }}
       onDoubleClick={(e) => {
         if (state.readonly) return;
-        const elementId = findElementId(e.target);
+        const elementId = pickAt(e);
         if (elementId && selectedIds.has(elementId)) {
           globalDispatch({ type: 'SET_EDIT_MODE', active: !state.editMode });
         }
@@ -599,19 +573,19 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
         <StairRepetitions2D />
 
         {/* Lightweight overlays — only re-render when scale or selection changes */}
+        <HoverOutline svgRef={svgRef} scale={scale} />
         <SelectionOverlay document={state.document} project={state.project} selectedIds={selectedIds} scale={scale} />
         {/* The flip arrows sit where a finger grabs the wall; the selection bar has the same button */}
         {!state.readonly && activeTool === 'select' && !touchInput && <WallFlipArrows document={state.document} selectedIds={selectedIds} scale={scale} />}
 
         {!state.readonly && (activeTool === 'select' || activeTool === 'orbit') && (() => {
           const handles = [];
-          for (const sid of selectedIds) {
-            const el = findCanonicalElement(sid, state.document, state.project);
+          // One element's handles; many would cover the drawing
+          for (const sid of selectedIds.size === 1 ? selectedIds : []) {
+            const el = findSelected(sid, state.document, state.project);
             // Pinned elements show no drag handles
             if (!el || isPinned(el)) continue;
-            if (el.geometry === 'point' || selectedIds.size === 1) {
-              handles.push(<ResizeHandles key={sid} element={el} svgRef={svgRef} scale={scale} onSnap={setActiveSnap} />);
-            }
+            handles.push(<ResizeHandles key={sid} element={el} svgRef={svgRef} scale={scale} onSnap={setActiveSnap} />);
           }
           return handles;
         })()}
@@ -673,7 +647,6 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
         />
       )}
 
-      <HoverHighlight svgRef={svgRef} getCanvasScale={getCanvasScale} subscribeTransform={subscribeTransform} />
       <HoverTooltip />
     </div>
     </SVGGeometryProvider>
@@ -692,53 +665,6 @@ function TouchCrosshair({ at, px }: { at: Pt | null; px: number }) {
       <circle cx={at.x} cy={-at.y} r={12 * px} stroke="#0891b2" strokeWidth={1.8 * px} />
     </g>
   );
-}
-
-/** Applies CSS hover-highlight class via DOM manipulation — only re-renders on hoveredId change.
- *  The glow width reads `--canvas-scale`, kept on the highlighted nodes only. */
-function HoverHighlight({ svgRef, getCanvasScale, subscribeTransform }: {
-  svgRef: React.RefObject<SVGSVGElement | null>;
-  getCanvasScale: () => number;
-  subscribeTransform: (cb: () => void) => () => void;
-}) {
-  const { hoveredId } = useSelectionState();
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    svg.querySelectorAll<SVGElement>('.hover-highlight').forEach(el => {
-      el.classList.remove('hover-highlight', 'hover-highlight-wide');
-      el.style.removeProperty('--canvas-scale');
-    });
-    if (!hoveredId) return;
-    // hoveredId is a selection id ("lv-1:w-3"); plan nodes carry the raw id.
-    const els = Array.from(svg.querySelectorAll<SVGElement>(`[data-id="${CSS.escape(toElementId(hoveredId))}"]`));
-    // The glow is a blur filter over the element's whole extent: on a room or slab covering much
-    // of the view it cost a large blur per frame, and every zoom step re-blurred it (DigitalHub /
-    // office: 0.8 to 6.5 s per step with software raster). Elements over an eighth of the view
-    // are outlined instead, and the glow pauses while the view zooms / pans.
-    const applyScale = () => {
-      const scale = String(getCanvasScale());
-      const view = svg.parentElement?.getBoundingClientRect();
-      const wide = !!view && els.some(el => {
-        const r = el.getBoundingClientRect();
-        return r.width * r.height > (view.width * view.height) / 8;
-      });
-      for (const el of els) {
-        el.style.setProperty('--canvas-scale', scale);
-        el.classList.toggle('hover-highlight-wide', wide);
-      }
-    };
-    for (const el of els) el.classList.add('hover-highlight');
-    applyScale();
-    let rest: ReturnType<typeof setTimeout> | undefined;
-    const unsubscribe = subscribeTransform(() => {
-      svg.classList.add('view-moving');
-      clearTimeout(rest);
-      rest = setTimeout(() => { svg.classList.remove('view-moving'); applyScale(); }, 200);
-    });
-    return () => { unsubscribe(); clearTimeout(rest); svg.classList.remove('view-moving'); };
-  }, [hoveredId, svgRef, getCanvasScale, subscribeTransform]);
-  return null;
 }
 
 /** Hover tooltip (pre-highlight): category and mark of what a click picks, and the Tab hint when more lies under it. */

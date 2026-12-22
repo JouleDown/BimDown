@@ -61,9 +61,10 @@ function OverlayDim({ p1, p2, offset, label, color, px, onLabel, dashed }: {
   const d1 = add(p1, mul(n, offset)), d2 = add(p2, mul(n, offset));
   const tick = mul(add(u, n), 5 * px / Math.SQRT2);
   const angle = readableAngle(u);
-  const m = mid(d1, d2);
   const fs = 11 * px;
   const w = (label.length * 0.62 + 0.8) * fs;
+  // Too short for its label: that goes past the far end, off the selected element
+  const m = onLabel && offset === 0 && l < w + 12 * px ? add(d2, mul(u, w / 2 + 8 * px)) : mid(d1, d2);
   return (
     <g>
       {Math.abs(offset) > 1e-6 && (

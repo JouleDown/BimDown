@@ -153,6 +153,10 @@ export const SINGLE_KEYS: Shortcut[] = [
   { keys: 'Tab', labelKey: 'shortcut.tabCycle', group: 'select' },
   { keys: '⌘A', labelKey: 'ctx.selectAll', group: 'select' },
   { keys: 'Esc', labelKey: 'shortcut.escape', group: 'select' },
+  { keys: '← ↑ → ↓', labelKey: 'shortcut.nudge', group: 'modify' },
+  { keys: '⌘D', labelKey: 'ctx.duplicate', group: 'modify' },
+  { keys: 'Alt', labelKey: 'shortcut.dragCopy', group: 'modify' },
+  { keys: 'Shift', labelKey: 'shortcut.axisLock', group: 'modify' },
   { keys: '⌘C', labelKey: 'shortcut.copyClipboard', group: 'modify' },
   { keys: '⌘X', labelKey: 'ctx.cut', group: 'modify' },
   { keys: '⌘V', labelKey: 'ctx.paste', group: 'modify' },
@@ -182,6 +186,8 @@ export const SINGLE_KEYS: Shortcut[] = [
   { keys: 'O', labelKey: 'tool.orbit', group: 'view', context: '3d' },
   { keys: 'Z', labelKey: 'shortcut.zoom', group: 'view' },
   { keys: '⌘0', labelKey: 'ctx.zoomToFit', group: 'view' },
+  { keys: '⇧1', labelKey: 'ctx.zoomToFit', group: 'view' },
+  { keys: '⇧2', labelKey: 'shortcut.zoomSelection', group: 'view' },
   { keys: '?', labelKey: 'shortcut.title', group: 'view' },
 ];
 

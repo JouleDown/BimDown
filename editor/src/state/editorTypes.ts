@@ -42,6 +42,8 @@ export interface EditorState {
 
   readonly: boolean;
   visibleLayers: Set<string>;
+  /** Layers the user switched off: they stay off on every level. */
+  hiddenLayers: Set<string>;
   showGrid: boolean;
   showMinimap: boolean;
   /** Snap types the user has turned OFF. Empty = all snap types active.
@@ -167,6 +169,10 @@ export interface TypedInput {
   relative?: boolean;
 }
 
+/** An edit shown while dragging, not saved nor undoable yet. 'total': it replaces what the drag showed so far (its
+ *  distance counts from where the drag began); true: it goes on top of it. */
+export type DragPreview = boolean | 'total';
+
 export type EditorAction =
   /** `explicit`: the user's own pick (remembered for the model, automatic switches then leave it). */
   | { type: 'SET_VIEW_MODE'; mode: ViewMode; explicit?: boolean }
@@ -198,7 +204,7 @@ export type EditorAction =
   /** `wallJoins`: joins snapshotted when a drag began (see geometry/wallJoins.ts).
    *  Omitted on a committed move → read from the current geometry; a preview
    *  without it does not cascade. Same for RESIZE_ELEMENT. */
-  | { type: 'MOVE_ELEMENTS'; ids: string[]; dx: number; dy: number; preview?: boolean; wallJoins?: WallJoin[] }
+  | { type: 'MOVE_ELEMENTS'; ids: string[]; dx: number; dy: number; preview?: DragPreview; wallJoins?: WallJoin[] }
   | { type: 'CREATE_ELEMENT'; element: CanonicalElement }
   | { type: 'CREATE_ELEMENTS'; elements: CanonicalElement[]; description?: string; selectPrimary?: boolean }
   | { type: 'APPLY_PATCH'; description: string; patches: Map<string, CanonicalElement | null>; before?: Map<string, CanonicalElement | null> }
@@ -211,12 +217,13 @@ export type EditorAction =
       hostedBefore?: ReadonlyMap<string, CanonicalElement> }
   /** Drop the preview of a drag taken back half way: the document's elements as they were when it started. */
   | { type: 'CANCEL_PREVIEW' }
-  | { type: 'COMMIT_PREVIEW'; description: string; before: Map<string, CanonicalElement | null>; after: Map<string, CanonicalElement | null> }
+  /** Without `before` / `after`: everything the drag's previews changed. */
+  | { type: 'COMMIT_PREVIEW'; description: string; before?: Map<string, CanonicalElement | null>; after?: Map<string, CanonicalElement | null> }
   | { type: 'SET_EDIT_MODE'; active: boolean }
   | { type: 'SET_DRAWING_STATE'; state: DrawingState | null }
   | { type: 'SET_DRAWING_TARGET'; target: { tableName: string; discipline: string; variantId?: string } | null }
   | { type: 'SET_DRAWING_ATTRS'; attrs: Record<string, string> }
-  | { type: 'DUPLICATE_ELEMENTS'; ids: string[]; offset: { dx: number; dy: number } }
+  | { type: 'DUPLICATE_ELEMENTS'; ids: string[]; offset: { dx: number; dy: number }; preview?: 'total' }
   | { type: 'RELOAD_ELEMENTS'; elements: CanonicalElement[] }
   /** A level's layer read again after an external write (null: its files are gone), in the project and the open document. */
   | { type: 'EXTERNAL_LAYER_UPDATE'; levelId: string; tableName: string; layer: LayerData | null }

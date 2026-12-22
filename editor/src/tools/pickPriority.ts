@@ -76,6 +76,8 @@ function rankOf(c: PickCandidate, p: Point, tol: number): { rank: number; soft: 
   if (t === 'grid') return { rank: c.pickAreaOnly ? 7.5 : 7.2, soft: false };
   if (c.pickAreaOnly) return { rank: 7, soft: false };
   if (t === 'curtain_wall') return { rank: 3, soft: false };
+  // The joint of a run: the device or the run it lies on comes first (Tab reaches it)
+  if (t === 'mep_node' && !c.el.attrs.kind) return { rank: 4.5, soft: false };
   if (c.el.geometry === 'point') return { rank: 2, soft: false };
   if (c.el.geometry === 'line' || c.el.geometry === 'spatial_line') return { rank: 4, soft: false };
   return { rank: 5, soft: false };

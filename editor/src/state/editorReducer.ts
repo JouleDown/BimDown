@@ -28,7 +28,7 @@ import { getElementModule } from '../elements/registry.ts';
 import { portRefTargetsHost } from '../utils/portRef.ts';
 import { pickStartDiscipline, pickStartLevel } from './startLevel.ts';
 import { hasModelContent, startViewMode, toolNeeds2D } from './startViewMode.ts';
-import { applyMoveJoins, applyReshapeJoins, findWallJoins, rehostChildren } from '../geometry/wallJoins.ts';
+import { applyMoveJoins, applyReshapeJoins, findWallJoins, rehostChildren, wallLength } from '../geometry/wallJoins.ts';
 import { countTypeUsage, reresolveElements, reresolveProject, retypeElements } from './typeEdits.ts';
 import { EMPTY_CATALOG, reresolveTypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
 import { withDefaultDrawingType } from '../model/types/drawingType.ts';
@@ -49,6 +49,8 @@ import {
   applyLevelPatches, beforeOf, copyToLevelsPatches, levelCopyIds, duplicateLevelPatches, levelElements, multiLevelCommand, projectNumbers,
   redoMulti, stepLevels, takenIds, undoMulti, withGrids, type LevelPatches,
 } from './levelEdits.ts';
+import { insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
+import { metre } from '../annotation/geometry.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
 import { isPinned, lockedOf } from '../model/pins.ts';
 
@@ -105,6 +107,7 @@ export const initialState: EditorState = {
 
   readonly: false,
   visibleLayers: new Set(),
+  hiddenLayers: new Set(),
   showGrid: true,
   showMinimap: false,
   disabledSnapTypes: loadDisabledSnapTypes(),
@@ -286,9 +289,10 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     const r = onOwnLevels(state, action);
     if (r) return r;
   }
-  // Another tool or level, or an undo, in the middle of a drag: the drag never happened
-  if (state.preview && CANCELS_DRAG.has(action.type)) state = coreReducer(state, { type: 'CANCEL_PREVIEW' });
-  const next = onLevel(state, trackPreview(state, cascadeBoundaryWalls(state, cascadeBeamSystems(state, coreReducer(state, action), action), action), action), action);
+  // Another tool or level, or an undo, in the middle of a drag: the drag never happened.
+  // A preview counted from the drag's start: it starts there again
+  if (state.preview && (CANCELS_DRAG.has(action.type) || ('preview' in action && action.preview === 'total'))) state = coreReducer(state, { type: 'CANCEL_PREVIEW' });
+  const next = keepHidden(state, onLevel(state, trackPreview(state, cascadeBoundaryWalls(state, cascadeBeamSystems(state, coreReducer(state, action), action), action), action), action), action);
   // Any selection change ends a project-wide selection
   return next.projectSelection && next.selectedIds !== state.selectedIds ? { ...next, projectSelection: undefined } : next;
 }
@@ -480,7 +484,7 @@ function onOwnLevels(state: EditorState, action: EditorAction): EditorState | nu
   const global = others.get('global');
   others.delete('global');
   const here = { ...action, ids: open } as IdsAction;
-  if (others.size === 0 || (action.type === 'MOVE_ELEMENTS' && action.preview)) {
+  if (others.size === 0 || ('preview' in action && action.preview)) {
     const next = open.length > 0 ? editorReducer(state, here) : state;
     return global ? refuse(next, 'notice.globalElement') : next;
   }
@@ -532,6 +536,25 @@ function editLevels(state: EditorState, action: IdsAction, others: ReadonlyMap<s
   next = { ...next, projectSelection: undefined, ...(action.type === 'DELETE_ELEMENTS' || action.type === 'DUPLICATE_ELEMENTS' ? { selectedIds: selected, editMode: false } : {}) };
   next = onLevel(state, next, action);
   return locked > 0 ? refuse(next, 'notice.lockedKept', { count: locked }) : next;
+}
+
+/** Actions that work out which layers show: what the user switched off stays off. */
+const SHOWS_LAYERS = new Set<EditorAction['type']>(['SET_LEVEL', 'SET_VIEW_MODE', 'SHOW_MODEL_3D', 'SET_FLOOR_3D_MODE', 'SET_TOOL', 'SET_PROJECT', 'UPDATE_LAYER', 'UPDATE_GRIDS', 'SYNC_DOCUMENT']);
+
+/** `hiddenLayers` in step with `visibleLayers`: other actions show a layer because the user drew or changed something on it. */
+function keepHidden(prev: EditorState, next: EditorState, action: EditorAction): EditorState {
+  if (next.visibleLayers === prev.visibleLayers && next.hiddenLayers === prev.hiddenLayers) return next;
+  if (action.type === 'SET_PROJECT' && next.modelName !== prev.modelName) return { ...next, hiddenLayers: new Set() };
+  const hidden = next.hiddenLayers;
+  if (SHOWS_LAYERS.has(action.type)) {
+    if (![...hidden].some(k => next.visibleLayers.has(k))) return next;
+    return { ...next, visibleLayers: new Set([...next.visibleLayers].filter(k => !hidden.has(k))) };
+  }
+  const out = new Set([...hidden].filter(k => !next.visibleLayers.has(k)));
+  if (action.type === 'TOGGLE_LAYER' || action.type === 'SET_VISIBLE_LAYERS') {
+    for (const k of prev.visibleLayers) if (!next.visibleLayers.has(k)) out.add(k);
+  }
+  return out.size === hidden.size && [...out].every(k => hidden.has(k)) ? next : { ...next, hiddenLayers: out };
 }
 
 /** Switch 2D / 3D: select ↔ orbit follow, and 3D all-floors shows every floor's layers. */
@@ -770,6 +793,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
             .filter(l => !HIDDEN_BY_DEFAULT.has(l.tableName))
             .map(l => `${l.discipline}/${l.tableName}`))
         : new Set<string>();
+      // Shown by the user although off by default (ceilings): on every level
+      for (const k of state.visibleLayers) if (HIDDEN_BY_DEFAULT.has(k.split('/')[1])) visibleLayers.add(k);
       // Preserve grid and global layer visibility across levels
       if (state.visibleLayers.has('reference/grid')) visibleLayers.add('reference/grid');
       if (state.project) {
@@ -832,6 +857,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         previousTool: state.activeTool,
         // A tool's hover candidate (tag, trim) must not outlive the tool.
         hoveredId: tool === state.activeTool ? state.hoveredId : null,
+        // Drawing leaves the last selection behind, its properties with it
+        selectedIds: tool.startsWith('draw_') && state.selectedIds.size > 0 ? new Set() : state.selectedIds,
       };
     }
 
@@ -912,6 +939,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'MOVE_ELEMENTS': {
       if (!state.document) return state;
       const { ids, dx, dy, preview } = action;
+      if (preview === 'total' && !dx && !dy) return state;
       // Pinned elements stay put.
       const rawIds = ids.map(toElementId).filter(id => !isPinned(state.document!.elements.get(id)));
       if (rawIds.length === 0) return state;
@@ -926,6 +954,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         }
       }
       let changed = false;
+      // Doors dragged together make room for each other: one not moved yet is in nobody's way
+      const waiting = new Set(rawIds.filter(id => isInsert(next.get(id))));
       for (const id of allIds) {
         const el = next.get(id);
         if (!el) continue;
@@ -948,7 +978,14 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
               x: (ln.start.x + ln.end.x) / 2 + dx,
               y: (ln.start.y + ln.end.y) / 2 + dy,
             };
-            const pos = computeHostedPosition(host as LineElement, center);
+            const want = computeHostedPosition(host as LineElement, center);
+            const { sill, height } = insertSill(ln.tableName, ln.attrs);
+            // Past a neighbour it goes on where there is room again; with none left it stays
+            const pos = isInsert(ln)
+              ? nearestFree(occupiedSpans(host as LineElement, next, waiting), want, width, wallLength(host as LineElement), sill, height, 0.005 * metre())
+              : want;
+            waiting.delete(id);
+            if (pos === null) continue;
             const { start, end } = resolveHostedGeometry(host as LineElement, pos, width);
             next.set(id, {
               ...ln, start, end, locationParam: pos,
@@ -1067,7 +1104,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         history: pushCommand(state.history, createCommand('Create element', before, after)),
         documentVersion: state.documentVersion + 1,
         lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(before, after) },
-        selectedIds: state.drawingTarget ? state.selectedIds : new Set([action.element.id]),
+        selectedIds: state.drawingTarget || state.activeTool.startsWith('draw_') ? state.selectedIds : new Set([action.element.id]),
         visibleLayers,
         // Sequential defaults (Room N, number) advance with every placement.
         drawingAttrs: state.drawingTarget?.tableName === action.element.tableName
@@ -1216,7 +1253,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'DUPLICATE_ELEMENTS': {
       if (!state.document) return state;
       const { ids, offset } = action;
-      if (Math.hypot(offset.dx, offset.dy) < 1e-3) return refuse(state, 'notice.alreadyThere');
+      if (Math.hypot(offset.dx, offset.dy) < 1e-3) return action.preview ? state : refuse(state, 'notice.alreadyThere');
       const elements = state.document.elements;
       // Hosted children (doors / windows / openings on a wall, stair runs,
       // equipment ports), tags, dimensions between copies and group members
@@ -1232,13 +1269,17 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const before = new Map<string, CanonicalElement | null>();
       const after = new Map<string, CanonicalElement | null>();
       const newSelectionIds: string[] = [];
+      /** Copies of doors and windows their wall has no room for. */
+      const full = new Set<string>();
       for (const [rawId, newId] of idMap) {
         const el = elements.get(rawId)!;
         let cloned = (el.hostId && !set.has(el.hostId) ? undefined : moved.get(newId)) ?? clones.get(newId)!;
         if (el.hostId && !set.has(el.hostId)) {
           // Copied without its host: on the wall it lands on, else slid along its own.
           const seat = isInsert(cloned) ? seatTransformed(cloned, translation(offset.dx, offset.dy), withGlobalHosts(state.project, state.document.levelId, next)) : null;
-          cloned = seat && 'el' in seat ? seat.el : slideOnHost(clones.get(newId)!, el, elements.get(el.hostId) ?? globalHostOf(state, el.hostId), offset);
+          const slid = seat && 'el' in seat ? seat.el : slideOnHost(clones.get(newId)!, el, elements.get(el.hostId) ?? globalHostOf(state, el.hostId), offset, next);
+          if (!slid) { full.add(newId); continue; }
+          cloned = slid;
         }
         next.set(newId, cloned);
         before.set(newId, null);
@@ -1248,7 +1289,10 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
           newSelectionIds.push(state.currentLevel ? toSelectionId(state.currentLevel, newId) : newId);
         }
       }
-      if (newSelectionIds.length === 0) return state;
+      // (their tags with them)
+      if (full.size > 0) for (const [id, el] of after) if (el?.attrs.host_id && full.has(el.attrs.host_id)) { next.delete(id); before.delete(id); after.delete(id); }
+      if (newSelectionIds.length === 0) return full.size > 0 && !action.preview ? refuse(state, 'notice.wallFull') : state;
+      if (action.preview) return { ...state, document: { ...state.document, elements: next }, selectedIds: new Set(newSelectionIds) };
       return {
         ...state,
         document: { ...state.document, elements: next },
@@ -1552,8 +1596,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       // (which already reflects the preview's mutations) so coincident
       // endpoints get welded with a passive mep_node — and merge the
       // resulting patches into THIS history entry for clean undo.
-      const before = new Map(action.before);
-      const after = new Map(action.after);
+      const before = new Map(action.before ?? state.preview);
+      const after = new Map(action.after ?? [...before.keys()].map(id => [id, state.document!.elements.get(id) ?? null]));
       // Changed or deleted by someone else during the drag: the step starts from there
       for (const [id, el] of before) {
         const now = state.preview?.get(id);
@@ -1561,8 +1605,10 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         else if (el && !state.document.elements.has(id)) { before.delete(id); after.delete(id); }
       }
       if (before.size === 0) return state;
+      // Dragged back, or held in place by what it joins: nothing to undo
+      if ([...before].every(([id, el]) => JSON.stringify(el) === JSON.stringify(after.get(id)))) return { ...state, preview: null };
       const candidatePipeIds: string[] = [];
-      for (const [id, el] of action.after) {
+      for (const [id, el] of after) {
         if (el && isMepLineTable(el.tableName)) candidatePipeIds.push(id);
       }
       let nextElements = state.document.elements;
@@ -1826,8 +1872,12 @@ function stepHistory(state: EditorState, undo: boolean): EditorState {
   if (!taken) return state;
   const done = [taken.cmd ?? cmd, ...stack.slice(n + 1)].reverse();
   const rest = stack.slice(0, n);
+  // What the step took away is no longer selected
+  const { document: doc, selectedIds } = taken.next;
+  const kept = doc ? [...selectedIds].filter(id => doc.elements.has(toElementId(id)) || (toLevelId(id) ?? doc.levelId) !== doc.levelId) : [...selectedIds];
   return {
     ...taken.next,
+    selectedIds: kept.length === selectedIds.size ? selectedIds : new Set(kept),
     history: undo
       ? { undoStack: rest, redoStack: [...history.redoStack, ...done] }
       : { undoStack: [...history.undoStack, ...done], redoStack: rest },
@@ -2054,7 +2104,8 @@ function slideOnHost(
   original: CanonicalElement,
   host: CanonicalElement | undefined,
   offset: { dx: number; dy: number },
-): CanonicalElement {
+  elements: ReadonlyMap<string, CanonicalElement>,
+): CanonicalElement | null {
   if (!host || (host.geometry !== 'line' && host.geometry !== 'spatial_line')) return clone;
   if (original.geometry !== 'line' || !('position' in original.attrs)) return clone;
   const wall = host as LineElement;
@@ -2070,6 +2121,12 @@ function slideOnHost(
     if (next + width / 2 > len || next - width / 2 < 0) next = pos - side * gap;
   }
   next = Math.max(width / 2, Math.min(len - width / 2, next));
+  if (isInsert(original)) {
+    const { sill, height } = insertSill(original.tableName, original.attrs);
+    const free = nearestFree(occupiedSpans(wall, elements), next, width, len, sill, height, 0.005 * metre());
+    if (free === null) return null;
+    next = free;
+  }
   const { start, end } = resolveHostedGeometry(wall, next, width);
   return { ...clone, start, end, locationParam: next, attrs: { ...clone.attrs, position: next.toFixed(3) } } as CanonicalElement;
 }
