@@ -30,3 +30,9 @@ export function levelLabel(t: T, level: { id: string; name?: string; number?: st
   if (name === 'Roof') return t('levelName.roof', { defaultValue: name });
   return name;
 }
+
+/** The name to store for what was typed over a level's shown name: leaving it as shown keeps the stored one. */
+export function typedLevelName(t: T, level: { id: string; name?: string; number?: string }, text: string): string {
+  const typed = text.trim();
+  return !typed || typed === levelLabel(t, level) ? level.name ?? '' : typed;
+}

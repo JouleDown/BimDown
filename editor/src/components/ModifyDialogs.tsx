@@ -12,6 +12,7 @@ import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
 import { pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { keyText } from '../utils/keyText.ts';
 import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
 import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
@@ -19,7 +20,7 @@ import RenumberDialog from './RenumberDialog.tsx';
 import { FLOOR_SLAB_TABLES } from '../state/levelEdits.ts';
 import { toElementId } from '../model/ids.ts';
 import { cn } from '../lib/utils';
-import { levelLabel } from '../model/displayNames.ts';
+import { levelLabel, typedLevelName } from '../model/displayNames.ts';
 
 const primary = 'cursor-pointer rounded border-none bg-[var(--color-accent)] px-3 py-1.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-40';
 const secondary = 'cursor-pointer rounded border border-border bg-transparent px-3 py-1.5 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground';
@@ -162,7 +163,7 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
   const dispatch = useEditorDispatch();
   const level = state.project?.levels.find(l => l.id === levelId);
   const unit = getProjectUnits(state);
-  const [name, setName] = useState(level?.name ?? '');
+  const [name, setName] = useState(level ? levelLabel(t, level) : '');
   const [number, setNumber] = useState(level?.number ?? '');
   const [elevation, setElevation] = useState(String(level?.elevation ?? 0));
   const [moveAbove, setMoveAbove] = useState(true);
@@ -171,7 +172,7 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
   const changed = Number.isFinite(e) && e !== level.elevation;
   const ok = () => {
     if (!Number.isFinite(e)) return;
-    dispatch({ type: 'RENAME_LEVEL', levelId, name: name.trim() || level.name, number: number.trim() || level.number, elevation: e, moveAbove: changed && moveAbove });
+    dispatch({ type: 'RENAME_LEVEL', levelId, name: typedLevelName(t, level, name), number: number.trim() || level.number, elevation: e, moveAbove: changed && moveAbove });
   };
   return (
     <Modal title={t('levels.edit')} onClose={onClose} testId="edit-level-dialog">
@@ -310,7 +311,7 @@ export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
               <div key={labelKey} className="flex items-center justify-between py-[2px] text-[11px]">
                 <span className="text-foreground">{t(labelKey)}</span>
                 <span className="flex gap-1">
-                  {keys.map(k => <kbd key={k} className="rounded border border-border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">{k}</kbd>)}
+                  {keys.map(k => <kbd key={k} className="rounded border border-border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">{keyText(k)}</kbd>)}
                 </span>
               </div>
             ))}

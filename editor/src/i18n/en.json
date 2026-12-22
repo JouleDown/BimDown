@@ -421,7 +421,7 @@
   "dialog.addLevel": "Add Level",
   "dialog.renameLevel": "Rename Level",
   "dialog.deleteLevel": "Delete Level",
-  "dialog.deleteLevelMessage": "Delete {{name}} and everything on it? Its files are removed; Undo (Ctrl+Z) brings it back.",
+  "dialog.deleteLevelMessage": "Delete {{name}} and everything on it? Its files are removed; Undo ({{undo}}) brings it back.",
   "dialog.name": "Name",
   "dialog.elevation": "Elevation ({{unit}})",
   "dialog.cancel": "Cancel",
@@ -732,8 +732,8 @@
   "views.sectionBox": "Section box",
   "views.fitSelection": "Fit to selection",
   "views.reset": "Reset",
-  "toolbar.moreLeft": "More tools to the left",
-  "toolbar.moreRight": "More tools to the right",
+  "toolbar.moreLeft": "More to the left",
+  "toolbar.moreRight": "More to the right",
   "underlay.title": "Underlays",
   "underlay.import": "Import underlay (PNG, JPG, PDF, DXF)",
   "underlay.empty": "Trace over a drawing: import a PNG / JPG, PDF or DXF",
@@ -751,7 +751,7 @@
   "underlay.hide": "Hide",
   "underlay.delete": "Delete underlay",
   "underlay.deleteConfirm": "Delete this underlay and its file?",
-  "underlay.loadError": "Could not load: {{message}}",
+  "underlay.loadError": "Could not read this file. Delete it and import it again.",
   "underlay.scaleHint": "Set it with Scale: pick two points and type their real distance",
   "underlay.unit.px": "1 px",
   "underlay.unit.pdf": "1 pt",
@@ -1592,5 +1592,8 @@
   "touch.width": "Width",
   "touch.height": "Height",
   "touch.options": "Options",
-  "tour.step4.touch": "Zoom to fit, open elevations and sections, and choose which floors 3D shows."
+  "tour.step4.touch": "Zoom to fit, open elevations and sections, and choose which floors 3D shows.",
+  "toolbar.variants": "More ways to draw: {{name}}",
+  "levels.more": "Rename, duplicate or delete",
+  "underlay.error.damaged": "{{name}} could not be read: the file is damaged or incomplete. Export it again from the program it came from and import the new file."
 }

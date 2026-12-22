@@ -6,7 +6,7 @@ import { planTitle } from '../export/drawing/labels.ts';
 import { buildPlanDrawing } from '../export/drawing/plan.ts';
 import { SCHEDULES, scheduleRows } from '../schedule/schedules.ts';
 import { levelLines } from '../views/viewGeometry.ts';
-import { levelNameIn } from './displayNames.ts';
+import { levelNameIn, typedLevelName } from './displayNames.ts';
 
 describe('a level has one name in a language', () => {
   it('floor list, plan title, schedules and elevations agree', async () => {
@@ -23,5 +23,13 @@ describe('a level has one name in a language', () => {
     expect(planTitle('zh', 'architecture', name)).toBe('首层建筑平面图');
     const walls = SCHEDULES.find(s => s.key === 'walls')!;
     expect(scheduleRows(walls, project, 'm', t => t, undefined, undefined, 'zh')[0].values.level).toBe('首层');
+  });
+
+  it('renaming stores what was typed, and nothing when the shown name is left as it is', () => {
+    const t = ((k: string) => (k === 'levelName.ground' ? '首层' : k)) as Parameters<typeof typedLevelName>[0];
+    const level = { id: 'lv-1', number: '1', name: 'Ground Floor' };
+    expect(typedLevelName(t, level, '首层')).toBe('Ground Floor');
+    expect(typedLevelName(t, level, '  ')).toBe('Ground Floor');
+    expect(typedLevelName(t, level, ' 大堂 ')).toBe('大堂');
   });
 });
