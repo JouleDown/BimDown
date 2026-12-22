@@ -1,7 +1,7 @@
 import type { Level, ProjectData, GridData, FloorData, LayerData, SystemDef } from '../types.ts';
 import type { DocumentState } from '../model/document.ts';
 import type { CanonicalElement } from '../model/elements.ts';
-import type { HistoryState } from '../model/history.ts';
+import type { HistoryState, UnderlayEdit } from '../model/history.ts';
 import type { SnapType } from '../utils/snap.ts';
 import type { WallJoin } from '../geometry/wallJoins.ts';
 import type { ArcParams } from '../geometry/arc.ts';
@@ -84,6 +84,8 @@ export interface EditorState {
 
   /** Layers of other levels changed by multi-level edits, waiting to be saved. */
   floorWrites?: FloorWrites;
+  /** Underlay edits undone / redone, for the underlay store to replay (UnderlayProvider). */
+  underlayReplay?: { seq: number; edits: (UnderlayEdit & { seq: number })[] };
   /** Model group being edited (its members select one by one; Finish propagates). */
   groupEdit?: GroupEdit | null;
   /** Named selections saved for this session. */
@@ -209,6 +211,8 @@ export type EditorAction =
   | { type: 'EXTERNAL_LAYER_UPDATE'; levelId: string; tableName: string; layer: LayerData | null }
   | { type: 'UNDO' }
   | { type: 'REDO' }
+  /** An underlay edit the store has already applied, as an undo step. Same `mergeKey` in a row = one step. */
+  | { type: 'RECORD_UNDERLAY_EDIT'; edit: UnderlayEdit; mergeKey?: string }
   /** `external`: read from disk, so the open document's grids are replaced too. */
   | { type: 'UPDATE_GRIDS'; grids: GridData[]; external?: boolean }
   | { type: 'UPDATE_MEP_SYSTEMS'; mepSystems: SystemDef[] }

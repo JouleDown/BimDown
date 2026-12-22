@@ -113,13 +113,18 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   // ────── TRANSFORM (ref-based, pan bypasses React) ──────
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const contentBounds = useMemo(() => getContentBounds(state), [state.document, state.project, state.currentLevel]);
+  const underlayStore = useUnderlayStore();
+  const getUnderlayBounds = useCallback(() => {
+    const b = underlayStore?.visibleBounds();
+    return b ? { x: b.minX, y: -b.maxY, w: b.maxX - b.minX, h: b.maxY - b.minY } : null;
+  }, [underlayStore]);
   const {
     transformRef, updateTransform,
     applyZoomBy, applyZoomToFit, applyZoomToPercent, applyZoomToBBox,
     subscribeTransform,
   } = useCanvasTransform({
     svgRef, containerRef, viewBox, currentLevel: state.currentLevel,
-    contentBounds, userEdited: state.lastMutation !== null,
+    contentBounds, getUnderlayBounds, userEdited: state.lastMutation !== null,
   });
 
   const getCanvasScale = useCallback(() => transformRef.current.scale * uiScaleRef.current, [transformRef]);
@@ -220,7 +225,6 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   }, []);
 
   // Underlay imports are placed in the visible part of the plan.
-  const underlayStore = useUnderlayStore();
   useEffect(() => {
     if (!underlayStore) return;
     underlayStore.setViewport(() => {
@@ -229,9 +233,10 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       const b = rect && screenToSvg(rect.right, rect.bottom);
       if (!a || !b) return null;
       return { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) };
-    });
+    // At once: animating from a drawing kilometres wide stalls the browser
+    }, () => applyZoomToFit(false));
     return () => underlayStore.setViewport(null);
-  }, [underlayStore, screenToSvg]);
+  }, [underlayStore, screenToSvg, applyZoomToFit]);
 
   const toolCtx = useMemo<ToolContext>(() => ({
     dispatch,

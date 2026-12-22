@@ -269,8 +269,15 @@ export async function buildPlanPdf(project: ProjectData, modelName: string, opts
   return { bytes: doc.output('arraybuffer'), pages: drawings.length, scale };
 }
 
-export async function exportPdf(project: ProjectData, modelName: string, opts: PdfExportOptions = {}): Promise<void> {
+/** Fetch what a PDF needs (jsPDF, and the 1.4 MB CJK font for a Chinese sheet) while the user picks options. */
+export function preloadPdfExport(lang?: string): void {
+  // A failure shows up in the export itself, which tries again
+  import('jspdf').catch(() => {});
+  if (drawingLang(lang) === 'zh') loadUnicodeFont().catch(() => {});
+}
+
+export async function exportPdf(project: ProjectData, modelName: string, opts: PdfExportOptions = {}): Promise<string | null> {
   const result = await buildPlanPdf(project, modelName, opts);
-  if (!result) return;
-  triggerDownload(new Blob([result.bytes], { type: 'application/pdf' }), `${modelName}.pdf`);
+  if (!result) return null;
+  return triggerDownload(new Blob([result.bytes], { type: 'application/pdf' }), `${modelName}.pdf`);
 }

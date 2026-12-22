@@ -144,9 +144,9 @@ export async function buildGlb(project: ProjectData, modelName: string): Promise
   return glb;
 }
 
-export async function exportGltf(project: ProjectData, modelName: string): Promise<void> {
+export async function exportGltf(project: ProjectData, modelName: string): Promise<string> {
   const glb = await buildGlb(project, modelName);
-  triggerDownload(new Blob([glb], { type: 'model/gltf-binary' }), `${modelName}.glb`);
+  return triggerDownload(new Blob([glb], { type: 'model/gltf-binary' }), `${modelName}.glb`);
 }
 
 function createBoxMesh(

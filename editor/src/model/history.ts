@@ -1,6 +1,10 @@
 import type { CanonicalElement } from './elements.ts';
 import type { FloorData, Level } from '../types.ts';
 import type { TypeCatalog } from './types/catalog.ts';
+import type { Underlay } from '../underlay/types.ts';
+
+/** One underlay before and after a scale / move / rotate / delete (null = deleted). */
+export interface UnderlayEdit { before: Underlay | null; after: Underlay | null }
 
 /** Project level list around a level add / remove / rename, plus the
  *  affected level's content when it is added or removed. */
@@ -27,6 +31,9 @@ export interface EditCommand {
    *  changes, propagated group edits): per-level element patches and the
    *  level list; the element maps above are then empty. Survives level switches. */
   multi?: import('../state/levelEdits.ts').MultiLevelEdit;
+  /** Set for underlay edits (element maps are then empty). Underlays live in
+   *  their own store, which replays the edit from `EditorState.underlayReplay`. */
+  underlay?: UnderlayEdit;
 }
 
 export interface HistoryState {

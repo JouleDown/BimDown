@@ -87,10 +87,10 @@ export interface IfcExportOptions {
   grids?: GridData[];
 }
 
-export async function exportIfc(project: ProjectData, modelName: string, opts: IfcExportOptions = {}): Promise<void> {
+export async function exportIfc(project: ProjectData, modelName: string, opts: IfcExportOptions = {}): Promise<string> {
   const data = await buildIfc(project, modelName, opts);
   const blob = new Blob([new Uint8Array(data)], { type: 'application/x-ifc' });
-  triggerDownload(blob, `${modelName}${opts.schema === 'IFC4' ? '-IFC4' : ''}.ifc`);
+  return triggerDownload(blob, `${modelName}${opts.schema === 'IFC4' ? '-IFC4' : ''}.ifc`);
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────

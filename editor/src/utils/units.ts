@@ -64,6 +64,40 @@ export function parseImperialLength(raw: string, target: 'ft' | 'in'): number | 
   return sign * (target === 'ft' ? totalInches / 12 : totalInches);
 }
 
+const LENGTH_SUFFIXES: Record<string, { unit: ProjectUnit; factor?: number }> = {
+  mm: { unit: 'mm' }, '毫米': { unit: 'mm' },
+  cm: { unit: 'mm', factor: 10 }, '厘米': { unit: 'mm', factor: 10 },
+  m: { unit: 'm' }, '米': { unit: 'm' },
+  ft: { unit: 'ft' }, feet: { unit: 'ft' }, '英尺': { unit: 'ft' },
+  in: { unit: 'in' }, inch: { unit: 'in' }, inches: { unit: 'in' }, '英寸': { unit: 'in' },
+};
+
+/**
+ * A length as written on a drawing: `12000`, `12,000`, `12000mm`, `12 m`,
+ * `39.4 ft`, `39'-4"`. A bare number is in `fallback` units. Null when it isn't
+ * a positive length.
+ */
+export function parseLength(raw: string, fallback: ProjectUnit): { value: number; unit: ProjectUnit } | null {
+  const text = raw.trim().toLowerCase().replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/,(?=\d{3}(?!\d))/g, '');
+  let value: number | null, unit = fallback;
+  if (/['"]/.test(text)) {
+    unit = text.includes("'") ? 'ft' : 'in';
+    value = parseImperialLength(text, unit as 'ft' | 'in');
+  } else {
+    const m = text.match(/^(\d+\.?\d*|\.\d+)\s*(\D*)$/);
+    const suffix = m?.[2] ? LENGTH_SUFFIXES[m[2]] : { unit: fallback };
+    if (!m || !suffix) return null;
+    unit = suffix.unit;
+    value = Number(m[1]) * (suffix.factor ?? 1);
+  }
+  return value !== null && value > 0 && Number.isFinite(value) ? { value, unit } : null;
+}
+
+/** Convert a length between units. */
+export function convertLength(value: number, from: ProjectUnit, to: ProjectUnit): number {
+  return from === to ? value : (value / unitsPerMetreOf(from)) * unitsPerMetreOf(to);
+}
+
 /** Format a numeric length already expressed in `unit` (no conversion). Phase 1
  *  uses straight decimal display with unit-appropriate precision:
  *

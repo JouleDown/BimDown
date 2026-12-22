@@ -10,8 +10,9 @@ export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** Panels floating over the canvas mark themselves with `data-canvas-overlay="<side>"`. */
 export const CANVAS_OVERLAY_ATTR = 'data-canvas-overlay';
 
-const MIN_SCALE = 0.05;
-const MAX_SCALE = 100;
+/** Low enough to see a whole site plan from a small model's view. */
+export const MIN_SCALE = 0.002;
+export const MAX_SCALE = 100;
 
 /**
  * The SVG fills the container with the default `xMidYMid meet`: the viewBox is
@@ -64,6 +65,13 @@ export function keepInPlace(t: ViewTransform, from: Box, to: Box, size: Size): V
     y: t.y + t.scale * (a.oy - from.y * a.s) - scale * (b.oy - to.y * b.s),
     scale,
   };
+}
+
+/** Smallest box around both. */
+export function unionBox(a: Box | null, b: Box | null): Box | null {
+  if (!a || !b) return a ?? b;
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 }
 
 export function sameBox(a: Box, b: Box): boolean {
