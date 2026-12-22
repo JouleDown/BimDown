@@ -1,5 +1,7 @@
 // PDF page → raster for display, via pdf.js (loaded on first use).
 
+import { readRatio } from './pdfScale.ts';
+
 /** Longest side of the rendered bitmap, in pixels. */
 const MAX_RENDER_PX = 4096;
 
@@ -26,6 +28,58 @@ function loadPdfJs(): Promise<PdfJs> {
     return pdfjs;
   });
   return pdfjsPromise;
+}
+
+export interface PdfPageInfo {
+  page: number;
+  /** Size in points */
+  width: number;
+  height: number;
+  /** N of the 1:N written on it, when that is clear */
+  ratio: number | null;
+}
+
+/** Longest side of a page's thumbnail, in pixels. */
+const THUMB_PX = 160;
+
+/** Size and written scale of every page. */
+export async function readPdfPages(bytes: ArrayBuffer): Promise<PdfPageInfo[]> {
+  const pdfjs = await loadPdfJs();
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise;
+  try {
+    const pages: PdfPageInfo[] = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      const page = await doc.getPage(n);
+      const { width, height } = page.getViewport({ scale: 1 });
+      // A scan has no text, and text that can't be read is no reason to refuse the page
+      const text = await page.getTextContent()
+        .then(c => c.items.map(i => ('str' in i ? i.str + (i.hasEOL ? '\n' : ' ') : '')).join(''), () => '');
+      pages.push({ page: n, width, height, ratio: readRatio(text, { width, height }) });
+    }
+    return pages;
+  } finally {
+    void doc.destroy();
+  }
+}
+
+/** Small pictures of the pages, one after the other; stops when `signal` aborts. */
+export async function renderThumbs(bytes: ArrayBuffer, onThumb: (page: number, url: string) => void, signal: AbortSignal): Promise<void> {
+  const pdfjs = await loadPdfJs();
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise;
+  try {
+    for (let n = 1; n <= doc.numPages && !signal.aborted; n++) {
+      const page = await doc.getPage(n);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: THUMB_PX / Math.max(base.width, base.height) });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport }).promise;
+      if (!signal.aborted) onThumb(n, canvas.toDataURL());
+    }
+  } finally {
+    void doc.destroy();
+  }
 }
 
 export async function renderPdfPage(bytes: ArrayBuffer, pageNumber: number): Promise<RenderedPage> {

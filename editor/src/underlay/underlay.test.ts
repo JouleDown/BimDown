@@ -191,7 +191,7 @@ describe('underlay store', () => {
     store.setUnit('m');
     store.setViewport(() => ({ minX: 0, minY: 0, maxX: 20, maxY: 20 }));
     const bytes = fixture('small.dxf');
-    const u = await store.importFile(new File([bytes], 'Small Plan.dxf'));
+    const u = (await store.importFile(new File([bytes], 'Small Plan.dxf')))!;
     expect(u.file).toBe('underlays/Small-Plan.dxf');
     expect(u.scale).toBeCloseTo(0.001); // mm drawing in a metre project
     expect(u.hiddenLayers).toEqual(['HIDDEN']);
@@ -258,7 +258,7 @@ describe('underlay store', () => {
       store.setUnit('m');
       const fit = vi.fn();
       store.setViewport(() => ({ minX: 100, minY: 100, maxX: 120, maxY: 120 }), fit, () => content);
-      return { u: await store.importFile(file), fit };
+      return { u: (await store.importFile(file))!, fit };
     };
 
     it('keeps its own coordinates, so it lines up with the model, and comes into view', async () => {

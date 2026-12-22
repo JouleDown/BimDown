@@ -29,7 +29,7 @@ async function setup() {
     for (const e of state.underlayReplay?.edits ?? []) if (e.seq > seen) { seen = e.seq; store.replay(e); }
   };
   store.setOnEdit((edit, mergeKey) => dispatch({ type: 'RECORD_UNDERLAY_EDIT', edit, mergeKey }));
-  const u = await store.importFile(new File([DXF], 'plan.dxf'));
+  const u = (await store.importFile(new File([DXF], 'plan.dxf')))!;
   const row = () => store.getSnapshot().underlays[0];
   const scaleTo = (metres: number) => {
     store.startMode('calibrate', u.id);
@@ -100,7 +100,7 @@ describe('underlay undo', () => {
     const s = await setup();
     s.store.remove(s.u.id);
     await tick();
-    const next = await s.store.importFile(new File([DXF], 'plan.dxf'));
+    const next = (await s.store.importFile(new File([DXF], 'plan.dxf')))!;
     expect(next.id).not.toBe(s.u.id);
     expect(next.file).not.toBe(s.u.file);
   });
@@ -119,7 +119,7 @@ describe('underlay rows and files that could not be read or written', () => {
       return mem.dataSource.saveBinary!(p, d);
     } });
     store.setLevel('lv-1');
-    const u = await store.importFile(new File([DXF], 'plan.dxf'));
+    const u = (await store.importFile(new File([DXF], 'plan.dxf')))!;
     store.remove(u.id);
     await tick();
     offline = true;
@@ -138,7 +138,7 @@ describe('underlay rows and files that could not be read or written', () => {
       return mem.dataSource.fetchText(p);
     } });
     store.setLevel('lv-1');
-    const u = await store.importFile(new File([DXF], 'plan.dxf'));
+    const u = (await store.importFile(new File([DXF], 'plan.dxf')))!;
     store.update(u.id, { opacity: 0.3 });
     await store.load();
     expect(store.getSnapshot().underlays[0]!.opacity).toBe(0.3);
@@ -155,7 +155,7 @@ describe('underlay rows and files that could not be read or written', () => {
       return mem.dataSource.deleteFile!(p);
     } }));
     store.setLevel('lv-1');
-    const u = await store.importFile(new File([DXF], 'plan.dxf'));
+    const u = (await store.importFile(new File([DXF], 'plan.dxf')))!;
     store.remove(u.id);
     await new Promise(r => setTimeout(r, 50));
     store.replay({ before: null, after: u });

@@ -49,6 +49,7 @@ import { SHEETS_TOGGLE_EVENT } from '../sheets/events.ts';
 const SheetsPanel = retryableLazy(() => import('../sheets/SheetsPanel.tsx'), p => p.onClose);
 import { UnderlayProvider } from '../underlay/UnderlayContext.tsx';
 import { UnderlayHint, CalibrateDialog } from '../underlay/UnderlayDialogs.tsx';
+import { PdfDialog } from '../underlay/PdfDialog.tsx';
 
 
 const Canvas3D = retryableLazy(() => import('../three/Canvas3D.tsx'));
@@ -561,6 +562,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
           </Suspense>
         )}
         <CalibrateDialog />
+        <PdfDialog />
       </div>
     </div>
     </UnderlayProvider>

@@ -88,6 +88,8 @@ interface Candidate {
   baseOffset?: number;
   dims?: DrawingState['dims'];
   note?: DrawingState['note'];
+  /** The insert in the way. */
+  blockedBy?: string;
 }
 
 /** The insert a click makes on `raw`: at a round or typed distance from the nearer side, a door opening to the pointer's side. */
@@ -107,7 +109,7 @@ function candidateOn(ctx: ToolContext, raw: { wall: LineElement; t: number; base
   const fit = (at: number) => fitInsert(occupiedSpans(wall, elements), at, width, len, sill, height, 0.005 * metre());
 
   let found = fit(raw.t);
-  if (!found.ok) return { element: null, host, note: overlapNote(elements, found.blockedBy) };
+  if (!found.ok) return { element: null, host, note: overlapNote(elements, found.blockedBy), blockedBy: found.blockedBy };
   const { before, after } = clearBeside(wall, elements, found.position - width / 2, found.position + width / 2);
   const nearStart = before <= after;
   const unit = getProjectUnits(state);
@@ -123,7 +125,7 @@ function candidateOn(ctx: ToolContext, raw: { wall: LineElement; t: number; base
       found = goTo(Math.round((nearStart ? before : after) / step) * step) || found;
     }
   }
-  if (!found.ok) return { element: null, host, note: overlapNote(elements, found.blockedBy) };
+  if (!found.ok) return { element: null, host, note: overlapNote(elements, found.blockedBy), blockedBy: found.blockedBy };
 
   const { start, end } = resolveHostedGeometry(wall, found.position, width);
   const id = generateId(target.tableName, new Set(elements.keys()));
@@ -182,10 +184,14 @@ const shown = (c: Candidate, at: Point | null, typed: TypedInput | undefined): D
   baseOffset: c.baseOffset, preview: c.element ? [c.element] : undefined, dims: c.dims, note: c.note, host: c.host, typed,
 });
 
+/** The one just placed: the pointer is still on it, which needs no "no room here". */
+let justPlaced: string | null = null;
+
 function place(ctx: ToolContext, c: Candidate) {
   if (c.note) showNotice(c.note.key, c.note.values);
   if (!c.element) return;
   ctx.dispatch({ type: 'CREATE_ELEMENT', element: c.element });
+  justPlaced = c.element.id;
   ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: c.element.end } });
   ctx.setSnap(null);
 }
@@ -201,6 +207,8 @@ export const drawHostedTool: ToolHandler = {
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
     const c = candidateAt(ctx, e);
+    if (c && c.blockedBy !== justPlaced) justPlaced = null;
+    if (c?.blockedBy && c.blockedBy === justPlaced) c.note = undefined;
     if (c) ctx.dispatch({ type: 'SET_DRAWING_STATE', state: shown(c, ctx.screenToSvg(e.clientX, e.clientY), ctx.getState().drawingState?.typed) });
   },
 

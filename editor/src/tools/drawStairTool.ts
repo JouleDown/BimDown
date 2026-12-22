@@ -129,7 +129,7 @@ function show(ctx: ToolContext, cursor: Point, typed: DrawingState['typed']) {
       points, cursor, typed, preview: p?.elements,
       note: !p || !going ? undefined
         : p.needs ? { key: 'drawing.stairShort', values: { length: formatLength(p.length!, unit), going, needs: formatLength(p.needs, unit) }, warn: true }
-        : p.length !== undefined ? { key: 'drawing.stairLength', values: { steps: p.steps, going, length: formatLength(p.length, unit) } }
+        : p.length !== undefined ? { key: 'drawing.stairLength', values: { steps: p.steps, going, length: formatLength(p.length, unit) }, warn: p.deep }
         : p.built < p.steps ? { key: 'drawing.stairLeft', values: { built: p.built, left: p.steps - p.built, going } }
         : { key: 'drawing.stairDone', values: { steps: p.steps, going } },
     },
@@ -227,6 +227,8 @@ export interface StairPreview {
   /** Plan length of a straight run; the length its treads need when they are too shallow. */
   length?: number;
   needs?: number;
+  /** The treads are deeper than a comfortable stair allows. */
+  deep?: boolean;
 }
 
 /**
@@ -258,9 +260,11 @@ export function stairPreview(state: ToolStateSnapshot, cursor: Point): StairPrev
   const guessed = need > 2 && !isCurvedStair(da.stair_type) && !c;
   return {
     elements, steps, going, built: guessed ? run.steps : steps,
-    ...(need <= 2 ? { length, ...(going < min - 1e-6 ? { needs: min * steps } : {}) } : {}),
+    ...(need <= 2 ? { length, deep: 2 * (spanOf(state) / steps) + going > STAIR_LIMITS.blondelMax * unitsPerMetreOf(getProjectUnits(state)) + 1e-6, ...(going < min - 1e-6 ? { needs: min * steps } : {}) } : {}),
   };
 }
+
+const spanOf = (s: StairState) => { const { baseZ, topZ } = stairSpan(s); return topZ - baseZ; };
 
 const num = (s: string | undefined, fallback: number) => {
   const v = parseFloat(s ?? '');

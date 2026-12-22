@@ -1598,7 +1598,10 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const top = state.history.undoStack.at(-1);
       const merged = mergeKey && top?.underlay && top.mergeKey === mergeKey ? top.underlay : null;
       const history = merged ? { ...state.history, undoStack: state.history.undoStack.slice(0, -1) } : state.history;
-      const underlay = merged ? { before: merged.before, after: edit.after } : edit;
+      const underlay = merged ? {
+        ...edit, before: merged.before,
+        also: edit.also?.map(a => ({ ...a, before: merged.also?.find(m => m.after.id === a.after.id)?.before ?? a.before })),
+      } : edit;
       return { ...state, history: pushCommand(history, { ...createCommand('Edit underlay', new Map(), new Map()), underlay, mergeKey }) };
     }
 
@@ -1856,8 +1859,8 @@ function takeStep(state: EditorState, cmd: EditCommand, undo: boolean): { next: 
   }
   if (cmd.part) return { next: stepPart(state, cmd, undo) };
   if (cmd.underlay) {
-    const { before, after } = cmd.underlay;
-    const edit = undo ? { before: after, after: before } : cmd.underlay;
+    const { before, after, also } = cmd.underlay;
+    const edit = undo ? { before: after, after: before, also: also?.map(a => ({ before: a.after, after: a.before })) } : cmd.underlay;
     return { next: { ...goToLevel(state, (before ?? after)?.levelId), underlayReplay: queueUnderlayReplay(state, edit) } };
   }
   const everywhere = !!cmd.types || isGridOnly(cmd);

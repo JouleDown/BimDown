@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, FileImage, FileText, Lock, LockOpen, Move, PenTool, Plus, RotateCw, Ruler, Trash2 } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
-import { formatLength, getProjectUnits } from '../utils/units.ts';
+import { formatLength, getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { NumberInput } from '../components/NumberInput.tsx';
 import { cn } from '../lib/utils';
 import { useUnderlaySnapshot, useUnderlayStore } from './UnderlayContext.tsx';
 import { assetKey, type AssetState, type UnderlayMode } from './store.ts';
 import { underlayKind, type Underlay } from './types.ts';
+import { ratioOfScale } from './pdfScale.ts';
 import { normalizeDeg } from './transform.ts';
 import { pickUnderlayFile } from './UnderlayFileInput.tsx';
 
@@ -121,10 +122,10 @@ function UnderlayRow({ u, asset, selected, editable, onSelect, onToggle }: {
   );
 }
 
-/** "1 px", "1 pt" or "1 DXF unit" — the underlay's local unit. */
+/** "1 px" or "1 DXF unit" — the underlay's local unit. */
 function localUnitKey(u: Underlay): string {
   const kind = underlayKind(u.file);
-  return kind === 'dxf' ? 'underlay.unit.dxf' : kind === 'pdf' ? 'underlay.unit.pdf' : 'underlay.unit.px';
+  return kind === 'dxf' ? 'underlay.unit.dxf' : 'underlay.unit.px';
 }
 
 function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
@@ -211,9 +212,33 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
         )}
       </div>
 
-      <div className="tabular-nums" title={t('underlay.scaleHint')}>
-        {t(localUnitKey(u))} = {formatLength(u.scale, unit)}
-      </div>
+      {underlayKind(u.file) === 'pdf' ? (
+        <div className="flex items-center gap-2" title={t('underlay.ratioHint')}>
+          <span className="w-12 shrink-0">{t('underlay.calibrate')}</span>
+          <span className="shrink-0">1 :</span>
+          {canTransform ? (
+            <NumberInput
+              value={String(Number(ratioOfScale(u.scale, unitsPerMetreOf(unit)).toPrecision(5)))}
+              positive
+              onCommit={v => store.setRatio(u.id, Number(v))}
+              className="h-6 flex-1 text-[10px]"
+              testId="underlay-ratio"
+            />
+          ) : <span className="tabular-nums">{Number(ratioOfScale(u.scale, unitsPerMetreOf(unit)).toPrecision(5))}</span>}
+        </div>
+      ) : (
+        <div className="tabular-nums" title={t('underlay.scaleHint')}>
+          {t(localUnitKey(u))} = {formatLength(u.scale, unit)}
+        </div>
+      )}
+
+      {canTransform && store.pagesWith(u.id).length > 0 && (
+        <label className="flex cursor-pointer items-center gap-1.5">
+          <input type="checkbox" checked={!store.isAlone(u.id)} onChange={e => store.setAlone(u.id, !e.target.checked)}
+            className="size-3 shrink-0 accent-[var(--color-accent)]" data-testid="underlay-together" />
+          {t('underlay.together', { count: store.pagesWith(u.id).length })}
+        </label>
+      )}
 
       {pageCount > 1 && (
         <div className="flex items-center gap-1">
@@ -226,6 +251,15 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
             <ChevronRight size={12} />
           </button>
         </div>
+      )}
+      {pageCount > 1 && editable && store.canEdit && (
+        <button
+          className="cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-[10px] text-foreground hover:bg-accent"
+          onClick={() => { void store.addPages(u.id); }}
+          data-testid="underlay-add-pages"
+        >
+          {t('underlay.addPages')}
+        </button>
       )}
 
       {dxfLayers.length > 0 && (

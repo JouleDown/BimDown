@@ -157,6 +157,17 @@ describe('doors and windows (41, 92)', () => {
     expect(gap / 0.05).toBeCloseTo(Math.round(gap / 0.05), 1);
   });
 
+  it('says there is no room on another door, not on the one just placed', () => {
+    const h = room();
+    h.pick('door');
+    h.click(3, 0.05);
+    h.use({ cursor: '', onPointerMove: drawHostedTool.onPointerMove });
+    h.click(3.05, 0.05);
+    expect(h.state.drawingState?.note).toBeUndefined();
+    h.click(6, 0.05); h.click(3.05, 0.05);
+    expect(h.state.drawingState?.note).toMatchObject({ key: 'notice.insertOverlap', warn: true });
+  });
+
   it('a typed distance is measured from the nearer end; Space swaps the hinge', () => {
     const h = room();
     h.pick('door', { width: '0.9' });

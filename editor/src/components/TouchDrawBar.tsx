@@ -47,7 +47,7 @@ export default function TouchDrawBar({ snapOpen, onToggleSnap, optionsOpen = fal
       className="glass-panel flex items-center gap-1 rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] select-none">
       {entry && <TypedFields entry={entry} unit={getProjectUnits(state)} />}
       {canTurn(state) && (
-        <BarButton label={t('touch.rotate')} testId="touch-rotate" onClick={() => rotatePlacement(state, dispatch)}><RotateCw size={18} /></BarButton>
+        <BarButton label={t(state.activeTool === 'draw_hosted' ? 'touch.hinge' : 'touch.rotate')} testId="touch-rotate" onClick={() => rotatePlacement(state, dispatch)}><RotateCw size={18} /></BarButton>
       )}
       {started && (
         <BarButton label={t('touch.back')} testId="touch-back" onClick={() => { if (!stepBack(state, dispatch)) cancelDrawing(state); }}><Undo2 size={18} /></BarButton>

@@ -74,7 +74,8 @@ export function UnderlayProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const was = prev.current;
     prev.current = { mode: snap.mode, toolActive };
-    if (was.mode && !snap.mode && toolActive) dispatch({ type: 'SET_TOOL', tool: 'select' });
+    if (!was.mode && snap.mode && !toolActive) dispatch({ type: 'SET_TOOL', tool: 'underlay' });
+    else if (was.mode && !snap.mode && toolActive) dispatch({ type: 'SET_TOOL', tool: 'select' });
     else if (was.toolActive && !toolActive && snap.mode) store.cancelMode();
   }, [toolActive, snap.mode, store, dispatch]);
 

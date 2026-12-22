@@ -17,6 +17,9 @@ import { calibrate, localToWorld, moveBy, placeInView, rotateAbout, steppedTurn,
 import type { DxfDrawing } from './dxf.ts';
 import { dxfUnitToMeters } from './dxfUnits.ts';
 import { typedFrom } from '../tools/typedPoint.ts';
+import type { PdfPageInfo } from './pdf.ts';
+import { scaleOfRatio } from './pdfScale.ts';
+import { showNotice } from '../state/modifyUi.ts';
 import { SegmentIndex } from './snapIndex.ts';
 
 export type AssetState =
@@ -30,6 +33,18 @@ export type UnderlayMode =
   | { kind: 'move'; id: string; base: Point | null }
   | { kind: 'rotate'; id: string; center: Point | null; ref: Point | null };
 
+/** A PDF waiting for the user: which page goes to which level, and at what scale. */
+export interface PendingPdf {
+  name: string;
+  data: ArrayBuffer;
+  pages: PdfPageInfo[];
+  /** The underlay whose file it is, when pages are added to it: they take its place and scale. */
+  of?: Underlay;
+}
+
+/** The answer: `ratio` N of 1:N; `measure`: pick two points on the plan instead. */
+export interface PdfChoice { ratio: number | null; measure?: boolean; pages: { page: number; levelId: string }[] }
+
 export interface PendingCalibration { id: string; p1: Point; p2: Point }
 
 export interface UnderlaySnapshot {
@@ -41,6 +56,7 @@ export interface UnderlaySnapshot {
   cursor: Point | null;
   calibration: PendingCalibration | null;
   importing: boolean;
+  pdf?: PendingPdf | null;
   /** Distance / angle typed for the running move (Revit's listening dimension). */
   typed?: TypedInput;
   /** Degrees the running rotation has turned (once its reference direction is picked). */
@@ -125,6 +141,9 @@ export class UnderlayStore {
   /** Rows and files deleted this session, for undo; their ids and names stay taken. */
   private readonly deletedRows = new Map<string, Underlay>();
   private readonly deletedFiles = new Map<string, ArrayBuffer>();
+  private answerPdf: ((choice: PdfChoice | null) => void) | null = null;
+  /** Moved without the other pages of its PDF (this session). */
+  private readonly alone = new Set<string>();
   private fileOps: Promise<void> = Promise.resolve();
 
   constructor(ds: DataSource, isReadonly = false) {
@@ -329,7 +348,8 @@ export class UnderlayStore {
 
   // ── import ──
 
-  async importFile(file: File): Promise<Underlay> {
+  /** Null when the user cancelled it. */
+  async importFile(file: File): Promise<Underlay | null> {
     if (!this.canEdit) throw new UnderlayImportError('read_only');
     const kind = underlayKind(file.name);
     if (!kind) throw new UnderlayImportError('unsupported');
@@ -341,21 +361,34 @@ export class UnderlayStore {
       const known = [...this.snap.underlays, ...this.deletedRows.values()];
       const taken = new Set(known.map(u => u.file));
       const path = underlayFileName(file.name, taken);
-      const draft = { file: path, page: 1 };
+      const level = this.levelId;
+      let choice: PdfChoice = { ratio: null, pages: [{ page: 1, levelId: level }] };
       let asset: AssetState;
+      let pages: PdfPageInfo[] | null = null;
       try {
-        asset = await this.decode(draft, data);
+        pages = kind === 'pdf' ? await (await import('./pdf.ts')).readPdfPages(data) : null;
       } catch (e) {
         throw new UnderlayImportError('damaged', (e as Error)?.message);
       }
-      const placement = this.initialPlacement(kind, asset);
+      // One page with its scale on it needs no question
+      if (pages?.length === 1 && pages[0].ratio) choice.ratio = pages[0].ratio;
+      else if (pages) {
+        const answer = await this.ask({ name: file.name, data, pages });
+        if (!answer || answer.pages.length === 0) return null;
+        choice = answer;
+      }
+      const first = choice.pages.find(p => p.levelId === this.levelId) ?? choice.pages[0];
+      try {
+        asset = await this.decode({ file: path, page: first.page }, data);
+      } catch (e) {
+        throw new UnderlayImportError('damaged', (e as Error)?.message);
+      }
+      const placement = this.initialPlacement(kind, asset, choice.ratio);
       await this.ds.saveBinary!(path, data);
-      const u: Underlay = {
-        id: nextUnderlayId(known),
-        name: file.name.replace(/\.[^.]+$/, ''),
-        levelId: this.levelId,
+      const name = file.name.replace(/\.[^.]+$/, '');
+      const row: Omit<Underlay, 'id' | 'page' | 'levelId'> = {
+        name,
         file: path,
-        page: 1,
         ...placement,
         opacity: kind === 'dxf' ? 0.8 : 0.5,
         visible: true,
@@ -364,14 +397,61 @@ export class UnderlayStore {
           ? asset.drawing.layers.filter(l => l.offInFile).map(l => l.name)
           : [],
       };
-      this.setAsset(assetKey(u), asset);
-      this.set({ underlays: [...this.snap.underlays, u], selectedId: u.id });
-      if (kind === 'dxf' && !this.inView(u, asset)) this.fitView?.();
+      this.setAsset(assetKey({ file: path, page: first.page }), asset);
+      const rows = this.addRows(row, choice.pages, (pages?.length ?? 1) > 1);
+      const u = rows[choice.pages.indexOf(first)];
+      this.set({ selectedId: u.levelId === this.levelId ? u.id : null });
+      if ((kind === 'dxf' || choice.ratio) && !this.inView(u, asset)) this.fitView?.();
+      if (pages?.length === 1 && choice.ratio && pages[0].ratio) showNotice('underlay.scaleRead', { ratio: choice.ratio });
+      if (choice.measure && u.levelId === this.levelId) this.startMode('calibrate', u.id);
       await this.writeCsv();
       return u;
     } finally {
       this.set({ importing: false });
     }
+  }
+
+  /** A row for each page and level, named after the page when the file has several. */
+  private addRows(row: Omit<Underlay, 'id' | 'page' | 'levelId'>, pages: PdfChoice['pages'], numbered: boolean): Underlay[] {
+    const rows: Underlay[] = [];
+    for (const p of pages) {
+      const id = nextUnderlayId([...this.snap.underlays, ...this.deletedRows.values(), ...rows]);
+      rows.push({ ...row, id, page: p.page, levelId: p.levelId, name: numbered ? `${row.name} p.${p.page}` : row.name });
+    }
+    this.set({ underlays: [...this.snap.underlays, ...rows] });
+    this.ensureAssets();
+    return rows;
+  }
+
+  private ask(pdf: PendingPdf): Promise<PdfChoice | null> {
+    this.answerPdf?.(null);
+    return new Promise(resolve => {
+      this.answerPdf = resolve;
+      this.set({ pdf });
+    });
+  }
+
+  /** The dialog's answer; null cancels. */
+  choosePdf(choice: PdfChoice | null) {
+    const answer = this.answerPdf;
+    this.answerPdf = null;
+    this.set({ pdf: null });
+    answer?.(choice);
+  }
+
+  /** Put other pages of a PDF on levels, where this one is and at its scale. */
+  async addPages(id: string): Promise<void> {
+    const of = this.snap.underlays.find(x => x.id === id);
+    const data = of && (this.bytes.get(of.file) ?? await fetchBinaryFile(this.ds, of.file));
+    if (!of || !data || !this.canEdit) return;
+    const pages = await (await import('./pdf.ts')).readPdfPages(data);
+    const choice = await this.ask({ name: of.file.split('/').pop()!, data, pages, of });
+    const now = this.snap.underlays.find(x => x.id === id);
+    if (!choice || !now) return;
+    const { id: _id, page, levelId: _level, ...row } = now;
+    const suffix = ` p.${page}`;
+    this.addRows({ ...row, name: row.name.endsWith(suffix) ? row.name.slice(0, -suffix.length) : row.name, visible: true, locked: false }, choice.pages, true);
+    await this.writeCsv();
   }
 
   /** Put a file back that the project lost (or that can't be read): the drawing keeps its place, scale and settings. */
@@ -418,7 +498,7 @@ export class UnderlayStore {
    * belongs to; one from somewhere else (survey coordinates) and rasters go in
    * the middle of the view.
    */
-  private initialPlacement(kind: UnderlayKind, asset: AssetState) {
+  private initialPlacement(kind: UnderlayKind, asset: AssetState, ratio: number | null = null) {
     const local = localBounds(asset)!;
     const view = this.viewport?.() ?? { minX: -10, minY: -10, maxX: 10, maxY: 10 };
     if (kind === 'dxf' && asset.status === 'ready' && asset.kind === 'dxf') {
@@ -426,7 +506,7 @@ export class UnderlayStore {
       const own: Placement = { x: 0, y: 0, rotation: 0, scale };
       return isNear(worldBounds(own, local), this.content?.() ?? null, 1 / UNIT_TO_M[this.unit]) ? own : placeInView(local, view, scale);
     }
-    return placeInView(local, view);
+    return placeInView(local, view, ratio ? scaleOfRatio(ratio, 1 / UNIT_TO_M[this.unit]) : undefined);
   }
 
   private inView(u: Underlay, asset: AssetState): boolean {
@@ -448,12 +528,42 @@ export class UnderlayStore {
     this.schedulePersist();
   }
 
+  /** Pages of the same PDF on other levels that lie exactly where this one does: they are moved, turned and scaled with it. */
+  pagesWith(id: string): Underlay[] {
+    const u = this.snap.underlays.find(x => x.id === id);
+    if (!u || underlayKind(u.file) !== 'pdf') return [];
+    return this.snap.underlays.filter(x => x.id !== id && x.file === u.file && x.levelId !== u.levelId && !x.locked
+      && x.x === u.x && x.y === u.y && x.rotation === u.rotation && x.scale === u.scale);
+  }
+
+  isAlone = (id: string): boolean => this.alone.has(id);
+
+  /** Whether edits of this page's place leave the other pages where they are. */
+  setAlone(id: string, alone: boolean) {
+    if (alone) this.alone.add(id); else this.alone.delete(id);
+    this.set({});
+  }
+
+  /** Draw it at 1:`ratio`, its middle staying where it is. */
+  setRatio(id: string, ratio: number) {
+    const u = this.snap.underlays.find(x => x.id === id);
+    const asset = u && this.snap.assets.get(assetKey(u));
+    const b = asset && localBounds(asset);
+    if (!u || !b || !(ratio > 0)) return;
+    const middle = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+    const scaled = { ...u, scale: scaleOfRatio(ratio, 1 / UNIT_TO_M[this.unit]) };
+    const was = localToWorld(u, middle), now = localToWorld(scaled, middle);
+    this.place(id, moveBy(scaled, was.x - now.x, was.y - now.y));
+    this.fitView?.();
+  }
+
   /** Change the placement as an undo step. */
   private place(id: string, placement: Placement, mergeKey?: string) {
     const before = this.snap.underlays.find(u => u.id === id);
     if (!before) return;
-    this.update(id, placement);
-    this.onEdit?.({ before, after: { ...before, ...placement } }, mergeKey);
+    const also = this.alone.has(id) ? [] : this.pagesWith(id).map(p => ({ before: p, after: { ...p, ...placement } }));
+    for (const p of [{ after: { ...before, ...placement } }, ...also]) this.update(p.after.id, placement);
+    this.onEdit?.({ before, after: { ...before, ...placement }, ...(also.length ? { also } : {}) }, mergeKey);
   }
 
   /** Set the rotation, turning about the underlay's visual center. */
@@ -472,7 +582,8 @@ export class UnderlayStore {
   }
 
   /** Replay an undone / redone edit (`before` is the state now, `after` the one to go to). */
-  replay({ before, after }: UnderlayEdit) {
+  replay({ before, after, also }: UnderlayEdit) {
+    for (const a of also ?? []) this.replay(a);
     if (!after) {
       if (before) this.drop(before.id);
     } else if (!before) {
@@ -480,7 +591,7 @@ export class UnderlayStore {
     } else {
       const { x, y, rotation, scale } = after;
       this.update(after.id, { x, y, rotation, scale });
-      if (scale !== before.scale) this.fitView?.();
+      if (scale !== before.scale && after.levelId === this.levelId) this.fitView?.();
     }
   }
 
