@@ -12,7 +12,9 @@
  */
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { CanonicalElement, LineElement, PolygonElement, Point } from '../model/elements.ts';
-import { generateId } from '../model/ids.ts';
+import i18next from 'i18next';
+import { generateId, toSelectionId } from '../model/ids.ts';
+import { showNotice } from '../state/modifyUi.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { variantDefaults } from './variantDefaults.ts';
@@ -137,6 +139,18 @@ export function buildPick(state: ToolStateSnapshot, pick: Pick): Map<string, Can
   return out;
 }
 
+/** The floor, roof or ceiling these walls already have at that height: picking again must not stack another on it. */
+function existingPick(state: ToolStateSnapshot, patches: ReadonlyMap<string, CanonicalElement>): CanonicalElement | undefined {
+  const made = [...patches.values()].find(el => el.tableName === state.drawingTarget?.tableName);
+  if (!made || made.geometry !== 'polygon') return undefined;
+  const wallsOf = (el: CanonicalElement) => (el.attrs.boundary_walls ?? '').split(';').filter(Boolean).sort().join(';');
+  const outline = (el: PolygonElement) => el.vertices.map(v => `${v.x.toFixed(3)},${v.y.toFixed(3)}`).sort().join(' ');
+  const height = (el: CanonicalElement) => parseFloat(el.attrs.base_offset ?? '') || 0;
+  return [...state.document!.elements.values()].find(el => el.tableName === made.tableName && el.geometry === 'polygon'
+    && Math.abs(height(el) - height(made)) < 1e-3 && (el.attrs.function || 'floor') === (made.attrs.function || 'floor')
+    && ((wallsOf(made) !== '' && wallsOf(el) === wallsOf(made)) || outline(el) === outline(made)));
+}
+
 const round = (v: number) => Math.round(v * 1e6) / 1e6;
 
 function cursorPoint(ctx: ToolContext, e: React.PointerEvent): Point | null {
@@ -164,6 +178,12 @@ export const drawPickTool: ToolHandler = {
     if (!pick) return;
     const patches = buildPick(state, pick);
     if (!patches) return;
+    const there = existingPick(state, patches);
+    if (there) {
+      ctx.dispatch({ type: 'SELECT', ids: [toSelectionId(state.currentLevel, there.id)] });
+      showNotice('notice.pickExists', { what: i18next.t(`layer.${there.tableName}`), number: there.attrs.number || there.id });
+      return;
+    }
     ctx.dispatch({
       type: 'APPLY_PATCH',
       description: `${state.drawingTarget?.tableName ?? 'element'} by walls`,
