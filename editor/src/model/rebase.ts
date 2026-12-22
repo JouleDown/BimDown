@@ -41,13 +41,20 @@ export function rebaseStep<T extends object>(
   return patch;
 }
 
-/** rebaseStep for lists of rows with an id; `keep` names rows not to remove. */
+/** rebaseStep for lists of rows with an id (a row that comes back goes after the one before it in `to`); `keep` names rows not to remove. */
 export function rebaseList<T extends { id: string }>(now: T[], from: T[], to: T[], keep: (id: string) => boolean = () => false): T[] {
   const map = (rows: T[]) => new Map(rows.map(r => [r.id, r]));
-  const out = map(now);
-  for (const [id, row] of rebaseStep(out, map(from), map(to))) {
-    if (row) out.set(id, row);
-    else if (!keep(id)) out.delete(id);
+  const patch = rebaseStep(map(now), map(from), map(to));
+  const out = now.flatMap(row => {
+    const next = patch.get(row.id);
+    return next === undefined ? [row] : next ? [next] : keep(row.id) ? [row] : [];
+  });
+  const has = new Set(now.map(r => r.id));
+  let after = 0;
+  for (const { id } of to) {
+    const row = patch.get(id);
+    if (row && !has.has(id)) out.splice(after++, 0, row);
+    else after = out.findIndex(r => r.id === id) + 1 || after;
   }
-  return [...out.values()];
+  return out;
 }

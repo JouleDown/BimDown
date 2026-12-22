@@ -18,4 +18,12 @@ describe('rebase', () => {
     // Undoing a change to a row deleted since does not bring it back
     expect(rebaseList([r('d')], [r('a', 'new')], [r('a', 'old')])).toEqual([r('d')]);
   });
+
+  it('a row that comes back goes where it was', () => {
+    const r = (id: string) => ({ id });
+    const all = [r('a'), r('b'), r('c'), r('d')];
+    expect(rebaseList([r('a'), r('c'), r('d')], [r('a'), r('c'), r('d')], all)).toEqual(all);
+    expect(rebaseList([r('c')], [r('c')], all)).toEqual(all);
+    expect(rebaseList([r('x'), r('a'), r('d'), r('y')], [r('a'), r('d')], all)).toEqual([r('x'), r('a'), r('b'), r('c'), r('d'), r('y')]);
+  });
 });

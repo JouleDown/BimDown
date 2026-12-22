@@ -137,6 +137,11 @@ export function useLiveProject(model: string): () => void {
     const reload = () => { queue.retry(); notifyUnderlayCsvChanged(); changed(RELOAD_ALL); };
     reloadRef.current = reload;
     changed(RELOAD_ALL);
+    // Edits left from the last time this project was open: try them again, and read what their steps wrote
+    if (queue.waiting) {
+      queue.retry();
+      void queue.stepsDone().then(() => { if (active) changed(RELOAD_ALL); });
+    }
 
     const disconnect = ds.watchChanges((path) => {
       // Ignore non-project files (e.g. .DS_Store)

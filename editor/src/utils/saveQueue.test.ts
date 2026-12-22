@@ -1,7 +1,7 @@
 /** Edits stay in the save queue, visible to every read, until the source took them. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataSource } from './dataSource.ts';
-import { queuedDataSource, saveQueue } from './saveQueue.ts';
+import { queuedDataSource, saveQueue, SaveQueue, unsavedQueues } from './saveQueue.ts';
 import { stampSpatialZMarker, persistMetadataFields } from './persist.ts';
 
 let files: Record<string, string>;
@@ -31,7 +31,7 @@ beforeEach(() => {
   failure = null;
   writes = [];
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { for (const q of unsavedQueues()) q.discard(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('SaveQueue', () => {
   it('reads and lists see a write that failed, until it is through', async () => {
@@ -128,5 +128,101 @@ describe('SaveQueue', () => {
     expect([tries, ready]).toEqual([2, false]);
     await vi.advanceTimersByTimeAsync(1100);
     expect([tries, ready]).toEqual([3, true]);
+  });
+
+  it('random writes, deletes and failures: the last one ends up on the server, one request at a time', async () => {
+    const tick = (ms: number) => new Promise(r => setTimeout(r, ms));
+    let seed = 1;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let round = 0; round < 300; round++) {
+      const server = new Map<string, string>();
+      let busy = 0, clash = false;
+      const op = async (f: () => void) => {
+        if (++busy > 1) clash = true;
+        await tick(rnd() * 400);
+        const fails = rnd() < 0.3;
+        if (!fails || rnd() < 0.5) f(); // a failed one may have arrived all the same
+        busy--;
+        if (fails) throw new Error('net');
+      };
+      const q = new SaveQueue({
+        ...source(),
+        fetchText: async p => { await tick(rnd() * 100); return server.get(p) ?? null; },
+        saveFile: (p, c) => op(() => server.set(p, c)),
+        deleteFile: p => op(() => server.delete(p)),
+      });
+      let model: string | null = null;
+      for (let i = 0; i < 12; i++) {
+        const r = rnd(), add = `+${i}`;
+        if (r < 0.6) void q.save('f', model = `v${i}`);
+        else if (r < 0.8) { model = null; void q.delete('f'); }
+        else { model = (model ?? '') + add; void q.update('f', t => ((t ?? '').includes(add) ? t! : (t ?? '') + add)); }
+        if (rnd() < 0.2) q.retry();
+        await vi.advanceTimersByTimeAsync(rnd() * 300);
+      }
+      await vi.advanceTimersByTimeAsync(200_000);
+      expect([round, clash, q.waiting, server.get('f') ?? null]).toEqual([round, false, false, model]);
+    }
+  }, 60_000);
+
+  it('bytes take the place of a waiting delete, wait for one under way, and report a failure', async () => {
+    const src = source();
+    const bytes = new ArrayBuffer(3);
+    const log: string[] = [];
+    let finish: (() => void) | undefined, refuse = false;
+    src.deleteFile = p => { log.push(`delete ${p}`); if (failure) return Promise.reject(new Error('offline')); return new Promise(r => { finish = r; }); };
+    src.saveBinary = async p => { log.push(`bytes ${p}`); if (refuse) throw new Error('too large'); };
+    const ds = queuedDataSource(src);
+    failure = 'offline';
+    await ds.deleteFile!('u.pdf');
+    expect(await ds.fetchBinary!('u.pdf')).toBeNull();
+    failure = null;
+    await ds.saveBinary!('u.pdf', bytes);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(log).toEqual(['delete u.pdf', 'bytes u.pdf']);
+
+    void ds.deleteFile!('u.pdf');
+    const saved = ds.saveBinary!('u.pdf', bytes);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(log).toHaveLength(3);
+    expect(await ds.fetchBinary!('u.pdf')).toBe(bytes);
+    finish!();
+    await saved;
+    expect(log.slice(2)).toEqual(['delete u.pdf', 'bytes u.pdf']);
+
+    refuse = true;
+    await expect(ds.saveBinary!('u.pdf', bytes)).rejects.toThrow('too large');
+    expect(saveQueue(ds).waiting).toBe(false);
+  });
+
+  it('a project opened again goes on with what waits; nothing is kept once it is saved', async () => {
+    const first = queuedDataSource({ ...source(), saveKey: 'p1' });
+    failure = 'offline';
+    await first.saveFile('a.csv', 'older');
+    expect(unsavedQueues()).toEqual([saveQueue(first)]);
+    const other = queuedDataSource({ ...source(), saveKey: 'p2' });
+    expect(saveQueue(other)).not.toBe(saveQueue(first));
+    const again = queuedDataSource({ ...source(), saveKey: 'p1' });
+    expect(await again.fetchText('a.csv')).toBe('older');
+    failure = null;
+    await again.saveFile('a.csv', 'newer');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(files['a.csv']).toBe('newer');
+    expect(unsavedQueues()).toEqual([]);
+    expect(saveQueue(queuedDataSource({ ...source(), saveKey: 'p1' }))).not.toBe(saveQueue(first));
+  });
+
+  it('a refused read is not taken for being offline', async () => {
+    const src = source();
+    let tries = 0;
+    src.fetchText = async () => { tries++; throw Object.assign(new Error('403'), { status: 403 }); };
+    const q = saveQueue(queuedDataSource(src));
+    void q.run(async () => { await src.fetchText('a.csv'); });
+    let ready = false;
+    void q.stepsDone().then(() => { ready = true; });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([tries, ready, q.status()]).toEqual([1, true, 'stopped']);
+    q.discard();
+    expect(unsavedQueues()).toEqual([]);
   });
 });

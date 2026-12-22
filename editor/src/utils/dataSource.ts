@@ -4,6 +4,8 @@
  */
 
 export interface DataSource {
+  /** Optional: names the project. Edits not saved when its editor closed go on being saved when another source with this key is opened. */
+  saveKey?: string;
   /** Fetch text content from a path relative to the project root */
   fetchText(path: string): Promise<string | null>;
   /** Write text content to a path */

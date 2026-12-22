@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useDataSource } from '../utils/DataSourceContext.tsx';
 import { saveQueue } from '../utils/saveQueue.ts';
 
-/** Says when edits can't be saved (nothing while saving works), and keeps the page from closing on them. */
+/** Says when edits can't be saved (nothing while saving works), and keeps the page from closing on one made just now (utils/saveQueue.ts holds it for the others). */
 export default function SaveNotice() {
   const { t } = useTranslation();
   const queue = saveQueue(useDataSource());
@@ -15,11 +15,7 @@ export default function SaveNotice() {
       if (queue.waiting) e.preventDefault();
     };
     window.addEventListener('beforeunload', onBeforeUnload);
-    window.addEventListener('online', queue.retry);
-    return () => {
-      window.removeEventListener('beforeunload', onBeforeUnload);
-      window.removeEventListener('online', queue.retry);
-    };
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [queue]);
 
   if (status === 'ok') return null;

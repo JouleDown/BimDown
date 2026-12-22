@@ -7,6 +7,7 @@ import type { EditorAction } from '../state/editorTypes.ts';
 import { createMemoryDataSource } from '../dataSources/memory.ts';
 import { localToWorld } from './transform.ts';
 import { UnderlayStore } from './store.ts';
+import { queuedDataSource } from '../utils/saveQueue.ts';
 
 const tick = () => new Promise(r => setTimeout(r, 0));
 /** A 1000-unit line and little else, in millimetres. */
@@ -144,5 +145,21 @@ describe('underlay rows and files that could not be read or written', () => {
     offline = true;
     await store.load();
     expect(store.getSnapshot().underlays).toHaveLength(1);
+  });
+
+  it('a file delete that failed once is not repeated over the file undo put back', async () => {
+    const mem = createMemoryDataSource(LEVELS);
+    let fails = 1;
+    const store = new UnderlayStore(queuedDataSource({ ...mem.dataSource, deleteFile: async p => {
+      if (p.startsWith('underlays/') && fails-- > 0) throw new Error('offline');
+      return mem.dataSource.deleteFile!(p);
+    } }));
+    store.setLevel('lv-1');
+    const u = await store.importFile(new File([DXF], 'plan.dxf'));
+    store.remove(u.id);
+    await new Promise(r => setTimeout(r, 50));
+    store.replay({ before: null, after: u });
+    await new Promise(r => setTimeout(r, 1500));
+    expect(mem.getFiles().has(u.file)).toBe(true);
   });
 });

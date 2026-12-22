@@ -11,6 +11,7 @@
   "type": "module",
   "exports": {
     ".": "./src/exports.ts",
+    "./save-queue": "./src/utils/saveQueue.ts",
     "./data-sources": "./src/dataSources/index.ts",
     "./starter-types": "./src/model/types/starterFiles.mjs",
     "./style.css": "./src/editor.css",

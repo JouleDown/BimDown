@@ -1,15 +1,17 @@
-import type { DataSource } from './dataSource.ts';
+import { fetchBinaryFile, type DataSource } from './dataSource.ts';
 
 /**
  * Every write of the editor waits here until the data source has taken it. A
  * failed one is tried again; until then reads through the wrapped source
  * (queuedDataSource) see it, so nothing read from outside can put an older
  * version over an edit. One write per file: a newer one replaces a waiting one.
+ * A queue with something waiting outlives its editor: a project opened again
+ * goes on with it (queuedDataSource), and the host can show it (unsavedQueues).
  */
 interface Entry {
   send: () => Promise<void>;
   /** What the file holds once this is written (null: deleted), from what is on the server. */
-  file?: { read: (server: () => Promise<string | null>) => Promise<string | null>; deletes: boolean };
+  file?: { read: (server: () => Promise<string | null>) => Promise<string | null>; deletes: boolean; bytes?: ArrayBuffer };
   running?: Promise<void>;
   timer?: ReturnType<typeof setTimeout>;
   tries: number;
@@ -38,7 +40,8 @@ function retryable(err: unknown, tries: number): boolean {
 export class SaveQueue {
   private readonly entries = new Map<string, Entry>();
   private readonly listeners = new Set<() => void>();
-  private readonly ds: DataSource;
+  /** The source as last opened. */
+  ds: DataSource;
   private steps = 0;
   /** Hands over edits still waiting for the autosave (EditorShell). */
   flushEdits: () => void = () => {};
@@ -53,6 +56,18 @@ export class SaveQueue {
 
   delete(path: string): Promise<void> {
     return this.add(path, () => this.ds.deleteFile!(path), { read: async () => null, deletes: true });
+  }
+
+  /**
+   * Raw bytes (an underlay): in line with the other writes of the path, taking
+   * the place of a waiting delete. Not kept when it fails: the caller is told.
+   */
+  async saveBinary(path: string, data: ArrayBuffer): Promise<void> {
+    let failed: { err: unknown } | undefined;
+    await this.add(path, async () => {
+      try { await this.ds.saveBinary!(path, data); } catch (err) { failed = { err }; }
+    }, { read: server => server(), deletes: false, bytes: data });
+    if (failed) throw failed.err;
   }
 
   /** Change a file from what it holds then (null: missing) — other writers' parts of it stay. */
@@ -75,6 +90,12 @@ export class SaveQueue {
   read(path: string): Promise<string | null> {
     const server = () => this.ds.fetchText(path);
     return this.entries.get(path)?.file?.read(server) ?? server();
+  }
+
+  async readBinary(path: string): Promise<ArrayBuffer | null> {
+    const file = this.entries.get(path)?.file;
+    if (file?.deletes) return null;
+    return file?.bytes ?? fetchBinaryFile(this.ds, path);
   }
 
   async list(): Promise<string[]> {
@@ -109,6 +130,13 @@ export class SaveQueue {
     this.changed();
   };
 
+  /** Give up on everything that waits (its project is gone). */
+  discard = (): void => {
+    for (const e of this.entries.values()) clearTimeout(e.timer);
+    this.entries.clear();
+    this.changed();
+  };
+
   get waiting(): boolean {
     return this.entries.size > 0;
   }
@@ -128,6 +156,7 @@ export class SaveQueue {
   };
 
   private changed() {
+    trackUnsaved(this);
     for (const fn of [...this.listeners]) fn();
   }
 
@@ -142,6 +171,7 @@ export class SaveQueue {
       // Never two writes of a file at once: the older could land last
       if (prev?.running) e.running = prev.running.then(() => { e.running = undefined; this.start(e); });
       else this.start(e);
+      trackUnsaved(this);
     });
   }
 
@@ -170,6 +200,37 @@ export class SaveQueue {
   }
 }
 
+// ── Queues with something waiting, editor open or not ──
+
+let unsaved: readonly SaveQueue[] = [];
+const unsavedListeners = new Set<() => void>();
+const retryAll = () => { for (const q of unsaved) q.retry(); };
+const holdPage = (e: Event) => { e.preventDefault(); };
+
+function trackUnsaved(q: SaveQueue) {
+  const others = unsaved.filter(x => x !== q);
+  if (!q.waiting && others.length === unsaved.length) return;
+  const had = unsaved.length > 0;
+  unsaved = q.waiting ? [...others, q] : others;
+  if (typeof window !== 'undefined' && had !== unsaved.length > 0) {
+    if (had) {
+      window.removeEventListener('online', retryAll);
+      window.removeEventListener('beforeunload', holdPage);
+    } else {
+      window.addEventListener('online', retryAll);
+      window.addEventListener('beforeunload', holdPage);
+    }
+  }
+  for (const fn of [...unsavedListeners]) fn();
+}
+
+/** The queues with something waiting (a new array whenever one of them changes). */
+export const unsavedQueues = (): readonly SaveQueue[] => unsaved;
+export function onUnsavedChange(fn: () => void): () => void {
+  unsavedListeners.add(fn);
+  return () => { unsavedListeners.delete(fn); };
+}
+
 const queues = new WeakMap<DataSource, SaveQueue>();
 
 /** The save queue of a data source (the wrapped one's own, or one made on demand). */
@@ -179,13 +240,19 @@ export function saveQueue(ds: DataSource): SaveQueue {
   return q;
 }
 
-/** `ds` with its text writes going through a save queue, and its reads seeing what waits there. */
+/**
+ * `ds` with its writes going through a save queue, and its reads seeing what
+ * waits there: the queue its project left behind (`saveKey`), or a new one.
+ */
 export function queuedDataSource(ds: DataSource): DataSource {
-  const q = new SaveQueue(ds);
+  const q = unsaved.find(x => x.ds === ds || (!!ds.saveKey && x.ds.saveKey === ds.saveKey)) ?? new SaveQueue(ds);
+  q.ds = ds;
   const out: DataSource = Object.create(ds);
   out.fetchText = path => q.read(path);
   out.saveFile = (path, content) => q.save(path, content);
   if (ds.deleteFile) out.deleteFile = path => q.delete(path);
+  if (ds.saveBinary) out.saveBinary = (path, data) => q.saveBinary(path, data);
+  out.fetchBinary = path => q.readBinary(path);
   if (ds.listFiles) out.listFiles = () => q.list();
   queues.set(out, q);
   return out;
