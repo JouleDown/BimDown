@@ -1,5 +1,5 @@
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
-import type { Point } from '../model/elements.ts';
+import type { CanonicalElement, Point } from '../model/elements.ts';
 import { ghosts } from './modifyTools.ts';
 import { translation } from '../model/transform.ts';
 import { computePixelSize, snapPoint } from '../utils/snap.ts';
@@ -16,7 +16,7 @@ function toRawIdSet(ids: Set<string>): Set<string> {
 }
 
 /** The points a selection is held by: ends and middles of lines, corners, positions. */
-function holdPoints(state: ToolStateSnapshot): Point[] {
+function holdPoints(state: HoldState): Point[] {
   const out: Point[] = [];
   for (const id of toRawIdSet(state.selectedIds)) {
     const el = state.document?.elements.get(id);
@@ -28,7 +28,12 @@ function holdPoints(state: ToolStateSnapshot): Point[] {
   return out;
 }
 
-function nearestHold(state: ToolStateSnapshot, p: Point): Point | null {
+type HoldState = { selectedIds: Set<string>; document: { elements: ReadonlyMap<string, CanonicalElement> } | null };
+
+/** What a move starts from before the pointer is over the plan (a length can be typed first). */
+export const firstHold = (state: HoldState): Point | null => holdPoints(state)[0] ?? null;
+
+function nearestHold(state: HoldState, p: Point): Point | null {
   let best: Point | null = null, dist = Infinity;
   for (const h of holdPoints(state)) {
     const d = Math.hypot(h.x - p.x, h.y - p.y);
@@ -36,6 +41,9 @@ function nearestHold(state: ToolStateSnapshot, p: Point): Point | null {
   }
   return best && { x: best.x, y: best.y };
 }
+
+/** The point the selection is held by, once the pointer has been over the plan. */
+const held = (state: ToolStateSnapshot): Point | undefined => (state.drawingState?.cursor ? state.drawingState.points[0] : undefined);
 
 /** Pixels around one of the selection's own points within which a first click takes hold there. */
 const HOLD_PX = 8;
@@ -71,7 +79,7 @@ export const relocateTool: ToolHandler = {
     if (!svgPt) return;
 
     const state = ctx.getState();
-    const anchor = state.drawingState?.points[0] ?? undefined;
+    const anchor = held(state);
     const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, toRawIdSet(state.selectedIds), anchor, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
     const pt = snap.point;
     ctx.setSnap(snap);
@@ -105,7 +113,7 @@ export const relocateTool: ToolHandler = {
     if (!svgPt) return;
 
     const state = ctx.getState();
-    const anchor = state.drawingState?.points[0] ?? undefined;
+    const anchor = held(state);
     const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, toRawIdSet(state.selectedIds), anchor, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
     const pt = snap.point;
 

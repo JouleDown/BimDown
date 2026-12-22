@@ -11,6 +11,7 @@ import { projectNumbers } from '../state/levelEdits.ts';
 import { clearNotice, showNotice } from '../state/modifyUi.ts';
 import { findHostById, getLevelElevation, hostReach } from './drawHostedTool.ts';
 import { getModifyOptions } from './modifyOptions.ts';
+import { firstHold } from './relocateTool.ts';
 
 /** Copy instead of move (`drawingTarget`, as in the relocate tool). */
 const copies = (ctx: ToolContext) => ctx.getState().drawingTarget?.tableName === 'copy';
@@ -99,5 +100,6 @@ export function startRelocate(
   const one = state.selectedIds.size === 1 ? state.document?.elements.get(toElementId([...state.selectedIds][0])) : undefined;
   dispatch({ type: 'SET_TOOL', tool: isInsert(one) ? 'relocate_hosted' : 'relocate' });
   dispatch({ type: 'SET_DRAWING_TARGET', target: { tableName: mode, discipline: '' } });
-  dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
+  const hold = isInsert(one) ? null : firstHold(state);
+  dispatch({ type: 'SET_DRAWING_STATE', state: { points: hold ? [hold] : [], cursor: null } });
 }
