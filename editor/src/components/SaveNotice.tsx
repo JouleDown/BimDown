@@ -18,7 +18,7 @@ export default function SaveNotice() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [queue]);
 
-  if (status === 'ok') return null;
+  if (status === 'ok' || status === 'held') return null; // (held: the host asks to sign in again)
   return (
     <div role="alert" data-testid="save-notice"
       className="absolute left-1/2 top-[108px] z-40 compact:top-[calc(var(--bars-top)+52px)] flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-3 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-[12px] text-destructive shadow-lg">

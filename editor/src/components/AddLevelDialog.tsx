@@ -1,6 +1,7 @@
 import { Label } from './ui/label';
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createPortal } from 'react-dom';
 import { cn } from '../lib/utils';
 import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
@@ -58,7 +59,7 @@ export default function AddLevelDialog({ open, onClose, onConfirm, defaultName, 
     onClose();
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
       // Pressing on the backdrop (not the form) closes, like Cancel.
@@ -107,6 +108,7 @@ export default function AddLevelDialog({ open, onClose, onConfirm, defaultName, 
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

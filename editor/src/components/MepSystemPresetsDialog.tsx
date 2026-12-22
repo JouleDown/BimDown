@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createPortal } from 'react-dom';
 import { cn } from '../lib/utils';
 import type { SystemDef } from '../types.ts';
 import { MEP_SYSTEM_PRESETS, DISCIPLINE_OPTIONS, presetSystemRows, type MepSystemPreset } from '../mep/systemPresets.ts';
@@ -53,7 +54,7 @@ export default function MepSystemPresetsDialog({ open, onClose, existing, usedCo
     .map(d => ({ ...d, presets: MEP_SYSTEM_PRESETS.filter(p => p.discipline === d.value) }))
     .filter(g => g.presets.length > 0);
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
       <div className="flex max-h-[80vh] w-[340px] flex-col rounded-lg border border-border bg-card p-4 shadow-xl"
         onClick={e => e.stopPropagation()} data-testid="mep-system-presets">
@@ -100,6 +101,7 @@ export default function MepSystemPresetsDialog({ open, onClose, existing, usedCo
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

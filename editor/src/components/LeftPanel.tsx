@@ -1,5 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createPortal } from 'react-dom';
 import { useTouchText } from '../hooks/useTouchText.ts';
 import type { Level, CsvRow, SystemDef } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
@@ -36,7 +37,7 @@ interface LeftPanelProps {
   visibleLayers: Set<string>;
 }
 
-/** Inline context menu for level items */
+/** Context menu for level items. In the body: the left column is a stacking context of its own, below the other panels. */
 function LevelContextMenu({
   x, y, onRename, onDuplicate, onCopyHere, onDelete, onClose,
 }: {
@@ -60,7 +61,7 @@ function LevelContextMenu({
     el.style.left = `${Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8))}px`;
   });
 
-  return (
+  return createPortal(
     <div
       ref={ref}
       className="glass-panel fixed z-50 min-w-[120px] rounded-md border border-border py-1 shadow-xl"
@@ -94,7 +95,8 @@ function LevelContextMenu({
       >
         {t('panel.delete')}
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -289,6 +291,13 @@ export default function LeftPanel({
     if (!confirm(t('panel.mepSystem.deleteConfirm', 'Delete this MEP system?'))) return;
     saveMepSystems(mepSystems.filter(s => s.id !== id));
   };
+
+  /** What the Add level dialog offers: the first free default name */
+  const newLevel = (() => {
+    let n = 1;
+    while (levels.some(l => l.name === `Level ${n}`)) n++;
+    return { id: '', name: `Level ${n}` };
+  })();
 
   // The systems legend is relevant when the user is working in MEP, OR when
   // any system has already been defined (so other disciplines can still see
@@ -506,7 +515,8 @@ export default function LeftPanel({
       <AddLevelDialog
         open={showAddLevel}
         onClose={() => setShowAddLevel(false)}
-        onConfirm={(name, elevation) => {
+        onConfirm={(typed, elevation) => {
+          const name = typedLevelName(t, newLevel, typed);
           const existingIds = new Set(levels.map(l => l.id));
           let n = 1;
           while (existingIds.has(`lv-${n}`)) n++;
@@ -516,12 +526,7 @@ export default function LeftPanel({
             level: { id, number: String(n), name, elevation },
           });
         }}
-        defaultName={(() => {
-          let n = 1;
-          const existingNames = new Set(levels.map(l => l.name));
-          while (existingNames.has(`Level ${n}`)) n++;
-          return `Level ${n}`;
-        })()}
+        defaultName={levelLabel(t, newLevel)}
         defaultElevation={levels.length > 0 ? Math.max(...levels.map(l => l.elevation)) + 3 : 0}
       />
 
