@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createPortal } from 'react-dom';
 import { HexColorPicker } from 'react-colorful';
 import { cn } from '../lib/utils';
 import { Input } from './ui/input';
@@ -78,7 +79,7 @@ export default function MepSystemDialog({ open, onClose, onConfirm, initial, exi
     onClose();
   };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
       <form
         className="w-80 rounded-lg border border-border bg-card p-4 shadow-xl"
@@ -182,6 +183,7 @@ export default function MepSystemDialog({ open, onClose, onConfirm, initial, exi
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

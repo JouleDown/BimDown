@@ -1059,6 +1059,34 @@ function pastDims(g: LineElement, extent: Box, x: number, y: number): LineElemen
   return { ...g, start: move(g.start, g.end), end: move(g.end, g.start) };
 }
 
+/** Paper mm around the building within which a grid beside it is still drawn. */
+const NEAR_GRID = 25;
+/** Paper mm the dimensions start beyond such a grid (its bubbles are 4.5 in radius). */
+const PAST_GRID = 1;
+
+/**
+ * The grids a page of its own shows (those crossing the building or close beside it), and its
+ * edge grown to take in the ones beside it, so the dimensions lie outside them.
+ */
+function gridsBeside(grids: LineElement[], edge: Box, pm: number): { grids: LineElement[]; edge: Box } {
+  const d = NEAR_GRID * pm, past = PAST_GRID * pm;
+  const near = grids.filter(g => clipSegment(g.start, g.end, { minX: edge.minX - d, minY: edge.minY - d, maxX: edge.maxX + d, maxY: edge.maxY + d }));
+  const out = { ...edge };
+  for (const g of near) {
+    const w = Math.abs(g.end.x - g.start.x), h = Math.abs(g.end.y - g.start.y);
+    if (w <= h * 1e-3) {
+      const x = (g.start.x + g.end.x) / 2;
+      if (x < edge.minX) out.minX = Math.min(out.minX, x - past);
+      if (x > edge.maxX) out.maxX = Math.max(out.maxX, x + past);
+    } else if (h <= w * 1e-3) {
+      const y = (g.start.y + g.end.y) / 2;
+      if (y < edge.minY) out.minY = Math.min(out.minY, y - past);
+      if (y > edge.maxY) out.maxY = Math.max(out.maxY, y + past);
+    }
+  }
+  return { grids: near, edge: out };
+}
+
 /** Cut outlines the overall dimensions measure: walls, curtain walls and columns the view shows. */
 function wallSolids(src: PlanSource): Solid[] {
   const out: Solid[] = [];
@@ -1116,11 +1144,12 @@ export function renderPlan(src: PlanSource, scale: number): PlanDrawing {
   const labels = drawRoomLabels(env, gridLines.e.items(), drawn && (ownPage ? grow(drawn, 25 * pm) : drawn));
 
   // Grids run a little past the building (or as modelled when shorter), and past the dimensions
-  const edge = extent && (ownPage ? labels.reduce<Box>((b, l) => growBox(b, l.minX, l.minY, l.maxX, l.maxY), { ...drawn! }) : extent);
+  const beside = extent && ownPage ? gridsBeside(grids, labels.reduce<Box>((b, l) => growBox(b, l.minX, l.minY, l.maxX, l.maxY), { ...drawn! }), pm) : null;
+  const edge = beside?.edge ?? extent;
   const solids = ownPage ? wallSolids(src) : [];
-  const dims = ownPage && extent ? planDimChains(grids, solids) : { x: [], y: [] };
+  const dims = ownPage && extent ? planDimChains(beside!.grids, solids) : { x: [], y: [] };
   const reachX = edge && edge.minX - Math.max(over, dimsDepth(dims.y.length) * pm), reachY = edge && edge.minY - Math.max(over, dimsDepth(dims.x.length) * pm);
-  drawGrids(env, extent && ownPage ? grids.map(g => pastDims(g, extent, reachX!, reachY!)) : grids, edge && {
+  drawGrids(env, beside ? beside.grids.map(g => pastDims(g, extent!, reachX!, reachY!)) : grids, edge && {
     minX: reachX!, minY: reachY!, maxX: edge.maxX + over, maxY: edge.maxY + over,
   });
   if (edge && extent && (dims.x.length || dims.y.length)) {

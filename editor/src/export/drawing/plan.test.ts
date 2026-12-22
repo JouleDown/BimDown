@@ -108,6 +108,31 @@ describe('plan drawing', () => {
     expect(Math.max(...rails.map(r => (r.kind === 'path' ? r.pts.length : 0)))).toBeGreaterThanOrEqual(5);
   });
 
+  it('dimensions clear the grids beside the building, and those grids are drawn', async () => {
+    const files = room();
+    // 1 left of the building, A below it, 3 to its right; 9 far off
+    files['global/grid.csv'] = 'id,number,start_x,start_y,end_x,end_y\ngr-1,1,-1.1,-9,-1.1,9\ngr-2,A,-9,-1.1,9,-1.1\ngr-3,3,5.1,-9,5.1,9\ngr-4,9,30,-9,30,9\n';
+    const { project, grids } = await open(files);
+    const d = buildPlanDrawing({ project, levelId: 'lv-1', grids, dimensions: true }, 50)!;
+    const bubbles = on(d.items, LAYERS.gridIden.name).filter(i => i.kind === 'circle');
+    const labels = new Set(on(d.items, LAYERS.gridIden.name).flatMap(i => (i.kind === 'text' ? [i.text] : [])));
+    expect([...labels].sort()).toEqual(['1', '3', 'A']);
+    const box = (i: DrawItem) => (i.kind === 'path' ? i.pts : i.kind === 'text' ? [{ x: i.at.x - i.height / 2, y: i.at.y - i.height / 2 }, { x: i.at.x + i.height / 2, y: i.at.y + i.height / 2 }] : []);
+    const dims = on(d.items, LAYERS.annoDims.name);
+    expect(dims.some(i => i.kind === 'text' && i.text === '4200')).toBe(true);
+    // Figures and dimension lines along the bottom lie below grid A, those on the left beyond grid 1
+    for (const i of dims) if (i.kind === 'text') {
+      const p = box(i);
+      expect(i.rotation ? p[1].x < -1.1 : p[1].y < -1.1).toBe(true);
+    }
+    // No bubble touches a dimension
+    for (const b of bubbles) if (b.kind === 'circle') for (const i of dims) {
+      const pts = box(i), xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+      const dx = Math.max(Math.min(...xs) - b.center.x, 0, b.center.x - Math.max(...xs)), dy = Math.max(Math.min(...ys) - b.center.y, 0, b.center.y - Math.max(...ys));
+      expect(Math.hypot(dx, dy)).toBeGreaterThan(b.radius);
+    }
+  });
+
   it('runs annotators (the hook for dimensions) and writes their items', async () => {
     const { project } = await open(room());
     const off = registerPlanAnnotator(ctx => {

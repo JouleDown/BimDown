@@ -1,6 +1,7 @@
 import { displayUnitOf } from '../utils/displayUnit.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createPortal } from 'react-dom';
 import { useCoreEditorState } from '../state/EditorContext.tsx';
 import { Input } from '../components/ui/input';
 import { cn } from '../lib/utils';
@@ -89,7 +90,7 @@ function CalibrateForm({ measured }: { measured: number }) {
     else store.applyCalibration(distance);
   };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 pb-[var(--keyboard,0px)]" onClick={() => store.cancelCalibration()}>
       <form
         className="max-h-full w-80 overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-xl"
@@ -175,6 +176,7 @@ function CalibrateForm({ measured }: { measured: number }) {
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }

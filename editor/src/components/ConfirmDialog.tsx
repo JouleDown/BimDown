@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createPortal } from 'react-dom';
 import { cn } from '../lib/utils';
 
 interface ConfirmDialogProps {
@@ -29,7 +30,7 @@ export default function ConfirmDialog({ title, message, confirmLabel, onConfirm,
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
       onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}
@@ -58,6 +59,7 @@ export default function ConfirmDialog({ title, message, confirmLabel, onConfirm,
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

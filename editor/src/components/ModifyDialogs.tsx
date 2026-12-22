@@ -7,6 +7,7 @@
 import { Label } from './ui/label';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createPortal } from 'react-dom';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { openDialog, showNotice, useModifyUi, type ModifyDialog } from '../state/modifyUi.ts';
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
@@ -38,14 +39,15 @@ function Modal({ title, onClose, children, wide, testId }: { title: string; onCl
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label={title} data-testid={testId}
         className={cn('max-h-[80vh] overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-xl', wide ? 'w-[560px]' : 'w-72')}>
         <div className="mb-3 text-[12px] font-semibold text-foreground">{title}</div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -128,6 +130,7 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   const dispatch = useEditorDispatch();
   const levels = state.project?.levels ?? [];
   const src = levels.find(l => l.id === levelId);
+  const srcName = src ? levelLabel(t, src) : levelId;
   const unit = getProjectUnits(state);
   const sorted = [...levels].sort((a, b) => a.elevation - b.elevation);
   const top = sorted[sorted.length - 1];
@@ -136,7 +139,7 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
     const above = sorted[i + 1];
     return above && src ? above.elevation - src.elevation : 3;
   })();
-  const [name, setName] = useState(`${src?.name || levelId} ${t('levels.copySuffix')}`);
+  const [name, setName] = useState(`${srcName} ${t('levels.copySuffix')}`);
   const [elevation, setElevation] = useState(String(Math.round(((top?.elevation ?? 0) + (storey > 0 ? storey : 3)) * 1000) / 1000));
   const ok = () => {
     const e = parseFloat(elevation);
@@ -147,7 +150,7 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   };
   return (
     <Modal title={t('levels.duplicate')} onClose={onClose} testId="duplicate-level-dialog">
-      <p className="mb-3 text-[11px] text-muted-foreground">{t('levels.duplicateHint', { name: src?.name || levelId })}</p>
+      <p className="mb-3 text-[11px] text-muted-foreground">{t('levels.duplicateHint', { name: srcName })}</p>
       <Label className={label}>{t('dialog.name')}</Label>
       <Input className="mb-3 h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)} autoFocus data-testid="dup-name" />
       <Label className={label}>{t('dialog.elevation', { unit: shownUnitLabel(unit) })}</Label>

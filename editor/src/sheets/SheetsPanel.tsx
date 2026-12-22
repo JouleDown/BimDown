@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
-import { useProjectName } from '../state/projectName.ts';
+import { useProjectName, useProjectTitle } from '../state/projectName.ts';
 import { SCHEDULES } from '../schedule/schedules.ts';
 import { drawingLang, planTitle } from '../export/drawing/labels.ts';
 import { composeSheet, placeViewport, SheetDrawings, type PlacedViewport } from '../export/drawing/sheetCompose.ts';
@@ -72,6 +72,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   const phone = usePhoneLayout();
   const state = useEditorState();
   const projectName = useProjectName();
+  const projectTitle = useProjectTitle();
   const dispatch = useEditorDispatch();
   const project = state.project;
   const readonly = state.readonly;
@@ -88,9 +89,9 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   const [exported, setExported] = useState('');
 
   // Model drawings are cached per model state, not per sheet edit: moving a viewport never re-renders it
-  const drawings = useMemo(() => project && new SheetDrawings({ project, grids: state.grids, lang, date: new Date() }),
+  const drawings = useMemo(() => project && new SheetDrawings({ project, grids: state.grids, lang, date: new Date(), projectName: projectTitle }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [project?.floors, project?.globalLayers, project?.levels, project?.sections, project?.viewAnnotations, project?.types, project?.metadata, state.grids, lang]);
+    [project?.floors, project?.globalLayers, project?.levels, project?.sections, project?.viewAnnotations, project?.types, project?.metadata, state.grids, lang, projectTitle]);
   const composed = useMemo(() => (sheet && drawings ? composeSheet(sheet, set, drawings) : null), [sheet, set, drawings]);
 
   const update = useCallback((next: SheetSet) => dispatch({ type: 'UPDATE_SHEETS', sheets: next, persist: true }), [dispatch]);
@@ -269,7 +270,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
             <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('sheets.project')}</span>
             {(['project_name', 'project_number', 'client', 'address'] as const).map(key => (
               <TextField key={key} label={t(`sheets.${key === 'project_name' ? 'projectName' : key === 'project_number' ? 'projectNumber' : key}`)}
-                value={project.metadata[key] ?? ''} disabled={readonly} testId={`meta-${key}`}
+                value={project.metadata[key] ?? ''} disabled={readonly} testId={`meta-${key}`} placeholder={key === 'project_name' ? projectTitle : undefined}
                 onCommit={v => dispatch({ type: 'UPDATE_METADATA', fields: { [key]: v }, persist: true })} />
             ))}
           </div>
