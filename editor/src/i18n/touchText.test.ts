@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from './en.json';
 import zh from './zh.json';
 
-const WITH_TOUCH_TEXT = /^(hint\.|underlay\.hint\.(?!esc)|library\.hint|mep\.array\.hint|cw\.pickCell|sheets\.(empty|viewsHint)|tour\.step|views\.(addDimension|addText|drawingHint))/;
+const WITH_TOUCH_TEXT = /^(hint\.|underlay\.hint\.(?!esc)|library\.hint|mep\.array\.hint|cw\.pickCell|sheets\.(empty|viewsHint)|views\.(addDimension|addText|drawingHint))/;
 const DESKTOP_WORDS = /click|double|hover|drag a view|cursor|shortcut|\b(Esc|Enter|Tab|Shift|Alt|Backspace|Delete)\b|点击|单击|回车|悬停|快捷键/i;
 
 describe('touch wording (useTouchText)', () => {

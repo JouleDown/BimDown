@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useProjectName } from '../state/projectName.ts';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { LAYER_STYLES } from '../types.ts';
 import { getProjectUnits } from '../utils/units.ts';
@@ -59,6 +60,7 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const unit = getProjectUnits(state);
+  const projectName = useProjectName();
   const [saved] = useState(() => loadScheduleSettings(state.modelName));
   const [catKey, setCatKeyState] = useState(() =>
     saved.catKey && SCHEDULES.some(c => c.key === saved.catKey) ? saved.catKey
@@ -130,14 +132,14 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
 
   const exportCsv = () => {
     const csv = scheduleCsv(groups, columns, header, t('schedule.total'), unit);
-    triggerDownload(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${fileSafe(state.modelName)}-${cat.key}.csv`);
+    triggerDownload(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${fileSafe(projectName)}-${cat.key}.csv`);
   };
   const exportXlsx = async () => {
     // One sheet per schedule with the user's columns / grouping for each
     if (!state.project) return;
     const sheets = scheduleWorkbook(state.project, unit, t, { configs, live: { levelId: state.document?.levelId, elements: state.document?.elements } });
     if (sheets.length === 0) return;
-    triggerDownload(await buildXlsx(sheets), `${fileSafe(state.modelName)}-schedules.xlsx`);
+    triggerDownload(await buildXlsx(sheets), `${fileSafe(projectName)}-schedules.xlsx`);
   };
 
   const toggleSort = (key: string) => {

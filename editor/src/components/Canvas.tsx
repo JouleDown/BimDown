@@ -503,10 +503,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   if (!viewBox) {
     return (
       <div className="canvas flex items-center justify-center">
-        <div className="text-center text-muted-foreground">
-          <div className="mb-3 block text-5xl text-[var(--color-accent)] opacity-30">&#x25C7;</div>
-          <p className="text-[13px]">Select a floor to view</p>
-        </div>
+        <CanvasEmpty loading={!state.project || !!state.currentLevel} />
       </div>
     );
   }
@@ -765,4 +762,15 @@ function getElementType(id: string): string {
   const tableName = REVERSE_PREFIX_MAP[prefix];
   const style = tableName ? LAYER_STYLES[tableName] : undefined;
   return style?.displayName || prefix;
+}
+
+/** Nothing to draw: the model is still loading, or it has no floor. */
+function CanvasEmpty({ loading }: { loading: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div className="text-center text-muted-foreground" role="status" data-testid={loading ? 'model-loading' : 'no-floors'}>
+      {loading && <div className="mx-auto mb-3 size-8 animate-spin rounded-full border-2 border-border border-t-[var(--color-accent)]" />}
+      <p className="text-[13px]">{t(loading ? 'view.loadingModel' : 'view.noFloors')}</p>
+    </div>
+  );
 }

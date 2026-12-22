@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
+import { useProjectName } from '../state/projectName.ts';
 import { SCHEDULES } from '../schedule/schedules.ts';
 import { drawingLabel, drawingLang } from '../export/drawing/labels.ts';
 import { composeSheet, sheetFrame, SheetDrawings, type PlacedViewport } from '../export/drawing/sheetCompose.ts';
@@ -69,6 +70,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   // Phone: the side columns are drawers over the sheet. An empty set starts with the list.
   const phone = usePhoneLayout();
   const state = useEditorState();
+  const projectName = useProjectName();
   const dispatch = useEditorDispatch();
   const project = state.project;
   const readonly = state.readonly;
@@ -154,9 +156,8 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
     setError('');
     setExported('');
     try {
-      const name = project.metadata.project_name || state.modelName || 'project';
       const opts = { grids: state.grids, lang, drawings };
-      const file = kind === 'pdf' ? await exportSheetSetPdf(project, name, opts) : await exportSheetSetDxf(project, name, opts);
+      const file = kind === 'pdf' ? await exportSheetSetPdf(project, projectName, opts) : await exportSheetSetDxf(project, projectName, opts);
       if (file) setExported(file);
     } catch (err) {
       console.error('Sheet export failed:', err);
