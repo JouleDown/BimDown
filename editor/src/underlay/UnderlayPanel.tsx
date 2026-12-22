@@ -38,7 +38,7 @@ export default function UnderlayPanel() {
         {editable && store.canEdit && (
           <button
             className="flex size-4 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
-            onClick={pickUnderlayFile}
+            onClick={() => pickUnderlayFile()}
             disabled={snap.importing}
             title={t('underlay.import')}
             data-testid="underlay-import"
@@ -52,7 +52,7 @@ export default function UnderlayPanel() {
         {items.length === 0 && !snap.importing && (
           <button
             className="cursor-pointer rounded border border-dashed border-border bg-transparent px-2 py-2 text-center text-[10px] leading-snug text-muted-foreground hover:bg-accent hover:text-foreground"
-            onClick={pickUnderlayFile}
+            onClick={() => pickUnderlayFile()}
             disabled={!store.canEdit}
           >
             {t('underlay.empty')}
@@ -161,7 +161,20 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
 
   return (
     <div className="mt-1 flex flex-col gap-2 rounded-lg border border-border/60 px-2 py-2 text-[10px] text-muted-foreground">
-      {asset?.status === 'error' && <div className="text-red-400">{t('underlay.loadError')}</div>}
+      {asset?.status === 'error' && (
+        <>
+          <div className="break-words text-red-400">{t(asset.missing ? 'underlay.missing' : 'underlay.loadError', { file: u.file.split('/').pop() })}</div>
+          {editable && store.canEdit && (
+            <button
+              className="cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-[10px] text-foreground hover:bg-accent"
+              onClick={() => pickUnderlayFile(u.id)}
+              data-testid="underlay-choose-again"
+            >
+              {t('underlay.chooseAgain')}
+            </button>
+          )}
+        </>
+      )}
 
       <label className="flex items-center gap-2">
         <span className="w-12 shrink-0">{t('underlay.opacity')}</span>

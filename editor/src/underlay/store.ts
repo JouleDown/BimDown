@@ -20,7 +20,7 @@ import { SegmentIndex } from './snapIndex.ts';
 
 export type AssetState =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; missing?: boolean }
   | { status: 'ready'; kind: 'image' | 'pdf'; url: string; width: number; height: number; pageCount?: number }
   | { status: 'ready'; kind: 'dxf'; drawing: DxfDrawing };
 
@@ -44,7 +44,7 @@ export interface UnderlaySnapshot {
   typed?: TypedInput;
 }
 
-export type ImportError = 'unsupported' | 'too_large' | 'read_only' | 'damaged' | 'failed';
+export type ImportError = 'unsupported' | 'too_large' | 'read_only' | 'damaged' | 'other_kind' | 'failed';
 
 export class UnderlayImportError extends Error {
   readonly reason: ImportError;
@@ -258,13 +258,18 @@ export class UnderlayStore {
     let state: AssetState;
     try {
       const data = preloaded ?? this.bytes.get(u.file) ?? await fetchBinaryFile(this.ds, u.file);
-      if (!data) throw new Error('File not found');
-      state = await this.decode(u, data);
+      state = data ? await this.decode(u, data)
+        : { status: 'error', message: 'File not found', missing: await this.isMissing(u.file) };
     } catch (e) {
       state = { status: 'error', message: (e as Error)?.message || 'Could not read the file' };
     }
     if (!this.disposed) this.setAsset(key, state);
     return state;
+  }
+
+  /** Not in the project, as opposed to a read that failed (offline). */
+  private async isMissing(file: string): Promise<boolean> {
+    try { return !(await this.ds.listFiles?.() ?? [file]).includes(file); } catch { return false; }
   }
 
   private async decode(u: Pick<Underlay, 'file' | 'page'>, data: ArrayBuffer): Promise<AssetState> {
@@ -361,6 +366,45 @@ export class UnderlayStore {
       if (kind === 'dxf' && !this.inView(u, asset)) this.fitView?.();
       await this.writeCsv();
       return u;
+    } finally {
+      this.set({ importing: false });
+    }
+  }
+
+  /** Put a file back that the project lost (or that can't be read): the drawing keeps its place, scale and settings. */
+  async replaceFile(id: string, file: File): Promise<void> {
+    const u = this.snap.underlays.find(x => x.id === id);
+    if (!u || !this.canEdit) throw new UnderlayImportError('read_only');
+    const kind = underlayKind(file.name);
+    if (!kind || kind !== underlayKind(u.file)) throw new UnderlayImportError('other_kind');
+    if (file.size > MAX_UNDERLAY_BYTES) throw new UnderlayImportError('too_large');
+    this.set({ importing: true });
+    try {
+      const data = await file.arrayBuffer();
+      const ext = (name: string) => name.slice(name.lastIndexOf('.')).toLowerCase();
+      // Under the name the project knows, unless the format changed (.png, now a .jpg)
+      const path = ext(file.name) === ext(u.file) ? u.file
+        : underlayFileName(file.name, new Set([...this.snap.underlays, ...this.deletedRows.values()].map(x => x.file)));
+      const row = { ...u, file: path };
+      const kept = this.bytes.get(path);
+      let asset: AssetState;
+      try {
+        asset = await this.decode(row, data);
+      } catch (e) {
+        if (kept) this.bytes.set(path, kept); else this.bytes.delete(path);
+        throw new UnderlayImportError('damaged', (e as Error)?.message);
+      }
+      await this.ds.saveBinary!(path, data);
+      // Every underlay on this file (pages of one PDF, other levels) shows the new one
+      const shared = this.snap.underlays.filter(x => x.file === u.file);
+      const stale = new Set(shared.flatMap(x => [assetKey(x), assetKey({ ...x, file: path })]));
+      this.set({
+        assets: new Map([...this.snap.assets].filter(([key]) => !stale.has(key))),
+        underlays: this.snap.underlays.map(x => (x.file === u.file ? { ...x, file: path } : x)),
+      });
+      this.setAsset(assetKey(row), asset);
+      this.ensureAssets();
+      if (path !== u.file) await this.writeCsv();
     } finally {
       this.set({ importing: false });
     }

@@ -5,8 +5,12 @@ import { UNDERLAY_ACCEPT } from './types.ts';
 
 const TEST_ID = 'underlay-file';
 
-/** Open the file chooser of UnderlayFileInput. */
-export function pickUnderlayFile(): void {
+/** The underlay the chosen file is for; null: a new one */
+let replacing: string | null = null;
+
+/** Open the file chooser of UnderlayFileInput: for a new underlay, or for the lost file of `replaceId`. */
+export function pickUnderlayFile(replaceId?: string): void {
+  replacing = replaceId ?? null;
   document.querySelector<HTMLInputElement>(`[data-testid="${TEST_ID}"]`)?.click();
 }
 
@@ -16,9 +20,11 @@ export function UnderlayFileInput() {
   const store = useUnderlayStore();
   if (!store?.canEdit) return null;
   const onFile = async (file: File | undefined) => {
+    const id = replacing;
+    replacing = null;
     if (!file) return;
     try {
-      await store.importFile(file);
+      await (id ? store.replaceFile(id, file) : store.importFile(file));
     } catch (e) {
       const reason = e instanceof UnderlayImportError ? e.reason : 'failed';
       console.warn('Underlay import failed:', e);

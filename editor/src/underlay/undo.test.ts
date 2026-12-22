@@ -163,3 +163,37 @@ describe('underlay rows and files that could not be read or written', () => {
     expect(mem.getFiles().has(u.file)).toBe(true);
   });
 });
+
+describe('an underlay whose file is missing', () => {
+  const CSV = 'id,name,level_id,file,page,x,y,rotation,scale\nul-1,plan,lv-1,underlays/plan.dxf,1,3,4,30,0.002\n';
+  const open = async (ds = createMemoryDataSource(new Map([['global/underlay.csv', CSV]]))) => {
+    const store = new UnderlayStore(ds.dataSource);
+    store.setLevel('lv-1');
+    await store.load();
+    await tick();
+    return { ds, store, asset: () => store.getSnapshot().assets.get('underlays/plan.dxf') };
+  };
+
+  it('says so, and takes the file again without moving the drawing', async () => {
+    const { ds, store, asset } = await open();
+    expect(asset()).toMatchObject({ status: 'error', missing: true });
+    const row = store.getSnapshot().underlays[0];
+    await store.replaceFile('ul-1', new File([DXF], 'Plan of mine.DXF'));
+    expect(asset()).toMatchObject({ status: 'ready', kind: 'dxf' });
+    expect(store.getSnapshot().underlays).toEqual([row]);
+    expect(new TextDecoder().decode(ds.getFiles().get('underlays/plan.dxf') as ArrayBuffer)).toBe(DXF);
+  });
+
+  it('refuses another kind of file and one it cannot read, storing nothing', async () => {
+    const { ds, store } = await open();
+    await expect(store.replaceFile('ul-1', new File(['x'], 'plan.png'))).rejects.toMatchObject({ reason: 'other_kind' });
+    await expect(store.replaceFile('ul-1', new File(['x'], 'plan.dxf'))).rejects.toMatchObject({ reason: 'damaged' });
+    expect([...ds.getFiles().keys()]).toEqual(['global/underlay.csv']);
+  });
+
+  it('is not claimed when the file is there but the read failed', async () => {
+    const ds = createMemoryDataSource(new Map([['global/underlay.csv', CSV], ['underlays/plan.dxf', DXF]]));
+    ds.dataSource.fetchBinary = async () => null;
+    expect((await open(ds)).asset()).toMatchObject({ status: 'error', missing: false });
+  });
+});
