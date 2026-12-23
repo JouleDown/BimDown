@@ -3,12 +3,23 @@
  * Node) into a BimDown project, then run `build` on it and report counts,
  * skipped categories, wall joins and room problems.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import * as W from 'web-ifc';
 import { importIfc, formatReport, IfcImportError, type ImportReport } from '../ifc-import/index.js';
 import { ID_PREFIXES } from '../schema/registry.js';
 import { build, type BuildResult } from '../build/index.js';
+
+/** The two grids a new project comes with (api/src/routes/projects.ts), as nobody has touched them. */
+const NEW_PROJECT_GRIDS = ['gr-1,1,0,10,0,-10', 'gr-2,A,-10,0,10,0'];
+
+/** A project still as it was made: those grids, and no element on any level. */
+function isNewProject(dir: string): boolean {
+  const grid = join(dir, 'global/grid.csv');
+  if (!existsSync(grid)) return false;
+  const rows = readFileSync(grid, 'utf-8').trim().split(/\r?\n/).slice(1);
+  return rows.join() === NEW_PROJECT_GRIDS.join() && !readdirSync(dir, { recursive: true }).some(f => String(f).endsWith('.geojson'));
+}
 
 export interface ImportIfcCommandOptions {
   force?: boolean;
@@ -48,6 +59,8 @@ export async function runImportIfc(file: string, outDir: string, opts: ImportIfc
     },
   });
   if (tty) process.stderr.write('\r' + ' '.repeat(20) + '\r');
+  // The model's own grids, or none: not the ones the empty project came with
+  if (!result.files['global/grid.csv'] && isNewProject(dir)) rmSync(join(dir, 'global/grid.csv'));
   mkdirSync(dir, { recursive: true });
   for (const [path, content] of Object.entries(result.files)) {
     const p = join(dir, path);

@@ -78,6 +78,8 @@ export class ImportContext {
   /** Why a product was not imported (first reason wins). */
   skipped = new Map<number, string>();
   notes: string[] = [];
+  /** Furniture that became the library piece nearest by name and size. */
+  nearestPieces = 0;
   /** Boundary lines (walls, curtain walls, separators): plan thickness, arc and world z range. */
   lines = new Map<OutEl, LineInfo>();
   /** Tables the target format supports (furniture is optional). */
