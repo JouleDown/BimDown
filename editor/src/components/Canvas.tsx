@@ -26,7 +26,7 @@ import WallLengthArrow from './WallLengthArrow.tsx';
 import { isPinned } from '../model/pins.ts';
 import { previewRegion } from '../tools/drawRegionTool.ts';
 import ResizeHandles from './ResizeHandles.tsx';
-import SnapOverlay from './SnapOverlay.tsx';
+import SnapOverlay, { snapNameKey } from './SnapOverlay.tsx';
 import PortDragOverlay from './PortDragOverlay.tsx';
 import AnnotationOverlay from './AnnotationOverlay.tsx';
 import Minimap from './Minimap.tsx';
@@ -86,6 +86,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   const svgRef = useRef<SVGSVGElement>(null);
 
   // UI scale correction: SVG-units-per-pixel at scale=1.
+  const { t: tr } = useTranslation();
   const uiScaleRef = useRef(1);
   const measureUiScale = useCallback(() => {
     if (!viewBox || !containerRef.current) return;
@@ -177,6 +178,8 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
   const lastGestureScale = useRef(1);
   const middlePanning = useRef(false);
+  /** Where the button went down, until the pointer moves away from there. */
+  const pressedAt = useRef<Pt | null>(null);
   const middleLastPos = useRef({ x: 0, y: 0 });
 
   const touchInput = useTouchInput();
@@ -344,7 +347,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     globalDispatch, stateRef, applyZoomBy, applyZoomToFit, applyZoomToPercent, zoomToSelection, unitsPerPx, activeDiscipline, onToolKeyDown,
   });
 
-  usePointerReplay(containerRef, stateRef, toolCtx, state.drawingAttrs);
+  usePointerReplay(containerRef, stateRef, toolCtx, state.drawingAttrs, activeTool, pressedAt);
 
   // ────── WHEEL + GESTURE LISTENERS ──────
   const hasViewBox = !!viewBox;
@@ -430,6 +433,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       return;
     }
     const handler = getToolHandler(stateRef.current.activeTool);
+    pressedAt.current = { x: e.clientX, y: e.clientY };
     handler.onPointerDown?.(toolCtx, e);
   }, [toolCtx, nextTouch]);
 
@@ -446,6 +450,11 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       updateTransform(prev => ({ ...prev, x: prev.x + dx, y: prev.y + dy }));
       return;
     }
+    // The browser reports a move of its own when what lies under a still pointer changes:
+    // a finished outline must not start the guides of the next one where it was closed
+    const at = pressedAt.current;
+    if (at && at.x === e.clientX && at.y === e.clientY) return;
+    pressedAt.current = null;
     const handler = getToolHandler(stateRef.current.activeTool);
     handler.onPointerMove?.(toolCtx, e);
   }, [toolCtx, updateTransform]);
@@ -474,6 +483,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   const handler = getToolHandler(activeTool);
   const cursorClass = `cursor-${handler.cursor}`;
   const scale = transformRef.current.scale * uiScale;
+  const snapName = snapNameKey(activeSnap);
 
   if (!viewBox) {
     return (
@@ -584,7 +594,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
         <ClashMarkers2D scale={scale} />
         <WarningMarkers2D scale={scale} />
         <WallLengthArrow scale={scale} />
-        <SnapOverlay snap={activeSnap} scale={scale} />
+        <SnapOverlay snap={activeSnap} scale={scale} drawing={!!state.drawingState?.points.length} />
         {aim && <TouchCrosshair at={activeSnap?.point ?? screenToSvg(aim.x, aim.y)} px={1 / (15 * scale)} />}
 
         <PortDragOverlay scale={scale} />
@@ -593,6 +603,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
         {state.drawingState && (
           <DrawingOverlay drawingState={state.drawingState} activeTool={activeTool} scale={scale} drawingAttrs={state.drawingAttrs} tableName={state.drawingTarget?.tableName ?? null} elements={state.document?.elements ?? null} projectUnit={getProjectUnits(state)}
+            snapName={snapName ? tr(snapName) : undefined}
             regionPreview={activeTool === 'draw_region' && state.drawingState?.points.length === 1 && state.drawingState.cursor
               ? previewRegion(toolCtx.getState(), state.drawingState.points[0], state.drawingState.cursor) : null} />
         )}
