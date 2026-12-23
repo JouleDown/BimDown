@@ -163,6 +163,27 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     }
   }, [viewBox, currentLevel, hasContent, contentBounds, userEdited, projectEdited, containerRef, fitView, setTransform]);
 
+  // The canvas got another size (the schedule under it, the window): a plan as it
+  // was fitted is fitted again, one the user has zoomed stays where it is.
+  const fitRef = useRef(fitView);
+  useLayoutEffect(() => { fitRef.current = fitView; });
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let size = { w: el.clientWidth, h: el.clientHeight };
+    const ro = new ResizeObserver(() => {
+      const now = { w: el.clientWidth, h: el.clientHeight }, box = prevViewBoxRef.current;
+      if ((now.w === size.w && now.h === size.h) || !now.w || !now.h) return;
+      if (box && size.w && size.h) {
+        if (userMovedRef.current) setTransform(t => keepInPlace(t, box, box, size, now));
+        else fitRef.current(false);
+      }
+      size = now;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [containerRef, setTransform]);
+
   // ────── ZOOM FUNCTIONS ──────
 
   const applyZoomBy = useCallback((delta: number, centerX?: number, centerY?: number) => {

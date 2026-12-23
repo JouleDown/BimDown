@@ -271,11 +271,13 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
     return () => clearInterval(id);
   }, []);
 
+  const schedule = showSchedule && !showSheets && <SchedulePanel onClose={() => setShowSchedule(false)} />;
+
   return (
     <HostProjectName.Provider value={projectName}>
     <UnderlayProvider>
-    <div ref={shellRef} className="relative h-full w-full" style={free}>
-      <div className="relative h-full overflow-hidden">
+    <div ref={shellRef} className="relative flex h-full w-full flex-col" style={free}>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
         {/* Buttons that open the side panels as drawers */}
         {phone && !drawer && (
           <div className="absolute left-[var(--bars-left)] top-[var(--bars-top)] z-30 flex flex-col gap-1">
@@ -389,7 +391,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
             )}
           </div>
         )}
-        {showSchedule && <SchedulePanel onClose={() => setShowSchedule(false)} />}
+        {phone && schedule}
         {showWarnings && <WarningsPanel warnings={warnings} onClose={() => setShowWarnings(false)} />}
         {showSheets && (
           <Suspense fallback={null}>
@@ -399,6 +401,8 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
         <CalibrateDialog />
         <PdfDialog />
       </div>
+      {/* Under the canvas, which keeps its bars and panels above it */}
+      {!phone && schedule}
     </div>
     </UnderlayProvider>
     </HostProjectName.Provider>
