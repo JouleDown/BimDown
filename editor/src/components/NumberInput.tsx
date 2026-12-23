@@ -121,7 +121,7 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
     }, 60);
     return true;
   };
-  const { draft, focused, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, commit);
+  const { draft, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, commit);
 
   useEffect(() => {
     if (!message || message.error) return;
@@ -174,7 +174,7 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
   };
 
   return (
-    <Tooltip open={!!message || (focused && !touch)}>
+    <Tooltip open={!!message}>
       <TooltipTrigger
         render={
           <Input
@@ -186,7 +186,7 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
             value={draft ?? shown}
             placeholder={placeholder}
             disabled={disabled}
-            title={title}
+            title={title ?? (touch ? undefined : t('input.scrollToAdjust'))}
             data-draft={draft !== null || undefined}
             aria-invalid={message?.error || undefined}
             data-testid={testId}
@@ -198,8 +198,7 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
         }
       />
       {message
-        ? <TooltipContent side="bottom" className="pointer-events-none" role={message.error ? 'alert' : 'status'} data-testid="input-message">{t(message.key, message.values)}</TooltipContent>
-        : <TooltipContent side="top">{t('input.scrollToAdjust')}</TooltipContent>}
+        && <TooltipContent side="bottom" className="pointer-events-none" role={message.error ? 'alert' : 'status'} data-testid="input-message">{t(message.key, message.values)}</TooltipContent>}
     </Tooltip>
   );
 }
