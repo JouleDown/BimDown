@@ -24,7 +24,7 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
   const showArchToggle = activeDiscipline !== 'architecture' && activeDiscipline !== 'all';
 
   return (
-    <div data-tour="topbar" data-bar data-canvas-overlay="top" className="absolute top-3 left-1/2 pointer-fine:md:max-[1119px]:left-[calc(50%-24px)] z-30 flex -translate-x-1/2 items-center gap-0.5 compact:top-[72px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] short:top-3 short:left-auto short:right-[160px] short:max-w-[calc(100%-370px)] short:translate-x-0 glass-panel rounded-xl border border-border px-1.5 py-1 phone:gap-0 phone:px-0.5 shadow-[var(--shadow-panel)] select-none animate-in fade-in slide-in-from-top-2 duration-200">
+    <div data-tour="topbar" data-bar data-canvas-overlay="top" className="absolute top-3 left-1/2 pointer-fine:lg:max-[1119px]:left-[calc(50%-24px)] z-30 flex -translate-x-1/2 items-center gap-0.5 compact:top-[72px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] short:top-3 short:left-auto short:right-[160px] short:max-w-[calc(100%-370px)] short:translate-x-0 glass-panel rounded-xl border border-border px-1.5 py-1 phone:gap-0 phone:px-0.5 shadow-[var(--shadow-panel)] select-none animate-in fade-in slide-in-from-top-2 duration-200">
       {/* Discipline selector */}
       <Select value={activeDiscipline ?? DISCIPLINES[0]} onValueChange={(v) => { if (v) dispatch({ type: 'SET_DISCIPLINE', discipline: v }); }}>
         <SelectTrigger aria-label={t('discipline.label')} className="h-8 shrink-0 gap-1.5 border-none bg-transparent px-2.5 phone:gap-1 phone:px-1.5 text-[11px] font-medium shadow-none hover:bg-accent">

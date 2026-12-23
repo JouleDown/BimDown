@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import '../elements/registerAll.ts';
-import { TWO_LETTER, SINGLE_KEYS, createSequence, claimedKeys, type ShortcutContext } from './shortcuts.ts';
+import { TWO_LETTER, SINGLE_KEYS, createSequence, claimedKeys, firstLetterWait, type ShortcutContext } from './shortcuts.ts';
 import { DRAW_TOOL_SHORTCUTS, entryKeys } from '../components/FloatingToolbar.tsx';
 import { MODIFY_TOOL_SHORTCUTS } from './wallModifyTools.ts';
 import { ANNOTATION_ENTRIES } from '../components/AnnotationTools.tsx';
@@ -47,6 +47,23 @@ describe('shortcut table', () => {
     expect(claimedKeys(idle).size).toBe(0);
     seq.onKey('r', idle, 1000);
     expect(seq.onKey('m', idle, 1100)?.shortcut.keys).toBe('RM');
+  });
+
+  it('no two-letter shortcut runs while a length is being typed (3ca, then l)', () => {
+    const typing = { ...initialState, activeTool: 'draw_line', drawingState: { points: [{ x: 0, y: 0 }], cursor: null, typed: { length: '3', angle: '', field: 'length' } } } as EditorState;
+    const seq = createSequence();
+    seq.onKey('a', typing, 0);
+    expect(seq.onKey('l', typing, 100)).toBeNull();
+  });
+
+  it('in 3D a letter that may start a command on the selection waits as long as the second one may take', () => {
+    const none = { selectedIds: new Set<string>() }, one = { selectedIds: new Set(['lv-1:w-1']) };
+    const seq = createSequence();
+    const idle = { ...initialState, activeTool: 'select' } as EditorState;
+    seq.onKey('c', idle, 0);
+    expect(seq.onKey('o', idle, firstLetterWait('c', one))?.shortcut.keys).toBe('CO');
+    expect(firstLetterWait('c', none)).toBeLessThan(300);
+    expect(firstLetterWait('w', one)).toBeLessThan(300);
   });
 
   it('Space and R turn a furniture placement the same way (one rotation attribute)', async () => {

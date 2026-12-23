@@ -509,8 +509,8 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
       </div>
 
       <ToolScroller>
-      {/* Dimension / text / tag — every discipline */}
-      <AnnotationTools />
+      {/* Dimension / text / tag, every discipline. Where the bars are stacked the drawing tools come first */}
+      {!compact && <AnnotationTools />}
 
       {/* Grid tool — reference and structure (structural layout starts from the grid) */}
       {(activeDiscipline === 'reference' || activeDiscipline === 'structure') && <>
@@ -627,6 +627,7 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
         </div>
       )}
 
+      {compact && <AnnotationTools />}
       {compact && modifyTools}
       </ToolScroller>
       {!compact && modifyTools}

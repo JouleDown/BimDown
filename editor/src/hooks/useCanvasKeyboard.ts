@@ -9,7 +9,7 @@ import { MODIFY_TOOL_SHORTCUTS, enterModifyTool } from '../tools/wallModifyTools
 import { escapeTool } from '../tools/drawingControl.ts';
 import { startDrawing } from '../tools/startDrawing.ts';
 import { isTyping, usesKey } from '../utils/typing.ts';
-import { lastTwoLetter } from '../tools/shortcuts.ts';
+import { firstLetterWait, lastTwoLetter, pressedAt } from '../tools/shortcuts.ts';
 import { flipSelectedDoor, rotatePlacement } from '../tools/placementRotate.ts';
 import { createNudge, duplicateOffset } from '../tools/nudge.ts';
 
@@ -18,8 +18,8 @@ const PLACEMENT_TO_TOOL: Record<string, Tool> = {
   free_point: 'draw_point', free_polygon: 'draw_polygon', grid: 'draw_grid', region: 'draw_region', pick: 'draw_pick',
 };
 
-/** How long a letter that opens the plan waits for a second one. */
-const FIRST_LETTER_MS = 250;
+/** A drawing tool about to open the plan, unless the user does something else first. */
+let opening: ReturnType<typeof setTimeout> | undefined;
 
 interface UseCanvasKeyboardOptions {
   globalDispatch: React.Dispatch<EditorAction>;
@@ -55,9 +55,10 @@ export function useCanvasKeyboard({
   useEffect(() => {
     // Space: held = pan; a quick tap while placing turns the element (tools/placementRotate.ts)
     let spaceTap: { at: number; tool: Tool; panned: boolean } | null = null;
-    const onPointerDown = () => { if (spaceTap) spaceTap.panned = true; };
+    const onPointerDown = () => { clearTimeout(opening); if (spaceTap) spaceTap.panned = true; };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e.target) || usesKey(e.target, e.key)) return;
+      if (!e.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) clearTimeout(opening);
       if (!stateRef.current.readonly && onToolKeyDown?.(e)) return;
 
       if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Digit1' || e.code === 'Digit2')) {
@@ -178,8 +179,8 @@ export function useCanvasKeyboard({
               const start = () => startDrawing(globalDispatch, tool, { tableName, discipline: mod.discipline });
               // In 3D it takes the view to the plan: not for the first letter of a two-letter shortcut
               if (stateRef.current.viewMode === '3d') {
-                const at = Date.now();
-                setTimeout(() => { if (lastTwoLetter.at < at) start(); }, FIRST_LETTER_MS);
+                const at = pressedAt(e);
+                if (!e.repeat) opening = setTimeout(() => { if (lastTwoLetter.at < at) start(); }, firstLetterWait(e.key, stateRef.current));
               } else start();
             }
           }

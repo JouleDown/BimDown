@@ -12,7 +12,7 @@ import type { EditorState } from '../state/editorTypes.ts';
 import { clearNotice, showNotice, toggleShortcuts, useModifyUi } from '../state/modifyUi.ts';
 import { clipboardFromSelection, copySelection, pasteAtCursor } from '../state/clipboardCommands.ts';
 import { parseClipboard, rememberClipboard, rememberedClipboard, serializeClipboard } from '../model/clipboard.ts';
-import { createSequence, PLAN_ONLY } from '../tools/shortcuts.ts';
+import { createSequence, PLAN_ONLY, pressedAt } from '../tools/shortcuts.ts';
 import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import type { Level } from '../types.ts';
@@ -110,7 +110,7 @@ function useShortcuts(stateRef: React.MutableRefObject<EditorState>, dispatch: R
       const s = stateRef.current;
       if (e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); toggleShortcuts(); seq.reset(); return; }
       if (s.readonly) return;
-      const hit = seq.onKey(e.key, s);
+      const hit = seq.onKey(e.key, s, pressedAt(e));
       if (!hit) return;
       // The second letter is ours: no single-key action for it
       e.preventDefault();

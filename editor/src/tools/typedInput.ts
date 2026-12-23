@@ -29,6 +29,10 @@ export const typesInto = (cur: string, key: string): boolean => NUMBER_CHAR.test
 /** The key as a plain character: full-width ones from Chinese input too. */
 export const plainKey = (key: string): string => (key.length === 1 && key !== ' ' ? plain(key) || key : key);
 
+/** A key that means nothing in a value being typed. Space pans and ? opens the help; a letter
+ *  is a shortcut only while nothing is typed yet (`started`), or 3x would drop the wall. */
+export const strayKey = (key: string, started: boolean): boolean => key.length === 1 && !/[ ?]/.test(key) && (started || !/\p{L}/u.test(key));
+
 export interface TypedKeyResult {
   /** The key was consumed. */
   handled: boolean;
@@ -80,8 +84,7 @@ export function typedKey(e: KeyboardEvent, typed: TypedInput | undefined, takes:
     if (!commit && (typed.length || typed.angle)) showNotice('notice.typedUnread', { text: `${typed.length}${typed.angle && ' '}${typed.angle}` });
     return { handled: true, typed, commit };
   }
-  // Space pans and letters are shortcuts; any other mark means nothing here
-  if (e.key.length === 1 && !/[\p{L} ?]/u.test(e.key)) return refuse();
+  if (strayKey(e.key, !!(typed.length || typed.angle || typed.relative))) return refuse();
   return { handled: false, typed };
 }
 

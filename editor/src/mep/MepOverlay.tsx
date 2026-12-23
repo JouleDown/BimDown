@@ -5,7 +5,7 @@
  * terminal array, the spacing and the "with pipe" option.
  */
 import { showNotice } from '../state/modifyUi.ts';
-import { plainKey } from '../tools/typedInput.ts';
+import { plainKey, strayKey } from '../tools/typedInput.ts';
 import { lengthLimitOf, typedReading } from '../utils/lengthText.ts';
 import { isTyping } from '../utils/typing.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
@@ -55,7 +55,7 @@ export default function MepOverlay() {
         else sayNoSegment(typed, getProjectUnits(stateRef.current));
       } else if (e.key === 'Escape' && typed) {
         setTypedLength('');
-      } else if (typed && e.key.length === 1 && !/[\p{L} ?]/u.test(e.key)) {
+      } else if (typed && strayKey(e.key, true)) {
         showNotice('notice.typedKey', { key: e.key });
       } else {
         return;
