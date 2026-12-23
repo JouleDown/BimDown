@@ -9,7 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import { toElementId, generateId } from '../model/ids.ts';
-import { ANNOTATION_DISCIPLINE, fmtCoord } from '../annotation/model.ts';
+import { ANNOTATION_DISCIPLINE, fmtCoord, TEXT_NOTE_PAPER_SIZE, textNoteSize } from '../annotation/model.ts';
+import { noteToTyped, TextNoteInput, typedToNote } from './TextNoteInput.tsx';
 import { annotationUnits, parseRef, textWidth, showDimension, editDimension, parseShownDimension, thicknessOf, sub, add, mul, len, mid, readableAngle,
   type Lookup, metre } from '../annotation/geometry.ts';
 import { chainDirection, chainRows, dimensionElements, type PickedRef, type DimMode, type DimRowDraft } from '../annotation/pick.ts';
@@ -24,6 +25,9 @@ const WALL_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall']);
 interface Props {
   /** Screen-constant sizing: 1/scale model units ≈ 15 px. */
   scale: number;
+  /** The note whose text is being edited, and where it is on screen. */
+  editNote: { id: string; at: { x: number; y: number } } | null;
+  onNoteEdited: () => void;
 }
 
 interface Editing {
@@ -96,7 +100,7 @@ function OverlayDim({ p1, p2, offset, label, color, px, onLabel, dashed }: {
  * selected (or being drawn) wall / door / window / column — click a value to
  * type a new one, or keep it as a permanent dimension.
  */
-export default function AnnotationOverlay({ scale }: Props) {
+export default function AnnotationOverlay({ scale, editNote, onNoteEdited }: Props) {
   const { t } = useTranslation();
   const state = useCoreEditorState();
   const dispatch = useEditorDispatch();
@@ -187,6 +191,10 @@ export default function AnnotationOverlay({ scale }: Props) {
       onLabel={dim.apply || dim.row ? rect => setEditing({ dim, rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height } }) : undefined} />,
   ));
 
+  /** Height of a note's text on screen. */
+  const noteSize = (attrs: Record<string, string>) => textNoteSize(attrs) / px;
+  const note = editNote ? elements?.get(editNote.id) : undefined;
+
   const pending = state.activeTool === 'draw_text' ? annotationToolState.pendingText : null;
 
   return (
@@ -204,28 +212,41 @@ export default function AnnotationOverlay({ scale }: Props) {
         />,
         document.body,
       )}
-      {pending && createPortal(
+      {pending && (
         <TextNoteInput
           key={`${pending.client.x},${pending.client.y}`}
           at={pending.client}
-          placeholder={t('annot.textPlaceholder')}
+          size={noteSize({ paper_size: state.drawingAttrs.paper_size ?? '' })}
           onDone={text => {
             annotationToolState.pendingText = null;
             dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: pending.point } });
-            if (!text.trim() || !elements) return;
-            const id = generateId('text_note', takenIds(state));
+            if (!text?.trim() || !elements) return;
             const element: CanonicalElement = {
-              geometry: 'point', id, tableName: 'text_note', discipline: ANNOTATION_DISCIPLINE,
+              geometry: 'point', id: generateId('text_note', takenIds(state)), tableName: 'text_note', discipline: ANNOTATION_DISCIPLINE,
               position: pending.point, width: 0.3 * metre(), height: 0.3 * metre(),
               attrs: {
                 x: fmtCoord(pending.point.x), y: fmtCoord(pending.point.y),
-                text: text.replace(/\n/g, '\\n'), size: state.drawingAttrs.size || fmtCoord(0.25 * metre()), rotation: '0',
+                text: typedToNote(text), paper_size: state.drawingAttrs.paper_size || String(TEXT_NOTE_PAPER_SIZE), rotation: '0',
               },
             };
             dispatch({ type: 'CREATE_ELEMENT', element });
           }}
-        />,
-        document.body,
+        />
+      )}
+      {note?.geometry === 'point' && editNote && (
+        <TextNoteInput
+          key={note.id}
+          at={editNote.at}
+          initial={noteToTyped(note.attrs.text)}
+          size={noteSize(note.attrs)}
+          onDone={text => {
+            onNoteEdited();
+            const next = text === null ? note.attrs.text : typedToNote(text);
+            if (next === note.attrs.text) return;
+            // Emptied, it is gone, as a new one would never have come
+            dispatch(next ? { type: 'UPDATE_ATTRS', id: note.id, attrs: { text: next } } : { type: 'DELETE_ELEMENTS', ids: [note.id] });
+          }}
+        />
       )}
     </>
   );
@@ -320,38 +341,5 @@ function TempDimEditor({ dim, rect, onApply, onPin, onClose, pinLabel }: {
         </button>
       )}
     </div>
-  );
-}
-
-function TextNoteInput({ at, placeholder, onDone }: { at: { x: number; y: number }; placeholder: string; onDone: (text: string) => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  const done = useRef(false);
-  // Opened on pointerdown: the click's own mousedown would steal focus, so focus after it
-  useEffect(() => {
-    const id = setTimeout(() => ref.current?.focus(), 30);
-    return () => clearTimeout(id);
-  }, []);
-  const finish = (text: string) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(text);
-  };
-  return (
-    <input
-      ref={ref}
-      data-testid="text-note-input"
-      className="fixed z-[60] h-7 w-56 -translate-x-1/2 -translate-y-1/2 rounded-md border border-[var(--color-accent)] bg-background px-2 text-[12px] shadow-lg outline-none"
-      // Kept on screen (a phone is not much wider than the box)
-      style={{ left: Math.max(120, Math.min(at.x, window.innerWidth - 120)), top: at.y }}
-      placeholder={placeholder}
-      onPointerDown={e => e.stopPropagation()}
-      onKeyDown={e => {
-        e.stopPropagation();
-        if (e.key === 'Enter') finish((e.target as HTMLInputElement).value);
-        if (e.key === 'Escape') finish('');
-      }}
-      // Clicking away keeps typed text; an empty box stays open until Esc (a finger has no Esc: it closes)
-      onBlur={e => { if (e.target.value.trim() || isTouchInput()) finish(e.target.value); }}
-    />
   );
 }

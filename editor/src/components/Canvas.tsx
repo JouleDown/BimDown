@@ -132,6 +132,9 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   // ────── LOCAL SNAP STATE ──────
   const [activeSnap, setActiveSnap] = useState<SnapResult | null>(null);
 
+  // ────── NOTE BEING EDITED ──────
+  const [editNote, setEditNote] = useState<{ id: string; at: Pt } | null>(null);
+
   // ────── CONTEXT MENU STATE ──────
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; targetId: string | null } | null>(null);
 
@@ -543,6 +546,14 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       onDoubleClick={(e) => {
         if (state.readonly) return;
         const elementId = pickAt(e);
+        const el = elementId ? state.document?.elements.get(toElementId(elementId)) : undefined;
+        if (activeTool === 'select' && el?.tableName === 'text_note' && el.geometry === 'point') {
+          const m = svgRef.current?.getScreenCTM();
+          if (m) setEditNote({ id: el.id, at: { x: m.a * el.position.x + m.e, y: -m.d * el.position.y + m.f } });
+          return;
+        }
+        // One dimension out of its chain
+        if (activeTool === 'select' && elementId && el?.tableName === 'dimension') { globalDispatch({ type: 'SELECT', ids: [elementId], exact: true }); return; }
         if (elementId && selectedIds.has(elementId)) {
           globalDispatch({ type: 'SET_EDIT_MODE', active: !state.editMode });
         }
@@ -599,7 +610,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
         <PortDragOverlay scale={scale} />
 
-        <AnnotationOverlay scale={scale} />
+        <AnnotationOverlay scale={scale} editNote={editNote} onNoteEdited={() => setEditNote(null)} />
 
         {state.drawingState && (
           <DrawingOverlay drawingState={state.drawingState} activeTool={activeTool} scale={scale} drawingAttrs={state.drawingAttrs} tableName={state.drawingTarget?.tableName ?? null} elements={state.document?.elements ?? null} projectUnit={getProjectUnits(state)}
