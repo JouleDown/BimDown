@@ -15,7 +15,7 @@ import { arcLength } from '../geometry/arc.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
 import { isVerticalSpanTable, lineWidthAttrForTable, pointSizeAttrsForTable } from '../model/tableRegistry.ts';
 import { collectMepBranch, isMepLineTable } from '../model/mepTopology.ts';
-import { followDevice } from '../mep/followDevice.ts';
+import { followDevices } from '../mep/followDevice.ts';
 import { bondEndpoints } from '../model/bondEndpoints.ts';
 import { externalNodeRefs } from '../mep/externalRefs.ts';
 import { parsePortRef } from '../utils/portRef.ts';
@@ -1045,21 +1045,20 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
           taken: () => takenIds({ ...state, document: { levelId: state.document!.levelId, elements: next } }),
           fixed: (id: string) => movedSet.has(id) || met.has(id) || isPinned(next.get(id)),
         };
+        const onDevice: { id: string; end: 'start' | 'end' }[] = [];
         for (const el of state.document.elements.values()) {
           if (!isMepLineTable(el.tableName) || movedSet.has(el.id)) continue;
           const from = movedHost(el.attrs.from), to = movedHost(el.attrs.to);
           if (!from && !to) continue;
-          // (as another run of the device may have left it)
-          const ln = (next.get(el.id) ?? el) as LineElement;
+          const ln = el as LineElement;
           if (ln.geometry !== 'line' && (ln as CanonicalElement).geometry !== 'spatial_line') continue;
-          const on = from ?? to;
-          const d = { x: dx, y: dy };
-          const patch = (from && to) || on === 'mep_node'
-            ? new Map([[el.id, { ...ln, ...(from ? { start: { x: ln.start.x + dx, y: ln.start.y + dy } } : {}), ...(to ? { end: { x: ln.end.x + dx, y: ln.end.y + dy } } : {}) } as CanonicalElement]])
-            : followDevice(next, ln, from ? 'start' : 'end', d, follow);
-          for (const [id, moved] of patch) { next.set(id, moved); partialMoved.add(id); }
           changed = true;
+          if ((from && to) || (from ?? to) === 'mep_node') {
+            next.set(el.id, { ...ln, ...(from ? { start: { x: ln.start.x + dx, y: ln.start.y + dy } } : {}), ...(to ? { end: { x: ln.end.x + dx, y: ln.end.y + dy } } : {}) } as CanonicalElement);
+            partialMoved.add(el.id);
+          } else onDevice.push({ id: el.id, end: from ? 'start' : 'end' });
         }
+        if (onDevice.length > 0) for (const id of followDevices(next, onDevice, { x: dx, y: dy }, follow)) partialMoved.add(id);
       }
       // Wall joins: corner and tee neighbours stay attached to moved walls.
       // Drag previews must pass the joins snapshotted at drag start.

@@ -140,4 +140,38 @@ describe('runs of a moved device', () => {
     expect(ducts(h.state)).toHaveLength(n);
     expect(broken(h.state)).toEqual(before);
   });
+
+  it('two devices on one main go along together, up as well as down', () => {
+    for (const dy of [2.5, -2.5]) {
+      h = createHarness();
+      h.pick('duct', { ...SIZE, start_z: '2.95' });
+      h.click(0, 12); h.click(0, -4); h.done();
+      h.pick('equipment', { [STARTER_KEY_ATTR]: 'fcu_chw_2pipe' });
+      h.click(5, 3); h.click(5, 5); h.done();
+      for (const y of [3, 5]) { h.pick('duct', { ...SIZE, start_z: '2.95' }); h.click(4.5, y); h.click(0, y); h.done(); }
+      const n = ducts(h.state).length;
+      h.dispatch({ type: 'MOVE_ELEMENTS', ids: els(h.state, 'equipment').map(e => e.id), dx: 0, dy });
+      expect(ducts(h.state)).toHaveLength(n);
+      expect(ducts(h.state).every(square)).toBe(true);
+    }
+  });
+
+  it('a tag on a piece of a jog keeps that piece', () => {
+    const fcu = between();
+    move(h, fcu.id, 0, 2);
+    const mid = middle().find(d => Math.abs(d.start.x - d.end.x) < 1e-6)!;
+    const tag = { id: 'tg-1', tableName: 'tag', discipline: 'reference', geometry: 'point', position: { x: 0, y: 0 }, width: 0, height: 0, attrs: { id: 'tg-1', host_id: mid.id } };
+    h.dispatch({ type: 'CREATE_ELEMENT', element: tag as never });
+    move(h, fcu.id, 0, -2);
+    expect(ducts(h.state).some(d => d.id === mid.id)).toBe(true);
+    expect(broken(h.state)).toEqual([]);
+  });
+
+  it('its port right on the run beyond its bend: a short stub stays, nothing lies on top of another', () => {
+    const fcu = branch(), n = ducts(h.state).length, before = broken(h.state);
+    move(h, fcu.id, -3.5, 2);
+    expect(ducts(h.state)).toHaveLength(n);
+    expect(ducts(h.state).every(square)).toBe(true);
+    expect(broken(h.state)).toEqual(before);
+  });
 });
