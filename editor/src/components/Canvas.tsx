@@ -134,7 +134,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     subscribeTransform,
   } = useCanvasTransform({
     svgRef, containerRef, viewBox, currentLevel: state.currentLevel,
-    contentBounds, getUnderlayBounds, userEdited: state.lastMutation !== null,
+    contentBounds, getUnderlayBounds, userEdited: state.lastMutation !== null, projectEdited: state.history.undoStack.length + state.history.redoStack.length > 0,
     memory: viewMemory, project: state.modelName,
   });
   const upm = unitsPerMetreOf(getProjectUnits(state));
