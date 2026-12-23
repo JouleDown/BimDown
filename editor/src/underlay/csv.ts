@@ -1,5 +1,6 @@
 import { parseCsv } from '../utils/loader.ts';
 import type { Underlay } from './types.ts';
+import { freeId, windowSuffix } from '../model/freeId.ts';
 
 const HEADER = ['id', 'name', 'level_id', 'file', 'page', 'x', 'y', 'rotation', 'scale', 'opacity', 'visible', 'locked', 'hidden_layers'];
 
@@ -51,21 +52,19 @@ export function serializeUnderlayCsv(underlays: readonly Underlay[]): string {
 
 /** Next free `ul-N` id. */
 export function nextUnderlayId(underlays: readonly Underlay[]): string {
-  const used = new Set(underlays.map(u => u.id));
-  let n = 1;
-  while (used.has(`ul-${n}`)) n++;
-  return `ul-${n}`;
+  return freeId('ul', new Set(underlays.map(u => u.id)));
 }
 
 /** A file name safe for `underlays/` that doesn't clash with existing ones. */
 export function underlayFileName(original: string, taken: ReadonlySet<string>): string {
   const dot = original.lastIndexOf('.');
   const ext = dot === -1 ? '' : original.slice(dot).toLowerCase();
-  const stem = (dot === -1 ? original : original.slice(0, dot))
+  const mark = windowSuffix() && `-${windowSuffix()}`; // (another window may be adding a file of this name)
+  const stem = `${(dot === -1 ? original : original.slice(0, dot))
     .normalize('NFKC')
     .replace(/[^\p{L}\p{N}_-]+/gu, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 60) || 'underlay';
+    .slice(0, 60) || 'underlay'}${mark}`;
   let name = `${stem}${ext}`;
   for (let n = 2; taken.has(`underlays/${name}`); n++) name = `${stem}-${n}${ext}`;
   return `underlays/${name}`;

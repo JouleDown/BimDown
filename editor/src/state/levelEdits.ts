@@ -76,7 +76,9 @@ function levelIdsEver({ project, history }: Pick<EditorState, 'project' | 'histo
 export function freeLevelId(state: Pick<EditorState, 'project' | 'history'>): { id: string; n: number } {
   const now = new Set((state.project?.levels ?? []).map(l => l.id)), had = levelIdsEver(state);
   let n = 1;
-  while (now.has(`lv-${n}`) || now.has(`lv-${n}a`)) n++;
+  // (`lv-3k4`: model/freeId.ts)
+  const taken = new Set([...now].map(id => /^lv-(\d+)/.exec(id)?.[1]));
+  while (taken.has(String(n))) n++;
   return { id: freeId('lv', had), n };
 }
 
