@@ -4,8 +4,8 @@ import type { TypeCatalog } from './types/catalog.ts';
 import type { Underlay } from '../underlay/types.ts';
 import { rebaseStep } from './rebase.ts';
 
-/** One underlay before and after a scale / move / rotate / delete (null = deleted); `also`: pages of the same PDF that went with it. */
-export interface UnderlayEdit { before: Underlay | null; after: Underlay | null; also?: { before: Underlay; after: Underlay }[] }
+/** One underlay before and after a scale / move / rotate / delete (null = deleted); `also`: pages of the same PDF that came, went or changed with it. */
+export interface UnderlayEdit { before: Underlay | null; after: Underlay | null; also?: { before: Underlay | null; after: Underlay | null }[] }
 
 /** Project level list around a level add / remove / rename, plus the
  *  affected level's content when it is added or removed. */

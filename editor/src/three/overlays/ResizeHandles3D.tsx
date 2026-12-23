@@ -64,7 +64,6 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
   const state = useEditorState();
   const stateRef = useRef(state);
   stateRef.current = state;
-  const beforeRef = useRef<CanonicalElement | null>(null);
   /** Joined walls / hosted doors the drag cascades to (see geometry/wallJoins.ts). */
   const cascadeRef = useRef<{ joins: WallJoin[]; before: Map<string, CanonicalElement> }>({ joins: [], before: new Map() });
   const { gl, camera, raycaster } = useThree();
@@ -102,48 +101,46 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
     return hit.y;
   }, [gl, camera, raycaster]);
 
-  const handleDrag = useCallback((
-    onMove: (x: number, y: number) => void,
-  ) => {
-    return (e: React.PointerEvent) => {
-      e.stopPropagation();
-      const canvas = gl.domElement;
-      canvas.setPointerCapture(e.pointerId);
-      resizeDraggingRef.current = true;
-      if (controlsRef.current) controlsRef.current.enabled = false;
+  /** A drag from press to release; Esc or an undo on the way takes it back. */
+  const startDrag = useCallback((e: React.PointerEvent, moveHandler: (me: PointerEvent) => void) => {
+    e.stopPropagation();
+    const canvas = gl.domElement;
+    canvas.setPointerCapture(e.pointerId);
+    resizeDraggingRef.current = true;
+    if (controlsRef.current) controlsRef.current.enabled = false;
+    const live = stateRef.current.document?.elements;
+    cascadeRef.current = live ? snapshotReshape(live, element.id) : { joins: [], before: new Map() };
 
-      beforeRef.current = stateRef.current.document?.elements.get(element.id) ?? null;
-      const live = stateRef.current.document?.elements;
-      cascadeRef.current = live ? snapshotReshape(live, element.id) : { joins: [], before: new Map() };
-
-      const moveHandler = (me: PointerEvent) => {
-        const pt = snapModelPoint(me.clientX, me.clientY);
-        if (pt) onMove(pt.x, pt.y);
-      };
-
-      const upHandler = () => {
-        canvas.removeEventListener('pointermove', moveHandler);
-        canvas.removeEventListener('pointerup', upHandler);
-        canvas.releasePointerCapture(e.pointerId);
-        resizeDraggingRef.current = false;
-        if (controlsRef.current) controlsRef.current.enabled = true;
-        if (beforeRef.current) {
-          const liveNow = stateRef.current.document?.elements;
-          const before = new Map<string, CanonicalElement | null>([[element.id, beforeRef.current]]);
-          const after = new Map<string, CanonicalElement | null>([[element.id, liveNow?.get(element.id) ?? null]]);
-          for (const [id, el] of cascadeRef.current.before) {
-            before.set(id, el);
-            after.set(id, liveNow?.get(id) ?? null);
-          }
-          dispatch({ type: 'COMMIT_PREVIEW', description: 'Resize element', before, after });
-        }
-        beforeRef.current = null;
-      };
-
-      canvas.addEventListener('pointermove', moveHandler);
-      canvas.addEventListener('pointerup', upHandler);
+    const stop = () => {
+      canvas.removeEventListener('pointermove', moveHandler);
+      window.removeEventListener('keydown', onKey, true);
     };
-  }, [gl, snapModelPoint, element.id, dispatch]);
+    const onKey = (ke: KeyboardEvent) => {
+      if (ke.key !== 'Escape' && !((ke.ctrlKey || ke.metaKey) && ke.key.toLowerCase() === 'z')) return;
+      ke.preventDefault();
+      ke.stopPropagation();
+      stop();
+      dispatch({ type: 'CANCEL_PREVIEW' });
+    };
+    // (the view stays still until the button is up, also after Esc)
+    const upHandler = () => {
+      stop();
+      canvas.removeEventListener('pointerup', upHandler);
+      canvas.releasePointerCapture(e.pointerId);
+      resizeDraggingRef.current = false;
+      if (controlsRef.current) controlsRef.current.enabled = true;
+      dispatch({ type: 'COMMIT_PREVIEW', description: 'Resize element' });
+    };
+
+    canvas.addEventListener('pointermove', moveHandler);
+    canvas.addEventListener('pointerup', upHandler);
+    window.addEventListener('keydown', onKey, true);
+  }, [gl, element.id, dispatch, resizeDraggingRef, controlsRef]);
+
+  const handleDrag = useCallback((onMove: (x: number, y: number) => void) => (e: React.PointerEvent) => startDrag(e, me => {
+    const pt = snapModelPoint(me.clientX, me.clientY);
+    if (pt) onMove(pt.x, pt.y);
+  }), [startDrag, snapModelPoint]);
 
   /** Drag handler for an MEP / spatial-line endpoint with two modes:
    *   - default:   move in the horizontal plane (change x/y)
@@ -151,15 +148,6 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
    *  Read live from `me.shiftKey` each move so the user can toggle mid-drag. */
   const handleEndpointDrag = useCallback((side: 'start' | 'end', elev: number) => {
     return (e: React.PointerEvent) => {
-      e.stopPropagation();
-      const canvas = gl.domElement;
-      canvas.setPointerCapture(e.pointerId);
-      resizeDraggingRef.current = true;
-      if (controlsRef.current) controlsRef.current.enabled = false;
-      beforeRef.current = stateRef.current.document?.elements.get(element.id) ?? null;
-      const live = stateRef.current.document?.elements;
-      cascadeRef.current = live ? snapshotReshape(live, element.id) : { joins: [], before: new Map() };
-
       const moveHandler = (me: PointerEvent) => {
         const cur = stateRef.current.document?.elements.get(element.id);
         if (!cur || (cur.geometry !== 'line' && cur.geometry !== 'spatial_line')) return;
@@ -189,29 +177,9 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
         }
       };
 
-      const upHandler = () => {
-        canvas.removeEventListener('pointermove', moveHandler);
-        canvas.removeEventListener('pointerup', upHandler);
-        canvas.releasePointerCapture(e.pointerId);
-        resizeDraggingRef.current = false;
-        if (controlsRef.current) controlsRef.current.enabled = true;
-        if (beforeRef.current) {
-          const liveNow = stateRef.current.document?.elements;
-          const before = new Map<string, CanonicalElement | null>([[element.id, beforeRef.current]]);
-          const after = new Map<string, CanonicalElement | null>([[element.id, liveNow?.get(element.id) ?? null]]);
-          for (const [id, el] of cascadeRef.current.before) {
-            before.set(id, el);
-            after.set(id, liveNow?.get(id) ?? null);
-          }
-          dispatch({ type: 'COMMIT_PREVIEW', description: 'Resize element', before, after });
-        }
-        beforeRef.current = null;
-      };
-
-      canvas.addEventListener('pointermove', moveHandler);
-      canvas.addEventListener('pointerup', upHandler);
+      startDrag(e, moveHandler);
     };
-  }, [gl, snapModelPoint, verticalDragWorldY, element.id, dispatch, resizeDraggingRef, controlsRef]);
+  }, [startDrag, snapModelPoint, verticalDragWorldY, element.id, dispatch]);
 
   if (element.geometry === 'line' || element.geometry === 'spatial_line') {
     const lineEl = element as LineElement | SpatialLineElement;

@@ -56,6 +56,20 @@ export const SPATIAL_Z_TABLES = new Set([
   'equipment', 'terminal', 'mep_node',
 ]);
 
+/**
+ * For a new level: the lowest number no level has, and an id that no deleted
+ * level had either. Undo would bring that one back under the same id, and its
+ * files into the new level's folder.
+ */
+export function freeLevelId({ project, history }: Pick<EditorState, 'project' | 'history'>): { id: string; n: number } {
+  const levels = project?.levels ?? [];
+  const now = new Set(levels.map(l => l.id));
+  const steps = [...history.undoStack, ...history.redoStack];
+  const had = new Set([...now, ...steps.flatMap(c => [...(c.level?.before.levels ?? []), ...(c.level?.after.levels ?? []), ...(c.multi?.levels?.before ?? []), ...(c.multi?.levels?.after ?? [])].map(l => l.id))]);
+  const free = (used: ReadonlySet<string>) => { let n = 1; while (used.has(`lv-${n}`)) n++; return n; };
+  return { id: `lv-${free(had)}`, n: free(now) };
+}
+
 /** Elements of a level (the open level from the live document; grids excluded). */
 export function levelElements(state: EditorState, levelId: string): Map<string, CanonicalElement> {
   const doc = state.document;

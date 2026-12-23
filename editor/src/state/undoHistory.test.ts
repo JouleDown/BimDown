@@ -3,7 +3,7 @@
  * One undo history for the whole project: steps on every level, sheets,
  * sections, systems, types and levels, taken back and done again in order.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fc } from '../test/memoryDataSource.ts';
 import { modelOf, modelOnDisk, ProjectShell } from '../test/projectShell.ts';
 import type { LineElement } from '../model/elements.ts';
@@ -12,9 +12,19 @@ import { rootReducer } from './EditorContext.tsx';
 import type { EditorAction, EditorState } from './editorTypes.ts';
 import { loadGrids, loadLayer, loadProject } from '../utils/loader.ts';
 import { takenIds } from '../model/takenIds.ts';
+import { parseUnderlayCsv } from '../underlay/csv.ts';
+import type { Underlay } from '../underlay/types.ts';
 import { resolveHostedGeometry } from '../geometry/hosted.ts';
 import { levelElements } from './levelEdits.ts';
 import { stepNotice } from './stepNotice.ts';
+
+vi.mock('../underlay/pdf.ts', () => {
+  const sheet = { width: 1190.55, height: 841.89 };
+  return {
+    readPdfPages: async () => [1, 2, 3].map(page => ({ page, ...sheet, ratio: null })),
+    renderPdfPage: async (_: ArrayBuffer, page: number) => ({ url: `page-${page}`, ...sheet, pageCount: 3 }),
+  };
+});
 
 const feature = (id: string, type: string, coordinates: unknown) => ({ type: 'Feature', properties: { id }, geometry: { type, coordinates } });
 const files = (): Record<string, string> => ({
@@ -34,6 +44,33 @@ const files = (): Record<string, string> => ({
     [`${lv}/beam.geojson`, fc([feature('bm-1', 'LineString', [[30, 0, 3], [36, 0, 3]])])],
   ])),
 });
+
+/** Underlays as they are, and as their file reads. */
+const underlaysOf = (rows: readonly Underlay[]) => Object.fromEntries([...rows].sort((a, b) => (a.id < b.id ? -1 : 1)).map(u => [u.id, u]));
+const DXF = ['0', 'SECTION', '2', 'ENTITIES', '0', 'LINE', '8', '0', '10', '0', '20', '0', '11', '10', '21', '5', '0', 'ENDSEC', '0', 'EOF'].join('\n');
+const everything = (p: ProjectShell) => ({ ...modelOf(p.state), underlays: underlaysOf(p.underlays.getSnapshot().underlays) });
+/** Something done to the underlays of the open level. */
+function underlayEdit(p: ProjectShell, r: Rnd): (() => unknown) | null {
+  const store = p.underlays, u = r.pick(store.getSnapshot().underlays.filter(x => x.levelId === p.state.currentLevel));
+  // (a PDF puts some of its three pages on some levels, the same page on two at times)
+  const choice = () => ({ ratio: 100, pages: Array.from({ length: r.int(3) + 1 }, () => ({ page: r.int(3) + 1, levelId: r.pick(p.state.project!.levels)!.id })) });
+  const answered = async (asking: Promise<unknown>, pages: ReturnType<typeof choice>) => {
+    while (!store.getSnapshot().pdf) await new Promise(done => setTimeout(done));
+    store.choosePdf(pages);
+    await asking;
+  };
+  if (!u || r.int(3) === 0) {
+    const pages = r.int(2) === 0 ? choice() : null;
+    return () => (pages ? answered(store.importFile(new File(['%PDF'], 'set.pdf')), pages) : store.importFile(new File([DXF], 'plan.dxf')));
+  }
+  if (u.file.endsWith('.pdf') && r.int(3) === 0) { const pages = choice(); return () => answered(store.addPages(u.id), pages); }
+  switch (r.int(4)) {
+    case 0: return () => store.remove(u.id);
+    case 1: return () => store.change(u.id, { visible: !u.visible });
+    case 2: return () => store.change(u.id, { opacity: (r.int(18) + 1) / 20 });
+    default: return u.locked ? () => store.change(u.id, { locked: false }) : () => { store.startMode('move', u.id); store.click({ x: 0, y: 0 }); store.click({ x: r.int(5) + 1, y: 2 }); };
+  }
+}
 
 const wall = (s: EditorState, x: number): LineElement => ({
   id: generateId('wall', takenIds(s, s.document!.levelId)), tableName: 'wall', discipline: 'architecture', geometry: 'line',
@@ -238,7 +275,9 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
 
 /** The project as it reads from the files that were written. */
 async function onDisk(p: ProjectShell): Promise<unknown> {
-  return modelOnDisk(p.ds.files);
+  const rows = parseUnderlayCsv(p.ds.files['global/underlay.csv'] ?? null);
+  for (const u of rows) expect(Object.keys(p.ds.files)).toContain(u.file);
+  return { ...await modelOnDisk(p.ds.files), underlays: underlaysOf(rows) };
 }
 
 /** Two models alike, up to the millimetre files keep. */
@@ -268,7 +307,7 @@ describe('random edits, level switches, undo and redo', () => {
   it.each(Array.from({ length: RUNS }, (_, i) => i + 1))('run %i matches the model after every step', { timeout: 60_000 }, async seed => {
     const r = random(seed);
     const p = await ProjectShell.open(files());
-    const models = [modelOf(p.state)];
+    const models: unknown[] = [everything(p)];
     let at = 0;
     const log: string[] = [];
     for (let n = 1; n <= 70; n++) {
@@ -287,23 +326,24 @@ describe('random edits, level switches, undo and redo', () => {
       }
       else if (what < 5) { log.push('redo'); await go(REDO); if (at < models.length - 1) at++; }
       else {
-        const action = randomEdit(p.state, r, n);
-        if (!action) continue;
+        const underlay = r.int(8) === 0 ? underlayEdit(p, r) : null;
+        const action = underlay ? null : randomEdit(p.state, r, n);
+        if (!action && !underlay) continue;
         const { undoStack } = p.state.history;
-        await go(action);
-        log.push(JSON.stringify(action, (k, v) => (k === 'types' ? '…' : v)).slice(0, 200));
+        if (underlay) await p.underlay(underlay); else await go(action!);
+        log.push(underlay ? `underlay ${underlay}` : JSON.stringify(action, (k, v) => (k === 'types' ? '…' : v)).slice(0, 200));
         if (p.state.history.undoStack === undoStack) continue; // nothing to change
         models.length = ++at;
-        models.push(modelOf(p.state));
+        models.push(everything(p));
         if (p.state.history.undoStack.length < undoStack.length + 1) { models.splice(at - 1, 1); at--; } // typed on
       }
-      expectSame(modelOf(p.state), models[at], log.slice(-12).join('\n'));
+      expectSame(everything(p), models[at], log.slice(-12).join('\n'));
       expect(sharedIds(p.state), log.slice(-12).join('\n')).toEqual([]);
       expect(p.state.history.undoStack.length, log.slice(-12).join('\n')).toBe(at);
       if (wait) expectSame(await onDisk(p), models[at], `on disk after\n${log.slice(-12).join('\n')}`);
     }
-    while (at > 0) expectSame(modelOf(await p.dispatch(UNDO)), models[--at], `undo to ${at}: ${p.state.historyStep?.cmd.description} ${Object.keys(p.state.historyStep!.cmd)}`);
-    while (at < models.length - 1) expectSame(modelOf(await p.dispatch(REDO)), models[++at], `redo to ${at}`);
+    while (at > 0) expectSame((await p.dispatch(UNDO), everything(p)), models[--at], `undo to ${at}: ${p.state.historyStep?.cmd.description} ${Object.keys(p.state.historyStep!.cmd)}`);
+    while (at < models.length - 1) expectSame((await p.dispatch(REDO), everything(p)), models[++at], `redo to ${at}`);
     expectSame(await onDisk(p), models[at], 'on disk at the end');
   });
 });
@@ -345,6 +385,8 @@ describe('random edits with changes from outside between them', () => {
       else if (what < 5) await p.dispatch(REDO);
       else if (what < 7) await outside(p, r, theirs);
       else {
+        const underlay = r.int(8) === 0 ? underlayEdit(p, r) : null;
+        if (underlay) { await p.underlay(underlay); continue; }
         const action = randomEdit(p.state, r, n);
         // (their walls are not the user's to edit here, nor are whole levels)
         if (!action || /LEVEL/.test(action.type) || JSON.stringify(action).match(/"(lv-\d+:)?w-9\d"/)) continue;
@@ -361,7 +403,8 @@ describe('random edits with changes from outside between them', () => {
     }
     expect(left).toEqual(theirs);
     expectSame(end, start);
+    expect(p.underlays.getSnapshot().underlays).toEqual([]);
     while (p.state.history.redoStack.length > 0) await p.dispatch(REDO);
-    expectSame(await onDisk(p), modelOf(p.state), 'on disk');
+    expectSame(await onDisk(p), everything(p), 'on disk');
   });
 });

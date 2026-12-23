@@ -55,12 +55,27 @@ export async function persistDocument(
       saves.push(write(geomPath, geomContent));
     }
 
+    if (tableName === 'space') saves.push(dropOutlines(`${levelId}/space.geojson`, new Set(groupElements.map(e => e.id)), ds));
+
     const csvPath = `${levelId}/${tableName}.csv`;
     const csvContent = serializeToCsv(groupElements, tableName, types);
     saves.push(write(csvPath, csvContent));
   }
 
   await Promise.all(saves);
+}
+
+/** Room outlines are written by `bimdown build`, not here: those of deleted rooms go with their rows. */
+function dropOutlines(path: string, rooms: ReadonlySet<string>, ds: DataSource): Promise<void> {
+  return saveQueue(ds).run(async () => {
+    const text = await ds.fetchText(path);
+    let fc: { features?: { properties?: { id?: string } }[] };
+    try { fc = JSON.parse(text ?? '{}'); } catch { return; }
+    const left = fc.features?.filter(f => rooms.has(f.properties?.id ?? ''));
+    if (!left || left.length === fc.features!.length) return;
+    if (left.length === 0 && ds.deleteFile) await ds.deleteFile(path);
+    else await ds.saveFile(path, JSON.stringify({ ...fc, features: left }));
+  });
 }
 
 /**

@@ -55,7 +55,7 @@ import {
 import { insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
 import { metre } from '../annotation/geometry.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
-import { isPinned, lockedOf } from '../model/pins.ts';
+import { comesOff, heldBy, isPinned, lockedOf } from '../model/pins.ts';
 
 export { settledDocument };
 
@@ -303,6 +303,15 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   return next.projectSelection && next.selectedIds !== state.selectedIds ? { ...next, projectSelection: undefined } : next;
 }
 
+/** Alike but for the noise of adding up small moves. */
+function sameElement(a: CanonicalElement | null, b: CanonicalElement | null): boolean {
+  const round = (_: string, v: unknown) => {
+    const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    return typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 1e6) / 1e6 + 0 : v;
+  };
+  return a === b || (!!a && !!b && JSON.stringify(a, round) === JSON.stringify(b, round));
+}
+
 /** The step an edit just pushed keeps the level it was made on. */
 function onLevel(prev: EditorState, next: EditorState, action: EditorAction): EditorState {
   if (next.history === prev.history) return next;
@@ -506,7 +515,7 @@ function editLevels(state: EditorState, action: IdsAction, others: ReadonlyMap<s
   const plain: EditorState = { ...state, projectSelection: undefined, history: emptyHistory, refusal: undefined };
   const patches: LevelPatches = new Map();
   const toGlobal: CanonicalElement[] = [];
-  let project = state.project!, description: string = action.type, locked = 0;
+  let project = state.project!, description: string = action.type, locked = 0, refusal: EditorState['refusal'];
   const selected = new Set<string>();
   // (ids for global/ look at every level: the open one as it is now)
   if (doc && 'attrs' in action && 'top_level_id' in action.attrs) project = { ...project, floors: new Map(project.floors).set(doc.levelId, currentFloor(state, doc.levelId)!) };
@@ -521,6 +530,7 @@ function editLevels(state: EditorState, action: IdsAction, others: ReadonlyMap<s
     if (cmd) description = cmd.description;
     if (cmd?.toGlobal) toGlobal.push(...cmd.toGlobal);
     if (out.refusal?.key === 'notice.lockedKept') locked += Number(out.refusal.values?.count);
+    else if (out.refusal) refusal = out.refusal;
     if (out.project) project = { ...project, globalLayers: out.project.globalLayers, types: out.project.types };
     for (const id of out.selectedIds) selected.add(id);
     if (cmd?.multi) for (const [lv, p] of cmd.multi.floors) patches.set(lv, new Map([...(patches.get(lv) ?? []), ...p.after]));
@@ -535,7 +545,7 @@ function editLevels(state: EditorState, action: IdsAction, others: ReadonlyMap<s
   }
   next = { ...next, projectSelection: undefined, ...(action.type === 'DELETE_ELEMENTS' || action.type === 'DUPLICATE_ELEMENTS' ? { selectedIds: selected, editMode: false } : {}) };
   next = onLevel(state, next, action);
-  return locked > 0 ? refuse(next, 'notice.lockedKept', { count: locked }) : next;
+  return locked > 0 ? refuse(next, 'notice.lockedKept', { count: locked }) : refusal ? refuse(next, refusal.key, refusal.values) : next;
 }
 
 /** Actions that work out which layers show: what the user switched off stays off. */
@@ -1030,8 +1040,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       }
       // Wall joins: corner and tee neighbours stay attached to moved walls.
       // Drag previews must pass the joins snapshotted at drag start.
-      const moveJoins = (preview ? action.wallJoins ?? [] : action.wallJoins ?? findWallJoins(state.document.elements, movedSet))
-        .filter(j => j.kind === 'abut' || !isPinned(state.document!.elements.get(j.otherId)));
+      const moveJoins = preview ? action.wallJoins ?? [] : action.wallJoins ?? findWallJoins(state.document.elements, movedSet);
+      const holder = heldBy(state.document.elements, movedSet, moveJoins);
+      if (holder) return refuse(state, 'notice.heldByPinned', { wall: holder.attrs.number || holder.id });
       for (const id of applyMoveJoins(state.document.elements, next, movedSet, moveJoins, dx, dy)) {
         if (!movedSet.has(id)) partialMoved.add(id);
         changed = true;
@@ -1503,8 +1514,11 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         rehostChildren(next, el as LineElement, resized as LineElement, action.hostedBefore);
       }
       // Wall joins: corner neighbours follow a dragged end, tees stay on the body.
+      const joins = action.preview ? action.wallJoins ?? [] : action.wallJoins ?? findWallJoins(state.document.elements, [rawId]);
+      const holder = comesOff(state.document.elements, resized, joins);
+      if (holder) return refuse(state, 'notice.heldByPinned', { wall: holder.attrs.number || holder.id });
       const joinTouched = applyReshapeJoins(
-        state.document.elements, next, el, action.preview ? action.wallJoins ?? [] : action.wallJoins, action.hostedBefore,
+        state.document.elements, next, el, joins.filter(j => !isPinned(next.get(j.otherId))), action.hostedBefore,
       );
 
       // Topology cascade (reverse of MOVE_ELEMENTS' host case):
@@ -1598,6 +1612,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
 
     case 'COMMIT_PREVIEW': {
       if (!state.document) return state;
+      // Back where it began, but for the noise of adding up small moves
+      if (state.preview && [...state.preview].every(([id, el]) => sameElement(el, state.document!.elements.get(id) ?? null))) return coreReducer(state, { type: 'CANCEL_PREVIEW' });
       // Endpoint bonding: when the preview that's being committed includes
       // MEP curves, run a bonding pass against the LIVE document state
       // (which already reflects the preview's mutations) so coincident
@@ -1653,7 +1669,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const history = merged ? { ...state.history, undoStack: state.history.undoStack.slice(0, -1) } : state.history;
       const underlay = merged ? {
         ...edit, before: merged.before,
-        also: edit.also?.map(a => ({ ...a, before: merged.also?.find(m => m.after.id === a.after.id)?.before ?? a.before })),
+        also: edit.also?.map(a => ({ ...a, before: merged.also?.find(m => m.after?.id === a.after?.id)?.before ?? a.before })),
       } : edit;
       return { ...state, history: pushCommand(history, { ...createCommand('Edit underlay', new Map(), new Map()), underlay, mergeKey }) };
     }

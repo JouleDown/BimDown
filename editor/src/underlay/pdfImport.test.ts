@@ -102,6 +102,37 @@ describe('PDF import (100, 101)', () => {
     expect(rows()[1].x).toBeCloseTo(was[1].x + 3, 9);
   });
 
+  it('one import is one step, whatever the number of pages and levels', async () => {
+    const { mem, store, dispatch, rows } = await three();
+    const was = rows();
+    const files = () => [...mem.getFiles().keys()].filter(f => f.includes('underlay'));
+    const settle = async () => { store.flush(); await new Promise(r => setTimeout(r, 5)); };
+    for (let i = 0; i < 2; i++) {
+      dispatch({ type: 'UNDO' }); await settle();
+      expect([rows(), files()]).toEqual([[], []]);
+      dispatch({ type: 'REDO' }); await settle();
+      expect(new Set(rows())).toEqual(new Set(was));
+      expect(files()).toHaveLength(2);
+    }
+  });
+
+  it('pages added later are one step, and the first stays', async () => {
+    const { mem, store, dispatch, rows } = await three();
+    const was = rows();
+    const added = store.addPages(was[0].id);
+    await vi.waitFor(() => expect(store.getSnapshot().pdf?.of).toBeTruthy());
+    store.choosePdf({ ratio: null, pages: [{ page: 1, levelId: 'lv-1' }, { page: 2, levelId: 'lv-2' }] });
+    await added;
+    const all = rows();
+    expect(all).toHaveLength(4);
+    dispatch({ type: 'UNDO' });
+    await new Promise(r => setTimeout(r, 5));
+    expect(rows()).toEqual(was);
+    expect(mem.getFiles().has(was[0].file)).toBe(true);
+    dispatch({ type: 'REDO' });
+    expect(new Set(rows())).toEqual(new Set(all));
+  });
+
   it('a locked page, or one moved on its own, stays', async () => {
     const { store, rows } = await three();
     const [a, b] = rows();

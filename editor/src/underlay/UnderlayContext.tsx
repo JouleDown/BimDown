@@ -52,19 +52,20 @@ export function UnderlayProvider({ children }: { children: ReactNode }) {
   }, [store, dispatch]);
   const replay = state.underlayReplay;
   const replayedSeq = useRef(replay?.seq ?? 0);
+  const levels = state.project?.levels;
   useEffect(() => {
-    for (const edit of replay?.edits ?? []) if (edit.seq > replayedSeq.current) store.replay(edit);
+    // Underlays of a level deleted here go with it (not when an AI run rewrites the levels),
+    // and are back before a step on them is taken back
+    const prune = () => { if (levels && !isLoadedLevels(levels)) store.pruneLevels(new Set(levels.map(l => l.id))); };
+    prune();
+    const edits = (replay?.edits ?? []).filter(edit => edit.seq > replayedSeq.current);
     replayedSeq.current = replay?.seq ?? 0;
-  }, [store, replay]);
+    for (const edit of edits) store.replay(edit);
+    if (edits.length > 0) prune();
+  }, [store, replay, levels]);
 
   const unit = getProjectUnits(state);
   useEffect(() => { store.setUnit(unit); }, [store, unit]);
-
-  // Underlays of a level deleted here go with it (not when an AI run rewrites the levels).
-  const levels = state.project?.levels;
-  useEffect(() => {
-    if (levels && !isLoadedLevels(levels)) store.pruneLevels(new Set(levels.map(l => l.id)));
-  }, [store, levels]);
 
   // The 'underlay' tool runs while an interaction does: finishing one returns
   // to Select, leaving the tool (Escape, another tool) cancels it. Reacts to

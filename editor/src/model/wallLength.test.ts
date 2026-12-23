@@ -43,6 +43,19 @@ describe('typing a wall length', () => {
     expect(walls(r)).toEqual([[-1, 0, 8, 0], [8, 0, 8, 6], [8, 6, -1, 6], [-1, 6, -1, 0]]);
   });
 
+  it('between two pinned walls it stays, and says why', () => {
+    const h = draw([0, 0], [8, 0], [8, 6], [0, 6], [0, 0]);
+    for (const id of ['w-2', 'w-4']) h.dispatch({ type: 'UPDATE_ATTRS', id: `lv-1:${id}`, attrs: { pinned: 'true' } });
+    const before = walls(h), steps = h.state.history.undoStack.length;
+    setLength(h, 'w-1', 9);
+    expect([walls(h), h.state.history.undoStack.length, h.state.refusal?.key]).toEqual([before, steps, 'notice.heldByPinned']);
+    // The far wall pinned: neither side wall can go along
+    const r = draw([0, 0], [8, 0], [8, 6], [0, 6], [0, 0]);
+    r.dispatch({ type: 'UPDATE_ATTRS', id: 'lv-1:w-3', attrs: { pinned: 'true', number: 'N3' } });
+    setLength(r, 'w-1', 9);
+    expect([walls(r), r.state.refusal?.values]).toEqual([before, { wall: 'N3' }]);
+  });
+
   it('a wall that goes straight on gives way', () => {
     const h = draw([0, 0], [4, 0]);
     h.pick('wall'); h.click(4, 0); h.click(9, 0); h.done();

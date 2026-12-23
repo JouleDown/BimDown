@@ -75,12 +75,14 @@ it('boxInView: some of the content is on the canvas', () => {
 });
 
 describe('shouldAutoFit', () => {
-  const idle = { userMoved: false, userEdited: false, inView: () => true };
+  const idle = { userMoved: false, userEdited: false, projectEdited: false, inView: () => true };
   it('fits when the plan is first shown and on a floor switch, but keeps a view the user set', () => {
     expect(shouldAutoFit({ level: null, hadContent: false }, { level: 'lv-1', hasContent: true, ...idle })).toBe(true);
     expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-2', hasContent: true, ...idle })).toBe(true);
     expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-2', hasContent: true, ...idle, userMoved: true })).toBe(false);
-    expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-2', hasContent: true, userMoved: true, userEdited: true, inView: () => false })).toBe(true);
+    expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-2', hasContent: true, userMoved: true, userEdited: true, projectEdited: true, inView: () => false })).toBe(true);
+    // Back on a level drawn before, nothing zoomed yet
+    expect(shouldAutoFit({ level: 'lv-2', hadContent: false }, { level: 'lv-1', hasContent: true, ...idle, projectEdited: true })).toBe(false);
     // A level just added
     expect(shouldAutoFit({ level: 'lv-1', hadContent: true }, { level: 'lv-2', hasContent: false, ...idle })).toBe(false);
   });

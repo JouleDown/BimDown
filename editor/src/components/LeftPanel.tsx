@@ -22,6 +22,7 @@ import { collectLevels } from '../schedule/quantities.ts';
 import MepPanel from '../mep/MepPanel.tsx';
 import { resolveMepSystemColor } from '../elements/_mepLineShared.tsx';
 import { formatElevation, getProjectUnits } from '../utils/units.ts';
+import { freeLevelId } from '../state/levelEdits.ts';
 import UnderlayPanel from '../underlay/UnderlayPanel.tsx';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
 import { setTempHide, useTempHide } from '../state/tempHide.ts';
@@ -537,10 +538,7 @@ function LeftPanel({
         onClose={() => setShowAddLevel(false)}
         onConfirm={(typed, elevation) => {
           const name = typedLevelName(t, newLevel, typed);
-          const existingIds = new Set(levels.map(l => l.id));
-          let n = 1;
-          while (existingIds.has(`lv-${n}`)) n++;
-          const id = `lv-${n}`;
+          const { id, n } = freeLevelId(editorState);
           dispatch({
             type: 'ADD_LEVEL',
             level: { id, number: String(n), name, elevation },

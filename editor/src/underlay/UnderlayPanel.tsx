@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, FileImage, FileText, Lock, LockOpen, Move, PenTool, Plus, RotateCw, Ruler, Trash2 } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -67,7 +68,7 @@ export default function UnderlayPanel() {
             selected={u.id === snap.selectedId}
             editable={editable}
             onSelect={() => store.select(u.id === snap.selectedId ? null : u.id)}
-            onToggle={patch => store.update(u.id, patch)}
+            onToggle={patch => store.change(u.id, patch)}
           />
         ))}
         {selected && (
@@ -138,6 +139,8 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
 }) {
   const { t } = useTranslation();
   const store = useUnderlayStore()!;
+  /** Which drag of the slider: each is one step. */
+  const slide = useRef(0);
   const canTransform = editable && !u.locked && asset?.status === 'ready';
   const pageCount = asset?.status === 'ready' && asset.kind === 'pdf' ? asset.pageCount ?? 1 : 0;
   const dxfLayers = asset?.status === 'ready' && asset.kind === 'dxf' ? asset.drawing.layers : [];
@@ -182,8 +185,9 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
         <input
           type="range" min={5} max={100} step={5}
           value={Math.round(u.opacity * 100)}
-          onChange={e => store.update(u.id, { opacity: Number(e.target.value) / 100 })}
+          onChange={e => store.change(u.id, { opacity: Number(e.target.value) / 100 }, `opacity:${slide.current}`)}
           className="min-w-0 flex-1 accent-[var(--color-accent)]"
+          onPointerDown={() => { slide.current++; }}
           data-testid="underlay-opacity"
         />
         <span className="w-7 shrink-0 text-right tabular-nums">{Math.round(u.opacity * 100)}%</span>
@@ -243,11 +247,11 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
       {pageCount > 1 && (
         <div className="flex items-center gap-1">
           <span className="w-12 shrink-0">{t('underlay.page')}</span>
-          <button className={ICON_BTN} disabled={!editable || u.page <= 1} onClick={() => store.update(u.id, { page: u.page - 1 })}>
+          <button className={ICON_BTN} disabled={!editable || u.page <= 1} onClick={() => store.change(u.id, { page: u.page - 1 })}>
             <ChevronLeft size={12} />
           </button>
           <span className="tabular-nums">{u.page} / {pageCount}</span>
-          <button className={ICON_BTN} disabled={!editable || u.page >= pageCount} onClick={() => store.update(u.id, { page: u.page + 1 })}>
+          <button className={ICON_BTN} disabled={!editable || u.page >= pageCount} onClick={() => store.change(u.id, { page: u.page + 1 })}>
             <ChevronRight size={12} />
           </button>
         </div>
@@ -271,7 +275,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
                 <input
                   type="checkbox"
                   checked={!hidden.has(l.name)}
-                  onChange={() => store.update(u.id, {
+                  onChange={() => store.change(u.id, {
                     hiddenLayers: hidden.has(l.name) ? u.hiddenLayers.filter(n => n !== l.name) : [...u.hiddenLayers, l.name],
                   })}
                   className="size-3 accent-[var(--color-accent)]"

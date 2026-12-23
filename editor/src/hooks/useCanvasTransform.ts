@@ -19,6 +19,8 @@ interface UseCanvasTransformOptions {
   getUnderlayBounds?: () => Box | null;
   /** The user has edited this level (drawing the first wall must not refit the view) */
   userEdited: boolean;
+  /** The user has edited something in the project (going back to its level keeps the view) */
+  projectEdited: boolean;
   /** Where the view is kept while the canvas is away, and whose it is. */
   memory: React.RefObject<PlanView | null>;
   project: string;
@@ -29,7 +31,7 @@ interface UseCanvasTransformOptions {
  * Pan updates bypass React entirely — only scale changes trigger re-renders
  * for overlays that need scale-dependent stroke widths.
  */
-export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel, contentBounds, getUnderlayBounds, userEdited, memory, project }: UseCanvasTransformOptions) {
+export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel, contentBounds, getUnderlayBounds, userEdited, projectEdited, memory, project }: UseCanvasTransformOptions) {
   const transformRef = useRef<ViewTransform>({ x: 0, y: 0, scale: 1 });
   // Set by any user pan/zoom; auto-fit leaves the view alone after that
   const userMovedRef = useRef(false);
@@ -123,7 +125,7 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     prevViewBoxRef.current = viewBox;
     const size = { w: el.clientWidth, h: el.clientHeight };
     const fit = shouldAutoFit(fitStateRef.current, {
-      level: currentLevel, hasContent, userMoved: userMovedRef.current, userEdited,
+      level: currentLevel, hasContent, userMoved: userMovedRef.current, userEdited, projectEdited,
       inView: () => !contentBounds || !prevViewBox || boxInView(contentBounds, transformRef.current, prevViewBox, size),
     });
     fitStateRef.current = { level: currentLevel, hadContent: hasContent };
@@ -133,7 +135,7 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     } else if (prevViewBox && !sameBox(prevViewBox, viewBox)) {
       setTransform(keepInPlace(transformRef.current, prevViewBox, viewBox, size));
     }
-  }, [viewBox, currentLevel, hasContent, contentBounds, userEdited, containerRef, fitView, setTransform]);
+  }, [viewBox, currentLevel, hasContent, contentBounds, userEdited, projectEdited, containerRef, fitView, setTransform]);
 
   // ────── ZOOM FUNCTIONS ──────
 

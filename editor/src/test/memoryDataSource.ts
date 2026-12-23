@@ -6,6 +6,8 @@ export function memoryDataSource(files: Record<string, string>): DataSource & { 
     files,
     async fetchText(path: string) { return files[path] ?? null; },
     async saveFile(path: string, content: string) { files[path] = content; },
+    async saveBinary(path: string, data: ArrayBuffer) { files[path] = new TextDecoder().decode(data); },
+    async fetchBinary(path: string) { return path in files ? new TextEncoder().encode(files[path]!).buffer as ArrayBuffer : null; },
     async deleteFile(path: string) { delete files[path]; },
     async resolveUrl(path: string) { return path; },
     watchChanges() { return () => {}; },

@@ -56,7 +56,10 @@ export function build(dir: string): BuildResult {
 
   for (const levelDir of layout.levelDirs) {
     const spaceCsvPath = join(levelDir.path, 'space.csv');
-    if (!existsSync(spaceCsvPath)) continue;
+    if (!existsSync(spaceCsvPath)) {
+      rmSync(join(levelDir.path, 'space.geojson'), { force: true }); // outlines of rooms that are gone
+      continue;
+    }
 
     const result = computeSpaceBoundaries(levelDir, layout.globalDir);
     warnings.push(...result.warnings);
