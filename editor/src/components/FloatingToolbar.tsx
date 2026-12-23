@@ -322,6 +322,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
               ? 'text-[var(--tool-color)]'
               : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
           )}
+          aria-pressed={isActive}
           style={{
             '--tool-color': disciplineColor,
             background: isActive ? `color-mix(in srgb, ${disciplineColor} 20%, transparent)` : undefined,
@@ -501,6 +502,7 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
                   ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
                   : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
               )}
+              aria-pressed={state.activeTool === tool.tool}
               onClick={() => {
                 dispatch({ type: 'SET_TOOL', tool: tool.tool });
                 dispatch({ type: 'SET_DRAWING_TARGET', target: null });
@@ -534,6 +536,7 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
                 ? 'bg-[color-mix(in_srgb,#ef476f_20%,transparent)] text-[#ef476f]'
                 : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
             )}
+            aria-pressed={state.activeTool === 'draw_grid'}
             onClick={() => {
               if (state.activeTool === 'draw_grid') {
                 dispatch({ type: 'SET_TOOL', tool: 'select' });
@@ -716,6 +719,7 @@ function SingleToolButton({ table, variant, discipline, disciplineColor, isActiv
             ? 'text-[var(--tool-color)]'
             : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
         )}
+        aria-pressed={isActive}
         style={{
           '--tool-color': disciplineColor,
           background: isActive ? `color-mix(in srgb, ${disciplineColor} 20%, transparent)` : undefined,

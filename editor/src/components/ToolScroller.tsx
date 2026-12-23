@@ -28,6 +28,18 @@ export default function ToolScroller({ children, className }: { children: ReactN
     return () => ro.disconnect();
   }, [measure]);
 
+  // A tool started from the keyboard may be scrolled away: bring the pressed button in, clear of the arrows
+  const pressed = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current, on = el?.querySelector('[aria-pressed="true"]') ?? null;
+    if (on === pressed.current) return;
+    pressed.current = on;
+    if (!el || !on) return;
+    const box = el.getBoundingClientRect(), b = on.getBoundingClientRect(), edge = 36;
+    const by = b.left < box.left + edge ? b.left - box.left - edge : b.right > box.right - edge ? b.right - box.right + edge : 0;
+    if (by) el.scrollBy({ left: by, behavior: 'smooth' });
+  });
+
   const arrow = (side: 'left' | 'right') => more[side] && (
     <button
       type="button"
