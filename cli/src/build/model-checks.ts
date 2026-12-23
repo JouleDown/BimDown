@@ -142,11 +142,11 @@ export function wallOverlaps(walls: CheckWall[], tol: number, minOverlap = tol *
 /** Numeric fields that must be greater than 0 when set (an empty value inherits from the type). */
 export const POSITIVE_FIELDS = new Set([
   'thickness', 'width', 'height', 'size_x', 'size_y', 'flange', 'web', 'step_count',
-  'u_spacing', 'v_spacing', 'mullion_width', 'mullion_depth', 'frame_width',
+  'u_grid_count', 'v_grid_count', 'u_spacing', 'v_spacing', 'mullion_width', 'mullion_depth', 'frame_width',
   'baluster_spacing', 'baluster_size', 'top_rail_size', 'conductivity',
 ]);
 /** Numeric fields that must not be negative. */
-export const NON_NEGATIVE_FIELDS = new Set(['position', 'u_grid_count', 'v_grid_count', 'u_value', 'shgc', 'vt', 'load', 'rating', 'voltage', 'poles']);
+export const NON_NEGATIVE_FIELDS = new Set(['position', 'u_value', 'shgc', 'vt', 'load', 'rating', 'voltage', 'poles']);
 
 /** 'positive' / 'non_negative' when `raw` breaks the field's sign rule, else null (empty / non-numeric: other checks). */
 export function numericFieldError(field: string, raw: string | undefined): 'positive' | 'non_negative' | null {
