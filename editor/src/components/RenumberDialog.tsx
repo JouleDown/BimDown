@@ -1,5 +1,5 @@
 import { Label } from './ui/label';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { showNotice } from '../state/modifyUi.ts';
@@ -7,6 +7,7 @@ import { renumberCategories, renumberPatches, type RenumberScope } from '../stat
 import { levelElements } from '../state/levelEdits.ts';
 import { keyText } from '../utils/keyText.ts';
 import { prefixFor } from '../model/autoNumber.ts';
+import { focusFirst } from './focusFirst.ts';
 import { Input } from './ui/input';
 import { cn } from '../lib/utils';
 
@@ -47,6 +48,9 @@ export default function RenumberDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => { focusFirst(form.current); }, []);
+
   const { config, patches, changes } = useMemo(() => {
     const config = { ...(state.project?.metadata.numbering ?? {}) };
     for (const k of on) {
@@ -79,7 +83,8 @@ export default function RenumberDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={t('renumber.title')} data-testid="renumber-dialog"
+      {/* A form: Enter in a field presses the confirm button */}
+      <form ref={form} role="dialog" aria-modal="true" aria-label={t('renumber.title')} data-testid="renumber-dialog" onSubmit={e => e.preventDefault()}
         className="max-h-[80vh] w-[380px] overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-xl">
         <div className="mb-3 text-[12px] font-semibold text-foreground">{t('renumber.title')}</div>
         <Label className={label}>{t('renumber.scope')}</Label>
@@ -131,9 +136,9 @@ export default function RenumberDialog({ onClose }: { onClose: () => void }) {
         <div className="mt-2 text-[10px] text-muted-foreground">{t('renumber.hint')}</div>
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" className={secondary} onClick={onClose}>{t('dialog.cancel')}</button>
-          <button type="button" className={primary} disabled={on.size === 0 || (changes.length === 0 && !prefixChanged)} data-testid="dialog-ok" onClick={apply}>{t('renumber.apply')}</button>
+          <button type="submit" className={primary} disabled={on.size === 0 || (changes.length === 0 && !prefixChanged)} data-testid="dialog-ok" onClick={apply}>{t('renumber.apply')}</button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

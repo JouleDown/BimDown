@@ -21,6 +21,7 @@ import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../t
 import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
 import RenumberDialog from './RenumberDialog.tsx';
+import { focusFirst } from './focusFirst.ts';
 import { FLOOR_SLAB_TABLES, freeLevelId } from '../state/levelEdits.ts';
 import { idOnLevel } from '../model/ids.ts';
 import { cn } from '../lib/utils';
@@ -41,10 +42,13 @@ function Modal({ title, onClose, children, wide, testId }: { title: string; onCl
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
+  // The keyboard is in the dialog from the start: Enter confirms, Space ticks
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => { focusFirst(form.current); }, []);
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       {/* A form: Enter in a field presses the confirm button (Buttons) */}
-      <form role="dialog" aria-modal="true" aria-label={title} data-testid={testId} onSubmit={e => e.preventDefault()}
+      <form ref={form} role="dialog" aria-modal="true" aria-label={title} data-testid={testId} onSubmit={e => e.preventDefault()}
         className={cn('max-h-[80vh] overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-xl', wide ? 'w-[560px]' : 'w-72')}>
         <div className="mb-3 text-[12px] font-semibold text-foreground">{title}</div>
         {children}
