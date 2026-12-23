@@ -5,6 +5,7 @@ import type { EditorState } from '../state/editorTypes.ts';
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { SnapType } from '../utils/snap.ts';
+import OptionsBar, { type BarItem } from './OptionsBar.tsx';
 import { cn } from '../lib/utils';
 
 /** User-facing snap toggles. Each maps to one or more engine snap types. */
@@ -36,39 +37,36 @@ export function isSnapInteraction(activeTool: string, drawingState: unknown | nu
 export const usesSnaps = ({ activeTool, drawingState }: Pick<EditorState, 'activeTool' | 'drawingState'>): boolean =>
   activeTool !== 'select' && isSnapInteraction(activeTool, drawingState);
 
-/** Snapping in a tool's options bar: a button with the list of snap types. Fingers have it in the draw bar. */
-export function SnapButton() {
+/** Snapping among a tool's settings: a list of the snap types. Fingers have it in the draw bar. */
+export function useSnapItem(): BarItem | null {
   const { t } = useTranslation();
   const { disabledSnapTypes } = useEditorState();
   const dispatch = useEditorDispatch();
   const touch = useTouchInput();
   if (touch) return null;
   const isOn = (types: SnapType[]) => types.every(ty => !disabledSnapTypes.has(ty));
-  const on = SNAP_CATEGORIES.filter(c => isOn(c.types)).map(c => c.labelKey);
-  return (
-    <div className="flex shrink-0 items-center">
+  const on = SNAP_CATEGORIES.filter(c => isOn(c.types)).map(c => c.labelKey), all = SNAP_CATEGORIES.length;
+  return { id: 'snap', label: t('snap.title'), row: true, changed: on.length < all, control: place => (
     <Select multiple value={on} onValueChange={(next: string[]) => {
       for (const { labelKey, types } of SNAP_CATEGORIES) if (next.includes(labelKey) !== isOn(types)) dispatch({ type: 'TOGGLE_SNAP_CATEGORY', types });
     }}>
-      <SelectTrigger size="sm" data-testid="snap-toggle" className="h-7 shrink-0 gap-1 rounded-md px-2 text-xs">
-        <span className="flex items-center gap-1"><Magnet className="size-3.5" />{t('snap.title')}{on.length < SNAP_CATEGORIES.length && <span className="tabular-nums text-muted-foreground">{on.length}/{SNAP_CATEGORIES.length}</span>}</span>
+      <SelectTrigger size="sm" data-testid="snap-toggle" aria-label={t('snap.title')} title={`${t('snap.title')} ${on.length}/${all}`} className={cn('h-7 gap-1 rounded-md px-1.5 text-xs', place === 'more' && 'w-full')}>
+        <span className="flex items-center gap-1"><Magnet className={cn('size-3.5', on.length < all && 'text-primary')} />{place === 'more' && <span className="tabular-nums">{on.length}/{all}</span>}</span>
       </SelectTrigger>
       <SelectContent data-testid="snap-list">
         {SNAP_CATEGORIES.map(({ labelKey }) => <SelectItem key={labelKey} value={labelKey}>{t(labelKey)}</SelectItem>)}
       </SelectContent>
     </Select>
-    </div>
-  );
+  ) };
 }
 
 /** The bar of a tool that has no options but snaps (Move, a section line). */
 export function SnapOnlyBar() {
+  const { t } = useTranslation();
   const state = useEditorState();
-  const touch = useTouchInput();
-  if (touch || state.readonly || !usesSnaps(state)) return null;
-  return (
-    <div data-dock data-testid="snap-bar" data-canvas-overlay="bottom" className="options-bar absolute bottom-[80px] mid-free z-30 flex -translate-x-1/2 items-center glass-panel rounded-xl border border-border p-1 shadow-[var(--shadow-panel)]"><SnapButton /></div>
-  );
+  const snap = useSnapItem();
+  if (!snap || state.readonly || !usesSnaps(state)) return null;
+  return <OptionsBar tool={state.activeTool} testId="snap-bar" items={[{ ...snap, short: t('snap.title') }]} />;
 }
 
 /** The snap switches in a row over the draw bar, for fingers. */

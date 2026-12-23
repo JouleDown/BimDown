@@ -39,17 +39,13 @@ export default function RampSlopePanel({ element }: PropertyPanelProps) {
 
 /** Run and rise of the ramp being drawn; before its first point only an automatic end has a slope. */
 export function RampDrawSlope() {
-  const { t } = useTranslation();
   const state = useEditorState();
   const run = drawnRun(state.drawingState, getProjectUnits(state));
   const auto = !state.drawingAttrs.end_z?.trim();
   const { start, end } = rampSpan(state.drawingAttrs, run || 12);
   return (
-    <span className="flex items-center gap-1.5">
-      <Label className="text-2xs text-muted-foreground">{t('field.Slope')}</Label>
-      {/* As wide as the longest reading, so that the bar holds still */}
-      <span className="w-[92px] text-xs">{run > 0 || auto ? <RampSlope rise={end - start} run={run || 12} /> : <span className="text-muted-foreground">—</span>}</span>
-    </span>
+    // As wide as the longest reading, so that the bar holds still
+    <span className="w-[92px] text-xs">{run > 0 || auto ? <RampSlope rise={end - start} run={run || 12} /> : <span className="text-muted-foreground">—</span>}</span>
   );
 }
 

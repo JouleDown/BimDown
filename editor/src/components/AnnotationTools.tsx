@@ -95,7 +95,7 @@ export function TagAllButton() {
   };
   return (
     <button
-      className="h-7 rounded-md px-2 text-2xs font-medium text-primary hover:bg-accent"
+      className="h-7 rounded-md px-2 text-xs text-primary hover:bg-accent"
       onClick={onClick}
       title={t('annot.tagAllTip')}
     >
