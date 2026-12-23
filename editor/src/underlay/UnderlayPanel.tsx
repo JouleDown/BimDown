@@ -41,7 +41,7 @@ export default function UnderlayPanel() {
   };
 
   return (
-    <div data-tour="underlays" className="glass-panel flex shrink-0 max-h-[45%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
+    <div data-tour="underlays" className="glass-panel flex min-h-9 shrink max-h-[45%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
       <PanelHead title={t('underlay.title')} folded={folded} onToggle={toggle}>
         {editable && store.canEdit && (
           <button

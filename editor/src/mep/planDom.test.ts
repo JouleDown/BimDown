@@ -21,7 +21,7 @@ describe('MEP plan DOM', () => {
     const html = renderToStaticMarkup(createElement(Device2D, { facts: terminal('exhaust_air_grille'), selected: false }));
     expect(nodes(html)).toBe(3);
     expect(html).toContain('data-id="tm-1"');
-    expect(html).not.toContain('transparent');
+    expect(html).not.toContain('fill="transparent"');
   });
 
   it('keeps the hit area for symbols that do not fill their footprint', () => {

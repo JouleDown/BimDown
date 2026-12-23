@@ -231,7 +231,7 @@ function LeftPanel({
   return (
     <div data-canvas-overlay="left" className="pointer-events-none [&>*]:pointer-events-auto absolute left-3 top-[var(--bars-top)] bottom-[var(--bars-bottom)] phone:top-3 phone:bottom-3 phone:z-50 z-30 flex w-52 phone:w-72 flex-col gap-2 select-none">
       {/* Floor Switcher */}
-      <div data-tour="floors" className="glass-panel flex min-h-24 shrink max-h-[40%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
+      <div data-tour="floors" className="glass-panel flex min-h-[min(6rem,18%)] shrink max-h-[40%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
         <div className="flex shrink-0 items-center justify-between px-4 pb-1.5 pt-2.5">
           <span className="whitespace-nowrap text-2xs font-semibold text-muted-foreground">
             {t('panel.floors')}
@@ -259,7 +259,7 @@ function LeftPanel({
       <ViewsList />
 
       {/* Layers: never squeezed below ~4 rows by the panels under it (MEP view) */}
-      <div data-testid="layers-panel" className={cn('glass-panel flex shrink-[20] flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]', layersFolded || currentGroupLayers.length === 0 ? 'min-h-9' : 'min-h-[7.5rem]')}>
+      <div data-testid="layers-panel" className={cn('glass-panel flex shrink-[20] flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]', layersFolded || currentGroupLayers.length === 0 ? 'min-h-9' : 'min-h-[min(7.5rem,20%)]')}>
         <PanelHead title={t('panel.layers')} folded={layersFolded} onToggle={foldLayers}>
           <button type="button" title={`${t('vv.title')} (VV)`} aria-label={t('vv.title')} data-testid="layers-visibility" className={HEAD_BUTTON}
             onClick={() => openDialog({ kind: 'visibility' })}>

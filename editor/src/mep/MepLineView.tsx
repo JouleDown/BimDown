@@ -7,6 +7,7 @@
  * outline, flex duct zigzag, system + size tag, slope arrow on sloped pipes.
  * 3D: section swept along the centre line, insulation as a translucent shell.
  */
+import { lightFill } from '../elements/_ink.ts';
 import { useMemo } from 'react';
 import { ExtrudeGeometry, Matrix4, Quaternion, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three';
 import type { MepLineFacts } from '../elements/_mepLineShared.tsx';
@@ -35,7 +36,7 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
     ? resolveMepSystemColor(facts.systemType, facts.projectSystemColor)
     : null;
   const color = onPlan(sysColor ?? stroke);
-  const fillColor = sysColor ? sysColor + '22' : fill;
+  const fillColor = sysColor ? lightFill(sysColor, 13) : fill;
   // A conduit or tray is thin: on screen its lines keep a width of their own
   const thin = facts.table === 'conduit' || facts.table === 'cable_tray' ? 'pen-run' : undefined;
   const opacity = isolateOpacity(view, facts.systemType);

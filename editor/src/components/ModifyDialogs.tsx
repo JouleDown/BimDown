@@ -105,8 +105,11 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   const dispatch = useEditorDispatch();
   const levels = state.project?.levels ?? [];
   const unit = getProjectUnits(state);
-  const [count, setCount] = useState(1);
-  const [height, setHeight] = useState(() => storeyHeight(levels, levelId) ?? 3 * unitsPerMetreOf(unit));
+  const [countSet, setCount] = useState(1);
+  const [heightSet, setHeight] = useState(() => storeyHeight(levels, levelId) ?? 3 * unitsPerMetreOf(unit));
+  /** What is being typed: the lines below follow it. */
+  const [countTyped, typeCount] = useState<string | null>(null), [heightTyped, typeHeight] = useState<string | null>(null);
+  const count = Number(countTyped ?? countSet), height = Number(heightTyped ?? heightSet);
   /** As typed over the name offered. */
   const [name, setName] = useState<string | null>(null);
   const copyName = (l: Level) => {
@@ -140,10 +143,10 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
       onSubmit={ok} okLabel={t('levels.duplicate')} bodyClassName="flex flex-col gap-3" hint={t('levels.duplicateHint', { name: levelLabel(t, src) })}>
       <div className="grid grid-cols-2 gap-3">
         <Field label={t('levels.copies')}>
-          <NumberInput className="h-8" integer min={1} max={MAX_COPIES} value={String(count)} onCommit={v => setCount(Number(v))} testId="dup-count" />
+          <NumberInput className="h-8" integer min={1} max={MAX_COPIES} value={String(countSet)} onCommit={v => setCount(Number(v))} onDraft={typeCount} testId="dup-count" />
         </Field>
         <Field label={t('levels.storeyHeight')} unit={shownUnitLabel(unit, 'elevation')}>
-          <LengthInput unit={unit} className="h-8" step={0.1} min={0} limit={{ positive: true }} value={String(height)} onCommit={v => setHeight(Number(v))} kind="elevation" testId="dup-height" />
+          <LengthInput unit={unit} className="h-8" step={0.1} min={0} limit={{ positive: true }} value={String(heightSet)} onCommit={v => setHeight(Number(v))} onDraft={typeHeight} kind="elevation" testId="dup-height" />
         </Field>
       </div>
       <Field label={t(count > 1 ? 'levels.firstName' : 'dialog.name')}>

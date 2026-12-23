@@ -1135,6 +1135,7 @@
   "sheets.zoomFit": "Fit sheet",
   "sheets.rendering": "Drawing views…",
   "sheets.uncrop": "Show the whole view",
+  "sheets.badDay": "{{text}} is not a date. Write it as 2026-03-15.",
   "views.planScale": "Drawing scale",
   "views.planScaleTitle": "Sets the size of texts, tags and dimensions. The zoom stays as it is",
   "views.mode3d": "Solid",
