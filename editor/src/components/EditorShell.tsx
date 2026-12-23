@@ -1,7 +1,10 @@
 import { Info, Menu, X } from 'lucide-react';
+import { StartView, viewReaders } from '../state/keptView.ts';
+import { hasModelContent } from '../state/startViewMode.ts';
+import { liveProject } from '../state/liveProject.ts';
 import { setNamesSource } from '../model/displayNames.ts';
 import { useDisplayUnit } from '../utils/displayUnit.ts';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch, WhileSettled } from '../state/EditorContext.tsx';
 import { getProcessedLayers, getProcessedLayersFromDocument, getComputedViewBox, getLayerGroups, getSelectedElementData } from '../state/selectors.ts';
@@ -221,8 +224,17 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
 
   // Canvas ref for view toolbar integration
   const canvasRef = useRef<CanvasHandle>(null);
-  const planViewRef = useRef<PlanView | null>(null);
-  const view3DRef = useRef<View3D | null>(null);
+  const startView = useContext(StartView);
+  const planViewRef = useRef<PlanView | null>(startView?.plan ?? null);
+  const view3DRef = useRef<View3D | null>(startView?.camera ?? null);
+  useEffect(() => {
+    const read = () => {
+      const { viewMode: mode, currentLevel: level, activeDiscipline: discipline } = stateRef.current;
+      return hasModelContent(liveProject(stateRef.current)?.project) ? { mode, level, discipline } : null;
+    };
+    viewReaders.shell = read;
+    return () => { if (viewReaders.shell === read) viewReaders.shell = undefined; };
+  }, []);
   const [canvasScale, setCanvasScale] = useState(1);
   const handleZoomToFit2D = useCallback(() => canvasRef.current?.zoomToFit(), []);
   const handleZoomToFit3D = useCallback(() => window.dispatchEvent(new Event('zoom-to-fit-3d')), []);

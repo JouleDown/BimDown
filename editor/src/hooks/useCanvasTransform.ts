@@ -1,10 +1,11 @@
 import { useRef, useCallback, useLayoutEffect, useState } from 'react';
 import type { ViewTransform } from '../state/editorTypes.ts';
+import { viewReaders } from '../state/keptView.ts';
 import { metre } from '../annotation/geometry.ts';
 import { MAX_SCALE, MIN_SCALE, boxInView, revealTransform, fitTransform, keepInPlace, measureOverlayInsets, sameBox, shouldAutoFit, unionBox, type Box } from '../utils/fitView.ts';
 
-/** The plan's view while the plan is not on screen (3D). */
-export interface PlanView { project: string; level: string | null; hadContent: boolean; viewBox: Box; size: { w: number; h: number }; transform: ViewTransform; userMoved: boolean }
+/** The plan's view while the plan is not on screen (3D). Without `project`: of whatever opens. */
+export interface PlanView { project?: string; level: string | null; hadContent: boolean; viewBox: Box; size: { w: number; h: number }; transform: ViewTransform; userMoved: boolean }
 
 export type TransformUpdater = ViewTransform | ((prev: ViewTransform) => ViewTransform);
 
@@ -123,30 +124,34 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
   const fitStateRef = useRef<{ level: string | null; hadContent: boolean }>({ level: null, hadContent: false });
   const prevViewBoxRef = useRef<Box | null>(null);
   const hasContent = contentBounds !== null;
-  // Back from 3D: go on from the view that was left
   const projectRef = useRef(project);
   projectRef.current = project;
   useLayoutEffect(() => {
-    const el = containerRef.current, m = memory.current;
-    if (el && m && m.project === projectRef.current && m.size.w === el.clientWidth && m.size.h === el.clientHeight) {
+    const read = (): PlanView | null => {
+      const el = containerRef.current;
+      if (!el || !prevViewBoxRef.current || !el.clientWidth) return null;
+      return {
+        project: projectRef.current, ...fitStateRef.current, viewBox: prevViewBoxRef.current,
+        size: { w: el.clientWidth, h: el.clientHeight }, transform: transformRef.current, userMoved: userMovedRef.current,
+      };
+    };
+    viewReaders.plan = read;
+    return () => {
+      if (viewReaders.plan === read) viewReaders.plan = undefined;
+      memory.current = read() ?? memory.current;
+    };
+  }, [containerRef, memory]);
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el || !viewBox) return;
+    // The first time there is a plan to show: go on from the view that was left
+    const m = fitStateRef.current.level === null ? memory.current : null;
+    if (m && (m.project === undefined || m.project === projectRef.current) && m.size.w === el.clientWidth && m.size.h === el.clientHeight) {
       fitStateRef.current = { level: m.level, hadContent: m.hadContent };
       prevViewBoxRef.current = m.viewBox;
       userMovedRef.current = m.userMoved;
       setTransform(m.transform);
     }
-    return () => {
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- still set here, and may have been empty on mount
-      const el = containerRef.current;
-      if (!el || !prevViewBoxRef.current || !el.clientWidth) return;
-      memory.current = {
-        project: projectRef.current, ...fitStateRef.current, viewBox: prevViewBoxRef.current,
-        size: { w: el.clientWidth, h: el.clientHeight }, transform: transformRef.current, userMoved: userMovedRef.current,
-      };
-    };
-  }, [containerRef, memory, setTransform]);
-  useLayoutEffect(() => {
-    const el = containerRef.current;
-    if (!el || !viewBox) return;
     const prevViewBox = prevViewBoxRef.current;
     prevViewBoxRef.current = viewBox;
     const size = { w: el.clientWidth, h: el.clientHeight };
@@ -161,7 +166,7 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     } else if (prevViewBox && !sameBox(prevViewBox, viewBox)) {
       setTransform(keepInPlace(transformRef.current, prevViewBox, viewBox, size));
     }
-  }, [viewBox, currentLevel, hasContent, contentBounds, userEdited, projectEdited, containerRef, fitView, setTransform]);
+  }, [viewBox, currentLevel, hasContent, contentBounds, userEdited, projectEdited, containerRef, memory, fitView, setTransform]);
 
   // ────── ZOOM FUNCTIONS ──────
 

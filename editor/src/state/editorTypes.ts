@@ -38,6 +38,8 @@ export interface EditorState {
   viewMode: ViewMode;
   /** The view the user picked for this model (TopBar), remembered per model; null = automatic. */
   viewModePref?: ViewMode | null;
+  /** The level and discipline the model opens on, when it was looked at elsewhere before (keptView.ts). */
+  startAt?: { level: string; discipline: string | null };
   /** The plan is open only for a tool picked in 3D: 3D returns when the tool ends. */
   backTo3D?: boolean;
   floor3DMode: Floor3DMode;
