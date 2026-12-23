@@ -24,23 +24,23 @@ export interface RoomLabel {
 export interface LabelLine { text: string; h: number; bold?: boolean; at: Point; w: number }
 export interface PlacedLabel { lines: LabelLine[]; box: Box; leader: [Point, Point] | null; mask: boolean }
 
-interface Seg { a: Point; b: Point; w: number }
+export interface Seg { a: Point; b: Point; w: number }
 interface Layout { lines: { text: string; h: number; bold?: boolean }[]; w: number; h: number; gap: number; cost: number }
 
 /** Linework a label must stay clear of; the rest (furniture, grids, services) is only better avoided. */
 const HARD = /^(A-WALL|S-WALL|A-GLAZ|A-COLS|S-COLS|A-DOOR|A-FLOR-STRS|S-GRID-IDEN|A-FLOR-OPEN|G-ANNO)/;
 /** Cost per paper mm of line under a label. */
-const HARD_COST = 40, SOFT_COST = 1.5;
+export const HARD_COST = 40, SOFT_COST = 1.5;
 /** Worst of all: a label across a wall reads as belonging to both sides. */
-const CUT = /^(A-WALL|S-WALL|A-GLAZ|A-COLS|S-COLS)/, CUT_COST = 3 * HARD_COST;
+export const CUT = /^(A-WALL|S-WALL|A-GLAZ|A-COLS|S-COLS)/, CUT_COST = 3 * HARD_COST;
 /** Cost per paper mm of moving away from the seed. */
-const MOVE_COST = 0.6;
+export const MOVE_COST = 0.6;
 /** Directions tried for a label beside the building (degrees). */
 const BESIDE = [0, 180, 15, -15, 165, 195, 30, -30, 150, 210, 45, -45, 135, 225, 90, 270];
 const SCALES = [1, 0.85, 0.72, 0.64];
 
 /** Text width by glyph class, in cap heights (Helvetica and the CJK font); labels here are fitted between walls. */
-const textWidth = (text: string, h: number, bold?: boolean) => {
+export const textWidth = (text: string, h: number, bold?: boolean) => {
   let w = 0;
   for (const ch of text) {
     w += ch.charCodeAt(0) > 0x2e80 ? 1.38 : /[mMW%@]/.test(ch) ? 1.25 : /[iljtfrI1 .,:;'|()/-]/.test(ch) ? 0.45 : /[A-Z]/.test(ch) ? 0.97 : 0.78;
@@ -49,7 +49,7 @@ const textWidth = (text: string, h: number, bold?: boolean) => {
 };
 
 /** Length of segment a→b inside the box. */
-function lengthInside(s: Seg, x0: number, y0: number, x1: number, y1: number): number {
+export function lengthInside(s: Seg, x0: number, y0: number, x1: number, y1: number): number {
   const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
   let t0 = 0, t1 = 1;
   for (const [p, q] of [[-dx, s.a.x - x0], [dx, x1 - s.a.x], [-dy, s.a.y - y0], [dy, y1 - s.a.y]]) {
@@ -61,9 +61,9 @@ function lengthInside(s: Seg, x0: number, y0: number, x1: number, y1: number): n
   return (t1 - t0) * Math.hypot(dx, dy);
 }
 
-const overlaps = (a: Box, b: Box) => a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
+export const overlaps = (a: Box, b: Box) => a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
 
-function inside(v: Point[], p: Point): boolean {
+export function inside(v: Point[], p: Point): boolean {
   let c = false;
   for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
     if ((v[i].y > p.y) !== (v[j].y > p.y) && p.x < ((v[j].x - v[i].x) * (p.y - v[i].y)) / (v[j].y - v[i].y) + v[i].x) c = !c;
@@ -78,7 +78,7 @@ const ring = (pts: Point[], closed: boolean, w: number): Seg[] => {
   return out;
 };
 
-function boxOf(pts: Point[]): Box {
+export function boxOf(pts: Point[]): Box {
   const b = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   for (const p of pts) {
     b.minX = Math.min(b.minX, p.x); b.maxX = Math.max(b.maxX, p.x);
@@ -88,7 +88,7 @@ function boxOf(pts: Point[]): Box {
 }
 
 /** Everything drawn so far as segments (lines, arcs, circles) and boxes (texts). */
-function obstacles(items: DrawItem[]): { segs: Seg[]; boxes: Box[] } {
+export function obstacles(items: DrawItem[]): { segs: Seg[]; boxes: Box[] } {
   const segs: Seg[] = [], boxes: Box[] = [];
   for (const it of items) {
     if (it.dxfOnly || !finiteItem(it)) continue;
@@ -116,21 +116,27 @@ function obstacles(items: DrawItem[]): { segs: Seg[]; boxes: Box[] } {
   return { segs, boxes };
 }
 
+/** A name broken over two lines where the longer one is shortest; null for a single word. */
+export function inTwo(name: string): [string, string] | null {
+  const words = name.split(/\s+/);
+  let best = Infinity, out: [string, string] | null = null;
+  for (let i = 1; i < words.length; i++) {
+    const two: [string, string] = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+    const w = Math.max(...two.map(t => textWidth(t, 1)));
+    if (w < best) { best = w; out = two; }
+  }
+  return out;
+}
+
 /** The label at a size, with its name on one line or two. */
 function layout(room: RoomLabel, pm: number, k: number, wrap: boolean): Layout | null {
   const lines: Layout['lines'] = [];
   if (room.name) {
     let parts = [room.name];
     if (wrap) {
-      const words = room.name.split(/\s+/);
-      if (words.length < 2) return null;
-      // The break that leaves the shortest longest line
-      let best = Infinity;
-      for (let i = 1; i < words.length; i++) {
-        const two = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
-        const w = Math.max(...two.map(t => textWidth(t, 1)));
-        if (w < best) { best = w; parts = two; }
-      }
+      const two = inTwo(room.name);
+      if (!two) return null;
+      parts = two;
     }
     for (const text of parts) lines.push({ text, h: 2.5 * pm * k, bold: true });
   }

@@ -4,6 +4,7 @@
  * One that no longer skips a level goes back to its base level with its id, so
  * what refers to it there still does.
  */
+import { withHeight } from '../schedule/quantities.ts';
 import { annotationPatches } from '../annotation/sync.ts';
 import { isAnnotationTable } from '../annotation/model.ts';
 import { spanTop, standsOnLevel } from '../geometry/verticalSpan.ts';
@@ -21,7 +22,7 @@ import type { EditorState } from './editorTypes.ts';
 import { applyLevelPatches, beforeOf, levelElements, multiLevelCommand, type ElementPatch, type LevelPatches } from './levelEdits.ts';
 
 /** What can be edited on a multi-storey element. */
-export const GLOBAL_SPAN_FIELDS: ReadonlySet<string> = new Set(['base_level_id', 'base_offset', 'top_level_id', 'top_offset']);
+export const GLOBAL_SPAN_FIELDS: ReadonlySet<string> = new Set(['base_level_id', 'base_offset', 'top_level_id', 'top_offset', 'height']);
 
 const byElevation = (levels: readonly Level[]) => [...levels].sort((a, b) => a.elevation - b.elevation);
 const elevationsOf = (levels: readonly Level[]) => new Map(levels.map(l => [l.id, l.elevation]));
@@ -135,14 +136,16 @@ export function withoutLost(state: EditorState, cmd: EditCommand, undo: boolean)
 export interface Refusal { key: string; values?: Record<string, unknown> }
 
 /** The base or top of multi-storey elements set, in one undo step; what cannot be done is left with a reason. */
-export function editGlobalSpan(state: EditorState, selection: readonly string[], attrs: Record<string, string>): { next: EditorState; refused?: Refusal } {
+export function editGlobalSpan(state: EditorState, selection: readonly string[], change: Record<string, string>): { next: EditorState; refused?: Refusal } {
   const levels = state.project!.levels, elevations = elevationsOf(levels);
   const patches: LevelPatches = new Map(), fromGlobal: CanonicalElement[] = [], toGlobal: CanonicalElement[] = [];
   const selectedIds = new Set(state.selectedIds);
   let next = state, refused: Refusal | undefined;
   for (const sid of selection) {
     const id = toElementId(sid), el = globalElements(next.project).get(id);
-    if (!el || Object.keys(attrs).every(k => (el.attrs[k] ?? '') === attrs[k])) continue;
+    if (!el) continue;
+    const attrs = withHeight(el, change, globalBaseLevel(el.attrs, levels) ?? levels[0], levels);
+    if (Object.keys(attrs).every(k => (el.attrs[k] ?? '') === attrs[k])) continue;
     const base = globalBaseLevel({ ...el.attrs, ...attrs }, levels);
     if (!base) continue;
     const edited = { ...el, attrs: { ...el.attrs, ...attrs, base_level_id: base.id } } as CanonicalElement;

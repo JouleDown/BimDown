@@ -7,6 +7,7 @@ import { useTouchText } from '../hooks/useTouchText.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 
 const HINT_KEYS: Partial<Record<Tool, string>> = {
+  zoom:         'hint.zoom',
   draw_line:    'hint.line',
   draw_point:   'hint.point',
   draw_polygon: 'hint.polygon',

@@ -74,11 +74,15 @@ function faceSpan(seg: Seg, len: number, ux: number, uy: number, side: number, a
  */
 export function snapBackToWall(
   cursor: Point,
-  w: number,
-  d: number,
+  width: number,
+  depth: number,
   elements: ReadonlyMap<string, CanonicalElement>,
   ignoreId?: string,
+  /** Turned by the user from back-to-wall, degrees CCW: the side it then shows the wall sits on it. */
+  turn = 0,
 ): WallPose | null {
+  const c = Math.abs(Math.cos(turn * Math.PI / 180)), s = Math.abs(Math.sin(turn * Math.PI / 180));
+  const w = width * c + depth * s, d = width * s + depth * c;
   const segs = wallSegments(elements.values());
   let best: { seg: Seg; along: number; len: number; side: number; dist: number; ux: number; uy: number } | null = null;
   for (const seg of segs) {
@@ -136,7 +140,7 @@ export function snapBackToWall(
   const off = faceOff + d / 2;
   return {
     position: { x: seg.a.x + ux * along + nx * off, y: seg.a.y + uy * along + ny * off },
-    rotationDeg: normDeg(rot),
+    rotationDeg: normDeg(rot + turn),
     wallId: seg.id,
   };
 }

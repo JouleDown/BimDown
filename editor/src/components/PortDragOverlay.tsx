@@ -29,7 +29,7 @@ export default function PortDragOverlay({ scale }: PortDragOverlayProps) {
   if (poly.length < 2) return null;
 
   const isHit = snap.targetRef !== null || snap.pipeHitPoint !== null;
-  const stroke = isHit ? '#06d6a0' : '#3a7bff';
+  const stroke = isHit ? '#06d6a0' : 'var(--plan-selected)';
   const strokeWidth = 0.04 / scale;
   const dashed = !isHit ? `${0.18 / scale} ${0.12 / scale}` : undefined;
 

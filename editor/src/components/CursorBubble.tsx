@@ -17,7 +17,8 @@ export function CursorBubble({ at, parts, scale, minWidth = 0, testId }: {
   const px = 1 / (15 * scale), fs = 12 * px;
   const ref = useRef<SVGGElement>(null);
   const [fit, setFit] = useState({ left: 0, stacked: false });
-  const widthOf = (text: string) => Math.max(minWidth * fs, textWidth(text, fs) + 12 * px);
+  // Spaces, points and the like are half as wide as a digit
+  const widthOf = (text: string) => Math.max(minWidth * fs, textWidth(text, fs) - 0.3 * fs * (text.match(/[ .:·°]/g)?.length ?? 0) + 12 * px);
   const line = parts.join('   ');
   const whole = widthOf(line);
   const lines = fit.stacked ? parts : [line];
@@ -40,16 +41,29 @@ export function CursorBubble({ at, parts, scale, minWidth = 0, testId }: {
   );
 }
 
+/** The same bubble with its middle at `at` (SVG coordinates, y down): the length of what is selected. */
+export function LengthBubble({ at, text, scale }: { at: Point; text: string; scale: number }) {
+  const px = 1 / (15 * scale), { w, h } = lengthBubbleSize(text);
+  return (
+    <g pointerEvents="none" data-testid="length-bubble" transform={`translate(${at.x},${at.y}) scale(${px})`}>
+      <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={4} fill="#0b1724" fillOpacity={0.88} />
+      <text textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={12} fontFamily="Inter, sans-serif" style={{ fontVariantNumeric: 'tabular-nums' }}>{text}</text>
+    </g>
+  );
+}
+/** On screen, px. */
+export const lengthBubbleSize = (text: string) => ({ w: textWidth(text, 12) + 8, h: 20 });
+
 const degrees = (a: Point, b: Point) => {
   const d = Math.round((Math.atan2(b.y - a.y, b.x - a.x) * 1800 / Math.PI + 3600) % 3600) / 10;
   return `${d === 360 ? 0 : d}°`;
 };
 
-/** Length and angle of the line being drawn; `name`: what its end snapped to. */
-export function LineBubble({ from, to, name, scale, unit }: { from: Point; to: Point; name?: string; scale: number; unit: ProjectUnit }) {
+/** Length and angle of the line being drawn; `extra`: what else to know of it (a ramp's slope); `name`: what its end snapped to. */
+export function LineBubble({ from, to, extra, name, scale, unit }: { from: Point; to: Point; extra?: string; name?: string; scale: number; unit: ProjectUnit }) {
   const len = Math.hypot(to.x - from.x, to.y - from.y);
   if (len < 1e-6) return null;
-  return <CursorBubble at={to} parts={[formatLength(len, unit), degrees(from, to), ...(name ? [name] : [])]} scale={scale} testId="cursor-bubble" />;
+  return <CursorBubble at={to} parts={[formatLength(len, unit), degrees(from, to), ...(extra ? [extra] : []), ...(name ? [name] : [])]} scale={scale} testId="cursor-bubble" />;
 }
 
 /** Width and height of the box being drawn. */

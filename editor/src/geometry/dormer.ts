@@ -84,6 +84,39 @@ export function layoutDormer(host: DormerRoofHost, p: Point, opts: DormerOptions
   return L;
 }
 
+/** Smallest width and front height a dormer is made with, in metres. */
+export const DORMER_MIN = { width: 0.6, frontHeight: 0.3 };
+
+/**
+ * The dormer nearest to what was asked for at `p`: as asked, else moved up to
+ * a metre on the same plane, else smaller as well. When none fits, `wanted`
+ * is the outline it was asked with (none where no dormer can stand).
+ */
+export function fitDormer(host: DormerRoofHost, p: Point, opts: DormerOptions):
+  { layout: DormerLayout; width: number; shrunk: boolean } | { error: 'outside' | 'flat' | 'shallow' | 'tall'; wanted?: Point[] } {
+  const asked = layoutDormer(host, p, opts);
+  if (typeof asked !== 'string') return { layout: asked, width: opts.width, shrunk: false };
+  if (asked !== 'tall') return { error: asked };
+  const wanted = layoutOnPlane(host, p, opts) as DormerLayout;
+  const m = metre(), up = wanted.uphill, side = { x: up.y, y: -up.x };
+  const planeAt = (q: Point) => host.solution.pieces.find(pc => pointInPolygon(q, pc.poly))?.plane;
+  const plane = planeAt(p);
+  for (let k = 1; k > 0.3; k -= 0.1) {
+    const width = Math.max(DORMER_MIN.width * m, Math.round(opts.width * k / (0.05 * m)) * 0.05 * m);
+    const size = { ...opts, width, frontHeight: Math.max(DORMER_MIN.frontHeight * m, opts.frontHeight * k) };
+    // Rings outward, so that the first fit is the nearest
+    for (let d = k === 1 ? 0.1 : 0; d < 1.05; d += 0.1) {
+      for (const [a, b] of d === 0 ? [[0, 0]] : [[0, -1], [1, 0], [-1, 0], [0.7, -0.7], [-0.7, -0.7], [0, 1], [0.7, 0.7], [-0.7, 0.7]]) {
+        const q = { x: p.x + (side.x * a + up.x * b) * d * m, y: p.y + (side.y * a + up.y * b) * d * m };
+        if (planeAt(q) !== plane) continue;
+        const layout = layoutDormer(host, q, size);
+        if (typeof layout !== 'string') return { layout, width, shrunk: k < 1 };
+      }
+    }
+  }
+  return { error: 'tall', wanted: wanted.roof };
+}
+
 function layoutOnPlane(host: DormerRoofHost, p: Point, opts: DormerOptions): DormerLayout | 'outside' | 'flat' | 'shallow' {
   const sol = host.solution;
   if (!pointInPolygon(p, host.vertices)) return 'outside';

@@ -1,8 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import type { EditorState, EditorAction, Tool } from '../state/editorTypes.ts';
 import { requestDelete, selectAllInView } from '../state/selectionOps.ts';
-import { DRAW_TOOL_SHORTCUTS } from '../components/FloatingToolbar.tsx';
-import { getElementModule } from '../elements/registry.ts';
+import { drawnBy } from '../components/FloatingToolbar.tsx';
 import { placementTypeForTable } from '../model/elements.ts';
 import { finishPolygon, isDrawingPolygon } from '../tools/drawPolygonTool.ts';
 import { MODIFY_TOOL_SHORTCUTS, enterModifyTool } from '../tools/wallModifyTools.ts';
@@ -108,14 +107,6 @@ export function useCanvasKeyboard({
             globalDispatch({ type: 'REDO' });
           }
           break;
-        case 'g': case 'G':
-          if (stateRef.current.readonly) break;
-          if (!e.ctrlKey && !e.metaKey && activeDiscipline === 'reference') {
-            globalDispatch({ type: 'SET_TOOL', tool: 'draw_grid' });
-            globalDispatch({ type: 'SET_DRAWING_TARGET', target: null });
-            globalDispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
-          }
-          break;
         case 'Delete': case 'Backspace':
           if (stateRef.current.readonly) break;
           if (stateRef.current.selectedIds.size > 0) requestDelete(stateRef.current, globalDispatch);
@@ -169,22 +160,17 @@ export function useCanvasKeyboard({
         if (modifyTool) enterModifyTool(globalDispatch, modifyTool);
       }
 
-      // Drawing tool shortcuts (W, D, N, C, R, F, T, E, P, U)
+      // Drawing tool shortcuts: grids (G) in every discipline, the rest in their own
       if (!stateRef.current.readonly && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const tableName = DRAW_TOOL_SHORTCUTS[e.key.toUpperCase()];
-        if (tableName) {
-          const mod = getElementModule(tableName);
-          if (mod && mod.discipline === activeDiscipline) {
-            const tool = PLACEMENT_TO_TOOL[placementTypeForTable(tableName)];
-            if (tool) {
-              const start = () => startDrawing(globalDispatch, tool, { tableName, discipline: mod.discipline });
-              // In 3D it takes the view to the plan: not for the first letter of a two-letter shortcut
-              if (stateRef.current.viewMode === '3d') {
-                const at = pressedAt(e);
-                if (!e.repeat) opening = setTimeout(() => { if (lastTwoLetter.at < at) start(); }, firstLetterWait(e.key, stateRef.current));
-              } else start();
-            }
-          }
+        const tableName = e.key.toUpperCase() === 'G' ? 'grid' : drawnBy(e.key, activeDiscipline);
+        const tool = tableName && PLACEMENT_TO_TOOL[placementTypeForTable(tableName)];
+        if (tool) {
+          const start = () => startDrawing(globalDispatch, tool, tableName === 'grid' ? null : { tableName, discipline: activeDiscipline! });
+          // In 3D it takes the view to the plan: not for the first letter of a two-letter shortcut
+          if (stateRef.current.viewMode === '3d') {
+            const at = pressedAt(e);
+            if (!e.repeat) opening = setTimeout(() => { if (lastTwoLetter.at < at) start(); }, firstLetterWait(e.key, stateRef.current));
+          } else start();
         }
       }
     };

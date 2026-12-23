@@ -1,3 +1,5 @@
+import { REVEAL_EVENT } from '../utils/fitView.ts';
+import { placeName } from '../model/displayNames.ts';
 import { useRef, useCallback, useEffect, useLayoutEffect, useState, useMemo, useImperativeHandle, forwardRef } from 'react';
 import StairRepetitions2D from './StairRepetitions2D.tsx';
 import { useCoreEditorState, useSelectionState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -16,6 +18,7 @@ import { useCanvasTransform, type PlanView } from '../hooks/useCanvasTransform.t
 import { useWheel } from '../hooks/useWheel.ts';
 import { useCanvasKeyboard } from '../hooks/useCanvasKeyboard.ts';
 import SVGLayers from './SVGLayers.tsx';
+import PlanLabels from './PlanLabels.tsx';
 import SelectionOverlay, { HoverOutline } from './SelectionOverlay.tsx';
 import WallFlipArrows from './WallFlipArrows.tsx';
 import TempHideFrame from './TempHideFrame.tsx';
@@ -117,7 +120,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   }, [underlayStore]);
   const {
     transformRef, updateTransform,
-    applyZoomBy, applyZoomToFit, applyZoomToScale, applyZoomToBBox, applyRoom, applyPanBy,
+    applyZoomBy, applyZoomToFit, applyZoomToScale, applyZoomToBBox, applyRoom, applyPanBy, reveal,
     subscribeTransform,
   } = useCanvasTransform({
     svgRef, containerRef, viewBox, currentLevel: state.currentLevel,
@@ -273,6 +276,17 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
   // ────── TOUCH ──────
   // What fingers do is decided in tools/touchGesture.ts; the tools are the mouse's own.
+  /** Double click or double tap: the text of a note, or one dimension out of its chain. */
+  const openPart = useCallback((sid: string): boolean => {
+    const { activeTool: tool, document: doc, readonly } = stateRef.current;
+    const el = tool === 'select' && !readonly ? doc?.elements.get(toElementId(sid)) : undefined;
+    if (el?.tableName === 'dimension') { globalDispatch({ type: 'SELECT', ids: [sid], exact: true }); return true; }
+    const m = svgRef.current?.getScreenCTM();
+    if (el?.tableName !== 'text_note' || el.geometry !== 'point' || !m) return false;
+    setEditNote({ id: el.id, at: { x: m.a * el.position.x + m.e, y: -m.d * el.position.y + m.f } });
+    return true;
+  }, [globalDispatch]);
+
   const nextTouch = useMemo(() => {
     const ctx: ToolContext = { ...toolCtx, pickPx: TAP_REACH_PX };
     const handler = () => getToolHandler(stateRef.current.activeTool);
@@ -311,13 +325,17 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
         const hit = pickNear(ctx, p.x, p.y);
         globalDispatch(hit ? { type: 'SELECT', ids: [hit.pick.sid] } : { type: 'CLEAR_SELECTION' });
       },
+      doubleTap(p) {
+        const hit = selecting() ? pickNear(ctx, p.x, p.y) : null;
+        if (hit) openPart(hit.pick.sid);
+      },
       view(dx, dy, zoom, mid) {
         updateTransform(t => ({ ...t, x: t.x + dx, y: t.y + dy }));
         const rect = containerRef.current?.getBoundingClientRect();
         if (zoom !== 1 && rect) applyZoomBy(zoom, mid.x - rect.left, mid.y - rect.top);
       },
     });
-  }, [toolCtx, globalDispatch, updateTransform, applyZoomBy]);
+  }, [toolCtx, globalDispatch, updateTransform, applyZoomBy, openPart]);
   // The one in use lives until its last finger lifts: moving an element re-renders the canvas
   const touchRef = useRef(nextTouch);
 
@@ -329,6 +347,8 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     apply();
     return subscribeTransform(apply);
   }, [subscribeTransform, transformRef, upm, viewBox]);
+
+  const pxPerUnit = useCallback(() => transformRef.current.scale * uiScaleRef.current * 15, [transformRef]);
 
   // Zoom to fit from the ZF shortcut
   useEffect(() => {
@@ -343,9 +363,18 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       const b = (e as CustomEvent<{ minX: number; minY: number; maxX: number; maxY: number }>).detail;
       if (b) applyZoomToBBox(b.minX, b.minY, b.maxX, b.maxY);
     };
+    // Rows of the layer list: only as far as needed to see it
+    const onReveal = (e: Event) => {
+      const b = (e as CustomEvent<{ minX: number; minY: number; maxX: number; maxY: number }>).detail;
+      if (b) reveal(b.minX, b.minY, b.maxX, b.maxY);
+    };
     window.addEventListener('bimdown:zoom-to', onZoom);
-    return () => window.removeEventListener('bimdown:zoom-to', onZoom);
-  }, [applyZoomToBBox]);
+    window.addEventListener(REVEAL_EVENT, onReveal);
+    return () => {
+      window.removeEventListener('bimdown:zoom-to', onZoom);
+      window.removeEventListener(REVEAL_EVENT, onReveal);
+    };
+  }, [applyZoomToBBox, reveal]);
 
   // ────── KEYBOARD SHORTCUTS ──────
   const onToolKeyDown = useCallback(
@@ -558,14 +587,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       onDoubleClick={(e) => {
         if (state.readonly) return;
         const elementId = pickAt(e);
-        const el = elementId ? state.document?.elements.get(toElementId(elementId)) : undefined;
-        if (activeTool === 'select' && el?.tableName === 'text_note' && el.geometry === 'point') {
-          const m = svgRef.current?.getScreenCTM();
-          if (m) setEditNote({ id: el.id, at: { x: m.a * el.position.x + m.e, y: -m.d * el.position.y + m.f } });
-          return;
-        }
-        // One dimension out of its chain
-        if (activeTool === 'select' && elementId && el?.tableName === 'dimension') { globalDispatch({ type: 'SELECT', ids: [elementId], exact: true }); return; }
+        if (elementId && openPart(elementId)) return;
         if (elementId && selectedIds.has(elementId)) {
           globalDispatch({ type: 'SET_EDIT_MODE', active: !state.editMode });
         }
@@ -592,6 +614,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
         <SVGLayers layers={layers} activeFilter={activeFilter} activeDiscipline={activeDiscipline} />
         {/* Multi-storey stairs of lower levels repeating on this one */}
         <StairRepetitions2D />
+        <PlanLabels layers={layers} activeFilter={activeFilter} activeDiscipline={activeDiscipline} pxPerUnit={pxPerUnit} subscribeTransform={subscribeTransform} />
 
         {/* Lightweight overlays — only re-render when scale or selection changes */}
         <HoverOutline svgRef={svgRef} scale={scale} />
@@ -699,13 +722,13 @@ function HoverTooltip() {
   const el = elementOf(hoveredId, doc, project);
   const table = el?.tableName ?? REVERSE_PREFIX_MAP[raw.replace(/-\d+$/, '')];
   const kind = table ? t(`layer.${table}`, { defaultValue: getElementType(raw) }) : getElementType(raw);
-  const mark = [el?.attrs.number, el?.attrs.name].filter(Boolean).join(' ');
+  const mark = [el?.attrs.number, placeName(el?.attrs.name ?? '')].filter(Boolean).join(' ');
   return (
-    <div className="pointer-events-none absolute bottom-24 compact:bottom-[var(--bars-bottom)] mid-free z-20 flex -translate-x-1/2 items-center gap-1.5 glass-panel rounded border border-border px-2.5 py-1 text-[11px] font-medium tabular-nums animate-in fade-in slide-in-from-bottom-1 duration-150"
+    <div className="pointer-events-none absolute bottom-24 compact:bottom-[var(--bars-bottom)] mid-free z-20 flex -translate-x-1/2 items-center gap-1.5 glass-panel rounded-xl border border-border px-2.5 py-1 text-2xs font-medium tabular-nums animate-in fade-in slide-in-from-bottom-1 duration-150"
       data-testid="hover-tooltip">
-      <span className={mark ? 'text-[10px] font-normal text-muted-foreground' : ''}>{kind}</span>
+      <span className={mark ? 'text-2xs font-normal text-muted-foreground' : ''}>{kind}</span>
       {mark}
-      {hoverStack.count > 1 && <span className="text-[10px] font-normal text-muted-foreground">· {t('hover.tabNext')}</span>}
+      {hoverStack.count > 1 && <span className="text-2xs font-normal text-muted-foreground">· {t('hover.tabNext')}</span>}
     </div>
   );
 }
@@ -723,7 +746,7 @@ function CanvasEmpty({ loading }: { loading: boolean }) {
   return (
     <div className="text-center text-muted-foreground" role="status" data-testid={loading ? 'model-loading' : 'no-floors'}>
       {loading && <div className="mx-auto mb-3 size-8 animate-spin rounded-full border-2 border-border border-t-[var(--color-accent)]" />}
-      <p className="text-[13px]">{t(loading ? 'view.loadingModel' : 'view.noFloors')}</p>
+      <p className="text-sm">{t(loading ? 'view.loadingModel' : 'view.noFloors')}</p>
     </div>
   );
 }

@@ -17,6 +17,7 @@ import PlacementPreview from './PlacementPreview.tsx';
 import { pointSizeAttrsForTable } from '../model/tableRegistry.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { mepDrawingPreview } from '../mep/MepDrawingPreview.tsx';
+import { rampSpan, slopeText, tooSteep } from '../geometry/rampSlope.ts';
 import { lengthOr, metre } from '../annotation/geometry.ts';
 
 /** The segment length being typed for a duct or pipe run (kept by the route tool). */
@@ -26,6 +27,25 @@ function RouteTyped({ at, scale, unit }: { at: Point; scale: number; unit: Proje
   if (!typed) return null;
   const value = typedSegment(typed);
   return <g transform="scale(1,-1)"><TypedBadge at={at} typed={value} scale={scale} unit={unit} built labels={[t('drawing.typedLength'), value.field === 'angle' ? t('drawing.typedAngle') : '']} /></g>;
+}
+
+/** The region a room would take; an open one along its walls, with its gaps in red. */
+function RegionPreview({ region, scale }: { region: NonNullable<DrawingState['region']>; scale: number }) {
+  const open = region.gaps.length > 0;
+  return (
+    <g className="drawing-overlay" transform="scale(1,-1)" pointerEvents="none" data-testid="room-region">
+      <polygon points={region.polygon.map(p => `${p.x},${p.y}`).join(' ')}
+        fill={open ? 'var(--destructive)' : '#4fc3f7'} fillOpacity={open ? 0.05 : 0.18}
+        stroke={open ? 'none' : '#4fc3f7'} strokeWidth={0.12 / scale} />
+      {region.gaps.map(([a, b], i) => (
+        <g key={i} data-testid="room-gap">
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--destructive)" strokeWidth={0.3 / scale} strokeLinecap="round" />
+          {/* A gap too small to see still shows */}
+          <circle cx={(a.x + b.x) / 2} cy={(a.y + b.y) / 2} r={0.9 / scale} fill="none" stroke="var(--destructive)" strokeWidth={0.12 / scale} />
+        </g>
+      ))}
+    </g>
+  );
 }
 
 /** Stair by sketch in progress (tools/stairSketchTool.ts). */
@@ -125,9 +145,9 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
     </g>
   ) : null;
 
-  /** Length and angle from `from`, unless a value is being typed there. */
-  const bubble = (from: Point | undefined) => from && cursor && !drawingState.typed && !routeTyped && (
-    <g transform="scale(1,-1)"><LineBubble from={from} to={cursor} name={snapName} scale={scale} unit={projectUnit ?? 'm'} /></g>
+  /** Length and angle from `from` (and `extra`: a ramp's slope), unless a value is being typed there. */
+  const bubble = (from: Point | undefined, extra?: string) => from && cursor && !drawingState.typed && !routeTyped && (
+    <g transform="scale(1,-1)"><LineBubble from={from} to={cursor} extra={extra} name={snapName} scale={scale} unit={projectUnit ?? 'm'} /></g>
   );
 
   const wrap = (body: React.ReactNode): React.ReactNode => {
@@ -183,8 +203,12 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
       );
     }
     if (points.length === 1 && cursor) {
+      // A ramp by its width, with its slope; one too steep for a wheelchair in the warning colour
+      const run = Math.hypot(cursor.x - points[0].x, cursor.y - points[0].y);
+      const ramp = tableName === 'ramp' && run > 0 ? rampSpan(drawingAttrs, run) : null;
+      const ink = ramp && tooSteep(ramp.end - ramp.start, run) ? 'var(--warning)' : '#4fc3f7';
       // Show real thickness for walls/ducts/pipes
-      const thickness = tableName ? (resolveLineStrokeWidth(tableName, drawingAttrs) ?? 0) : 0;
+      const thickness = tableName === 'ramp' ? lengthOr(drawingAttrs.width, 1.2) : tableName ? (resolveLineStrokeWidth(tableName, drawingAttrs) ?? 0) : 0;
       const showThick = thickness > 0;
       return wrap(
         <g className="drawing-overlay" transform="scale(1,-1)">
@@ -192,18 +216,18 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
             <line
               x1={points[0].x} y1={points[0].y}
               x2={cursor.x} y2={cursor.y}
-              stroke="#4fc3f7" strokeWidth={thickness} strokeLinecap="butt"
+              stroke={ink} strokeWidth={thickness} strokeLinecap="butt"
               opacity="0.35"
             />
           ) : null}
           <line
             x1={points[0].x} y1={points[0].y}
             x2={cursor.x} y2={cursor.y}
-            stroke="#4fc3f7" strokeWidth={0.12 / scale} strokeDasharray={`${0.6 / scale},${0.3 / scale}`}
+            stroke={ink} strokeWidth={0.12 / scale} strokeDasharray={`${0.6 / scale},${0.3 / scale}`}
           />
-          <circle cx={points[0].x} cy={points[0].y} r={0.45 / scale} fill="#4fc3f7" />
-          <circle cx={cursor.x} cy={cursor.y} r={0.3 / scale} fill="#4fc3f7" opacity="0.6" />
-          {bubble(points[0])}
+          <circle cx={points[0].x} cy={points[0].y} r={0.45 / scale} fill={ink} />
+          <circle cx={cursor.x} cy={cursor.y} r={0.3 / scale} fill={ink} opacity="0.6" />
+          {bubble(points[0], ramp ? slopeText(ramp.end - ramp.start, run) : undefined)}
           <RouteTyped at={cursor} scale={scale} unit={projectUnit ?? 'm'} />
           {drawingState.typed && <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} built labels={['L', '∠']} /></g>}
         </g>
@@ -331,13 +355,15 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
 
   if (activeTool === 'draw_pick') {
     // Boundary the click would create (floor / roof / ceiling from walls or a room).
-    if (points.length < 3) return null;
+    const note = drawingState.note && <PlacementPreview drawingState={drawingState} scale={scale} unit={projectUnit ?? 'm'} />;
+    if (points.length < 3) return note ?? null;
+    const ink = drawingState.note?.warn ? 'var(--destructive)' : '#4fc3f7';
     return (
-      <g className="drawing-overlay" transform="scale(1,-1)" pointerEvents="none">
+      <><g className="drawing-overlay" transform="scale(1,-1)" pointerEvents="none" data-testid="pick-preview">
         <polygon points={points.map(p => `${p.x},${p.y}`).join(' ')}
-          fill="#4fc3f7" fillOpacity="0.1"
-          stroke="#4fc3f7" strokeWidth={0.1 / scale} strokeDasharray={`${0.5 / scale},${0.25 / scale}`} />
-      </g>
+          fill={ink} fillOpacity="0.1"
+          stroke={ink} strokeWidth={0.1 / scale} strokeDasharray={`${0.5 / scale},${0.25 / scale}`} />
+      </g>{note}</>
     );
   }
 
@@ -386,6 +412,16 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
     )) : null;
     if (at && Preview) {
       return <>{typedLayer}<Preview cursor={at} rotation={drawingState.rotation} attrs={drawingAttrs} scale={scale} /></>;
+    }
+    if (tableName === 'space') {
+      const { region, note } = drawingState;
+      return (
+        <>
+          {region && <RegionPreview region={region} scale={scale} />}
+          {typedLayer}
+          {note && !typed && <PlacementPreview drawingState={drawingState} scale={scale} unit={projectUnit ?? 'm'} />}
+        </>
+      );
     }
     if (devices) return <>{typedLayer}{devices}</>;
     if (at) {

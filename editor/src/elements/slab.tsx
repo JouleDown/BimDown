@@ -64,7 +64,7 @@ function makeSlabModule(opts: {
     },
 
     draw2D(facts, drawCtx): ReactNode {
-      const stroke = drawCtx.selected ? '#3a7bff' : opts.stroke;
+      const stroke = drawCtx.selected ? 'var(--plan-selected)' : opts.stroke;
       const body = slabDraw2D(facts, opts.fill, stroke);
       if (!structural) return body;
       const span = spanSymbol2D(facts, stroke);

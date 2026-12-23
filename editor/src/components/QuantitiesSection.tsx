@@ -9,11 +9,11 @@ import { cellInUnit, formatCell, unitSuffix, type ColumnKind } from '../schedule
 import { parseLayer } from '../model/parse.ts';
 import { resolveDimension, showDimension } from '../annotation/geometry.ts';
 
-const ROWS: { key: 'area' | 'perimeter' | 'length' | 'height' | 'gross_area' | 'volume' | 'weight'; label: string; kind: ColumnKind }[] = [
+const ROWS: { key: 'area' | 'perimeter' | 'length' | 'gross_area' | 'sloped_area' | 'volume' | 'weight'; label: string; kind: ColumnKind }[] = [
   { key: 'area', label: 'schedule.col.area', kind: 'area' },
+  { key: 'sloped_area', label: 'schedule.col.slopedArea', kind: 'area' },
   { key: 'perimeter', label: 'schedule.col.perimeter', kind: 'length' },
   { key: 'length', label: 'schedule.col.length', kind: 'length' },
-  { key: 'height', label: 'schedule.col.height', kind: 'length' },
   { key: 'gross_area', label: 'schedule.col.grossArea', kind: 'area' },
   { key: 'volume', label: 'schedule.col.volume', kind: 'volume' },
   { key: 'weight', label: 'schedule.col.weight', kind: 'weight' },
@@ -43,10 +43,11 @@ export default function QuantitiesSection({ selectionId }: { selectionId: string
     const isRoom = el.tableName === 'space';
     const isWall = !isRoom && q.gross_area !== undefined;  // walls, and slabs with hosted openings
     const label = (r: typeof ROWS[number]) =>
-      r.key === 'area' && isWall ? 'schedule.col.netArea'
+      r.key === 'area' && q.sloped_area !== undefined ? 'schedule.col.planArea'
+        : r.key === 'area' && isWall ? 'schedule.col.netArea'
         : r.key === 'gross_area' && isRoom ? 'schedule.col.grossAreaCentreline'
           : r.label;
-    return ROWS.filter(r => q[r.key] !== undefined && !(r.key === 'height' && el.tableName === 'space')).map(r => ({
+    return ROWS.filter(r => q[r.key] !== undefined).map(r => ({
       label: t(label(r)),
       value: `${formatCell(cellInUnit(q[r.key], r.kind, unit, shown), r.kind, shown)} ${unitSuffix(r.kind, shown)}`,
     }));
@@ -56,12 +57,12 @@ export default function QuantitiesSection({ selectionId }: { selectionId: string
   if (items.length === 0) return null;
   return (
     <div className="mt-1" data-testid="quantities">
-      <div className="bg-foreground/[0.05] px-3 py-1.5 text-[10px] font-semibold text-foreground/65">{t('prop.Quantities')}</div>
+      <div className="bg-foreground/[0.05] px-3 py-1.5 text-2xs font-semibold text-muted-foreground">{t('prop.Quantities')}</div>
       <div className="px-3 pb-1.5 pt-1">
         {items.map(it => (
           <div key={it.label} className="-mx-1 flex items-center gap-2 rounded-md px-1 py-[3px]">
-            <span className="w-[100px] shrink-0 truncate text-[10px] text-muted-foreground" title={it.label}>{it.label}</span>
-            <span className="min-w-0 flex-1 truncate px-1.5 text-right text-[11px] tabular-nums text-foreground/80">{it.value}</span>
+            <span className="w-[100px] shrink-0 truncate text-2xs text-muted-foreground" title={it.label}>{it.label}</span>
+            <span className="min-w-0 flex-1 truncate px-1.5 text-right text-2xs tabular-nums text-foreground">{it.value}</span>
           </div>
         ))}
       </div>

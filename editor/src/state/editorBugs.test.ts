@@ -32,10 +32,18 @@ function houseWithDoor() {
   return h;
 }
 
+/** Walls around three cells of 2 m, side by side. */
+function cells(h: ReturnType<typeof createHarness>) {
+  h.pick('wall');
+  for (const [x, y] of [[0, 0], [6, 0], [6, 2], [0, 2], [0, 0]]) h.click(x, y);
+  h.done();
+  for (const x of [2, 4]) { h.pick('wall'); h.click(x, 0); h.click(x, 2); h.done(); }
+}
+
 describe('B3 rooms placed in a row', () => {
   it('get their own number and name', () => {
     const h = createHarness();
-    h.pick('space'); h.click(1, 1); h.click(3, 1); h.click(5, 1); h.done();
+    cells(h); h.pick('space'); h.click(1, 1); h.click(3, 1); h.click(5, 1); h.done();
     expect(els(h.state, 'space').map(e => [e.attrs.number, e.attrs.name])).toEqual([
       ['1', 'Room 1'], ['2', 'Room 2'], ['3', 'Room 3'],
     ]);
@@ -43,6 +51,7 @@ describe('B3 rooms placed in a row', () => {
 
   it('continue after the highest existing number', () => {
     const h = createHarness();
+    cells(h);
     h.pick('space', { number: '101' }); h.click(1, 1); h.done();
     h.pick('space'); h.click(3, 1); h.done();
     expect(els(h.state, 'space').map(e => e.attrs.number)).toEqual(['101', '102']);

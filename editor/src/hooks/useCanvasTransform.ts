@@ -1,7 +1,7 @@
 import { useRef, useCallback, useLayoutEffect, useState } from 'react';
 import type { ViewTransform } from '../state/editorTypes.ts';
 import { metre } from '../annotation/geometry.ts';
-import { MAX_SCALE, MIN_SCALE, boxInView, fitTransform, keepInPlace, measureOverlayInsets, sameBox, shouldAutoFit, unionBox, type Box } from '../utils/fitView.ts';
+import { MAX_SCALE, MIN_SCALE, boxInView, revealTransform, fitTransform, keepInPlace, measureOverlayInsets, sameBox, shouldAutoFit, unionBox, type Box } from '../utils/fitView.ts';
 
 /** The plan's view while the plan is not on screen (3D). */
 export interface PlanView { project: string; level: string | null; hadContent: boolean; viewBox: Box; size: { w: number; h: number }; transform: ViewTransform; userMoved: boolean }
@@ -71,7 +71,7 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
   }, [setTransform]);
 
   /** Move to a view smoothly. */
-  const glideTo = useCallback((next: ViewTransform) => {
+  const glide = useCallback((next: ViewTransform) => {
     if (svgRef.current) svgRef.current.style.transition = 'transform 0.3s cubic-bezier(0.25, 0.1, 0.25, 1)';
     setTransform(next, true);
     setTimeout(() => { if (svgRef.current) svgRef.current.style.transition = 'none'; }, 300);
@@ -85,8 +85,8 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     const next = bounds
       ? fitTransform(bounds, viewBox, { w: el.clientWidth, h: el.clientHeight }, measureOverlayInsets(el))
       : { x: 0, y: 0, scale: 1 };
-    if (animated) glideTo(next); else setTransform(next);
-  }, [containerRef, viewBox, contentBounds, getUnderlayBounds, glideTo, setTransform]);
+    if (animated) glide(next); else setTransform(next);
+  }, [containerRef, viewBox, contentBounds, getUnderlayBounds, glide, setTransform]);
 
   /**
    * An elevation opened beside the plan, changed its width or closed. A plan as
@@ -96,14 +96,25 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
   const applyRoom = useCallback((dx: number, animated: boolean) => {
     if (!userMovedRef.current) { fitView(animated); return; }
     const t = transformRef.current, next = { ...t, x: t.x + dx };
-    if (animated) glideTo(next); else setTransform(next);
-  }, [fitView, glideTo, setTransform]);
+    if (animated) glide(next); else setTransform(next);
+  }, [fitView, glide, setTransform]);
 
   /** Move the plan by px, smoothly. */
   const applyPanBy = useCallback((dx: number, dy: number) => {
     const t = transformRef.current;
-    glideTo({ ...t, x: t.x + dx, y: t.y + dy });
-  }, [glideTo]);
+    glide({ ...t, x: t.x + dx, y: t.y + dy });
+  }, [glide]);
+
+  /** Move (not zoom) until a part of the plan shows beside the panels; nothing when it does. */
+  const reveal = useCallback((minX: number, minY: number, maxX: number, maxY: number) => {
+    const el = containerRef.current;
+    if (!el || !viewBox) return;
+    const next = revealTransform({ x: minX, y: -maxY, w: maxX - minX, h: maxY - minY }, transformRef.current, viewBox,
+      { w: el.clientWidth, h: el.clientHeight }, measureOverlayInsets(el));
+    if (!next) return;
+    userMovedRef.current = true;
+    glide(next);
+  }, [containerRef, viewBox, glide]);
 
   // ────── AUTO-FIT ──────
   // Fit on project open / floor switch, and once when an empty level first
@@ -197,6 +208,7 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     applyZoomToBBox,
     applyRoom,
     applyPanBy,
+    reveal,
     subscribeTransform,
   };
 }

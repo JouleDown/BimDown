@@ -21,7 +21,7 @@ export default function SaveNotice() {
   if (status === 'ok' || status === 'held') return null; // (held: the host asks to sign in again)
   return (
     <div role="alert" data-testid="save-notice"
-      className="absolute mid-free top-[108px] z-40 compact:top-[calc(var(--bars-top)+52px)] flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-3 rounded-lg border border-destructive/40 bg-card px-3 py-2 text-[12px] text-destructive shadow-lg">
+      className="absolute mid-free top-[108px] z-40 compact:top-[calc(var(--bars-top)+52px)] flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-3 rounded-xl border border-destructive/40 bg-card px-3 py-2 text-xs text-destructive shadow-lg">
       <span>{t(status === 'stopped' ? 'save.stopped' : 'save.retrying')}</span>
       <button type="button" onClick={queue.retry} className="shrink-0 cursor-pointer font-semibold underline pointer-coarse:py-2">{t('save.retry')}</button>
     </div>

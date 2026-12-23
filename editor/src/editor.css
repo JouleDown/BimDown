@@ -95,11 +95,6 @@
   display: block;
 }
 
-/* ─── Room labels over furniture (SVGLayers) ─── */
-.data-layer .room-label { display: none; }
-.room-labels-top [data-id]:not(.room-label) > :not(.room-label) { display: none; }
-.room-labels-top.dimmed { opacity: 0.12; }
-
 /* ─── Layer Dimming ──────────────────────────── */
 .data-layer.dimmed {
   opacity: 0.12;
@@ -114,6 +109,9 @@
 .canvas-svg[data-detail="fine"] .plan-fine { display: inline; }
 .canvas-svg[data-detail="fine"] .plan-not-fine { display: none; }
 .canvas-svg[data-detail="coarse"] .plan-not-coarse { display: none; }
+
+/* Dark: light material fills recede, the lines carry the plan (tokens.css) */
+.dark .canvas-svg .plan-fine polygon { fill-opacity: 0.4; stroke-opacity: 0.4; }
 
 /* ─── Plan view range: elements above the cut plane (overhead) ─── */
 .vr-overhead {

@@ -1,3 +1,4 @@
+import { typeLabel } from '../model/displayNames.ts';
 import { takenIds } from '../model/takenIds.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -137,10 +138,10 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
       <Field group label={t('type.label')} className="col-span-full">
         <Select value={typeId} onValueChange={x => { if (x) { if (x === CUSTOM) setTypeId(CUSTOM); else applyType(x); } }}>
           <SelectTrigger className={CELL} data-testid="fdn-type">
-            <span className="truncate">{types.find(x => x.id === typeId)?.name ?? t('fdn.custom')}</span>
+            <span className="truncate">{(chosen => (chosen ? typeLabel(t, chosen) : t('fdn.custom')))(types.find(x => x.id === typeId))}</span>
           </SelectTrigger>
           <SelectContent>
-            {types.map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
+            {types.map(x => <SelectItem key={x.id} value={x.id}>{typeLabel(t, x)}</SelectItem>)}
             <SelectItem value={CUSTOM}>{t('fdn.custom')}</SelectItem>
           </SelectContent>
         </Select>

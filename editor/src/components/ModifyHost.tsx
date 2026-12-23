@@ -17,7 +17,7 @@ import { createSequence, firstLetterWait, PLAN_ONLY, pressedAt, WINDOW_MS } from
 import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import type { Level } from '../types.ts';
-import { levelLabel } from '../model/displayNames.ts';
+import { levelLabel, groupLabel } from '../model/displayNames.ts';
 import { isTyping, topLayer } from '../utils/typing.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import { DRAW_TOOL_SHORTCUTS } from './FloatingToolbar.tsx';
@@ -176,7 +176,7 @@ function PendingLetter() {
   useLayoutEffect(place, [letter]);
   if (!letter) return null;
   return createPortal(
-    <div ref={ref} data-testid="pending-letter" className="pointer-events-none fixed top-0 left-0 z-50 rounded border border-[#4fc3f7] bg-[#0b1724]/85 px-1.5 py-0.5 font-mono text-[13px] leading-none text-white">{letter}…</div>,
+    <div ref={ref} data-testid="pending-letter" className="pointer-events-none fixed top-0 left-0 z-50 rounded-sm border border-[#4fc3f7] bg-[#0b1724]/85 px-1.5 py-0.5 font-mono text-sm leading-none text-white">{letter}…</div>,
     document.body,
   );
 }
@@ -191,10 +191,10 @@ function GroupEditBar() {
   const sel = selectedElements(state);
   const canAdd = sel.some(e => e.attrs.group_id !== ge.groupId);
   const canRemove = sel.some(e => e.attrs.group_id === ge.groupId);
-  const btn = 'flex h-7 cursor-pointer items-center gap-1 rounded-md border-none px-2 text-[11px] transition-colors';
+  const btn = 'flex h-7 cursor-pointer items-center gap-1 rounded-md border-none px-2 text-2xs transition-colors';
   return (
     <div data-testid="group-edit-bar" data-dock className="absolute top-16 mid-free z-30 mt-10 flex -translate-x-1/2 items-center gap-2 rounded-[10px] border border-[#2f9e44] bg-card/95 px-3 py-1 shadow-[var(--shadow-panel)]">
-      <span className="text-[11px] font-medium text-[#2f9e44]">{t('group.editing', { name })}</span>
+      <span className="text-2xs font-medium text-[#2f9e44]">{t('group.editing', { name: groupLabel(t, name) })}</span>
       <button type="button" disabled={!canAdd} className={`${btn} bg-transparent text-muted-foreground hover:bg-accent disabled:opacity-40`} onClick={() => addToEditedGroup(state, dispatch)}>{t('group.add')}</button>
       <button type="button" disabled={!canRemove} className={`${btn} bg-transparent text-muted-foreground hover:bg-accent disabled:opacity-40`} onClick={() => removeFromEditedGroup(state, dispatch)}>{t('group.remove')}</button>
       <button type="button" data-testid="group-finish" className={`${btn} bg-[#2f9e44] text-white hover:opacity-90`} onClick={() => dispatch({ type: 'FINISH_GROUP_EDIT' })}><Check size={13} />{t('group.finish')}</button>
@@ -207,6 +207,13 @@ function Notice() {
   const { t } = useTranslation();
   const ui = useModifyUi();
   const n = ui.notice;
+  const ref = useRef<HTMLDivElement>(null);
+  // Above the options bar, however many rows that has (the bar changes with the state)
+  useEditorState();
+  useLayoutEffect(() => {
+    const bar = document.querySelector<HTMLElement>('.options-bar:not(.dock > *)');
+    ref.current?.style.setProperty('--notice-bottom', `${Math.max(124, bar ? 80 + bar.offsetHeight + 8 : 0)}px`);
+  });
   useEffect(() => {
     if (!n) return;
     const id = setTimeout(clearNotice, Math.max(3500, t(n.key, n.values).length * 90));
@@ -217,7 +224,7 @@ function Notice() {
   useEffect(() => { if (!noticedSince(Date.now() - 300)) clearNotice(); }, [activeTool]);
   if (!n) return null;
   return (
-    <div data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute top-[calc(var(--bars-top)+56px)] mid-free z-50 -translate-x-1/2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-[11px] text-foreground shadow-[var(--shadow-panel)]">
+    <div ref={ref} data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute bottom-(--notice-bottom) mid-free z-50 -translate-x-1/2 rounded-xl border border-border bg-card/95 px-3 py-1.5 text-2xs text-foreground shadow-[var(--shadow-panel)]">
       {t(n.key, n.values)}
     </div>
   );

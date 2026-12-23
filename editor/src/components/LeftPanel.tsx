@@ -2,17 +2,16 @@ import { metre } from '../annotation/geometry.ts';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTouchText } from '../hooks/useTouchText.ts';
-import type { Level, CsvRow, SystemDef } from '../types.ts';
+import type { Level, SystemDef } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
-import { csvHeadersForTable } from '../model/tableRegistry.ts';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
-import { PROPERTY_FIELD_DEFS } from '../elements/_propertyFields.ts';
 import type { LayerGroup } from '../state/editorTypes.ts';
 import { STRUCTURE_IN_ARCH_TABLES } from '../state/selectors.ts';
 import { MoreHorizontal } from 'lucide-react';
 import { ScrollArea } from './ui/scroll-area';
 import { Icon } from './Icons.tsx';
 import { cn } from '../lib/utils';
+import LayerElementList from './LayerElementList.tsx';
 import AddLevelDialog from './AddLevelDialog.tsx';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import MepSystemDialog from './MepSystemDialog.tsx';
@@ -32,7 +31,7 @@ import { useTempHideText } from './TempHideFrame.tsx';
 import { copyToLevels } from '../state/clipboardCommands.ts';
 import { keyText } from '../utils/keyText.ts';
 import { keptWithout } from '../state/removeLevel.ts';
-import { levelLabel, typedLevelName } from '../model/displayNames.ts';
+import { levelLabel, typedLevelName, systemLabel } from '../model/displayNames.ts';
 
 interface LeftPanelProps {
   levels: Level[];
@@ -115,79 +114,6 @@ function LevelRow({ level, current, readonly, elevation, onMenu }: {
           <MoreHorizontal size={13} />
         </button>
       )}
-    </div>
-  );
-}
-
-// ─── Element List (expandable per layer) ─────────────────────────────────────
-
-/** Fields not useful in the compact element list */
-const SKIP_FIELDS = new Set([
-  'number', 'base_offset', 'top_level_id', 'top_offset', 'host_id',
-  'x', 'y', 'position', 'start_z', 'end_z', 'from', 'to',
-]);
-
-interface ColumnDef {
-  key: string;
-  label: string;
-  unit?: string;
-}
-
-function getColumns(tableName: string): ColumnDef[] {
-  const headers = csvHeadersForTable(tableName);
-  if (headers.length === 0) return [];
-  return headers
-    .filter(h => !SKIP_FIELDS.has(h))
-    .slice(0, 2)
-    .map(h => {
-      const pf = PROPERTY_FIELD_DEFS[h];
-      return {
-        key: h,
-        label: pf?.label ?? h.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-        unit: pf?.unit,
-      };
-    });
-}
-
-function formatCellValue(val: string | undefined, unit?: string): string {
-  if (!val) return '–';
-  if (unit && !isNaN(Number(val))) return `${val}${unit}`;
-  return val;
-}
-
-function ElementList({ tableName, csvRows, selectedIds, onSelect }: {
-  tableName: string;
-  csvRows: Map<string, CsvRow>;
-  selectedIds: Set<string>;
-  onSelect: (id: string) => void;
-}) {
-  const columns = getColumns(tableName);
-
-  return (
-    <div className="mb-0.5 py-0.5 pl-7">
-      {Array.from(csvRows.entries()).map(([id, row]) => {
-        const isSelected = selectedIds.has(id);
-        const colonIdx = id.indexOf(':');
-        const rawId = colonIdx >= 0 ? id.slice(colonIdx + 1) : id;
-        return (
-          <button
-            key={id}
-            className={cn(
-              'flex w-full items-center gap-1.5 rounded px-2 py-[3px] text-[10px] transition-colors',
-              'border-none cursor-pointer text-left',
-              isSelected
-                ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-            )}
-            onClick={() => onSelect(id)}
-          >
-            <span className="shrink-0 tabular-nums font-medium">{row.number || rawId}</span>
-            <span className="flex-1 truncate text-muted-foreground/60 tabular-nums">
-              {columns.map(col => formatCellValue(row[col.key], col.unit)).join(' · ')}
-            </span>
-          </button>
-        );
-      })}
     </div>
   );
 }
@@ -379,12 +305,7 @@ function LeftPanel({
                       </span>
                     </button>
                     {isExpanded && layer.csvRows.size > 0 && (
-                      <ElementList
-                        tableName={layer.tableName}
-                        csvRows={layer.csvRows}
-                        selectedIds={selectedIds}
-                        onSelect={(id) => dispatch({ type: 'SELECT', ids: [id] })}
-                      />
+                      <LayerElementList tableName={layer.tableName} csvRows={layer.csvRows} />
                     )}
                   </div>
                 );
@@ -439,7 +360,7 @@ function LeftPanel({
               <div className="flex flex-col gap-px">
                 {mepSystems.map(sys => {
                   const color = resolveMepSystemColor(sys.system_type, sys.color);
-                  const label = sys.name || sys.id || sys.system_type;
+                  const label = systemLabel(sys) || sys.id;
                   return (
                     <div
                       key={sys.id || `${sys.system_type}-${sys.name}`}

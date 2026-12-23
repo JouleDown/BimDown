@@ -64,7 +64,7 @@ export const gridModule: ElementModule<GridFacts> = {
             the floor plan instead of blending in. */}
         {(drawCtx.gridBubblesBothEnds ? [facts.startLabel, facts.endLabel] : [facts.startLabel]).map((p, i) => (
           <g key={i} transform={`translate(${p.x},${p.y}) scale(1,-1)`}>
-            <circle cx={0} cy={0} r={GRID_BUBBLE_RADIUS * metre()} fill="#ffffff" stroke={color}
+            <circle cx={0} cy={0} r={GRID_BUBBLE_RADIUS * metre()} fill="var(--plan-paper)" stroke={color}
               strokeWidth={0.05 * metre()} opacity={0.95} />
             <text x={0} y={0} textAnchor="middle" dominantBaseline="central"
               fontSize={0.45 * metre()} fontFamily="Inter, sans-serif" fontWeight="700"

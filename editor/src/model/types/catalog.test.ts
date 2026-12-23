@@ -203,6 +203,8 @@ describe('element types in the editor', () => {
   it('a pitched roof starts with a pitched build-up, a flat one with a flat one', () => {
     const catalog = { ...starterCatalog(), saved: true };
     expect(withDefaultDrawingType('roof', { roof_type: 'hip', slope: '30' }, catalog)).toMatchObject({ type_id: 'rot-pitched-tile', roof_type: 'hip' });
+    // A dormer has a slope and no roof type
+    expect(withDefaultDrawingType('roof', { slope: '35' }, catalog)).toMatchObject({ type_id: 'rot-pitched-tile' });
     expect(withDefaultDrawingType('roof', { roof_type: 'flat', slope: '0' }, catalog)).toMatchObject({ type_id: 'rot-flat-insulated' });
     // Nothing better in the catalog: what there is
     const flatOnly = { ...catalog, types: catalog.types.filter(t => t.id !== 'rot-pitched-tile') };

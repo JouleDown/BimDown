@@ -20,6 +20,7 @@ import { PULL_AWAY_PX, keepDirection, offLine } from '../tools/keepDirection.ts'
 import { snapshotReshape, type WallJoin } from '../geometry/wallJoins.ts';
 import { insertVertexChanges, removeVertexChanges } from '../geometry/polygonEdit.ts';
 import type { PolygonElement } from '../model/elements.ts';
+import { LengthBubble, lengthBubbleSize } from './CursorBubble.tsx';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { LIFT_PX, SLOP_PX } from '../tools/touchGesture.ts';
 
@@ -35,32 +36,13 @@ function LengthLabel({ from, to, scale, length, projectUnit, side }: { side: 1 |
   const my = (from.y + to.y) / 2;
   const nx = -dy / chordLen;
   const ny = dx / chordLen;
-  const fontSize = 1.0 / scale;
   const text = formatLength(len, projectUnit);
-  const textWidth = text.length * 0.6 * fontSize;
+  const px = 1 / (15 * scale), { w, h } = lengthBubbleSize(text);
   // Shorter than its own label: the label would lie over the element and its neighbours
-  if (chordLen < textWidth) return null;
+  if (chordLen < w * px) return null;
   // Clear of the element whichever way it runs
-  const offset = side * (0.5 / scale + (Math.abs(nx) * textWidth + Math.abs(ny) * fontSize) / 2);
-
-  const lx = mx + nx * offset;
-  const ly = my + ny * offset;
-
-  return (
-    <text
-      x={lx} y={-ly}
-      fill="#4fc3f7"
-      fontSize={fontSize}
-      fontFamily="monospace"
-      textAnchor="middle"
-      dominantBaseline="middle"
-      transform="scale(1,-1)"
-      opacity={0.9}
-      pointerEvents="none"
-    >
-      {text}
-    </text>
-  );
+  const offset = side * (8 + (Math.abs(nx) * w + Math.abs(ny) * h) / 2) * px;
+  return <g transform="scale(1,-1)"><LengthBubble at={{ x: mx + nx * offset, y: -(my + ny * offset) }} text={text} scale={scale} /></g>;
 }
 
 interface ResizeHandlesProps {
@@ -444,13 +426,13 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
           <g data-testid="bend-handle" style={{ cursor: 'crosshair' }}>
             <title>{t('handle.bend')}</title>
             <circle cx={bend.x + aside.x} cy={bend.y + aside.y} r={(touch ? 16 : 9) * px}
-              fill="#ffffff" fillOpacity={0.92} stroke="#3a7bff" strokeWidth={px}
+              fill="#ffffff" fillOpacity={0.92} stroke="var(--plan-selected)" strokeWidth={px}
               onPointerDown={handleDrag((x, y) => {
                 const newArc = arcFromMidpoint(start, end, { x: x - aside.x, y: y - aside.y });
                 dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, changes: { arc: newArc }, wallJoins: joinsRef.current });
               }, { bends: true })}
             />
-            <path pointerEvents="none" fill="none" stroke="#3a7bff" strokeWidth={1.6} strokeLinecap="round"
+            <path pointerEvents="none" fill="none" stroke="var(--plan-selected)" strokeWidth={1.6} strokeLinecap="round"
               transform={`translate(${bend.x + aside.x} ${bend.y + aside.y}) rotate(${Math.atan2(u.y, u.x) * 180 / Math.PI}) scale(${touch ? 1.6 * px : px})`}
               d="M-5,-2.5 Q0,6.5 5,-2.5" />
           </g>

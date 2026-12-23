@@ -11,8 +11,8 @@ export function fieldLimit(key: string, tables: string[], elements: CanonicalEle
   // Piles only: any other foundation among them is as thick as it looks
   const foundationKind = elements.length > 0 && elements.every(el => el.attrs.kind === 'pile') ? 'pile' : undefined;
   let limit = tables.map(t => lengthLimitOf(t, key, unit, foundationKind)).reduce((a, b) => ((b.max ?? Infinity) < (a.max ?? Infinity) ? b : a));
-  if (key === 'position') limit = { min: 0 };
-  if (key !== 'width' && key !== 'height' && key !== 'position') return limit;
+  // (past an end of its wall it stops at the end: state/editorReducer.ts)
+  if (key !== 'width' && key !== 'height') return key === 'position' ? {} : limit;
   const levels = state.project?.levels ?? [];
   const here = levels.find(l => l.id === state.document?.levelId);
   for (const el of elements) {

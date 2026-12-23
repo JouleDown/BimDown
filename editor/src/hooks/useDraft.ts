@@ -9,7 +9,7 @@ import { flushSync } from 'react-dom';
  * `commit` returns false to refuse the text: Enter then stays in the box with
  * it, leaving the box drops it.
  */
-export function useDraft(ref: RefObject<HTMLInputElement | null>, commit: (text: string, how: 'enter' | 'leave') => boolean) {
+export function useDraft(ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>, commit: (text: string, how: 'enter' | 'leave') => boolean) {
   const [draft, setDraftState] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   // The value as typed so far, readable between renders (Enter then blur)
@@ -40,10 +40,11 @@ export function useDraft(ref: RefObject<HTMLInputElement | null>, commit: (text:
     return ok;
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
     const inDialog = !!e.currentTarget.closest('[role=dialog]');
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && e.shiftKey && e.currentTarget instanceof HTMLTextAreaElement) e.stopPropagation(); // a new line
+    else if (e.key === 'Enter') {
       const ok = finish('enter');
       if (!ok) e.preventDefault(); // no form submit with a refused value
       if (!inDialog) e.stopPropagation();

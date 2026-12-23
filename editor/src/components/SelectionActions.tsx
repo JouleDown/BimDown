@@ -18,7 +18,7 @@ import { beamElements } from '../tools/drawRegionTool.ts';
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 
-const btnClass = 'flex h-7 w-7 items-center justify-center rounded-md text-[var(--text-dim)] hover:text-[var(--text-bright)] hover:bg-[var(--bg-hover)] transition-colors';
+const btnClass = 'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-[var(--bg-hover)] transition-colors';
 
 export default function SelectionActions() {
   const { t } = useTranslation();
@@ -79,7 +79,7 @@ export default function SelectionActions() {
 
   return (
     <div
-      className="flex items-center gap-0.5 glass-panel rounded-lg border border-[var(--panel-border)] px-1 py-0.5 shadow-[var(--shadow-panel)]"
+      className="flex items-center gap-0.5 glass-panel rounded-xl border border-[var(--panel-border)] px-1 py-0.5 shadow-[var(--shadow-panel)]"
       onWheel={(e) => e.stopPropagation()}
     >
       {/* Generic actions */}
@@ -95,7 +95,7 @@ export default function SelectionActions() {
       >
         <Copy size={14} />
       </button>
-      <button className={`${btnClass} hover:!text-red-400`} title={t('ctx.delete', 'Delete')}
+      <button className={`${btnClass} hover:!text-destructive`} title={t('ctx.delete', 'Delete')}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();

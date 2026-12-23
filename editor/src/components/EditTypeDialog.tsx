@@ -32,7 +32,7 @@ import { LengthInput, NumberField } from './LengthInput.tsx';
 import { numericFieldError } from '../geometry/modelChecks.ts';
 import { countTypeUsage } from '../state/typeEdits.ts';
 import { cn } from '../lib/utils';
-import { typeLabel } from '../model/displayNames.ts';
+import { typeLabel, builtInText, typedText } from '../model/displayNames.ts';
 
 type Option = { value: string; label: string };
 
@@ -149,6 +149,12 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
 
   const layered = typeTableDef(def.table)?.layered ?? false;
   const isWall = def.table === 'wall_type';
+  // Texts the app wrote (starter types) are shown in the UI language while they are as they were;
+  // typing the shown text again keeps the stored one.
+  const base = findType(baseRef.current, selId) ?? starterCatalog(upm).types.find(x => x.id === selId);
+  const baseLayerName = (id: string) => base?.layers.find(l => l.id === id)?.name;
+  const shownText = (text: string, was: string | undefined) => (text === was ? builtInText(text) : text);
+  const keptText = (typed: string, was: string | undefined) => (was ? typedText(typed, builtInText(was), was) : typed);
   const update = (next: ElementType) => setDraft(d => upsertType(d, next));
 
   const error = (() => {
@@ -220,6 +226,15 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
     update({ ...sel, layers });
   };
 
+  /** The copy carries the texts as they are shown: from here on they are the user's. */
+  const duplicate = (of: ElementType) => {
+    const copy = duplicateType(draft, of, typeLabel(t, of));
+    copy.description = shownText(of.description, base?.description);
+    copy.layers = copy.layers.map((l, i) => ({ ...l, name: shownText(l.name, baseLayerName(of.layers[i].id)) }));
+    setDraft(d => upsertType(d, copy));
+    setSelId(copy.id);
+  };
+
   const addLayer = () => {
     if (!sel) return;
     const [id] = nextLayerIds(draft, 1);
@@ -289,7 +304,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
           </SelectContent>
         </Select>
         <button type="button" className={BTN} disabled={!sel} data-testid="type-duplicate"
-          onClick={() => { if (!sel) return; const copy = duplicateType(draft, sel); setDraft(d => upsertType(d, copy)); setSelId(copy.id); }}>
+          onClick={() => { if (!sel) return; duplicate(sel); }}>
           <Copy className="size-3.5" />{t('type.duplicate')}
         </button>
         {SECTION_TYPES.has(def.table) && (
@@ -370,12 +385,12 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
           <div className="mb-3 grid grid-cols-[1fr_1.4fr] gap-2">
             <div>
               <Label className={LABEL}>{t('type.name')}</Label>
-              <Input className={CELL_INPUT} value={sel.name} data-testid="type-name"
-                onChange={e => update({ ...sel, name: e.target.value })} />
+              <Input className={CELL_INPUT} value={typeLabel(t, sel)} data-testid="type-name"
+                onChange={e => update({ ...sel, name: base ? typedText(e.target.value, typeLabel(t, base), base.name) : e.target.value })} />
             </div>
             <div>
               <Label className={LABEL}>{t('type.description')}</Label>
-              <Input className={CELL_INPUT} value={sel.description} onChange={e => update({ ...sel, description: e.target.value })} />
+              <Input className={CELL_INPUT} value={shownText(sel.description, base?.description)} data-testid="type-description" onChange={e => update({ ...sel, description: keptText(e.target.value, base?.description) })} />
             </div>
           </div>
 
@@ -435,7 +450,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
                           onCommit={v => setLayer(i, { conductivity: v === '' ? undefined : Number(v) })} />
                       </td>
                       <td className="py-0.5 pr-1">
-                        <Input className={CELL_INPUT} value={l.name} onChange={e => setLayer(i, { name: e.target.value })} />
+                        <Input className={CELL_INPUT} value={shownText(l.name, baseLayerName(l.id))} onChange={e => setLayer(i, { name: keptText(e.target.value, baseLayerName(l.id)) })} />
                       </td>
                       <td className="whitespace-nowrap py-0.5 text-right">
                         <button type="button" className={ICON_BTN} disabled={i === 0} onClick={() => moveLayer(i, -1)} title={t('type.layer.up')}><ArrowUp className="size-3.5" /></button>

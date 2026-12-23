@@ -65,7 +65,7 @@ export default function AnnotationTools() {
               <TooltipTrigger
                 className={cn(
                   'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
-                  active ? 'text-[var(--tool-color)]' : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
+                  active ? 'text-[var(--tool-color)]' : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground',
                 )}
                 style={{
                   '--tool-color': ANNOTATION_COLOR,
@@ -75,9 +75,9 @@ export default function AnnotationTools() {
               >
                 <span className="relative text-base leading-none">
                   <Icon name={entry.table} />
-                  {entry.shortcut && <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">{entry.shortcut}</kbd>}
+                  {entry.shortcut && <kbd className="absolute -top-0.5 -right-1.5 text-2xs leading-none font-normal text-muted-foreground pointer-events-none">{entry.shortcut}</kbd>}
                 </span>
-                <span className="whitespace-nowrap text-[9px] leading-none">{t(entry.labelKey)}</span>
+                <span className="whitespace-nowrap text-2xs leading-none">{t(entry.labelKey)}</span>
               </TooltipTrigger>
               <TooltipContent side="top">{t(entry.tipKey)}{entry.shortcut ? ` (${entry.shortcut})` : ''}</TooltipContent>
             </Tooltip>

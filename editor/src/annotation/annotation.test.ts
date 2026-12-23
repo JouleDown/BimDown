@@ -3,11 +3,12 @@ import '../elements/registerAll.ts';
 import { persistDocument } from '../utils/persist.ts';
 import { rootReducer } from '../state/EditorContext.tsx';
 import type { EditorState } from '../state/editorTypes.ts';
-import type { CanonicalElement, LineElement } from '../model/elements.ts';
+import type { CanonicalElement, LineElement, PointElement } from '../model/elements.ts';
 import { load } from '../test/annotationFixture.ts';
 import {
   resolveRefPoint, dimensionGeometry, formatDimension, parseShownDimension, tagLines, resolveDimension,
 } from './geometry.ts';
+import { shownAt } from './shownAt.ts';
 import { tagPosition } from '../elements/tag.tsx';
 
 const get = (s: EditorState, id: string) => s.document!.elements.get(id)!;
@@ -113,6 +114,21 @@ describe('annotation associativity', () => {
     const t2 = get(dragged, 'tg-1');
     expect(t2.attrs.x).toBe('6');
     expect(t2.attrs.y).toBe('3.5');
+  });
+
+  it('a tag shown beside its place, off a wall, is pinned where it is let go', async () => {
+    const { state } = await load();
+    shownAt.set('tg-1', { of: { x: 5, y: 2.5 }, by: { x: 0.5, y: -0.25 } });
+    shownAt.set('tg-2', { of: (get(state, 'tg-2') as PointElement).position, by: { x: 0, y: 0.5 } });
+    const y = parseFloat(get(state, 'tg-2').attrs.y);
+    try {
+      const drag = (s: EditorState, id: string) => rootReducer(s, { type: 'MOVE_ELEMENTS', ids: [`lv-1:${id}`], dx: 0, dy: 1 });
+      const once = drag(drag(state, 'tg-1'), 'tg-2');
+      expect(get(once, 'tg-1').attrs).toMatchObject({ x: '5.5', y: '3.25' });
+      expect(parseFloat(get(once, 'tg-2').attrs.y)).toBeCloseTo(y + 1.5);
+      // Again before the labels were placed anew: not beside it twice
+      expect(get(drag(once, 'tg-1'), 'tg-1').attrs).toMatchObject({ x: '5.5', y: '4.25' });
+    } finally { shownAt.clear(); }
   });
 
   it('text note x/y follow a move', async () => {

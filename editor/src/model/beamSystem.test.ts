@@ -74,6 +74,22 @@ describe('associative beam systems', () => {
     expect(beamsOf(state)).toHaveLength(4);
   });
 
+  it('shows the beams it lays out; a layer switched off stays off while a system is edited', () => {
+    let s = { ...initialState, project, grids, currentLevel: 'lv-1', document: createDocument('lv-1', []) } as EditorState;
+    const system = (id: string, x: number): CanonicalElement => ({
+      id, tableName: 'beam_system', discipline: 'structure', geometry: 'polygon',
+      vertices: [{ x, y: 0 }, { x: x + 6, y: 0 }, { x: x + 6, y: 6 }, { x, y: 6 }], attrs: { id, spacing: '2' },
+    });
+    s = editorReducer(s, { type: 'CREATE_ELEMENT', element: system('bs-1', 0) });
+    expect(beamsOf(s).length).toBeGreaterThan(0);
+    expect(s.visibleLayers.has('structure/beam')).toBe(true);
+    s = editorReducer(s, { type: 'TOGGLE_LAYER', key: 'structure/beam' });
+    s = editorReducer(s, { type: 'UPDATE_ATTRS', id: 'bs-1', attrs: { spacing: '1' } });
+    expect(s.visibleLayers.has('structure/beam')).toBe(false);
+    s = editorReducer(s, { type: 'CREATE_ELEMENT', element: system('bs-2', 10) });
+    expect(s.visibleLayers.has('structure/beam')).toBe(true);
+  });
+
   it('writes beam_system.csv and beam_system_id per spec', () => {
     const sys = { id: 'bs-1', tableName: 'beam_system', discipline: 'structure', geometry: 'polygon', vertices: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }], attrs: { id: 'bs-1', spacing: '2', direction: '90', type_id: 'bmt-1' } } as unknown as CanonicalElement;
     const head = serializeToCsv([sys], 'beam_system').split('\n')[0].split(',');

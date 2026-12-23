@@ -22,6 +22,9 @@ import type { Point } from '../model/elements.ts';
 import { inlinePorts, insertInlineEquipment } from '../mep/inlineEquipment.ts';
 import { wallMount } from '../mep/wallMount.ts';
 import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
+import type { DrawingState } from '../state/editorTypes.ts';
+import { clearNotice, showNotice } from '../state/modifyUi.ts';
+import { roomPointAt, roomRegionAt } from './roomRegion.ts';
 import { lengthOr, metre } from '../annotation/geometry.ts';
 
 /** A module's own place tool (e.g. library furniture), if it declares one. */
@@ -72,7 +75,7 @@ export const drawPointTool: ToolHandler = {
     const ds = state.drawingState;
     ctx.dispatch({
       type: 'SET_DRAWING_STATE',
-      state: ds?.typed?.relative ? { ...ds, cursor: pt } : { points: [], cursor: pt, typed: ds?.typed, preview: previewAt(ctx, pt, svgPt) },
+      state: ds?.typed?.relative ? { ...ds, cursor: pt } : { points: [], cursor: pt, typed: ds?.typed, ...previewAt(ctx, pt, svgPt) },
     });
     ctx.setSnap(snap);
   },
@@ -88,7 +91,7 @@ export const drawPointTool: ToolHandler = {
     if (!ds?.typed && e.key === '@' && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (!ds?.cursor) return false;
       e.preventDefault();
-      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [ds.cursor], cursor: ds.cursor, preview: previewAt(ctx, ds.cursor), typed: { length: '', angle: '', field: 'length', relative: true } } });
+      ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [ds.cursor], cursor: ds.cursor, ...previewAt(ctx, ds.cursor), typed: { length: '', angle: '', field: 'length', relative: true } } });
       return true;
     }
     // A value may start with a sign ('-' is zoom out otherwise)
@@ -115,7 +118,7 @@ export const drawPointTool: ToolHandler = {
     const typed = r.typed && relative ? { ...r.typed, relative: true } : r.typed;
     const from = typed?.relative ? ds?.points[0] : undefined;
     const at = from && typed ? offsetFrom(from, typed, unit) : ds?.cursor;
-    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: from ? [from] : [], cursor: ds?.cursor ?? null, typed, preview: at ? previewAt(ctx, at) : undefined } });
+    ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: from ? [from] : [], cursor: ds?.cursor ?? null, typed, ...(at ? previewAt(ctx, at) : {}) } });
     return true;
   },
 };
@@ -148,22 +151,35 @@ export function nearGeometry(elements: Iterable<CanonicalElement> | undefined, p
 
 /** Place the drawing target's element at `pt` (click or typed coordinates). */
 function placePoint(ctx: ToolContext, pt: Point, clicked: Point = pt) {
+  if (ctx.getState().drawingTarget?.tableName === 'space') {
+    // A room is what walls enclose: none is made in the open
+    const at = roomPointAt(ctx.getState(), pt, clicked);
+    if (!at) { showNotice('notice.roomNoWalls'); return; }
+    pt = at;
+    clearNotice();
+  }
   const r = elementsAt(ctx.getState(), pt, clicked);
   if (!r) return;
   if (r.inline) ctx.dispatch({ type: 'APPLY_PATCH', patches: new Map<string, CanonicalElement | null>(r.elements.map(el => [el.id, el])), description: r.description ?? '' });
   else if (r.description) ctx.dispatch({ type: 'CREATE_ELEMENTS', elements: r.elements, description: r.description });
   else ctx.dispatch({ type: 'CREATE_ELEMENT', element: r.elements[0] });
   ctx.setSnap(null);
+  // A finger has gone, and the region it aimed at is a room now
+  if (ctx.getState().drawingState?.region) ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
 }
 
-/** Shown under the pointer before the click: all but rooms, whose outline comes from the walls. */
-function previewAt(ctx: ToolContext, pt: Point, clicked: Point = pt): CanonicalElement[] | undefined {
+/** Shown under the pointer before the click: the element, or the region a room would take. */
+function previewAt(ctx: ToolContext, pt: Point, clicked: Point = pt): Pick<DrawingState, 'preview' | 'region' | 'note'> {
   const state = ctx.getState();
-  return state.drawingTarget?.tableName === 'space' ? undefined : elementsAt(state, pt, clicked)?.elements;
+  if (state.drawingTarget?.tableName === 'space') return roomRegionAt(state, pt, clicked);
+  const r = elementsAt(state, pt, clicked);
+  // R was pressed, but a wall-mounted device keeps its back to the wall
+  const held = r?.mounted && parseFloat(state.drawingAttrs.rotation || '0');
+  return { preview: r?.elements, ...(held ? { note: { key: 'library.onWall' } } : {}) };
 }
 
 /** What a click at `pt` creates (`inline`: put into the run under it, which is cut). */
-function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, clicked: Point): { elements: CanonicalElement[]; inline?: boolean; description?: string } | null {
+function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, clicked: Point): { elements: CanonicalElement[]; inline?: boolean; description?: string; mounted?: boolean } | null {
   const target = state.drawingTarget;
   if (!target) return null;
 
@@ -197,7 +213,7 @@ function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, click
     const mount = starter.wall_mounted && doc ? wallMount(clicked, doc, starter.default_size.d) : null;
     if (mount) { at = mount.point; rotationOverride = mount.rotation; }
     const elements = materializeStarter(starter, at, levelId, existing, rotationOverride, da.base_offset, state.project?.mepSystems.map(s => s.system_type));
-    return { elements, description: `Place ${starter.label_en}` };
+    return { elements, description: `Place ${starter.label_en}`, mounted: !!mount };
   }
 
   const baseDefaults = defaultAttrs(target.tableName, resolveNextLevelId(state));

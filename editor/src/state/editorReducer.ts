@@ -1,3 +1,4 @@
+import { VERTICAL, spanHeight, withHeight } from '../schedule/quantities.ts';
 import { takenAnywhere, takenIds } from '../model/takenIds.ts';
 import { withRenamed } from '../model/refs.ts';
 import type { EditorState, EditorAction, ViewMode } from './editorTypes.ts';
@@ -89,6 +90,7 @@ function isLineHostedChild(tableName: string): boolean {
 }
 
 /** Attrs whose edit re-applies the stair riser rule. */
+const SPAN_KEYS = ['base_level_id', 'base_offset', 'top_level_id', 'top_offset'];
 const STAIR_Z_KEYS = new Set(['step_count', 'base_offset', 'top_level_id', 'top_offset', 'start_z', 'end_z']);
 
 function addAllFloorLayers(visibleLayers: Set<string>, floors: Map<string, import('../types.ts').FloorData>): void {
@@ -403,9 +405,10 @@ function cascadeBeamSystems(prev: EditorState, next: EditorState, action: Editor
   if (touched.length === 0) return next;
   const elements = new Map(next.document.elements);
   const before = new Map(cmd.before), after = new Map(cmd.after);
-  let changed = false;
+  let changed = false, drawn = false;
   for (const id of touched) {
     const sys = elements.get(id);
+    if (sys && !before.get(id)) drawn = true;
     const patch = sys && sys.geometry === 'polygon'
       ? regenerateBeamSystem(sys, elements, next.project?.types, takenIds({ ...next, document: { levelId: next.document.levelId, elements } }))
       // Deleted system: its beams go too (unless the edit deleted them already)
@@ -421,11 +424,14 @@ function cascadeBeamSystems(prev: EditorState, next: EditorState, action: Editor
   const undoStack = [...next.history.undoStack.slice(0, -1), { ...cmd, before, after }];
   const version = next.documentVersion;
   const keys = new Set([...(next.lastMutation?.version === version ? next.lastMutation.keys : []), 'structure/beam']);
+  // A new system shows its beams; editing one leaves a layer the user switched off alone
+  const show = drawn || !prev.hiddenLayers.has('structure/beam');
   return {
     ...next,
     document: { ...next.document, elements },
     history: { ...next.history, undoStack },
     lastMutation: { version, keys: [...keys] },
+    visibleLayers: show ? new Set([...next.visibleLayers, 'structure/beam']) : next.visibleLayers,
   };
 }
 
@@ -1333,6 +1339,23 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       if (ruled && Object.keys(ruled).some(k => !(k in action.attrs))) {
         return editorReducer(state, { ...action, attrs: { ...ruled, ...action.attrs } });
       }
+      // A wall or column is as high as its top is over its base; one with no height is refused
+      const level = state.project?.levels.find(l => l.id === state.document!.levelId);
+      if (level && VERTICAL.has(el.tableName)) {
+        const levels = state.project!.levels;
+        if ('height' in action.attrs) return editorReducer(state, { ...action, attrs: withHeight(el, action.attrs, level, levels) });
+        // Tied to another level it ends there; back on its own level it keeps its height
+        const top = action.attrs.top_level_id, was = el.attrs.top_level_id || '';
+        if (top && top !== was && Object.keys(action.attrs).length === 1) {
+          const h = spanHeight(el, level, levels);
+          if (top === level.id && h !== undefined) return editorReducer(state, { ...action, attrs: withHeight(el, { top_level_id: top, height: String(h) }, level, levels) });
+          if (was === level.id && parseFloat(el.attrs.top_offset ?? '')) return editorReducer(state, { ...action, attrs: { top_level_id: top, top_offset: '0' } });
+        }
+        if (SPAN_KEYS.some(k => k in action.attrs)) {
+          const h = spanHeight({ ...el, attrs: { ...el.attrs, ...action.attrs } } as CanonicalElement, level, levels);
+          if (h !== undefined && h <= 1e-6) return refuse(state, 'notice.topBelowBase');
+        }
+      }
       const before = new Map<string, CanonicalElement | null>([[rawId, el]]);
       const updated = { ...el, attrs: { ...el.attrs, ...action.attrs } };
 
@@ -1374,11 +1397,19 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       }
 
       // Re-resolve hosted geometry when position, width, or host_id changes
+      let atWallEnd = false;
       if (updated.hostId && updated.geometry === 'line' && ('position' in action.attrs || 'width' in action.attrs || 'host_id' in action.attrs)) {
         const hostWall = state.document.elements.get(action.attrs.host_id ?? updated.hostId ?? '') ?? globalHostOf(state, action.attrs.host_id ?? updated.hostId ?? '');
         if (hostWall && (hostWall.geometry === 'line' || hostWall.geometry === 'spatial_line')) {
-          const pos = parseFloat(updated.attrs.position ?? '0.5');
           const width = lengthOr(updated.attrs.width, 0.9);
+          const typed = parseFloat(updated.attrs.position ?? '0.5');
+          // It stays on its wall: past an end it stops there, and the row says where it is
+          const len = wallLength(hostWall as LineElement), half = Math.min(width, len) / 2;
+          const pos = Number.isFinite(typed) ? Math.max(half, Math.min(len - half, typed)) : typed;
+          if (Math.abs(pos - typed) > 1e-4 * metre()) {
+            updated.attrs = { ...updated.attrs, position: String(Number(pos.toFixed(6))) };
+            atWallEnd = 'position' in action.attrs;
+          }
           const { start, end } = resolveHostedGeometry(hostWall as LineElement, pos, width);
           (updated as LineElement).start = start;
           (updated as LineElement).end = end;
@@ -1449,13 +1480,14 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         }
       }
 
-      return {
+      const edited = {
         ...state,
         document: { ...state.document, elements: next },
         history: pushCommand(state.history, createCommand('Update properties', before, after)),
         documentVersion: state.documentVersion + 1,
         lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(before, after) }
       };
+      return atWallEnd ? refuse(edited, 'notice.atWallEnd') : edited;
     }
 
     case 'UPDATE_ATTRS_MANY': {

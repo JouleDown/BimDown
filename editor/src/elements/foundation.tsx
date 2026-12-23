@@ -187,7 +187,7 @@ export const foundationModule: ElementModule<FoundationFacts> = {
   },
 
   draw2D(facts, drawCtx): ReactNode {
-    const stroke = drawCtx.selected ? '#3a7bff' : (drawCtx.hovered ? '#06b6d4' : '#6d4c41');
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : (drawCtx.hovered ? '#06b6d4' : 'var(--plan-structure)');
     const fill = 'rgba(141,110,99,0.10)';
     // Below the cut plane: dashed outline (hidden-line convention).
     const dashes = dash(0.16, 0.08);

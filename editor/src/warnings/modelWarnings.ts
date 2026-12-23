@@ -7,6 +7,7 @@
  * the CLI's), MEP from the connectivity check (mep/mepCheck.ts, also the
  * CLI's). Messages are i18n keys + params.
  */
+import { placeName } from '../model/displayNames.ts';
 import type { CanonicalElement, LineElement, Point, PolygonElement } from '../model/elements.ts';
 import type { LayerData, Level, ProjectData } from '../types.ts';
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
@@ -116,8 +117,8 @@ export function levelWarnings(
     const graph = getSpaceFaceGraph(bounds);
     for (const s of spaces) {
       const first = redundant.get(s.id);
-      const name = s.attrs.name || s.attrs.number || s.id;
-      if (first) add('redundant_room', [s.id, first], 'warnings.redundantRoom', { room: name, other: elements.get(first)?.attrs.name || first });
+      const name = placeName(s.attrs.name ?? '') || s.attrs.number || s.id;
+      if (first) add('redundant_room', [s.id, first], 'warnings.redundantRoom', { room: name, other: placeName(elements.get(first)?.attrs.name ?? '') || first });
       else if (!findSpaceBoundary(graph, (s as { position: Point }).position)) add('unbounded_room', [s.id], 'warnings.unboundedRoom', { room: name });
     }
   }

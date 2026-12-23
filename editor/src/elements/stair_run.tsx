@@ -76,7 +76,7 @@ export const stairRunModule: ElementModule<StairRunFacts> = {
   },
 
   draw2D(facts, drawCtx): ReactNode {
-    const stroke = drawCtx.selected ? '#3a7bff' : '#7b68ee';
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : 'var(--plan-stair)';
     return <g data-id={facts.id}>{drawRunPlan(facts.run, stroke)}</g>;
   },
 

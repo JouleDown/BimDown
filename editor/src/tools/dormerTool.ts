@@ -9,9 +9,10 @@ import type { ToolContext, ToolStateSnapshot } from './types.ts';
 import type { CanonicalElement, PolygonElement, Point } from '../model/elements.ts';
 import { roofSolution } from '../geometry/attach.ts';
 import { pointInPolygon, signedArea } from '../geometry/roofSolver.ts';
-import { DORMER_DEFAULTS, layoutDormer, type DormerKind, type DormerLayout } from '../geometry/dormer.ts';
+import { DORMER_DEFAULTS, DORMER_MIN, fitDormer, type DormerKind, type DormerLayout } from '../geometry/dormer.ts';
 import { dormerElements } from '../model/dormerElements.ts';
-import { showNotice } from '../state/modifyUi.ts';
+import { clearNotice, showNotice } from '../state/modifyUi.ts';
+import { formatLength, getProjectUnits } from '../utils/units.ts';
 import { metre, lengthOr } from '../annotation/geometry.ts';
 
 export const DORMER_VARIANT = 'dormer';
@@ -30,7 +31,7 @@ export function isDormerTarget(state: Pick<ToolStateSnapshot, 'drawingTarget'>):
 }
 
 /** The roof under `p` (the smallest containing it) and the dormer it would get. */
-export function dormerAt(state: ToolStateSnapshot, p: Point): { host: PolygonElement; layout: DormerLayout } | { error: string } | null {
+export function dormerAt(state: ToolStateSnapshot, p: Point): { host: PolygonElement; layout: DormerLayout; width: number; shrunk: boolean } | { error: string; wanted?: Point[] } | null {
   const roofs: PolygonElement[] = [];
   for (const el of state.document?.elements.values() ?? []) {
     if (el.tableName === 'roof' && el.geometry === 'polygon' && el.vertices.length >= 3 && pointInPolygon(p, el.vertices)) roofs.push(el);
@@ -40,21 +41,21 @@ export function dormerAt(state: ToolStateSnapshot, p: Point): { host: PolygonEle
   const da = state.drawingAttrs;
   const opts = {
     kind: (da[DORMER_KIND_KEY] === 'shed' ? 'shed' : 'gable') as DormerKind,
-    width: Math.max(0.6 * metre(), num(da[DORMER_WIDTH_KEY], DORMER_DEFAULTS.width * metre())),
-    frontHeight: Math.max(0.3 * metre(), num(da[DORMER_FRONT_KEY], DORMER_DEFAULTS.frontHeight * metre())),
+    width: Math.max(DORMER_MIN.width * metre(), num(da[DORMER_WIDTH_KEY], DORMER_DEFAULTS.width * metre())),
+    frontHeight: Math.max(DORMER_MIN.frontHeight * metre(), num(da[DORMER_FRONT_KEY], DORMER_DEFAULTS.frontHeight * metre())),
     slope: Math.min(60, Math.max(1, num(da.slope, DORMER_DEFAULTS.slope))),
     overhang: Math.max(0, num(da[DORMER_OVERHANG_KEY], DORMER_DEFAULTS.overhang * metre())),
   };
-  let error = 'outside';
+  let refused: { error: string; wanted?: Point[] } = { error: 'outside' };
   for (const host of roofs) {
-    const layout = layoutDormer({
+    const fit = fitDormer({
       vertices: host.vertices, baseOffset: num(host.attrs.base_offset, 0),
       thickness: lengthOr(host.attrs.thickness, 0.2), solution: roofSolution(host),
     }, p, opts);
-    if (typeof layout !== 'string') return { host, layout };
-    error = layout;
+    if ('layout' in fit) return { host, ...fit };
+    refused = fit;
   }
-  return { error };
+  return refused;
 }
 
 export function buildDormer(state: ToolStateSnapshot, host: PolygonElement, layout: DormerLayout): CanonicalElement[] {
@@ -71,10 +72,15 @@ export function buildDormer(state: ToolStateSnapshot, host: PolygonElement, layo
   });
 }
 
-/** Pick-tool hover: preview the dormer roof outline. */
+const reasonKey = (error: string) =>
+  (error === 'shallow' ? 'notice.dormerShallow' : error === 'tall' ? 'notice.dormerTall' : 'notice.dormerFlat');
+
+/** Pick-tool hover: the dormer the click places, made to fit; where none fits, its outline in red and why. */
 export function dormerHover(ctx: ToolContext, p: Point) {
-  const r = dormerAt(ctx.getState(), p);
-  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: r && 'layout' in r ? r.layout.roof : [], cursor: p } });
+  const state = ctx.getState(), r = dormerAt(state, p);
+  const note = !r ? undefined : !('layout' in r) ? { key: reasonKey(r.error), warn: true }
+    : r.shrunk ? { key: 'notice.dormerShrunk', values: { width: formatLength(r.width, getProjectUnits(state)) } } : undefined;
+  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: r ? ('layout' in r ? r.layout.roof : r.wanted ?? []) : [], cursor: p, note } });
 }
 
 /** Pick-tool click: place the dormer (one undo step). */
@@ -83,10 +89,11 @@ export function dormerClick(ctx: ToolContext, p: Point) {
   const r = dormerAt(state, p);
   if (!r) { showNotice('notice.dormerNoRoof'); return; }
   if (!('layout' in r)) {
-    showNotice(r.error === 'shallow' ? 'notice.dormerShallow' : r.error === 'tall' ? 'notice.dormerTall' : 'notice.dormerFlat');
+    showNotice(reasonKey(r.error));
     return;
   }
   const elements = buildDormer(state, r.host, r.layout);
+  clearNotice();
   ctx.dispatch({ type: 'CREATE_ELEMENTS', elements, description: 'Place dormer' });
   ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: p } });
 }

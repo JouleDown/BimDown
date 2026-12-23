@@ -75,6 +75,29 @@ export function keepInPlace(t: ViewTransform, from: Box, to: Box, size: Size): V
   };
 }
 
+/** Window event asking the plan to move until `{ minX, minY, maxX, maxY }` shows; it keeps its zoom. */
+export const REVEAL_EVENT = 'bimdown:reveal';
+
+/**
+ * The view moved, at the same zoom, so that `content` (SVG units) is in the
+ * middle of the free part of the canvas; null when it already shows there: all
+ * of it, or its middle when it is larger than the canvas.
+ */
+export function revealTransform(content: Box, t: ViewTransform, viewBox: Box, size: Size, insets: Insets = NO_INSETS): ViewTransform | null {
+  const { s, ox, oy } = viewBoxMapping(viewBox, size);
+  const k = t.scale * s;
+  const x = t.x + t.scale * ox + (content.x - viewBox.x) * k, y = t.y + t.scale * oy + (content.y - viewBox.y) * k;
+  const shows = (from: number, len: number, lo: number, hi: number) =>
+    (len <= hi - lo ? from >= lo - 1 && from + len <= hi + 1 : from + len / 2 >= lo && from + len / 2 <= hi);
+  const right = size.w - insets.right, bottom = size.h - insets.bottom;
+  if (shows(x, content.w * k, insets.left, right) && shows(y, content.h * k, insets.top, bottom)) return null;
+  return {
+    ...t,
+    x: t.x + (insets.left + right) / 2 - (x + content.w * k / 2),
+    y: t.y + (insets.top + bottom) / 2 - (y + content.h * k / 2),
+  };
+}
+
 /** Does any of `content` (SVG units) show on the canvas? */
 export function boxInView(content: Box, t: ViewTransform, viewBox: Box, size: Size): boolean {
   const { s, ox, oy } = viewBoxMapping(viewBox, size);

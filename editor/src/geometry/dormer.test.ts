@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import '../elements/registerAll.ts';
 import type { CanonicalElement, PolygonElement } from '../model/elements.ts';
 import type { Level } from '../types.ts';
-import { layoutDormer, DORMER_DEFAULTS, type DormerLayout } from './dormer.ts';
+import { fitDormer, layoutDormer, DORMER_DEFAULTS, type DormerLayout } from './dormer.ts';
 import { roofSolution } from './attach.ts';
 import { signedArea, verticalThickness } from './roofSolver.ts';
 import { dormerElements } from '../model/dormerElements.ts';
@@ -22,6 +22,26 @@ const mainRoof: PolygonElement = {
 };
 const host = { vertices: mainRoof.vertices, baseOffset: 3, thickness: 0.2, solution: roofSolution(mainRoof) };
 const t30 = Math.tan(Math.PI / 6);
+
+describe('a dormer is made to fit', () => {
+  it('as asked where it fits; moved off the ridge or the edge; smaller where it still does not', () => {
+    expect(fitDormer(host, { x: 5, y: 1.5 }, DORMER_DEFAULTS)).toMatchObject({ shrunk: false, layout: { front: { x: 5, y: 1.5 } } });
+    const moved = fitDormer(host, { x: 0.5, y: 1.5 }, DORMER_DEFAULTS) as { layout: DormerLayout; shrunk: boolean };
+    expect(moved.shrunk).toBe(false);
+    expect(moved.layout.front.x).toBeGreaterThan(0.79);
+    const small = fitDormer(host, { x: 5, y: 6 }, DORMER_DEFAULTS) as { layout: DormerLayout; width: number; shrunk: boolean };
+    expect(small.shrunk).toBe(true);
+    expect(small.width).toBeLessThan(1.6);
+    expect(Math.max(...small.layout.opening.map(q => q.y))).toBeLessThanOrEqual(8.003);
+  });
+
+  it('where none fits, the outline asked for and why', () => {
+    const shed = { ...mainRoof, vertices: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }] };
+    const r = fitDormer({ ...host, vertices: shed.vertices, solution: roofSolution(shed) }, { x: 0.5, y: 0.2 }, DORMER_DEFAULTS);
+    expect(r).toMatchObject({ error: 'tall', wanted: expect.any(Array) });
+    expect(fitDormer(host, { x: 20, y: 1 }, DORMER_DEFAULTS)).toEqual({ error: 'outside' });
+  });
+});
 
 describe('dormer layout', () => {
   it('gable dormer on the south plane: pentagon opening up to where the dormer ridge meets the roof', () => {

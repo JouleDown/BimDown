@@ -1,6 +1,7 @@
 import { metre } from '../../annotation/geometry.ts';
 import { useEffect, useMemo } from 'react';
 import { CanvasTexture, SRGBColorSpace, Vector2 } from 'three';
+import { useToken } from '../../hooks/useToken.ts';
 import { Line } from '../primitives/Line.tsx';
 import { useEditorState } from '../../state/EditorContext.tsx';
 
@@ -11,6 +12,7 @@ const OVERLAY_ORDER = 900;
 /** Grid bubble as a screen-sized sprite (a DOM <Html> label per bubble broke
  *  unmounting the 3D view: React then removed nodes drei had moved). */
 function GridBubble({ position, label }: { position: [number, number, number]; label: string }) {
+  const paper = useToken('--plan-paper', '#ffffff');
   const texture = useMemo(() => {
     const size = 64;
     const canvas = document.createElement('canvas');
@@ -19,7 +21,7 @@ function GridBubble({ position, label }: { position: [number, number, number]; l
     if (ctx) {
       ctx.beginPath();
       ctx.arc(size / 2, size / 2, size / 2 - 4, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = paper;
       ctx.fill();
       ctx.lineWidth = 5;
       ctx.strokeStyle = GRID_COLOR;
@@ -33,7 +35,7 @@ function GridBubble({ position, label }: { position: [number, number, number]; l
     const t = new CanvasTexture(canvas);
     t.colorSpace = SRGBColorSpace;
     return t;
-  }, [label]);
+  }, [label, paper]);
   useEffect(() => () => texture.dispose(), [texture]);
   return (
     <sprite position={position} center={STANDING} scale={[0.026, 0.026, 1]} renderOrder={OVERLAY_ORDER + 1} raycast={() => null}>
