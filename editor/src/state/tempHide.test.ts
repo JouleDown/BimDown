@@ -10,7 +10,12 @@ describe('temporary hide / isolate', () => {
     expect(tempHideCss(getTempHide())).toContain('[data-id="w-2"]');
     expect(tempHideCss(getTempHide())).toContain('[data-layer="architecture/door"]');
     applyTempHide('isolate', ['w-3'], []);
-    expect(tempHideCss(getTempHide())).toBe('.canvas-svg .data-layer [data-id]:not([data-id="w-3"]){display:none}');
+    expect(tempHideCss(getTempHide())).toBe('.canvas-svg .data-layer [data-id]:not([data-id="w-3"]){display:none}.canvas-svg [data-label]:not([data-id="w-3"]){display:none}');
+    // Room names go with the rooms, and stay with them
+    applyTempHide('isolate', [], ['architecture/door']);
+    expect(tempHideCss(getTempHide())).toContain('.canvas-svg [data-label]:not([data-label="door"]){display:none}');
+    applyTempHide('hide', [], ['architecture/space']);
+    expect(tempHideCss(getTempHide())).toContain('.canvas-svg [data-label][data-label="space"]');
     setTempHide(null);
     expect(tempHideCss(getTempHide())).toBe('');
   });
