@@ -26,6 +26,7 @@ import { takenIds } from '../model/takenIds.ts';
 import { transitionAtPort } from './transitions.ts';
 import { panelLabel } from '../schedule/mepSchedules.ts';
 import { drawingLang } from '../export/drawing/labels.ts';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
 import ClashTab from './ClashTab.tsx';
 import { autoVent, type AutoVentResult } from './autoVent.ts';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
@@ -33,6 +34,7 @@ import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 type Tab = 'systems' | 'check' | 'circuits' | 'clash';
 type MepCurve = LineElement | SpatialLineElement;
 
+const NO_PHASE = '__none';
 const btn = 'shrink-0 whitespace-nowrap cursor-pointer rounded-md border border-border bg-transparent h-7 px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40';
 
 export default function MepPanel() {
@@ -80,7 +82,7 @@ export default function MepPanel() {
         {(['systems', 'check', 'circuits', 'clash'] as Tab[]).map(k => (
           <button key={k} type="button" onClick={() => setTab(k)}
             className={cn('shrink-0 cursor-pointer whitespace-nowrap rounded-md border-none px-2 py-[2px] text-2xs font-semibold',
-              tab === k ? 'bg-accent text-foreground' : 'bg-transparent text-muted-foreground hover:text-foreground')}>
+              tab === k ? 'bg-[var(--accent-dim)] text-primary' : 'bg-transparent text-muted-foreground hover:text-foreground')}>
             {t(`mep.tab.${k}`)}{k === 'check' && warnings.length > 0 ? ` (${warnings.length})` : ''}
           </button>
         ))}
@@ -368,12 +370,17 @@ function CircuitsTab({ elements, selectedIds, readonly, onCreate, onAssign, onPa
               </span>
             </span>
             {!readonly && (
-              <select className="h-7 shrink-0 cursor-pointer rounded-md border border-border bg-transparent px-0.5 text-2xs text-muted-foreground"
-                value={c.phase} title={t('mep.circuits.phaseTip')} data-testid="mep-circuit-phase"
-                onChange={e => onPatch(new Map([[c.id, { phase: e.target.value, ...(e.target.value === 'L1L2L3' ? { poles: '3' } : e.target.value.length === 4 ? { poles: '2' } : e.target.value ? { poles: '1' } : {}) }]]), 'Circuit phase')}>
-                <option value="">—</option>
-                {PHASE_OPTIONS.map(p => <option key={p} value={p}>{p}</option>)}
-              </select>
+              <Select value={c.phase || NO_PHASE}
+                onValueChange={v => {
+                  const phase = !v || v === NO_PHASE ? '' : v;
+                  if (phase !== c.phase) onPatch(new Map([[c.id, { phase, ...(phase === 'L1L2L3' ? { poles: '3' } : phase.length === 4 ? { poles: '2' } : phase ? { poles: '1' } : {}) }]]), 'Circuit phase');
+                }}>
+                <SelectTrigger size="sm" className="shrink-0 gap-0.5 px-1.5 text-2xs" title={t('mep.circuits.phaseTip')} aria-label={t('mep.circuits.phaseTip')} data-testid="mep-circuit-phase">{c.phase || '–'}</SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_PHASE}>–</SelectItem>
+                  {PHASE_OPTIONS.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                </SelectContent>
+              </Select>
             )}
             {!readonly && trays.length > 0 && (
               <button type="button" className={btn} onClick={() => onPatch(new Map([[c.id, { cable_trays: trays.join(';') }]]), 'Route cable')}

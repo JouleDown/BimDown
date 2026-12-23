@@ -24,11 +24,12 @@ import { formatLength, getProjectUnits, shownUnitLabel } from '../utils/units.ts
 import { STAIR_GOING_KEY, drawGoing, stairSpan } from '../tools/drawStairTool.ts';
 
 import { cn } from '../lib/utils';
+import { FIELD_GROUP, FIELD_INPUT, FIELD_LABEL, FIELD_SELECT, FIELD_UNIT } from '../components/fieldClasses.ts';
 
-const ROW = 'flex items-center gap-2 px-3 py-[3px] text-2xs';
-const LABEL = 'w-[76px] shrink-0 text-2xs text-muted-foreground';
-const VALUE = 'whitespace-nowrap tabular-nums';
-const INPUT = 'h-7 w-14 rounded-md border border-input bg-transparent px-1.5 text-right text-2xs tabular-nums';
+const ROW = 'flex min-h-7 items-center gap-2 px-3 text-2xs';
+const VALUE = 'min-w-0 flex-1 truncate px-1.5 text-right tabular-nums';
+/** The size of each, after how many */
+const AFTER = 'shrink-0 whitespace-nowrap text-2xs text-muted-foreground tabular-nums';
 const UNIT = 'text-2xs text-muted-foreground select-none';
 const NONE = '__none';
 const MAX_RISERS = 500;
@@ -108,36 +109,36 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
   };
 
   return (
-    <div className="border-b border-border/50 py-1.5" data-testid="stair-panel">
-      <div className="px-3 pb-1 text-2xs font-medium text-muted-foreground">{t('stair.calc.title')}</div>
+    <div className="mt-1 pb-1.5" data-testid="stair-panel">
+      <div className={cn(FIELD_GROUP, 'mb-1')}>{t('stair.calc.title')}</div>
       {calc && (
         <>
           <div className={ROW}>
-            <Label className={LABEL}>{t('stair.calc.risers')}</Label>
+            <Label className={FIELD_LABEL}>{t('stair.calc.risers')}</Label>
             {single && editable ? (
-              <NumberInput className={INPUT} value={String(calc.risers)} testId="stair-risers" integer min={1} max={MAX_RISERS}
+              <NumberInput className={FIELD_INPUT} value={String(calc.risers)} testId="stair-risers" integer min={1} max={MAX_RISERS}
                 // Same run length: the going follows the riser count
                 onCommit={v => dispatch({ type: 'UPDATE_ATTRS', id: element.id, attrs: { step_count: v } })} />
             ) : <span className={VALUE}>{calc.risers}</span>}
-            <span className={VALUE}>× {mm(calc.riser)}</span>
+            <span className={AFTER}>× {mm(calc.riser)}</span>
           </div>
           <div className={ROW}>
-            <span className={LABEL}>{t('stair.calc.rise')}</span>
+            <span className={FIELD_LABEL}>{t('stair.calc.rise')}</span>
             <span className={VALUE}>{mm(calc.rise)}</span>
           </div>
           <div className={ROW}>
-            <Label className={LABEL}>{t('stair.calc.going')}</Label>
+            <Label className={FIELD_LABEL}>{t('stair.calc.going')}</Label>
             {single && editable ? (
               <>
-                <LengthInput unit={project} className={INPUT} value={String(Number((calc.going * upm).toFixed(6)))} testId="stair-going" limit={goingLimit(upm)}
+                <LengthInput unit={project} className={FIELD_INPUT} value={String(Number((calc.going * upm).toFixed(6)))} testId="stair-going" limit={goingLimit(upm)}
                   title={t('stair.calc.goingEditTip')}
                   onCommit={v => reshape(calc.risers, parseFloat(v) / upm, 'Stair going')} />
-                <span className="text-2xs text-muted-foreground">{shownUnitLabel(project)}</span>
+                <span className={FIELD_UNIT}>{shownUnitLabel(project)}</span>
               </>
             ) : <span className={VALUE}>{mm(calc.going)}</span>}
           </div>
           <div className={ROW}>
-            <span className={LABEL}>2R+G</span>
+            <span className={FIELD_LABEL}>2R+G</span>
             <span className={VALUE}>{mm(calc.blondel)}</span>
           </div>
           <div className="px-3 pt-0.5" data-testid="stair-checks">
@@ -167,22 +168,22 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
         <div className="pt-1">
           {asm.runs.map((r, i) => (
             <div key={r.id} className={ROW}>
-              <Label className={LABEL} title={t('stair.risersUnit')}>{t('stair.run', { n: i + 1 })}</Label>
+              <Label className={FIELD_LABEL} title={t('stair.risersUnit')}>{t('stair.run', { n: i + 1 })}</Label>
               {editable ? (
-                <NumberInput className={INPUT} value={String(r.stepCount)} integer min={1} max={MAX_RISERS} step={1}
+                <NumberInput className={FIELD_INPUT} value={String(r.stepCount)} integer min={1} max={MAX_RISERS} step={1}
                   onCommit={v => dispatch({ type: 'UPDATE_ATTRS', id: r.id, attrs: { step_count: v } })} />
-              ) : <span className="tabular-nums">{r.stepCount}</span>}
-              <span className="whitespace-nowrap text-2xs text-muted-foreground tabular-nums">× {mm(r.length / r.stepCount / upmOf(getProjectUnits(state)))}</span>
+              ) : <span className={VALUE}>{r.stepCount}</span>}
+              <span className={AFTER}>× {mm(r.length / r.stepCount / upmOf(getProjectUnits(state)))}</span>
             </div>
           ))}
         </div>
       )}
 
-      <div className={cn(ROW, 'pt-1')}>
-        <Label className={LABEL} title={t('stair.multistoryTip')}>{t('stair.repeatTo')}</Label>
+      <div className={ROW}>
+        <Label className={FIELD_LABEL} title={t('stair.multistoryTip')}>{t('stair.repeatTo')}</Label>
         <Select value={multistory || NONE} disabled={!editable}
           onValueChange={v => dispatch({ type: 'UPDATE_ATTRS', id: element.id, attrs: { multistory_top_level_id: v === NONE || !v ? '' : v } })}>
-          <SelectTrigger size="sm" className="h-7 min-w-24 flex-1 rounded-md border-input bg-transparent px-1.5 text-2xs" data-testid="stair-multistory">
+          <SelectTrigger size="sm" className={FIELD_SELECT} data-testid="stair-multistory">
             <span className="truncate">{multistory ? levelLabel(t, levels.find(l => l.id === multistory) ?? { id: multistory }) : t('stair.multistoryNone')}</span>
           </SelectTrigger>
           <SelectContent>
@@ -196,11 +197,11 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
       )}
 
       <div className={ROW}>
-        <Label className={LABEL}>{t('stair.railings')}</Label>
+        <Label className={FIELD_LABEL}>{t('stair.railings')}</Label>
         {(['left', 'right'] as const).map(side => {
           const on = railings.some(r => (r.attrs.side || 'left') === side);
           return (
-            <label key={side} className="flex items-center gap-1 text-2xs">
+            <label key={side} className="flex cursor-pointer items-center gap-1.5 text-2xs">
               <input type="checkbox" checked={on} disabled={!editable} data-testid={`stair-railing-${side}`}
                 onChange={e => toggleRailing(side, e.target.checked)} />
               {t(`stair.side.${side}`)}

@@ -4,6 +4,7 @@ import type { ProjectUnit } from '../types.ts';
 import { SHEETS_TOGGLE_EVENT } from '../sheets/events.ts';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
+import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
 import { DISCIPLINES } from '../model/tableRegistry.ts';
 import type { ViewMode } from '../state/editorTypes.ts';
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectSeparator } from './ui/select';
@@ -17,8 +18,9 @@ import { WARNINGS_TOGGLE_EVENT, WarnIcon } from './WarningsPanel.tsx';
 const SETTINGS = 'settings';
 
 function TopBar({ warningCount = 0 }: { warningCount?: number }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const state = useEditorState();
+  const phone = usePhoneLayout();
   const { viewMode, activeDiscipline, showArchContext } = state;
   const projectUnit = getProjectUnits(state);
   const unit = useDisplayUnit(projectUnit);
@@ -27,11 +29,11 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
   const showArchToggle = activeDiscipline !== 'architecture' && activeDiscipline !== 'all';
 
   return (
-    <div data-tour="topbar" data-bar data-canvas-overlay="top" className="absolute top-3 left-1/2 pointer-fine:lg:max-[1119px]:left-[calc(50%-24px)] z-30 flex -translate-x-1/2 items-center gap-0.5 compact:top-[72px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] short:top-3 short:left-auto short:right-[160px] short:max-w-[calc(100%-370px)] short:translate-x-0 glass-panel rounded-xl border border-border px-1.5 py-1 phone:gap-0 phone:px-0.5 shadow-[var(--shadow-panel)] select-none animate-in fade-in slide-in-from-top-2 duration-200">
+    <div data-tour="topbar" data-bar data-canvas-overlay="top" className="absolute top-3 left-1/2 pointer-fine:lg:max-[1119px]:left-[calc(50%-24px)] z-30 flex -translate-x-1/2 items-center gap-0.5 compact:top-[72px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] short:top-3 short:left-auto short:right-[160px] short:max-w-[calc(100%-370px)] short:translate-x-0 glass-panel rounded-xl border border-border px-1.5 py-1 phone:gap-0.5 phone:px-0.5 phone:[&_button]:min-w-10! shadow-[var(--shadow-panel)] select-none animate-in fade-in slide-in-from-top-2 duration-200">
       {/* Discipline selector */}
       <Select value={activeDiscipline ?? DISCIPLINES[0]} onValueChange={(v) => { if (v) dispatch({ type: 'SET_DISCIPLINE', discipline: v }); }}>
         <SelectTrigger aria-label={t('discipline.label')} className="h-8 shrink-0 gap-1.5 border-none bg-transparent px-2.5 phone:gap-1 phone:px-1.5 text-2xs font-medium shadow-none hover:bg-accent dark:bg-transparent dark:hover:bg-accent">
-          <span>{t(`discipline.${activeDiscipline}`, activeDiscipline ? activeDiscipline.charAt(0).toUpperCase() + activeDiscipline.slice(1) : '')}</span>
+          <span>{phone && activeDiscipline && i18n.exists(`discipline.short.${activeDiscipline}`) ? t(`discipline.short.${activeDiscipline}`) : t(`discipline.${activeDiscipline}`, activeDiscipline ? activeDiscipline.charAt(0).toUpperCase() + activeDiscipline.slice(1) : '')}</span>
         </SelectTrigger>
         <SelectContent side="bottom" sideOffset={8} alignItemWithTrigger={false}>
           {DISCIPLINES.map(d => (
@@ -79,7 +81,7 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
       {/* Unit lengths are shown and typed in; the files keep the project's (last on phones, where the bar scrolls) */}
       <Select<string> value={unit} onValueChange={v => { if (v === SETTINGS) openDialog({ kind: 'projectSettings' }); else if (v) setDisplayUnit(v === defaultUnitOf(projectUnit) ? null : v as ProjectUnit); }}>
         <SelectTrigger aria-label={`${t('topbar.unit')}: ${unit}`} title={t('topbar.unit')} data-testid="project-unit"
-          className="h-8 shrink-0 gap-1 border-none bg-transparent px-2 text-2xs font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground dark:bg-transparent dark:hover:bg-accent phone:order-last phone:px-1.5">
+          className="h-8 shrink-0 gap-1 border-none bg-transparent px-2 text-2xs font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground dark:bg-transparent dark:hover:bg-accent phone:order-last phone:px-1.5 phone:[&_svg]:hidden">
           <span>{unit}</span>
         </SelectTrigger>
         <SelectContent side="bottom" sideOffset={8} alignItemWithTrigger={false}>
