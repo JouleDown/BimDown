@@ -207,6 +207,13 @@ function Notice() {
   const { t } = useTranslation();
   const ui = useModifyUi();
   const n = ui.notice;
+  const ref = useRef<HTMLDivElement>(null);
+  // Above the options bar, however many rows that has (the bar changes with the state)
+  useEditorState();
+  useLayoutEffect(() => {
+    const bar = document.querySelector<HTMLElement>('.options-bar:not(.dock > *)');
+    ref.current?.style.setProperty('--notice-bottom', `${Math.max(124, bar ? 80 + bar.offsetHeight + 8 : 0)}px`);
+  });
   useEffect(() => {
     if (!n) return;
     const id = setTimeout(clearNotice, Math.max(3500, t(n.key, n.values).length * 90));
@@ -214,7 +221,7 @@ function Notice() {
   }, [n, t]);
   if (!n) return null;
   return (
-    <div data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute bottom-[124px] left-1/2 z-50 -translate-x-1/2 rounded-xl border border-border bg-card/95 px-3 py-1.5 text-2xs text-foreground shadow-[var(--shadow-panel)]">
+    <div ref={ref} data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute bottom-(--notice-bottom) left-1/2 z-50 -translate-x-1/2 rounded-xl border border-border bg-card/95 px-3 py-1.5 text-2xs text-foreground shadow-[var(--shadow-panel)]">
       {t(n.key, n.values)}
     </div>
   );

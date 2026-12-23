@@ -164,6 +164,8 @@ function placePoint(ctx: ToolContext, pt: Point, clicked: Point = pt) {
   else if (r.description) ctx.dispatch({ type: 'CREATE_ELEMENTS', elements: r.elements, description: r.description });
   else ctx.dispatch({ type: 'CREATE_ELEMENT', element: r.elements[0] });
   ctx.setSnap(null);
+  // A finger has gone, and the region it aimed at is a room now
+  if (ctx.getState().drawingState?.region) ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
 }
 
 /** Shown under the pointer before the click: the element, or the region a room would take. */

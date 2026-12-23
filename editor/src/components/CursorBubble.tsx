@@ -17,7 +17,8 @@ export function CursorBubble({ at, parts, scale, minWidth = 0, testId }: {
   const px = 1 / (15 * scale), fs = 12 * px;
   const ref = useRef<SVGGElement>(null);
   const [fit, setFit] = useState({ left: 0, stacked: false });
-  const widthOf = (text: string) => Math.max(minWidth * fs, textWidth(text, fs) + 12 * px);
+  // Spaces, points and the like are half as wide as a digit
+  const widthOf = (text: string) => Math.max(minWidth * fs, textWidth(text, fs) - 0.3 * fs * (text.match(/[ .:·°]/g)?.length ?? 0) + 12 * px);
   const line = parts.join('   ');
   const whole = widthOf(line);
   const lines = fit.stacked ? parts : [line];

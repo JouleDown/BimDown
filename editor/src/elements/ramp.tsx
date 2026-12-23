@@ -2,6 +2,7 @@
  * Ramp — spatial-line archetype, architecture discipline.
  * 2D: filled rectangle along ramp axis.  3D: tilted box (approximation).
  */
+import { inTheme } from './_ink.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -109,7 +110,7 @@ export const rampModule: ElementModule<RampFacts> = {
     const slopePct = facts.length > 0.01 * metre() ? Math.abs((facts.endZ - facts.startZ) / facts.length) * 100 : 0;
     return (
       <g data-id={facts.id}>
-        <polygon points={points} fill="#e8e8e8" stroke={stroke} strokeWidth={0.02 * metre()} />
+        <polygon points={points} fill={inTheme('#e8e8e8')} stroke={stroke} strokeWidth={0.02 * metre()} />
         <line x1={ax0} y1={ay0} x2={ax1} y2={ay1} stroke={stroke} strokeWidth={0.025 * metre()} />
         <polygon points={headPts} fill={stroke} stroke="none" />
         {slopePct > 0.01 && (
