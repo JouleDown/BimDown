@@ -125,7 +125,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   } = useCanvasTransform({
     svgRef, containerRef, viewBox, currentLevel: state.currentLevel,
     contentBounds, getUnderlayBounds, userEdited: state.lastMutation !== null, projectEdited: state.history.undoStack.length + state.history.redoStack.length > 0,
-    memory: viewMemory, project: state.modelName,
+    onSize: measureUiScale, memory: viewMemory, project: state.modelName,
   });
   const upm = unitsPerMetreOf(getProjectUnits(state));
   const applyScreenScale = useCallback(

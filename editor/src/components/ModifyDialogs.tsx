@@ -168,9 +168,11 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
   const [name, setName] = useState(level ? levelLabel(t, level) : '');
   const [number, setNumber] = useState(level?.number ?? '');
   const [elevation, setElevation] = useState(String(level?.elevation ?? 0));
+  /** As it is being typed. */
+  const [typed, setTyped] = useState<string | null>(null);
   const [moveAbove, setMoveAbove] = useState(true);
   if (!level) return null;
-  const e = parseFloat(elevation);
+  const e = parseFloat(typed ?? elevation);
   const above = (state.project?.levels ?? []).filter(l => l.elevation > level.elevation).sort((a, b) => a.elevation - b.elevation);
   const changed = above.length > 0 && Number.isFinite(e) && e !== level.elevation;
   const ok = () => {
@@ -183,9 +185,9 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
       <Field label={t('dialog.name')}><Input value={name} onChange={ev => setName(ev.target.value)} /></Field>
       <Field label={t('levels.number')}><Input value={number} onChange={ev => setNumber(ev.target.value)} /></Field>
       <Field label={t('dialog.elevation')} unit={shownUnitLabel(unit, 'elevation')}>
-        <LengthInput unit={unit} className="h-8" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="level-elevation" />
+        <LengthInput unit={unit} className="h-8" step={0.1} value={elevation} onCommit={setElevation} onDraft={setTyped} kind="elevation" testId="level-elevation" />
       </Field>
-      {/* Always takes its room: the box commits on blur, and a line appearing then would move Save away from under the click */}
+      {/* Always takes its room: a line appearing would move Save away from under the click */}
       <label className={`flex cursor-pointer items-start gap-2 text-xs text-muted-foreground ${changed ? '' : 'invisible'}`}>
         <input type="checkbox" className="mt-0.5" checked={moveAbove} onChange={ev => setMoveAbove(ev.target.checked)} data-testid="move-above" />
         <span>{t('levels.moveAboveBy', { names: levelRange(t, above), dir: t(e > level.elevation ? 'levels.up' : 'levels.down'), by: formatLength(Math.abs(e - level.elevation), unit) })}</span>
