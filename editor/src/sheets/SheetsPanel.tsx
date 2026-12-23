@@ -21,6 +21,7 @@ import { levelNameIn } from '../model/displayNames.ts';
 import { hasPlan } from '../export/drawing/plan.ts';
 import { openDialog } from '../state/modifyUi.ts';
 import { isTyping } from '../utils/typing.ts';
+import { TextInput } from '../components/TextInput.tsx';
 import ConfirmDialog from '../components/ConfirmDialog.tsx';
 import { cn } from '../lib/utils';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
@@ -55,15 +56,13 @@ function Field({ label, children, hint }: { label: string; children: ReactNode; 
   );
 }
 
-/** Text input committing on blur / Enter. */
+/** Handed over on Enter or when it is left; Esc takes the text back. */
 function TextField({ label, value, onCommit, disabled, hint, testId, placeholder }: {
   label: string; value: string; onCommit: (v: string) => void; disabled?: boolean; hint?: string; testId?: string; placeholder?: string;
 }) {
   return (
     <Field label={label} hint={hint}>
-      <input key={value} className={INPUT} defaultValue={value} disabled={disabled} data-testid={testId} placeholder={placeholder}
-        onBlur={e => { if (e.target.value !== value) onCommit(e.target.value); }}
-        onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+      <TextInput className={cn(INPUT, 'md:text-2xs')} value={value} onCommit={onCommit} disabled={disabled} data-testid={testId} placeholder={placeholder} />
     </Field>
   );
 }
