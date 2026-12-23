@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Device2D, type DeviceFacts } from './DeviceView.tsx';
 import { setMepView } from './mepView.ts';
+import { circuitModule } from '../elements/circuit.tsx';
 
 // Plan DOM size: an imported model has thousands of MEP elements, so the
 // common case (no tag, no highlight, no isolate) draws without extra groups.
@@ -37,5 +38,14 @@ describe('MEP plan DOM', () => {
     const tagged = renderToStaticMarkup(createElement(Device2D, { facts: { ...terminal('supply_air_diffuser'), flow: 120 }, selected: false }));
     expect(tagged).toContain('120 L/s');
     expect(tagged).toMatch(/^<g data-id="tm-1" opacity="1">/);
+  });
+
+  it('circuit wires fade with the devices of the other systems', () => {
+    const facts = { id: 'ci-1', panel: { x: 0, y: 0 }, points: [{ x: 2, y: 0 }], systems: 'LTG,PWR', label: 'P1-1' };
+    const draw = () => renderToStaticMarkup(circuitModule.draw2D(facts, { elementId: 'ci-1', selected: false, hovered: false, scale: 1 } as never) as never);
+    setMepView({ isolate: 'SA' });
+    expect(draw()).toContain('opacity="0.12"');
+    setMepView({ isolate: 'PWR' });
+    expect(draw()).not.toContain('opacity="0.12"');
   });
 });

@@ -13,13 +13,15 @@ import { registerElement } from './registry.ts';
 import type { CanonicalElement, PointElement, Point } from '../model/elements.ts';
 import { wiringOrder } from '../mep/circuits.ts';
 import { PHASE_OPTIONS } from '../mep/mepCheck.ts';
-import { useMepView } from '../mep/mepView.ts';
+import { isolateOpacity, useMepView } from '../mep/mepView.ts';
 import { PlanText } from '../mep/planSymbols.tsx';
 
 export interface CircuitFacts {
   id: string;
   panel: Point;
   points: Point[];
+  /** Of its devices, comma-joined. */
+  systems: string;
   label: string;
 }
 
@@ -41,7 +43,7 @@ function CircuitWiring({ facts, selected }: { facts: CircuitFacts; selected: boo
   }
   const first = pts[1];
   return (
-    <g data-id={facts.id}>
+    <g data-id={facts.id} opacity={isolateOpacity(view, facts.systems)}>
       {arcs.map((d, i) => (
         <path key={i} d={d} fill="none" stroke={color} strokeWidth={active ? 0.035 * metre() : 0.022 * metre()} strokeDasharray={i === 0 ? undefined : dash(0.12, 0.06)} data-id={facts.id} />
       ))}
@@ -103,6 +105,7 @@ export const circuitModule: ElementModule<CircuitFacts> = {
       id: el.id,
       panel: (panel as PointElement).position,
       points: order.map(d => d.position),
+      systems: order.map(d => d.attrs.system_type).filter(Boolean).join(','),
       label: `${panel.attrs.number || panelId}-${num}  ${devices.length}× · ${Math.round(load)} W`,
     };
   },

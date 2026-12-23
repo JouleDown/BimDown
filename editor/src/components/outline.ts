@@ -4,7 +4,8 @@ import { isAnnotationTable } from '../annotation/model.ts';
 
 /** The outline of an element on the plan (hover and selection are drawn along it); null for what has no body of its own. */
 export function outlineOf(el: CanonicalElement): Point[] | null {
-  if (isAnnotationTable(el.tableName)) return null;
+  // (a port is stored at its device's offset: where it is comes from what is drawn)
+  if (isAnnotationTable(el.tableName) || el.tableName === 'connector') return null;
   if (el.geometry === 'polygon') return el.vertices;
   if (el.geometry === 'point') {
     const hw = el.width / 2, hh = el.height / 2;
