@@ -318,14 +318,11 @@ export class UnderlayStore {
     void this.writeCsv();
   }
 
-  private async writeCsv() {
+  /** Hands the rows to the save queue. Nobody waits for it: an import has to be recorded as a step before the next edit. */
+  private writeCsv(): void {
     const list = this.snap.underlays;
-    try {
-      if (list.length === 0 && this.ds.deleteFile) await this.ds.deleteFile(UNDERLAY_CSV);
-      else await this.ds.saveFile(UNDERLAY_CSV, serializeUnderlayCsv(list));
-    } catch (err) {
-      console.error('Persist underlays failed:', err);
-    }
+    const write = list.length === 0 && this.ds.deleteFile ? this.ds.deleteFile(UNDERLAY_CSV) : this.ds.saveFile(UNDERLAY_CSV, serializeUnderlayCsv(list));
+    write.catch(err => console.error('Persist underlays failed:', err));
   }
 
   // ── import ──
@@ -497,9 +494,7 @@ export class UnderlayStore {
     } else {
       const now = this.snap.underlays.find(u => u.id === after.id);
       if (now) this.update(after.id, applyChange(now, before, after));
-      const { x, y, rotation, scale } = after;
-      this.update(after.id, { x, y, rotation, scale });
-      if (scale !== before.scale) this.fitView?.();
+      if (after.scale !== before.scale) this.fitView?.();
     }
   }
 
