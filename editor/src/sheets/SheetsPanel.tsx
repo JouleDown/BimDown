@@ -87,7 +87,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const tt = useTouchText();
   const touchInput = useTouchInput();
-  // Phone: the side columns are drawers over the sheet. An empty set starts with the list.
+  // Phone: the side columns are drawers over the sheet.
   const phone = usePhoneLayout();
   const state = useEditorState();
   const projectName = useProjectName();
@@ -100,7 +100,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   const [currentId, setCurrentId] = useState<string | null>(set.sheets[0]?.id ?? null);
   const sheet = set.sheets.find(s => s.id === currentId) ?? set.sheets[0] ?? null;
   const [selectedVp, setSelectedVp] = useState<string | null>(null);
-  const [drawer, setDrawer] = useState<'list' | 'views' | null>(set.sheets.length ? null : 'list');
+  const [drawer, setDrawer] = useState<'list' | 'views' | null>(null);
   const toggleDrawer = (d: 'list' | 'views') => setDrawer(cur => (cur === d ? null : d));
   const [confirmDelete, setConfirmDelete] = useState<SheetDef | null>(null);
   const [busy, setBusy] = useState<'pdf' | 'dxf' | null>(null);
@@ -248,13 +248,13 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
         )}
         {readonly && <span className="text-2xs text-muted-foreground">{t('sheets.readonly')}</span>}
         <div className="ml-auto flex items-center gap-1">
-          {exported && <span className="text-2xs text-muted-foreground" role="status" data-testid="sheets-exported">{t('sheets.exported', { file: exported })}</span>}
+          {exported && <span className="text-2xs text-muted-foreground phone:max-w-24 phone:truncate" role="status" data-testid="sheets-exported">{t('sheets.exported', { file: exported })}</span>}
           {error && <span className="text-2xs text-destructive">{error}</span>}
-          <button className={BTN} disabled={!set.sheets.length || !!busy} onClick={() => runExport('dxf')} data-testid="sheets-export-dxf">
-            {busy === 'dxf' ? t('sheets.exporting') : t('sheets.exportDxf')}
+          <button className={BTN} disabled={!set.sheets.length || !!busy} onClick={() => runExport('dxf')} aria-label={t('sheets.exportDxf')} data-testid="sheets-export-dxf">
+            {busy === 'dxf' ? t('sheets.exporting') : phone ? 'DXF' : t('sheets.exportDxf')}
           </button>
-          <Button size="sm" disabled={!set.sheets.length || !!busy} onClick={() => runExport('pdf')} data-testid="sheets-export-pdf">
-            {busy === 'pdf' ? t('sheets.exporting') : t('sheets.exportPdf')}
+          <Button size="sm" disabled={!set.sheets.length || !!busy} onClick={() => runExport('pdf')} aria-label={t('sheets.exportPdf')} data-testid="sheets-export-pdf">
+            {busy === 'pdf' ? t('sheets.exporting') : phone ? 'PDF' : t('sheets.exportPdf')}
           </Button>
           <button className={BTN} onClick={onClose} title={t('sheets.close')} data-testid="sheets-close">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>
