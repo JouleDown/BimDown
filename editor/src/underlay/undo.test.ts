@@ -56,6 +56,35 @@ describe('underlay undo', () => {
     expect(s.row().scale).toBeCloseTo(12);
   });
 
+  it('of its opacity leaves the place someone else has given it', async () => {
+    const s = await setup();
+    s.store.change(s.u.id, { opacity: 0.3 });
+    const path = 'global/underlay.csv';
+    s.store.flush();
+    await tick();
+    const [head, row] = (await s.mem.dataSource.fetchText(path))!.trimEnd().split('\n'), cells = row!.split(',');
+    cells[head!.split(',').indexOf('x')] = '25';
+    await s.mem.dataSource.saveFile(path, `${head}\n${cells.join(',')}\n`);
+    await s.store.load();
+    expect([s.row().x, s.row().opacity]).toEqual([25, 0.3]);
+    s.dispatch({ type: 'UNDO' });
+    expect([s.row().x, s.row().opacity]).toEqual([25, s.u.opacity]);
+  });
+
+  it('an import is the step before what is done to it while it is still being written', async () => {
+    const mem = createMemoryDataSource(new Map([['global/level.csv', 'id,number,name,elevation\nlv-1,1,L1,0\n']]));
+    const steps: string[] = [];
+    const store = new UnderlayStore({ ...mem.dataSource, saveFile: async (p, c) => { await new Promise(r => setTimeout(r, 100)); return mem.dataSource.saveFile(p, c); } });
+    store.setLevel('lv-1');
+    store.setOnEdit(e => steps.push(e.before ? 'change' : 'import'));
+    const done = store.importFile(new File([DXF], 'plan.dxf'));
+    while (store.getSnapshot().underlays.length === 0) await tick();
+    await tick();
+    store.change(store.getSnapshot().underlays[0]!.id, { opacity: 0.2 });
+    await done;
+    expect(steps).toEqual(['import', 'change']);
+  });
+
   it('keeps one order with model edits', async () => {
     const s = await setup();
     s.scaleTo(2);

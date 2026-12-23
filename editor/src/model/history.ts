@@ -2,7 +2,6 @@ import type { CanonicalElement } from './elements.ts';
 import type { FloorData, Level } from '../types.ts';
 import type { TypeCatalog } from './types/catalog.ts';
 import type { Underlay } from '../underlay/types.ts';
-import { rebaseStep } from './rebase.ts';
 
 /** One underlay before and after a scale / move / rotate / delete (null = deleted); `also`: pages of the same PDF that came, went or changed with it. */
 export interface UnderlayEdit { before: Underlay | null; after: Underlay | null; also?: { before: Underlay | null; after: Underlay | null }[] }
@@ -42,16 +41,6 @@ export interface EditCommand {
   part?: import('../state/projectParts.ts').PartEdit;
   /** Someone else changed the model since: undo / redo touch only what the step changed (model/rebase.ts). */
   external?: boolean;
-}
-
-/** The step from one side of `cmd` to the other as a patch on the elements there now. */
-export function stepPatch(
-  cmd: EditCommand,
-  now: ReadonlyMap<string, CanonicalElement>,
-  from: ReadonlyMap<string, CanonicalElement | null>,
-  to: ReadonlyMap<string, CanonicalElement | null>,
-): ReadonlyMap<string, CanonicalElement | null> {
-  return cmd.external ? rebaseStep(now, from, to) : to;
 }
 
 export interface HistoryState {

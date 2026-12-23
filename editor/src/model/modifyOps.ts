@@ -354,6 +354,7 @@ export function offsetPatch(
     const nid = generateId(el.tableName, taken);
     const attrs: Record<string, string> = { ...el.attrs, id: nid };
     delete attrs.group_id;
+    delete attrs.beam_system_id;
     delete attrs.pinned;
     if ('from' in attrs) attrs.from = '';
     if ('to' in attrs) attrs.to = '';

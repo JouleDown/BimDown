@@ -6,7 +6,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fc } from '../test/memoryDataSource.ts';
 import { modelOf, modelOnDisk, ProjectShell } from '../test/projectShell.ts';
-import type { LineElement } from '../model/elements.ts';
+import type { CanonicalElement, LineElement } from '../model/elements.ts';
+import { withGlobalHosts } from '../model/globalHosts.ts';
 import { generateId, toSelectionId } from '../model/ids.ts';
 import { rootReducer } from './EditorContext.tsx';
 import type { EditorAction, EditorState } from './editorTypes.ts';
@@ -406,5 +407,55 @@ describe('random edits with changes from outside between them', () => {
     expect(p.underlays.getSnapshot().underlays).toEqual([]);
     while (p.state.history.redoStack.length > 0) await p.dispatch(REDO);
     expectSame(await onDisk(p), everything(p), 'on disk');
+  });
+});
+
+describe('random edits while others rewrite walls and doors', () => {
+  /** Someone else, on what the files hold: a door more or moved, a wall deleted, or another wall under its id. The files read again. */
+  async function rewrite(p: ProjectShell, r: Rnd): Promise<string> {
+    const levelId = r.pick(p.state.project!.levels)!.id, f = p.ds.files;
+    const shell = await ProjectShell.open({ ...f });
+    await shell.dispatch({ type: 'SET_LEVEL', levelId });
+    const of = (table: string) => [...shell.state.document!.elements.values()].filter(e => e.tableName === table) as LineElement[];
+    const w = r.pick(of('wall')), d = r.pick(of('door'));
+    const patches = new Map<string, CanonicalElement | null>();
+    const what = r.int(5);
+    if (what === 0 && w) { const id = generateId('door', takenIds(shell.state)); patches.set(id, { ...w, ...resolveHostedGeometry(w, 1.5, 0.9), id, tableName: 'door', strokeWidth: 0.08, hostId: w.id, locationParam: 1.5, attrs: { host_id: w.id, position: '1.5', width: '0.9', height: '2.1' } }); }
+    else if (what === 1 && d) patches.set(d.id, { ...d, locationParam: 2, attrs: { ...d.attrs, position: '2' } });
+    else if (what === 2 && w) { patches.set(w.id, null); for (const x of of('door')) if (x.hostId === w.id) patches.set(x.id, null); }
+    else if (what === 3 && w) { const y = 60 + r.int(9); patches.set(w.id, { ...w, start: { x: 0, y }, end: { x: 7, y } }); }
+    else if (what === 4 && w) { const dy = r.int(9) / 4; patches.set(w.id, { ...w, start: { x: w.start.x, y: w.start.y + dy }, end: { x: w.end.x, y: w.end.y + dy } }); }
+    if (patches.size === 0) return '';
+    await shell.dispatch({ type: 'APPLY_PATCH', description: 'x', patches });
+    const tables = r.int(2) ? ['door', 'wall'] : ['wall', 'door'];
+    for (const t of tables) for (const e of ['csv', 'geojson']) {
+      const path = `${levelId}/${t}.${e}`, now = shell.ds.files[path];
+      if (now === undefined) delete f[path]; else f[path] = now;
+    }
+    if (r.int(3) === 0) await p.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(p.ds), grids: await loadGrids(p.ds) });
+    else for (const tableName of tables) {
+      const level = p.state.project!.levels.find(l => l.id === levelId);
+      await p.dispatch({ type: 'EXTERNAL_LAYER_UPDATE', levelId, tableName, layer: f[`${levelId}/${tableName}.csv`] === undefined ? null : await loadLayer(p.ds, levelId, tableName, level?.elevation, p.state.project!.types) });
+    }
+    return `others ${levelId} ${what} ${[...patches.keys()]}`;
+  }
+
+  it.each(Array.from({ length: RUNS }, (_, i) => i + 1))('run %i: what is shown is what a reload shows, and every door is on its wall', { timeout: 60_000 }, async seed => {
+    const r = random(seed + 20000);
+    const p = await ProjectShell.open(files());
+    const log: string[] = [];
+    for (let n = 1; n <= 50; n++) {
+      const what = r.int(12);
+      const step = what < 1 ? { type: 'SET_LEVEL', levelId: r.pick(p.state.project!.levels)!.id } as EditorAction : what < 4 ? UNDO : what < 5 ? REDO : what < 8 ? null : randomEdit(p.state, r, n);
+      if (step) { await p.dispatch(step); log.push(JSON.stringify(step, (k, v) => (k === 'types' ? '…' : v)).slice(0, 260)); }
+      else if (what < 8) log.push(await rewrite(p, r));
+      else continue;
+      const shown = everything(p), at = log.slice(-10).join('\n');
+      expectSame(await onDisk(p), shown, at);
+      for (const l of p.state.project!.levels) {
+        const there = levelElements(p.state, l.id), hosts = withGlobalHosts(p.state.project, l.id, there);
+        for (const d of there.values()) if (d.tableName === 'door') expect(hosts.has(d.hostId ?? ''), `${l.id}/${d.id} on ${d.hostId}\n${at}`).toBe(true);
+      }
+    }
   });
 });
