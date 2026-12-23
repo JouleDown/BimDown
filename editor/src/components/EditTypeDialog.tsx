@@ -1,10 +1,9 @@
 import { metre } from '../annotation/geometry.ts';
 import { Label } from './ui/label';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { getElementModule } from '../elements/registry.ts';
-import { ArrowDown, ArrowUp, Copy, Library, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Library, Plus, Trash2 } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import {
   LAYER_FUNCTIONS, duplicateType, findType, layerTotal, nextLayerIds, nextTypeId,
@@ -23,6 +22,7 @@ import {
 import { typeUValue } from '../model/types/thermal.ts';
 import { LayerHatchDefs, layerFill } from '../elements/_layerHatch.tsx';
 import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
+import { FormDialog } from './ui/dialog';
 import { Input } from './ui/input';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { NumberInput } from './NumberInput.tsx';
@@ -93,10 +93,10 @@ function paramMeta(typeTable: string, key: string): ParamMeta {
   }
 }
 
-const LABEL = 'mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground';
-const CELL_INPUT = 'h-7 w-full rounded-md border border-input bg-transparent px-1.5 text-[11px] tabular-nums';
-const BTN = 'inline-flex items-center gap-1 rounded-md border border-border bg-transparent px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40';
-const ICON_BTN = 'inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent';
+const LABEL = 'mb-1 block text-2xs font-normal text-muted-foreground';
+const CELL_INPUT = 'h-7 w-full px-2 tabular-nums';
+const BTN = 'inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-transparent px-2 text-xs text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40';
+const ICON_BTN = 'inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-foreground hover:bg-accent disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent';
 
 interface EditTypeDialogProps {
   open: boolean;
@@ -173,7 +173,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
   })();
 
   const apply = () => {
-    if (error) return;
+    if (error || !sel) return false;
     const original = state.project?.types;
     // Types that changed while the dialog was open (an AI run) stay as they are now
     const types = rebaseList(original?.types ?? baseRef.current.types, baseRef.current.types, draft.types);
@@ -181,7 +181,6 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
     const applied: TypeCatalog = changed || !original?.saved ? { types, saved: true } : original;
     if (applied !== original) dispatch({ type: 'UPDATE_TYPES', types: applied, description: 'Edit type' });
     onApplied?.(selId, applied);
-    onClose();
   };
 
   const mod = getElementModule(instanceTable);
@@ -262,7 +261,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
     const shownUnit = m.kind === 'length' ? unit : m.unit;
     return (
       <div key={key} className="min-w-0">
-        <Label className={LABEL}>{t(m.label, m.label)}{shownUnit && <span className="normal-case"> ({shownUnit})</span>}</Label>
+        <Label className={LABEL}>{t(m.label, m.label)}{shownUnit && <span> ({shownUnit})</span>}</Label>
         {m.kind === 'select' ? (
           <Select value={value} onValueChange={v => { if (v) setValue(key, v); }}>
             <SelectTrigger size="sm" className={cn(CELL_INPUT, 'justify-between')} data-testid={`type-param-${key}`}>
@@ -286,244 +285,214 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
     );
   };
 
-  // Portal: the panels that open the dialog are transformed (animations), which
-  // would trap a `fixed` overlay inside them.
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
-      <div
-        className="flex max-h-[86vh] w-[680px] max-w-[95vw] flex-col rounded-xl border border-border bg-card shadow-xl"
-        onClick={e => e.stopPropagation()}
-        onKeyDown={e => { if (e.key === 'Escape') onClose(); }}
-        role="dialog"
-        aria-label={t('type.properties')}
-        data-testid="edit-type-dialog"
-      >
-        {/* Header */}
-        <div className="flex items-center gap-2 border-b border-border/60 px-4 py-3">
-          <div className="text-[13px] font-semibold">{t('type.properties')}</div>
-          <span className="rounded bg-[var(--bg-input)] px-1.5 py-0.5 text-[10px] text-muted-foreground">{t(`type.category.${def.table}`)}</span>
-          <button type="button" className={cn(ICON_BTN, 'ml-auto')} onClick={onClose} aria-label={t('dialog.cancel')}><X className="size-4" /></button>
-        </div>
+  return (
+    <FormDialog
+      title={t('type.properties')}
+      badge={<span className="rounded-sm bg-[var(--bg-input)] px-1.5 py-0.5 text-2xs text-muted-foreground">{t(`type.category.${def.table}`)}</span>}
+      footer={error ? <span className="text-destructive">{error}</span> : <span data-testid="type-usage">{t('type.usage', { count: usage })}</span>}
+      okLabel={t('type.ok')} okTestId="type-ok" okDisabled={!!error || !sel} onSubmit={apply} onClose={onClose} testId="edit-type-dialog" className="w-[680px]"
+    >
+      {/* Type row */}
+      <Label className={LABEL}>{t('type.label')}</Label>
+      <div className="mb-3 flex items-center gap-2">
+        <Select value={selId} onValueChange={v => { if (v) setSelId(v); }}>
+          <SelectTrigger size="sm" className="h-8 min-w-0 flex-1 rounded-md border border-input px-2 text-xs" data-testid="type-dialog-select">
+            <span className="truncate">{sel ? typeLabel(t, sel) : '—'}</span>
+          </SelectTrigger>
+          <SelectContent>
+            {categoryTypes.map(x => <SelectItem key={x.id} value={x.id}>{typeLabel(t, x)}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <button type="button" className={BTN} disabled={!sel} data-testid="type-duplicate"
+          onClick={() => { if (!sel) return; duplicate(sel); }}>
+          <Copy className="size-3.5" />{t('type.duplicate')}
+        </button>
+        {SECTION_TYPES.has(def.table) && (
+          <button type="button" className={BTN} data-testid="type-from-library"
+            onClick={() => setLib(l => (l ? null : { standard: 'EN', family: 'HEA', designation: 'HEA 300' }))}>
+            <Library className="size-3.5" />{t('type.fromLibrary')}
+          </button>
+        )}
+        <button type="button" className={BTN} disabled={!sel || usage > 0 || categoryTypes.length <= 1}
+          title={usage > 0 ? t('type.inUse') : undefined}
+          onClick={() => {
+            if (!sel) return;
+            const next = removeType(draft, sel.id);
+            setDraft(next);
+            setSelId(next.types.find(x => x.table === def.table)?.id ?? '');
+          }}>
+          <Trash2 className="size-3.5" />{t('type.delete')}
+        </button>
+      </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          {/* Type row */}
-          <Label className={LABEL}>{t('type.label')}</Label>
-          <div className="mb-3 flex items-center gap-2">
-            <Select value={selId} onValueChange={v => { if (v) setSelId(v); }}>
-              <SelectTrigger size="sm" className="h-8 min-w-0 flex-1 rounded-md border border-input px-2 text-[12px]" data-testid="type-dialog-select">
-                <span className="truncate">{sel ? typeLabel(t, sel) : '—'}</span>
+      {lib && (() => {
+        const families = sectionFamilies(lib.standard);
+        const sections = sectionsOf(lib.standard, lib.family);
+        const picked = sections.find(s => s.designation === lib.designation);
+        const pickedKg = picked ? steelWeightPerMetre(sectionTypeValues(picked)) : undefined;
+        const pick = (label: string, value: string, options: { value: string; label: string }[], on: (v: string) => void, testid: string) => (
+          <div className="min-w-0">
+            <Label className={LABEL}>{label}</Label>
+            <Select value={value} onValueChange={v => { if (v) on(v); }}>
+              <SelectTrigger size="sm" className={cn(CELL_INPUT, 'justify-between')} data-testid={testid}>
+                <span className="truncate">{options.find(o => o.value === value)?.label ?? '—'}</span>
               </SelectTrigger>
-              <SelectContent>
-                {categoryTypes.map(x => <SelectItem key={x.id} value={x.id}>{typeLabel(t, x)}</SelectItem>)}
-              </SelectContent>
+              <SelectContent>{options.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
             </Select>
-            <button type="button" className={BTN} disabled={!sel} data-testid="type-duplicate"
-              onClick={() => { if (!sel) return; duplicate(sel); }}>
-              <Copy className="size-3.5" />{t('type.duplicate')}
-            </button>
-            {SECTION_TYPES.has(def.table) && (
-              <button type="button" className={BTN} data-testid="type-from-library"
-                onClick={() => setLib(l => (l ? null : { standard: 'EN', family: 'HEA', designation: 'HEA 300' }))}>
-                <Library className="size-3.5" />{t('type.fromLibrary')}
+          </div>
+        );
+        return (
+          <div className="mb-3 rounded-md border border-border bg-[var(--bg-input)]/40 px-3 py-2" data-testid="type-library">
+            <div className="grid grid-cols-[0.8fr_1.2fr_1.4fr_auto] items-end gap-2">
+              {pick(t('type.lib.standard'), lib.standard, SECTION_STANDARDS.map(s => ({ value: s, label: t(`type.lib.std.${s}`) })), v => {
+                const fam = sectionFamilies(v as SectionStandard)[0];
+                setLib({ standard: v as SectionStandard, family: fam, designation: sectionsOf(v as SectionStandard, fam)[0]?.designation ?? '' });
+              }, 'type-lib-standard')}
+              {pick(t('type.lib.family'), lib.family, families.map(f => ({ value: f, label: f })), v =>
+                setLib({ ...lib, family: v, designation: sectionsOf(lib.standard, v)[0]?.designation ?? '' }), 'type-lib-family')}
+              {pick(t('type.lib.section'), lib.designation, sections.map(s => ({ value: s.designation, label: s.designation })), v =>
+                setLib({ ...lib, designation: v }), 'type-lib-section')}
+              <button type="button" className={BTN} disabled={!picked} onClick={addFromLibrary} data-testid="type-lib-add">
+                <Plus className="size-3.5" />{t('type.lib.add')}
+              </button>
+            </div>
+            {picked && (
+              <div className="mt-1.5 text-2xs tabular-nums text-muted-foreground">
+                {t('type.lib.summary', { grade: picked.grade, kg: pickedKg !== undefined ? pickedKg.toFixed(1) : '—' })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {categoryTypes.length === 0 && (() => {
+        const withStarter = withStarterTypes(draft, def.table, upm);
+        return (
+          <div className="mb-3 flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+            <span className="flex-1">{t('type.noneInCategory')}</span>
+            {withStarter && (
+              <button type="button" className={BTN} data-testid="type-dialog-add-starter"
+                onClick={() => { setDraft(withStarter); setSelId(withStarter.types.find(x => x.table === def.table)?.id ?? ''); }}>
+                <Plus className="size-3.5" />{t('type.addStarter')}
               </button>
             )}
-            <button type="button" className={BTN} disabled={!sel || usage > 0 || categoryTypes.length <= 1}
-              title={usage > 0 ? t('type.inUse') : undefined}
-              onClick={() => {
-                if (!sel) return;
-                const next = removeType(draft, sel.id);
-                setDraft(next);
-                setSelId(next.types.find(x => x.table === def.table)?.id ?? '');
-              }}>
-              <Trash2 className="size-3.5" />{t('type.delete')}
-            </button>
+          </div>
+        );
+      })()}
+
+      {sel && (
+        <>
+          <div className="mb-3 grid grid-cols-[1fr_1.4fr] gap-2">
+            <div>
+              <Label className={LABEL}>{t('type.name')}</Label>
+              <Input className={CELL_INPUT} value={typeLabel(t, sel)} data-testid="type-name"
+                onChange={e => update({ ...sel, name: base ? typedText(e.target.value, typeLabel(t, base), base.name) : e.target.value })} />
+            </div>
+            <div>
+              <Label className={LABEL}>{t('type.description')}</Label>
+              <Input className={CELL_INPUT} value={shownText(sel.description, base?.description)} data-testid="type-description" onChange={e => update({ ...sel, description: keptText(e.target.value, base?.description) })} />
+            </div>
           </div>
 
-          {lib && (() => {
-            const families = sectionFamilies(lib.standard);
-            const sections = sectionsOf(lib.standard, lib.family);
-            const picked = sections.find(s => s.designation === lib.designation);
-            const pickedKg = picked ? steelWeightPerMetre(sectionTypeValues(picked)) : undefined;
-            const pick = (label: string, value: string, options: { value: string; label: string }[], on: (v: string) => void, testid: string) => (
-              <div className="min-w-0">
-                <Label className={LABEL}>{label}</Label>
-                <Select value={value} onValueChange={v => { if (v) on(v); }}>
-                  <SelectTrigger size="sm" className={cn(CELL_INPUT, 'justify-between')} data-testid={testid}>
-                    <span className="truncate">{options.find(o => o.value === value)?.label ?? '—'}</span>
-                  </SelectTrigger>
-                  <SelectContent>{options.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
-                </Select>
-              </div>
-            );
-            return (
-              <div className="mb-3 rounded-md border border-border bg-[var(--bg-input)]/40 px-3 py-2" data-testid="type-library">
-                <div className="grid grid-cols-[0.8fr_1.2fr_1.4fr_auto] items-end gap-2">
-                  {pick(t('type.lib.standard'), lib.standard, SECTION_STANDARDS.map(s => ({ value: s, label: t(`type.lib.std.${s}`) })), v => {
-                    const fam = sectionFamilies(v as SectionStandard)[0];
-                    setLib({ standard: v as SectionStandard, family: fam, designation: sectionsOf(v as SectionStandard, fam)[0]?.designation ?? '' });
-                  }, 'type-lib-standard')}
-                  {pick(t('type.lib.family'), lib.family, families.map(f => ({ value: f, label: f })), v =>
-                    setLib({ ...lib, family: v, designation: sectionsOf(lib.standard, v)[0]?.designation ?? '' }), 'type-lib-family')}
-                  {pick(t('type.lib.section'), lib.designation, sections.map(s => ({ value: s.designation, label: s.designation })), v =>
-                    setLib({ ...lib, designation: v }), 'type-lib-section')}
-                  <button type="button" className={cn(BTN, 'h-7')} disabled={!picked} onClick={addFromLibrary} data-testid="type-lib-add">
-                    <Plus className="size-3.5" />{t('type.lib.add')}
-                  </button>
-                </div>
-                {picked && (
-                  <div className="mt-1.5 text-[10px] tabular-nums text-muted-foreground">
-                    {t('type.lib.summary', { grade: picked.grade, kg: pickedKg !== undefined ? pickedKg.toFixed(1) : '—' })}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
-          {categoryTypes.length === 0 && (() => {
-            const withStarter = withStarterTypes(draft, def.table, upm);
-            return (
-              <div className="mb-3 flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2 text-[11px] text-muted-foreground">
-                <span className="flex-1">{t('type.noneInCategory')}</span>
-                {withStarter && (
-                  <button type="button" className={BTN} data-testid="type-dialog-add-starter"
-                    onClick={() => { setDraft(withStarter); setSelId(withStarter.types.find(x => x.table === def.table)?.id ?? ''); }}>
-                    <Plus className="size-3.5" />{t('type.addStarter')}
-                  </button>
-                )}
-              </div>
-            );
-          })()}
-
-          {sel && (
-            <>
-              <div className="mb-3 grid grid-cols-[1fr_1.4fr] gap-2">
-                <div>
-                  <Label className={LABEL}>{t('type.name')}</Label>
-                  <Input className={CELL_INPUT} value={typeLabel(t, sel)} data-testid="type-name"
-                    onChange={e => update({ ...sel, name: base ? typedText(e.target.value, typeLabel(t, base), base.name) : e.target.value })} />
-                </div>
-                <div>
-                  <Label className={LABEL}>{t('type.description')}</Label>
-                  <Input className={CELL_INPUT} value={shownText(sel.description, base?.description)} data-testid="type-description"
-                    onChange={e => update({ ...sel, description: keptText(e.target.value, base?.description) })} />
+          {layered && (
+            <section className="mb-3">
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <div className="text-xs font-semibold">{t('type.structure')}</div>
+                <div className="text-xs tabular-nums text-muted-foreground" data-testid="type-total">
+                  {t('type.total')}: <span className="font-semibold text-foreground">{total !== undefined ? `${toShown(total.toFixed(4), project)} ${unit}` : '—'}</span>
                 </div>
               </div>
-
-              {layered && (
-                <section className="mb-3">
-                  <div className="mb-1.5 flex items-baseline justify-between">
-                    <div className="text-[11px] font-semibold">{t('type.structure')}</div>
-                    <div className="text-[11px] tabular-nums text-muted-foreground" data-testid="type-total">
-                      {t('type.total')}: <span className="font-semibold text-foreground">{total !== undefined ? `${toShown(total.toFixed(4), project)} ${unit}` : '—'}</span>
-                    </div>
-                  </div>
-                  <LayerPreview layers={sel.layers} outerLabel={t(isWall ? 'type.exterior' : 'type.top')} innerLabel={t(isWall ? 'type.interior' : 'type.bottom')} />
-                  <table className="mt-2 w-full border-collapse text-[11px]" data-testid="type-layers">
-                    <thead>
-                      <tr className="text-left text-[10px] uppercase tracking-wide text-muted-foreground">
-                        <th className="w-9 pb-1 font-medium">#</th>
-                        <th className="pb-1 pr-1 font-medium">{t('type.layer.function')}</th>
-                        <th className="pb-1 pr-1 font-medium">{t('field.Material')}</th>
-                        <th className="w-[84px] pb-1 pr-1 font-medium">{t('field.Thickness')} <span className="normal-case">({unit})</span></th>
-                        <th className="w-[72px] pb-1 pr-1 font-medium normal-case" title="W/(m·K)">λ W/(m·K)</th>
-                        <th className="pb-1 pr-1 font-medium">{t('type.name')}</th>
-                        <th className="w-[72px]" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr><td colSpan={7} className="pb-0.5 text-[10px] italic text-muted-foreground">{t(isWall ? 'type.exterior' : 'type.top')}</td></tr>
-                      {sel.layers.map((l, i) => (
-                        <tr key={l.id} className="align-middle">
-                          <td className="whitespace-nowrap pr-1 text-muted-foreground tabular-nums">
-                            <span className="mr-1 inline-block size-2.5 rounded-sm align-middle" style={{ background: layerFill(l).split(' ').pop() }} />
-                            {i + 1}
-                          </td>
-                          <td className="py-0.5 pr-1">
-                            <Select value={l.function} onValueChange={v => { if (v) setLayer(i, { function: v, ...(v === 'air_gap' ? { material: '' } : {}) }); }}>
-                              <SelectTrigger size="sm" className={CELL_INPUT}><span className="truncate">{t(`type.fn.${l.function}`, l.function)}</span></SelectTrigger>
-                              <SelectContent>{LAYER_FUNCTIONS.map(f => <SelectItem key={f} value={f}>{t(`type.fn.${f}`)}</SelectItem>)}</SelectContent>
-                            </Select>
-                          </td>
-                          <td className="py-0.5 pr-1">
-                            <Select value={l.material || '__none__'} onValueChange={v => { if (v) setLayer(i, { material: v === '__none__' ? '' : v }); }}>
-                              <SelectTrigger size="sm" className={CELL_INPUT}><span className="truncate">{(() => {
-                                const o = MATERIAL_OPTIONS?.find(o => o.value === l.material);
-                                return o ? t(`option.${o.label}`, o.label) : '—';
-                              })()}</span></SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="__none__">—</SelectItem>
-                                {MATERIAL_OPTIONS?.map(o => <SelectItem key={o.value} value={o.value}>{t(`option.${o.label}`, o.label)}</SelectItem>)}
-                              </SelectContent>
-                            </Select>
-                          </td>
-                          <td className="py-0.5 pr-1">
-                            <LengthInput unit={project} className={cn(CELL_INPUT, 'text-right')} value={String(l.thickness)} step={0.0005} min={0} limit={LAYER_LIMIT(upm)}
-                              onCommit={v => setLayer(i, { thickness: Number(v) })} />
-                          </td>
-                          <td className="py-0.5 pr-1">
-                            <NumberInput className={cn(CELL_INPUT, 'text-right')} value={l.conductivity === undefined ? '' : String(l.conductivity)} step={0.001} min={0} positive allowEmpty
-                              onCommit={v => setLayer(i, { conductivity: v === '' ? undefined : Number(v) })} />
-                          </td>
-                          <td className="py-0.5 pr-1">
-                            <Input className={CELL_INPUT} value={shownText(l.name, baseLayerName(l.id))} onChange={e => setLayer(i, { name: keptText(e.target.value, baseLayerName(l.id)) })} />
-                          </td>
-                          <td className="whitespace-nowrap py-0.5 text-right">
-                            <button type="button" className={ICON_BTN} disabled={i === 0} onClick={() => moveLayer(i, -1)} title={t('type.layer.up')}><ArrowUp className="size-3.5" /></button>
-                            <button type="button" className={ICON_BTN} disabled={i === sel.layers.length - 1} onClick={() => moveLayer(i, 1)} title={t('type.layer.down')}><ArrowDown className="size-3.5" /></button>
-                            <button type="button" className={ICON_BTN} onClick={() => update({ ...sel, layers: sel.layers.filter((_, j) => j !== i) })} title={t('type.layer.remove')}><Trash2 className="size-3.5" /></button>
-                          </td>
-                        </tr>
-                      ))}
-                      <tr><td colSpan={7} className="pt-0.5 text-[10px] italic text-muted-foreground">{t(isWall ? 'type.interior' : 'type.bottom')}</td></tr>
-                    </tbody>
-                  </table>
-                  <button type="button" className={cn(BTN, 'mt-1.5')} onClick={addLayer} data-testid="type-add-layer"><Plus className="size-3.5" />{t('type.layer.add')}</button>
-                </section>
-              )}
-
-              {uValue !== undefined && (
-                <div className="mb-3 text-[11px] tabular-nums text-muted-foreground" data-testid="type-u-value">
-                  {t('type.uValueComputed')}: <span className="font-semibold text-foreground">{uValue.toFixed(3)} W/(m²·K)</span>
-                </div>
-              )}
-              {mainKeys.length > 0 && (
-                <section className="mb-3">
-                  <div className="mb-1.5 flex items-baseline justify-between">
-                    <div className="text-[11px] font-semibold">{t('type.parameters')}</div>
-                    {kgPerM !== undefined && (
-                      <div className="text-[11px] tabular-nums text-muted-foreground" data-testid="type-weight">
-                        {t('type.weightPerMetre')}: <span className="font-semibold text-foreground">{kgPerM.toFixed(1)} kg/m</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">{mainKeys.map(renderParam)}</div>
-                </section>
-              )}
-              {thermalKeys.length > 0 && (
-                <section className="mb-1">
-                  <div className="mb-1.5 text-[11px] font-semibold">{t('type.thermal')}</div>
-                  <div className="grid grid-cols-3 gap-2">{thermalKeys.map(renderParam)}</div>
-                </section>
-              )}
-            </>
+              <LayerPreview layers={sel.layers} outerLabel={t(isWall ? 'type.exterior' : 'type.top')} innerLabel={t(isWall ? 'type.interior' : 'type.bottom')} />
+              <table className="mt-2 w-full border-collapse text-xs" data-testid="type-layers">
+                <thead>
+                  <tr className="text-left text-2xs text-muted-foreground">
+                    <th className="w-9 pb-1 font-medium">#</th>
+                    <th className="pb-1 pr-1 font-medium">{t('type.layer.function')}</th>
+                    <th className="pb-1 pr-1 font-medium">{t('field.Material')}</th>
+                    <th className="w-[84px] pb-1 pr-1 font-medium">{t('field.Thickness')} <span className="normal-case">({unit})</span></th>
+                    <th className="w-[72px] pb-1 pr-1 font-medium normal-case" title="W/(m·K)">λ W/(m·K)</th>
+                    <th className="pb-1 pr-1 font-medium">{t('type.name')}</th>
+                    <th className="w-[72px]" />
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td colSpan={7} className="pb-0.5 text-2xs italic text-muted-foreground">{t(isWall ? 'type.exterior' : 'type.top')}</td></tr>
+                  {sel.layers.map((l, i) => (
+                    <tr key={l.id} className="align-middle">
+                      <td className="whitespace-nowrap pr-1 text-muted-foreground tabular-nums">
+                        <span className="mr-1 inline-block size-2.5 rounded-sm align-middle" style={{ background: layerFill(l).split(' ').pop() }} />
+                        {i + 1}
+                      </td>
+                      <td className="py-0.5 pr-1">
+                        <Select value={l.function} onValueChange={v => { if (v) setLayer(i, { function: v, ...(v === 'air_gap' ? { material: '' } : {}) }); }}>
+                          <SelectTrigger size="sm" className={CELL_INPUT}><span className="truncate">{t(`type.fn.${l.function}`, l.function)}</span></SelectTrigger>
+                          <SelectContent>{LAYER_FUNCTIONS.map(f => <SelectItem key={f} value={f}>{t(`type.fn.${f}`)}</SelectItem>)}</SelectContent>
+                        </Select>
+                      </td>
+                      <td className="py-0.5 pr-1">
+                        <Select value={l.material || '__none__'} onValueChange={v => { if (v) setLayer(i, { material: v === '__none__' ? '' : v }); }}>
+                          <SelectTrigger size="sm" className={CELL_INPUT}><span className="truncate">{(() => {
+                            const o = MATERIAL_OPTIONS?.find(o => o.value === l.material);
+                            return o ? t(`option.${o.label}`, o.label) : '—';
+                          })()}</span></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__none__">—</SelectItem>
+                            {MATERIAL_OPTIONS?.map(o => <SelectItem key={o.value} value={o.value}>{t(`option.${o.label}`, o.label)}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </td>
+                      <td className="py-0.5 pr-1">
+                        <LengthInput unit={project} className={cn(CELL_INPUT, 'text-right')} value={String(l.thickness)} step={0.0005} min={0} limit={LAYER_LIMIT(upm)}
+                          onCommit={v => setLayer(i, { thickness: Number(v) })} />
+                      </td>
+                      <td className="py-0.5 pr-1">
+                        <NumberInput className={cn(CELL_INPUT, 'text-right')} value={l.conductivity === undefined ? '' : String(l.conductivity)} step={0.001} min={0} positive allowEmpty
+                          onCommit={v => setLayer(i, { conductivity: v === '' ? undefined : Number(v) })} />
+                      </td>
+                      <td className="py-0.5 pr-1">
+                        <Input className={CELL_INPUT} value={shownText(l.name, baseLayerName(l.id))} onChange={e => setLayer(i, { name: keptText(e.target.value, baseLayerName(l.id)) })} />
+                      </td>
+                      <td className="whitespace-nowrap py-0.5 text-right">
+                        <button type="button" className={ICON_BTN} disabled={i === 0} onClick={() => moveLayer(i, -1)} title={t('type.layer.up')}><ArrowUp className="size-3.5" /></button>
+                        <button type="button" className={ICON_BTN} disabled={i === sel.layers.length - 1} onClick={() => moveLayer(i, 1)} title={t('type.layer.down')}><ArrowDown className="size-3.5" /></button>
+                        <button type="button" className={ICON_BTN} onClick={() => update({ ...sel, layers: sel.layers.filter((_, j) => j !== i) })} title={t('type.layer.remove')}><Trash2 className="size-3.5" /></button>
+                      </td>
+                    </tr>
+                  ))}
+                  <tr><td colSpan={7} className="pt-0.5 text-2xs italic text-muted-foreground">{t(isWall ? 'type.interior' : 'type.bottom')}</td></tr>
+                </tbody>
+              </table>
+              <button type="button" className={cn(BTN, 'mt-1.5')} onClick={addLayer} data-testid="type-add-layer"><Plus className="size-3.5" />{t('type.layer.add')}</button>
+            </section>
           )}
-        </div>
 
-        {/* Footer */}
-        <div className="flex items-center gap-2 border-t border-border/60 px-4 py-2.5">
-          <span className="text-[11px] text-muted-foreground" data-testid="type-usage">{t('type.usage', { count: usage })}</span>
-          {error && <span className="text-[11px] text-destructive">{error}</span>}
-          <div className="ml-auto flex gap-2">
-            <button type="button" className={cn(BTN, 'px-3 py-1.5')} onClick={onClose}>{t('dialog.cancel')}</button>
-            <button type="button" disabled={!!error || !sel} onClick={apply} data-testid="type-ok"
-              className="rounded-md border-none bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
-              {t('type.ok')}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>,
-    document.body,
+          {uValue !== undefined && (
+            <div className="mb-3 text-xs tabular-nums text-muted-foreground" data-testid="type-u-value">
+              {t('type.uValueComputed')}: <span className="font-semibold text-foreground">{uValue.toFixed(3)} W/(m²·K)</span>
+            </div>
+          )}
+          {mainKeys.length > 0 && (
+            <section className="mb-3">
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <div className="text-xs font-semibold">{t('type.parameters')}</div>
+                {kgPerM !== undefined && (
+                  <div className="text-xs tabular-nums text-muted-foreground" data-testid="type-weight">
+                    {t('type.weightPerMetre')}: <span className="font-semibold text-foreground">{kgPerM.toFixed(1)} kg/m</span>
+                  </div>
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-2">{mainKeys.map(renderParam)}</div>
+            </section>
+          )}
+          {thermalKeys.length > 0 && (
+            <section className="mb-1">
+              <div className="mb-1.5 text-xs font-semibold">{t('type.thermal')}</div>
+              <div className="grid grid-cols-3 gap-2">{thermalKeys.map(renderParam)}</div>
+            </section>
+          )}
+        </>
+      )}
+    </FormDialog>
   );
 }
 
@@ -535,14 +504,14 @@ function LayerPreview({ layers, outerLabel, innerLabel }: { layers: TypeLayer[];
   const xs = layers.map((_, i) => layers.slice(0, i).reduce((acc, l) => acc + l.thickness, 0));
   return (
     <div className="flex items-center gap-2">
-      <span className="w-14 shrink-0 text-right text-[10px] text-muted-foreground">{outerLabel}</span>
+      <span className="w-14 shrink-0 text-right text-2xs text-muted-foreground">{outerLabel}</span>
       <svg viewBox={`0 0 ${total} ${h}`} preserveAspectRatio="none" className="h-10 min-w-0 flex-1 rounded border border-border" data-testid="type-preview">
         <LayerHatchDefs />
         {layers.map((l, i) => (
           <rect key={l.id} x={xs[i]} y={0} width={l.thickness} height={h} fill={layerFill(l)} stroke="#4b5563" strokeWidth={total / 400} />
         ))}
       </svg>
-      <span className="w-14 shrink-0 text-[10px] text-muted-foreground">{innerLabel}</span>
+      <span className="w-14 shrink-0 text-2xs text-muted-foreground">{innerLabel}</span>
     </div>
   );
 }

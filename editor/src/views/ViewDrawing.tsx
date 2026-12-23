@@ -8,7 +8,8 @@
  * to remove it.
  */
 import { metre } from '../annotation/geometry.ts';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { MoveHorizontal, Type, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { CanonicalElement, Point } from '../model/elements.ts';
@@ -23,13 +24,17 @@ import { useTouchText } from '../hooks/useTouchText.ts';
 import { moveCamera, useWheel } from '../hooks/useWheel.ts';
 import { useTouchGesture } from '../hooks/useTouchGesture.ts';
 import { cn } from '../lib/utils';
+import { isTyping } from '../utils/typing.ts';
+import { textNoteSize } from '../annotation/model.ts';
+import { noteToTyped, TextNoteInput, typedToNote } from '../components/TextNoteInput.tsx';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
 
 type Tool = 'select' | 'dimension' | 'text';
 /** Pixels per metre. */
 const MIN_ZOOM = 0.5, MAX_ZOOM = 5000;
 const SCALES = [50, 100, 200, 500];
-const BTN = 'flex h-6 cursor-pointer items-center rounded-md border-none bg-transparent px-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
-const ON = 'bg-[var(--accent-dim)] text-[var(--color-accent)]';
+const BTN = 'flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border-none bg-transparent px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground pointer-coarse:h-10';
+const ON = 'bg-[var(--accent-dim)] text-primary';
 
 const fmt = (n: number) => String(Number(n.toFixed(4)));
 
@@ -63,8 +68,14 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
   const [pts, setPts] = useState<Point[]>([]);
   const [cursor, setCursor] = useState<Point | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  /** The note being written: a new one at `p`, or the text of `id`. */
+  const [note, setNote] = useState<{ p: Point; at: { x: number; y: number }; id?: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [cam, setCam] = useState({ zoom: 1, x: 0, y: 0 });
+  /** The camera as the last fit left it, null before the first: nobody has moved it since. */
+  const fitted = useRef<typeof cam | null>(null);
+  const camRef = useRef(cam);
+  camRef.current = cam;
 
   // Model meshes: rebuilt when the model changes, not when annotations do
   const src = useMemo(() => collectViewSource({
@@ -83,13 +94,24 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
 
   const fit = useCallback(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !el.clientWidth) return;
     const { width, height } = el.getBoundingClientRect();
     const w = box.maxX - box.minX || 1, h = box.maxY - box.minY || 1;
     const zoom = Math.min((width - 40) / w, (height - 40) / h);
-    setCam({ zoom, x: (width - w * zoom) / 2 - box.minX * zoom, y: (height + h * zoom) / 2 + box.minY * zoom });
+    fitted.current = { zoom, x: (width - w * zoom) / 2 - box.minX * zoom, y: (height + h * zoom) / 2 + box.minY * zoom };
+    setCam(fitted.current);
   }, [box.minX, box.minY, box.maxX, box.maxY]);
-  useEffect(() => { fit(); }, [view.kind, view.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Shown whole when it opens and when it is turned round; from then on for as long as nobody has moved it, whatever the size of the pane
+  const section = view.kind === 'section' ? project.sections?.find(s => s.id === view.id) : undefined;
+  const dir = section && Math.round(Math.atan2(section.end.y - section.start.y, section.end.x - section.start.x) * 1e3);
+  useLayoutEffect(() => { fitted.current = null; }, [view.kind, view.id, dir]);
+  useLayoutEffect(() => {
+    const refit = () => { if (!fitted.current || fitted.current === camRef.current) fit(); };
+    refit();
+    const seen = new ResizeObserver(refit);
+    seen.observe(ref.current!);
+    return () => seen.disconnect();
+  }, [fit, dir]);
   useEffect(() => {
     const onFit = () => fit();
     window.addEventListener('zoom-to-fit-view', onFit);
@@ -120,17 +142,21 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
 
   const updateLayers = (layers: LayerData[]) => dispatch({ type: 'UPDATE_VIEW_ANNOTATIONS', layers, persist: true });
 
+  /** The annotation whose extent contains the point. */
+  const hitAt = (p: Point): string | null => {
+    const tol = 4 / cam.zoom;
+    return annos.find(a => {
+      const b = itemsBounds(a.items);
+      return b && p.x >= b.minX - tol && p.x <= b.maxX + tol && p.y >= b.minY - tol && p.y <= b.maxY + tol;
+    })?.el.id ?? null;
+  };
+
   const click = (e: { clientX: number; clientY: number }) => {
     if (state.readonly) return;
     const p = snap(toModel(e.clientX, e.clientY));
     const layers = project.viewAnnotations ?? [];
     if (tool === 'text') {
-      const text = window.prompt(t('views.textPrompt'));
-      if (text && text.trim()) {
-        updateLayers(withRow(layers, 'text_note', nextId('tx', layers), {
-          x: fmt(p.x), y: fmt(p.y), text: text.trim(), size: '', paper_size: '2.5', rotation: '0', view_id: view.id,
-        }));
-      }
+      setNote({ p, at: { x: e.clientX, y: e.clientY } });
       setTool('select');
       return;
     }
@@ -148,13 +174,26 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
       setPts([]);
       return;
     }
-    // Select: the annotation whose extent contains the click
-    const tol = 4 / cam.zoom;
-    const hit = annos.find(a => {
-      const b = itemsBounds(a.items);
-      return b && p.x >= b.minX - tol && p.x <= b.maxX + tol && p.y >= b.minY - tol && p.y <= b.maxY + tol;
-    });
-    setSelected(hit?.el.id ?? null);
+    setSelected(hitAt(toModel(e.clientX, e.clientY)));
+  };
+
+  const writeNote = (text: string | null) => {
+    const layers = project.viewAnnotations ?? [], was = own.find(a => a.id === note!.id);
+    setNote(null);
+    const next = text === null ? was?.attrs.text ?? '' : typedToNote(text);
+    if (was) {
+      if (next !== was.attrs.text) updateLayers(withRow(layers, 'text_note', was.id, next ? { ...was.attrs, text: next } : null));
+    } else if (next) {
+      updateLayers(withRow(layers, 'text_note', nextId('tx', layers), {
+        x: fmt(note!.p.x), y: fmt(note!.p.y), text: next, size: '', paper_size: '2.5', rotation: '0', view_id: view.id,
+      }));
+    }
+  };
+  const editNote = (e: { clientX: number; clientY: number }) => {
+    const el = own.find(a => a.id === hitAt(toModel(e.clientX, e.clientY)));
+    if (state.readonly || tool !== 'select' || el?.tableName !== 'text_note' || el.geometry !== 'point') return;
+    const r = ref.current!.getBoundingClientRect(), p = el.position;
+    setNote({ p, id: el.id, at: { x: r.left + cam.x + p.x * cam.zoom, y: r.top + cam.y - p.y * cam.zoom } });
   };
 
   const remove = (el: CanonicalElement) => {
@@ -164,7 +203,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea, select')) return;
+      if (isTyping(e.target)) return;
       if (e.key === 'Escape') { setPts([]); setTool('select'); setSelected(null); }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected && !state.readonly) {
         const el = own.find(a => a.id === selected);
@@ -182,6 +221,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
   const touch = useTouchGesture({
     press: () => (tool === 'select' ? 'pan' : 'point'),
     tap: q => click({ clientX: q.x, clientY: q.y }),
+    doubleTap: q => editNote({ clientX: q.x, clientY: q.y }),
     aim: q => setCursor(snap(toModel(q.x, q.y))),
     place: q => { setCursor(null); click({ clientX: q.x, clientY: q.y }); },
     cancelAim: () => setCursor(null),
@@ -207,33 +247,34 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1 phone:flex-wrap">
-        <label className="flex items-center gap-1 text-[10px] text-muted-foreground">
-          {t('views.drawingScale')}
-          <select className="h-6 rounded-md border border-border bg-[var(--bg-input)] px-1 text-[11px]" value={scale} data-testid="view-drawing-scale"
-            onChange={e => setScale(parseInt(e.target.value, 10))}>
-            {SCALES.map(s => <option key={s} value={s}>1:{s}</option>)}
-          </select>
+        <label className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground">
+          <span className="phone:hidden">{t('views.drawingScale')}</span>
+          <Select value={String(scale)} onValueChange={v => { if (v) setScale(parseInt(v, 10)); }}>
+            <SelectTrigger className="h-7 w-20 text-xs tabular-nums" data-testid="view-drawing-scale">1:{scale}</SelectTrigger>
+            <SelectContent>{SCALES.map(s => <SelectItem key={s} value={String(s)}>1:{s}</SelectItem>)}</SelectContent>
+          </Select>
         </label>
-        <label className="flex cursor-pointer items-center gap-1 text-[10px] text-muted-foreground">
+        <label className="flex h-7 shrink-0 cursor-pointer items-center gap-1.5 px-1 text-xs text-muted-foreground pointer-coarse:h-10">
           <input type="checkbox" checked={hidden} onChange={e => setHidden(e.target.checked)} data-testid="view-hidden-lines" />
           {t('views.hiddenLines')}
         </label>
         {!state.readonly && (
-          <div className="ml-2 flex items-center gap-0.5">
-            <button className={cn(BTN, tool === 'dimension' && ON)} title={t('views.addDimension')} data-testid="view-tool-dimension"
-              onClick={() => { setTool(tool === 'dimension' ? 'select' : 'dimension'); setPts([]); }}>↔ {t('annot.dimension')}</button>
-            <button className={cn(BTN, tool === 'text' && ON)} title={t('views.addText')} data-testid="view-tool-text"
-              onClick={() => setTool(tool === 'text' ? 'select' : 'text')}>T {t('views.textPrompt')}</button>
-            {sel && <button className={cn(BTN, 'text-destructive')} title={t('views.deleteAnnotation')} onClick={() => remove(sel.el)} data-testid="view-anno-delete">✕</button>}
-          </div>
+          <>
+            <button className={cn(BTN, tool === 'dimension' && ON)} title={tt('views.addDimension')} data-testid="view-tool-dimension"
+              onClick={() => { setTool(tool === 'dimension' ? 'select' : 'dimension'); setPts([]); }}><MoveHorizontal size={14} />{t('annot.dimension')}</button>
+            <button className={cn(BTN, tool === 'text' && ON)} title={tt('views.addText')} data-testid="view-tool-text"
+              onClick={() => setTool(tool === 'text' ? 'select' : 'text')}><Type size={14} />{t('annot.text')}</button>
+            {sel && <button className={cn(BTN, 'hover:text-destructive')} title={t('views.deleteAnnotation')} aria-label={t('views.deleteAnnotation')} onClick={() => remove(sel.el)} data-testid="view-anno-delete"><X size={14} /></button>}
+          </>
         )}
-        <span className="ml-auto truncate text-[10px] text-muted-foreground">
-          {tool === 'dimension' ? tt('views.addDimension') : tool === 'text' ? tt('views.addText') : own.length ? tt('views.drawingHint') : ''}
+        <span className="ml-auto truncate text-2xs text-muted-foreground">
+          {tool === 'dimension' ? tt('views.addDimension') : tool === 'text' ? tt('views.addText') : ''}
         </span>
       </div>
       <div ref={ref} className={cn('relative min-h-0 flex-1 touch-none overflow-hidden bg-white', tool !== 'select' && 'cursor-crosshair')} data-testid="view-drawing"
         data-cam={`${cam.zoom},${cam.x},${cam.y}`}
         onPointerCancel={touch}
+        onDoubleClick={editNote}
         onPointerDown={e => { if (touch(e) || e.button !== 0) return; pan.current = { sx: e.clientX, sy: e.clientY, x: cam.x, y: cam.y, moved: false }; (e.currentTarget as Element).setPointerCapture(e.pointerId); }}
         onPointerMove={e => {
           if (touch(e)) return;
@@ -248,7 +289,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
         <svg width="100%" height="100%" className="block select-none">
           <g transform={`translate(${cam.x},${cam.y}) scale(${cam.zoom},${-cam.zoom})`}>
             {drawing && <DrawingItemsSvg items={drawing.items} layers={drawing.layers} pm={pm} />}
-            {annos.map(a => <DrawingItemsSvg key={a.el.id} items={a.items} layers={annoLayers} pm={pm} />)}
+            {annos.map(a => a.el.id !== note?.id && <DrawingItemsSvg key={a.el.id} items={a.items} layers={annoLayers} pm={pm} />)}
             {selBox && (
               <rect x={selBox.minX - 3 / cam.zoom} y={selBox.minY - 3 / cam.zoom} width={selBox.maxX - selBox.minX + 6 / cam.zoom} height={selBox.maxY - selBox.minY + 6 / cam.zoom}
                 fill="rgba(58,123,255,0.08)" stroke="#3a7bff" strokeWidth={1 / cam.zoom} />
@@ -258,6 +299,10 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
           </g>
         </svg>
       </div>
+      {note && (
+        <TextNoteInput key={note.id ?? `${note.at.x},${note.at.y}`} at={note.at} initial={noteToTyped(own.find(a => a.id === note.id)?.attrs.text)}
+          size={textNoteSize(own.find(a => a.id === note.id)?.attrs ?? {}, src.unit, scale) * cam.zoom} onDone={writeNote} />
+      )}
     </div>
   );
 }

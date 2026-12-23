@@ -18,7 +18,7 @@ import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import type { Level } from '../types.ts';
 import { levelLabel, groupLabel } from '../model/displayNames.ts';
-import { isTyping } from '../utils/typing.ts';
+import { isTyping, topLayer } from '../utils/typing.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import { DRAW_TOOL_SHORTCUTS } from './FloatingToolbar.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
@@ -122,6 +122,7 @@ function useShortcuts(stateRef: React.MutableRefObject<EditorState>, dispatch: R
     };
     const onKey = (e: KeyboardEvent) => {
       if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) quiet();
+      if (e.key === '?' && topLayer()?.getAttribute('data-testid') === 'shortcuts-panel') { toggleShortcuts(); return; }
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const s = stateRef.current;
       if (e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); toggleShortcuts(); seq.reset(); return; }

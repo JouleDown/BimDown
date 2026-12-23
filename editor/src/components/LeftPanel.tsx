@@ -1,7 +1,6 @@
 import { metre } from '../annotation/geometry.ts';
-import { memo, useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createPortal } from 'react-dom';
 import { useTouchText } from '../hooks/useTouchText.ts';
 import type { Level, SystemDef } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
@@ -23,8 +22,10 @@ import MepPanel from '../mep/MepPanel.tsx';
 import { resolveMepSystemColor } from '../elements/_mepLineShared.tsx';
 import { formatElevation, getProjectUnits } from '../utils/units.ts';
 import { freeLevelId } from '../state/levelEdits.ts';
+import ViewsList from '../views/ViewsList.tsx';
 import UnderlayPanel from '../underlay/UnderlayPanel.tsx';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
+import { DropdownMenuItem, MenuAt } from './ui/dropdown-menu';
 import { setTempHide, useTempHide } from '../state/tempHide.ts';
 import { useTempHideText } from './TempHideFrame.tsx';
 import { copyToLevels } from '../state/clipboardCommands.ts';
@@ -47,62 +48,15 @@ function LevelContextMenu({
   onRename: () => void; onDuplicate: () => void; onCopyHere?: () => void; onDelete: () => void; onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handle = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    window.addEventListener('mousedown', handle);
-    return () => window.removeEventListener('mousedown', handle);
-  }, [onClose]);
-
-  // Measured: it stays inside a phone's width
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    el.style.left = `${Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8))}px`;
-  });
-
-  return createPortal(
-    <div
-      ref={ref}
-      className="glass-panel fixed z-50 min-w-[120px] rounded-md border border-border py-1 shadow-xl"
-      style={{ left: x, top: y }}
-    >
-      <button
-        className="flex w-full cursor-pointer items-center gap-2 border-none bg-transparent px-3 py-1.5 text-left text-[11px] text-foreground hover:bg-accent"
-        onClick={() => { onRename(); onClose(); }}
-      >
-        {t('levels.edit')}…
-      </button>
-      <button
-        className="flex w-full cursor-pointer items-center gap-2 border-none bg-transparent px-3 py-1.5 text-left text-[11px] text-foreground hover:bg-accent"
-        data-testid="level-duplicate"
-        onClick={() => { onDuplicate(); onClose(); }}
-      >
-        {t('levels.duplicate')}…
-      </button>
-      {onCopyHere && (
-        <button
-          className="flex w-full cursor-pointer items-center gap-2 border-none bg-transparent px-3 py-1.5 text-left text-[11px] text-foreground hover:bg-accent"
-          data-testid="level-copy-here"
-          onClick={() => { onCopyHere(); onClose(); }}
-        >
-          {t('levels.copySelectionHere')}
-        </button>
-      )}
-      <button
-        className="flex w-full cursor-pointer items-center gap-2 border-none bg-transparent px-3 py-1.5 text-left text-[11px] text-red-400 hover:bg-accent"
-        onClick={() => { onDelete(); onClose(); }}
-      >
-        {t('panel.delete')}
-      </button>
-    </div>,
-    document.body,
+  return (
+    <MenuAt x={x} y={y} onClose={onClose} className="w-max" data-testid="level-menu">
+      <DropdownMenuItem onClick={onRename}>{t('levels.edit')}…</DropdownMenuItem>
+      <DropdownMenuItem onClick={onDuplicate} data-testid="level-duplicate">{t('levels.duplicate')}…</DropdownMenuItem>
+      {onCopyHere && <DropdownMenuItem onClick={onCopyHere} data-testid="level-copy-here">{t('levels.copySelectionHere')}</DropdownMenuItem>}
+      <DropdownMenuItem variant="destructive" onClick={onDelete}>{t('panel.delete')}</DropdownMenuItem>
+    </MenuAt>
   );
 }
-
-
 
 /** A level: click opens it, double-click renames it, right-click or "…" for the rest. */
 function LevelRow({ level, current, readonly, elevation, onMenu }: {
@@ -229,8 +183,10 @@ function LeftPanel({
   };
 
   const handleMepSystemDelete = (id: string) => {
-    if (!confirm(t('panel.mepSystem.deleteConfirm', 'Delete this MEP system?'))) return;
-    saveMepSystems(mepSystems.filter(s => s.id !== id));
+    const gone = mepSystems.find(s => s.id === id);
+    if (!gone) return;
+    saveMepSystems(mepSystems.filter(s => s !== gone));
+    showNotice('notice.deleted', { what: gone.name || gone.system_type, undo: keyText('⌘Z') });
   };
 
   /** What the Add level dialog offers: the first free default name */
@@ -297,6 +253,8 @@ function LeftPanel({
           ))}
         </div>
       </div>
+
+      <ViewsList />
 
       {/* Layers: never squeezed below ~4 rows by the panels under it (MEP view) */}
       <div data-testid="layers-panel" className="glass-panel flex min-h-[7.5rem] shrink flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">

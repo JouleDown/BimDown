@@ -86,7 +86,9 @@ function Scene({ view, bridge }: { view: OpenView; bridge: Bridge }) {
 
   // Fit the camera to the building whenever the view (not the model) changes.
   const fittedFor = useRef('');
-  const fit = useCallback((): boolean => {
+  /** The camera as the last fit left it: nobody has moved it since. */
+  const fitted = useRef<{ zoom: number; at: Vector3 } | null>(null);
+  const fit = useCallback((move = true): boolean => {
     if (!frame || !modelRef.current || !controls || size.width === 0) return false;
     const box = visibleBox(modelRef.current);
     if (!box) return false;
@@ -96,6 +98,7 @@ function Scene({ view, bridge }: { view: OpenView; bridge: Bridge }) {
     const levels = (project?.levels ?? []).map(l => l.elevation);
     const z: [number, number] = [Math.min(b.minZ, ...levels), Math.max(b.maxZ, ...levels)];
     bridge.extents = { r, z, depth: depthAxis };
+    if (!move) { invalidate(); return true; }
     // Pixel margins: level heads on the right, grid bubbles on top.
     const M = { left: 24, right: 150, top: 56, bottom: 28 };
     const zoom = orthoFitZoom(r, z, size.width - M.left - M.right, size.height - M.top - M.bottom);
@@ -114,17 +117,20 @@ function Scene({ view, bridge }: { view: OpenView; bridge: Bridge }) {
     controls.target.copy(target);
     camera.lookAt(target);
     controls.update();
+    fitted.current = { zoom: camera.zoom, at: camera.position.clone() };
     invalidate();
     return true;
   }, [frame, controls, size.width, size.height, camera, project?.levels, bridge, invalidate]);
 
-  const key = view.kind === 'section' ? `s:${view.id}:${frame?.cutDepth}:${frame?.crop?.join(',')}` : `e:${view.dir}`;
+  // Another view, or this one turned round
+  const key = view.kind === 'section' ? `s:${view.id}:${frame && [frame.dir.x, frame.dir.y].map(v => Math.round(v * 1e3)).join(',')}` : `e:${view.dir}`;
   useEffect(() => {
-    if (fittedFor.current === key) return;
+    const f = fitted.current;
+    if (fittedFor.current === key && f && (camera.zoom !== f.zoom || camera.position.distanceTo(f.at) > 1e-6 * metre())) { fit(false); return; }
     if (fit()) { fittedFor.current = key; return; }
     const t = setInterval(() => { if (fit()) { fittedFor.current = key; clearInterval(t); } }, 200);
     return () => clearInterval(t);
-  }, [key, fit]);
+  }, [key, fit, camera]);
   useEffect(() => {
     const onFit = () => { fit(); };
     window.addEventListener('zoom-to-fit-view', onFit);

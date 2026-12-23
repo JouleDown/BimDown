@@ -9,6 +9,8 @@ import { getElementModule } from '../elements/registry.ts';
 import { PROPERTY_FIELD_DEFS, PROPERTY_GROUPS, isCount, type PropertyField } from '../elements/_propertyFields.ts';
 import { MepSizeInput, isMepSizeField } from '../mep/MepSizeInput.tsx';
 import { systemFitsTable } from '../model/mepTopology.ts';
+import { textNoteSize } from '../annotation/model.ts';
+import { paper } from '../annotation/geometry.ts';
 import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import type { ProjectUnit } from '../types.ts';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
@@ -18,7 +20,8 @@ import { Icon } from './Icons.tsx';
 import { ChevronRight, Pencil, RotateCcw } from 'lucide-react';
 import { LevelSelect } from './LevelSelect.tsx';
 import { NumberField } from './LengthInput.tsx';
-import { TextInput } from './TextInput.tsx';
+import { TextInput, TextLinesInput } from './TextInput.tsx';
+import { noteToTyped, typedToNote } from './TextNoteInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
 import type { LengthLimit } from '../utils/lengthText.ts';
 import { fieldLimit } from '../model/fieldLimits.ts';
@@ -307,7 +310,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
                       <PropertyRow
                         key={f.key}
                         field={f}
-                        value={(f.key === 'name' && shownName(csv.name)) || csv[f.key] || (f.key === 'base_level_id' && isSingleSelection ? globalBaseLevel(csv, levels)?.id : '') || ''}
+                        value={(f.key === 'name' && shownName(csv.name)) || csv[f.key] || (f.key === 'paper_size' && isSingleSelection && firstData.tableName === 'text_note' ? String(Math.round(textNoteSize(csv) / paper(1) * 10) / 10) : '') || (f.key === 'base_level_id' && isSingleSelection ? globalBaseLevel(csv, levels)?.id : '') || ''}
                         editable={!readonly && editable(f.key) && f.type !== 'readonly'}
                         mixed={!isSingleSelection && csv[f.key] === undefined && rows.some(r => (r[f.key] ?? '') !== '')}
                         typeState={isSingleSelection ? typeParamState(firstData.tableName, csv, f.key, types) : null}
@@ -464,6 +467,14 @@ function PropertyRow({
             />
             <span className="w-4 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{renderedUnit ?? ''}</span>
           </>
+        ) : table === 'text_note' && f.key === 'text' && !mixed ? (
+          <TextLinesInput
+            className={FIELD_INPUT}
+            aria-label={label}
+            value={noteToTyped(value)}
+            onCommit={v => onChange(f.key, typedToNote(v))}
+            data-testid={`prop-${f.key}`}
+          />
         ) : (
           <TextInput
             className={FIELD_INPUT}

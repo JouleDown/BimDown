@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, FileImage, FileText, Lock, LockOpen, Move, PenTool, Plus, RotateCw, Ruler, Trash2 } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
+import { showNotice } from '../state/modifyUi.ts';
+import { keyText } from '../utils/keyText.ts';
 import { formatLength, getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { NumberInput, readNumberField } from '../components/NumberInput.tsx';
 import { cn } from '../lib/utils';
@@ -292,7 +294,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
       {editable && (
         <button
           className="flex cursor-pointer items-center justify-center gap-1 rounded-md border border-border bg-transparent px-2 py-1 text-2xs text-destructive hover:bg-accent"
-          onClick={() => { if (window.confirm(t('underlay.deleteConfirm'))) store.remove(u.id); }}
+          onClick={() => { store.remove(u.id); showNotice('notice.deleted', { what: u.name, undo: keyText('⌘Z') }); }}
           data-testid="underlay-delete"
         >
           <Trash2 size={11} /> {t('underlay.delete')}

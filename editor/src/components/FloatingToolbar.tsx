@@ -1,5 +1,4 @@
-import { memo, useState, useRef, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
+import { memo, useState, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { LAYER_STYLES, DISCIPLINE_TABLES, DISCIPLINE_COLORS } from '../types.ts';
@@ -9,6 +8,7 @@ import type { PlacementType } from '../model/tableRegistry.ts';
 import type { ToolbarVariant } from '../elements/archetypes.ts';
 import type { Tool } from '../state/editorTypes.ts';
 import { Tooltip, TooltipTrigger, TooltipContent } from './ui/tooltip';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from './ui/dropdown-menu';
 import { Separator } from './ui/separator';
 import { Icon } from './Icons.tsx';
 import type { IconName } from './Icons.tsx';
@@ -241,10 +241,6 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
   // Tooltip always controlled (suppressed while the dropdown is open)
   const [tipOpen, setTipOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  // The variant menu is portalled with fixed coordinates: on phones the toolbar
-  // scrolls sideways, and an absolutely placed menu would be clipped by it.
-  const [menuPos, setMenuPos] = useState<{ left: number; bottom: number } | null>(null);
 
   const isEntryActive = useCallback((e: ToolbarEntry) =>
     activeDiscipline === discipline
@@ -257,31 +253,6 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
   const displayIdx = activeIdx >= 0 ? activeIdx : Math.min(selectedIndex, entries.length - 1);
   const displayEntry = entries[displayIdx];
   const isActive = activeIdx >= 0;
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (containerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const place = () => {
-      const r = containerRef.current?.getBoundingClientRect();
-      if (r) setMenuPos({ left: r.left + r.width / 2, bottom: window.innerHeight - r.top + 6 });
-    };
-    place();
-    // Scrolling the toolbar or resizing moves the anchor: close rather than float off
-    const close = (e: Event) => { if (!menuRef.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', handler);
-    window.addEventListener('resize', close);
-    document.addEventListener('scroll', close, true);
-    return () => {
-      document.removeEventListener('mousedown', handler);
-      window.removeEventListener('resize', close);
-      document.removeEventListener('scroll', close, true);
-    };
-  }, [open]);
 
   const handleMainClick = useCallback(() => {
     // The tool's drawing bar opens right above: the tooltip would cover its first fields
@@ -365,33 +336,18 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
         </svg>
       </button>
 
-      {/* Dropdown */}
-      {open && menuPos && createPortal(
-        <div ref={menuRef} className="fixed z-50 -translate-x-1/2 glass-panel rounded-lg border border-border py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-1 duration-150"
-          style={{ minWidth: '7rem', left: Math.max(64, Math.min(menuPos.left, window.innerWidth - 64)), bottom: menuPos.bottom }}
-        >
-          {entries.map((entry, idx) => {
-            const isItemActive = isEntryActive(entry);
-            return (
-              <button
-                key={entry.key}
-                className={cn(
-                  'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs transition-colors',
-                  isItemActive
-                    ? 'text-[var(--tool-color)]'
-                    : 'text-foreground hover:bg-accent'
-                )}
-                style={{ '--tool-color': disciplineColor } as React.CSSProperties}
-                onClick={() => handleSelect(entry, idx)}
-              >
-                <EntryIcon entry={entry} size={16} />
-                <span>{t(entryLabelKey(entry))}</span>
-              </button>
-            );
-          })}
-        </div>,
-        document.body,
-      )}
+      {/* Over the whole button; in the body, as the bar clips what sticks out when it scrolls */}
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuContent anchor={containerRef} side="top" align="center" sideOffset={6} className="w-max min-w-28" data-testid="tool-variants">
+          {entries.map((entry, idx) => (
+            <DropdownMenuItem key={entry.key} onClick={() => handleSelect(entry, idx)}
+              className={cn('gap-2', isEntryActive(entry) && 'text-(--tool-color)')} style={{ '--tool-color': disciplineColor } as React.CSSProperties}>
+              <EntryIcon entry={entry} size={16} />
+              {t(entryLabelKey(entry))}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

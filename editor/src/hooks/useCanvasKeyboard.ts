@@ -110,6 +110,7 @@ export function useCanvasKeyboard({
         case 'Delete': case 'Backspace':
           if (stateRef.current.readonly) break;
           if (stateRef.current.selectedIds.size > 0) requestDelete(stateRef.current, globalDispatch);
+          else if (stateRef.current.views.section) globalDispatch({ type: 'REMOVE_SECTION', id: stateRef.current.views.section });
           break;
         case ' ':
           e.preventDefault();

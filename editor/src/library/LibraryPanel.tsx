@@ -7,7 +7,7 @@
 import { isTyping } from '../utils/typing.ts';
 import { typesAtCursor } from '../tools/drawingControl.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Popover, PopoverContent } from '../components/ui/popover';
 import { useTranslation } from 'react-i18next';
 import { useTouchText } from '../hooks/useTouchText.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -107,8 +107,7 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<FurnitureCategory | 'all' | typeof FIXTURE_CATEGORY>('all');
   const buttonRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const [anchor, setAnchor] = useState<{ left: number; bottom: number } | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const lang = i18n.language;
 
   const placing = state.drawingTarget?.tableName === TABLE && state.activeTool === 'draw_point';
@@ -120,29 +119,6 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
   const families = useMemo(() => (category === FIXTURE_CATEGORY ? [] : filterFamilies(query, category)), [query, category]);
   const fixtures = useMemo(() => (category === 'all' || category === FIXTURE_CATEGORY ? FIXTURES.filter(f => fixtureMatches(f, query)) : []), [query, category]);
   const categories = useMemo(() => CATEGORY_ORDER.filter(c => furnitureFamilies().some(f => f.category === c)), []);
-
-  useEffect(() => {
-    if (!open) return;
-    const place = () => {
-      const r = buttonRef.current?.getBoundingClientRect();
-      if (r) setAnchor({ left: r.left + r.width / 2, bottom: window.innerHeight - r.top + 8 });
-    };
-    place();
-    const outside = (e: MouseEvent) => {
-      const n = e.target as Node;
-      if (buttonRef.current?.contains(n) || panelRef.current?.contains(n)) return;
-      setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
-    document.addEventListener('mousedown', outside);
-    window.addEventListener('resize', place);
-    window.addEventListener('keydown', esc, true);
-    return () => {
-      document.removeEventListener('mousedown', outside);
-      window.removeEventListener('resize', place);
-      window.removeEventListener('keydown', esc, true);
-    };
-  }, [open]);
 
   const startPlacing = (f: FurnitureFamily) => {
     const attrs = {
@@ -171,8 +147,6 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
     setOpen(false);
   };
 
-  const left = anchor ? Math.max(200, Math.min(anchor.left, window.innerWidth - 200)) : 0;
-
   return (
     <div ref={buttonRef} className="relative flex" data-testid="library-button">
       <Tooltip open={!open && tipOpen} onOpenChange={setTipOpen}>
@@ -193,18 +167,16 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
         <TooltipContent side="top">{t('library.tooltip')}</TooltipContent>
       </Tooltip>
 
-      {open && anchor && createPortal(
-        <div ref={panelRef} data-testid="library-panel"
-          className="fixed z-50 flex w-[380px] max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-col glass-panel rounded-xl border border-border shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-1 duration-150"
-          style={{ left, bottom: anchor.bottom, height: `min(520px, calc(100vh - ${anchor.bottom + 16}px))` }}
-        >
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverContent anchor={buttonRef} side="top" align="center" sideOffset={8} initialFocus={searchRef} data-testid="library-panel"
+          className="flex h-[min(520px,var(--available-height))] w-[380px] flex-col">
           <div className="flex items-center gap-2 border-b border-border/60 px-3 pb-2 pt-2.5">
             <span className="text-[12px] font-semibold">{t('library.title')}</span>
             <span className="ml-auto text-2xs text-muted-foreground">{t('library.count', { count: families.length + fixtures.length })}</span>
           </div>
           <div className="px-3 pt-2">
             <input
-              autoFocus
+              ref={searchRef}
               value={query}
               onChange={e => setQuery(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { if (families[0]) startPlacing(families[0]); else if (fixtures[0]) startFixture(fixtures[0]); } }}
@@ -272,9 +244,8 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
             )}
           </div>
           <div className="border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">{tt('library.hint')}</div>
-        </div>,
-        document.body,
-      )}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

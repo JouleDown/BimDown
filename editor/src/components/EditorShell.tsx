@@ -77,7 +77,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
   // Tablet: only the properties are, beside the canvas, and stay open or closed as left.
   const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
   const hasSelection = state.selectedIds.size > 0;
-  useEffect(() => { if (phone) setDrawer(null); }, [phone, state.activeTool]);
+  useEffect(() => { if (phone) setDrawer(null); }, [phone, state.activeTool, state.views.open]);
   // A narrow window with a mouse shows them, as a wide one does
   useEffect(() => { if (narrowDesktop) setDrawer('right'); }, [narrowDesktop]);
   useEffect(() => { if (phone && !hasSelection) setDrawer(d => (d === 'right' ? null : d)); }, [phone, hasSelection]);

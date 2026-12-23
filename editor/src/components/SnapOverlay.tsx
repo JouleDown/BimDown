@@ -1,4 +1,5 @@
 import { showDimension, metre } from '../annotation/geometry.ts';
+import { CursorBubble } from './CursorBubble.tsx';
 import { useTranslation } from 'react-i18next';
 import type { SnapResult, SnapType, GridDistanceInfo } from '../utils/snap.ts';
 import type { Point } from '../model/elements.ts';
@@ -6,6 +7,8 @@ import type { Point } from '../model/elements.ts';
 interface SnapOverlayProps {
   snap: SnapResult | null;
   scale: number;
+  /** A line or box is being drawn from a point: its bubble at the cursor has the numbers and the name. */
+  drawing?: boolean;
 }
 
 const GUIDE_EXTENT = 500;
@@ -32,12 +35,10 @@ function colorForSnapType(t?: SnapType): string {
   return OBJECT_COLOR;
 }
 
-function snapTypeI18nKey(t?: SnapType): string | null {
-  if (t === 'endpoint') return 'snap.endpoint';
-  if (t === 'center') return 'snap.center';
-  if (t === 'midpoint') return 'snap.midpoint';
-  if (t === 'gridline') return 'snap.gridline';
-  return null;
+/** The name of the point the snap is on; none where it only lines up with one, or lies on a line. */
+export function snapNameKey(snap: SnapResult | null): string | null {
+  const type = snap?.onPoint ? snap.dominantType : undefined;
+  return type && ['endpoint', 'center', 'midpoint', 'gridline', 'connector'].includes(type) ? `snap.${type}` : null;
 }
 
 /**
@@ -57,37 +58,16 @@ function isOnEndpoint(point: Point, guides: readonly { type: string; x: number; 
 }
 
 /** Render the snap-point marker based on snap type */
-function SnapMarker({ x, y, snapType, s, sw, scale, emphasizeEndpoint, labelText }: {
+function SnapMarker({ x, y, snapType, s, sw, scale, emphasizeEndpoint }: {
   x: number; y: number; snapType?: SnapType; s: number; sw: number;
   scale: number;
   emphasizeEndpoint?: boolean;
-  /** Localized word for this snap type — empty string disables the label. */
-  labelText: string;
 }) {
   const color = colorForSnapType(snapType);
   // All marker dimensions are kept constant in *screen* pixels by dividing
   // by `scale` (SVG units per screen pixel). Otherwise model-unit sizes
   // would balloon visually as the user zooms in.
   const r = 0.4 / scale;
-  const labelSize = 0.7 / scale;
-  const labelDx = r + 0.05 / scale;
-  const labelDy = -(r + 0.05 / scale);
-
-  // Common label rendering (flipped because parent group has scale(1,-1)).
-  const label = labelText ? (
-    <text
-      x={x + labelDx}
-      y={-(y - labelDy)}
-      fill={color}
-      fontSize={labelSize}
-      fontFamily="monospace"
-      fontWeight="bold"
-      transform="scale(1,-1)"
-      opacity={0.95}
-    >
-      {labelText}
-    </text>
-  ) : null;
 
   switch (snapType) {
     case 'endpoint': {
@@ -112,7 +92,6 @@ function SnapMarker({ x, y, snapType, s, sw, scale, emphasizeEndpoint, labelText
             </>
           )}
           <circle cx={x} cy={y} r={r} fill={color} stroke={color} strokeWidth={sw} />
-          {label}
         </g>
       );
     }
@@ -120,14 +99,12 @@ function SnapMarker({ x, y, snapType, s, sw, scale, emphasizeEndpoint, labelText
       return (
         <g opacity={0.95}>
           <circle cx={x} cy={y} r={r} fill={color} stroke={color} strokeWidth={sw} />
-          {label}
         </g>
       );
     case 'midpoint':
       return (
         <g opacity={0.95}>
           <circle cx={x} cy={y} r={r} fill={color} stroke={color} strokeWidth={sw} />
-          {label}
         </g>
       );
     case 'gridline': {
@@ -138,7 +115,6 @@ function SnapMarker({ x, y, snapType, s, sw, scale, emphasizeEndpoint, labelText
           <line x1={x - t} y1={y} x2={x + t} y2={y} stroke={color} strokeWidth={sw * 1.6} />
           <line x1={x} y1={y - t} x2={x} y2={y + t} stroke={color} strokeWidth={sw * 1.6} />
           <circle cx={x} cy={y} r={r * 0.6} fill={color} />
-          {label}
         </g>
       );
     }
@@ -222,7 +198,7 @@ function GridDimension({ from, info, scale }: {
         y={-(my + (-px) * 2)}
         fill={DIM_COLOR}
         fontSize={fontSize}
-        fontFamily="monospace"
+        fontFamily="Inter, sans-serif"
         textAnchor="middle"
         dominantBaseline="middle"
         transform="scale(1,-1)"
@@ -233,12 +209,13 @@ function GridDimension({ from, info, scale }: {
   );
 }
 
-export default function SnapOverlay({ snap, scale }: SnapOverlayProps) {
+export default function SnapOverlay({ snap, scale, drawing }: SnapOverlayProps) {
   const { t } = useTranslation();
   if (!snap) return null;
   const { guides } = snap;
   const hasGuides = guides.length > 0;
-  const hasDims = snap.nearestGridX || snap.nearestGridY;
+  const hasDims = !drawing && (snap.nearestGridX || snap.nearestGridY);
+  const name = drawing ? null : snapNameKey(snap);
   if (!hasGuides && !hasDims) return null;
 
   const sw = 0.06 / scale;
@@ -281,6 +258,9 @@ export default function SnapOverlay({ snap, scale }: SnapOverlayProps) {
           );
         }
         if (g.type === 'point') {
+          // Level with a point elsewhere: there is none here
+          const here = snap.onPoint || !['endpoint', 'center', 'midpoint'].includes(g.snapType ?? '');
+          if (!here) return <circle key={i} cx={g.x} cy={g.y} r={0.2 / scale} fill={colorForSnapType(g.snapType)} />;
           const isEndpointMarker = g.snapType === 'endpoint';
           const emphasize = isEndpointMarker
             && endpointHit
@@ -295,7 +275,6 @@ export default function SnapOverlay({ snap, scale }: SnapOverlayProps) {
               sw={sw}
               scale={scale}
               emphasizeEndpoint={emphasize}
-              labelText={(() => { const k = snapTypeI18nKey(g.snapType); return k ? t(k) : ''; })()}
             />
           );
         }
@@ -326,13 +305,13 @@ export default function SnapOverlay({ snap, scale }: SnapOverlayProps) {
                 strokeDasharray={`${dashLen},${gapLen}`}
                 opacity={0.6}
               />
-              {g.label && (
+              {!drawing && g.label && (
                 <text
                   x={lx + 0.3 / scale}
                   y={-ly}
                   fill={ANGLE_COLOR}
                   fontSize={labelSize}
-                  fontFamily="monospace"
+                  fontFamily="Inter, sans-serif"
                   transform="scale(1,-1)"
                   opacity={0.8}
                 >
@@ -356,13 +335,13 @@ export default function SnapOverlay({ snap, scale }: SnapOverlayProps) {
                 strokeDasharray={`${dashLen * 0.4},${gapLen * 0.6}`}
                 opacity={0.4}
               />
-              {g.label && (
+              {!drawing && g.label && (
                 <text
                   x={g.x + radius + 0.3 / scale}
                   y={-g.y}
                   fill="#ffa07a"
                   fontSize={labelSize}
-                  fontFamily="monospace"
+                  fontFamily="Inter, sans-serif"
                   transform="scale(1,-1)"
                   opacity={0.8}
                 >
@@ -375,12 +354,13 @@ export default function SnapOverlay({ snap, scale }: SnapOverlayProps) {
         return null;
       })}
       {/* Grid distance dimensions */}
-      {snap.nearestGridX && (
+      {hasDims && snap.nearestGridX && (
         <GridDimension from={snap.point} info={snap.nearestGridX} scale={scale} />
       )}
-      {snap.nearestGridY && (
+      {hasDims && snap.nearestGridY && (
         <GridDimension from={snap.point} info={snap.nearestGridY} scale={scale} />
       )}
+      {name && <g transform="scale(1,-1)"><CursorBubble at={snap.point} parts={[t(name)]} scale={scale} testId="snap-name" /></g>}
     </g>
   );
 }
