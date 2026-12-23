@@ -292,6 +292,8 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
           {!state.readonly && <WhileSettled><FloatingToolbar activeDiscipline={activeDiscipline} /></WhileSettled>}
         </div>
         {!state.readonly && <SaveNotice />}
+        {/* Room zoom-to-fit keeps for a tool's options (two rows), so that starting one covers nothing */}
+        {!state.readonly && !docked && <div data-canvas-overlay="bottom" aria-hidden className="pointer-events-none invisible absolute bottom-[80px] left-1/2 h-18 w-px" />}
         {!state.readonly && <UnderlayFileInput />}
         {(!compact || drawer === 'right') && (
           <RightPanel
