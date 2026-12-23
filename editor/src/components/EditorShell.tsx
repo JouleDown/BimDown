@@ -23,7 +23,7 @@ import EmptyStart from './EmptyStart.tsx';
 import { retryableLazy } from './retryableLazy.tsx';
 import { HostProjectName } from '../state/projectName.ts';
 import ModifyHost from './ModifyHost.tsx';
-import { useCompactLayout, usePhoneLayout, useShortLayout } from '../hooks/usePhoneLayout.ts';
+import { useCompactLayout, useNarrowDesktop, usePhoneLayout, useShortLayout } from '../hooks/usePhoneLayout.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { useKeyboardInset } from '../hooks/useKeyboardInset.ts';
 import { cn } from '../lib/utils';
@@ -68,6 +68,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
   const short = useShortLayout();
   const touch = useTouchInput();
   const compact = useCompactLayout();
+  const narrowDesktop = useNarrowDesktop();
   // Bars over the tool bar stack up instead of having their own places
   const docked = compact || touch;
   useKeyboardInset();
@@ -76,6 +77,8 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
   const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
   const hasSelection = state.selectedIds.size > 0;
   useEffect(() => { if (phone) setDrawer(null); }, [phone, state.activeTool]);
+  // A narrow window with a mouse shows them, as a wide one does
+  useEffect(() => { if (narrowDesktop) setDrawer('right'); }, [narrowDesktop]);
   useEffect(() => { if (phone && !hasSelection) setDrawer(d => (d === 'right' ? null : d)); }, [phone, hasSelection]);
 
   // Drawing by touch: buttons for what the keyboard does; the snap switches open from there
@@ -269,7 +272,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
             'compact:absolute compact:z-30 compact:top-[var(--bars-top)] compact:left-[calc(var(--bars-left)+52px)] compact:max-w-[calc(100%-var(--bars-left)-64px)] compact:overflow-x-auto compact:rounded-lg compact:[scrollbar-width:none]')}>{selectionContent}</div>
           </div>
         )}
-        <div className={docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents'}>
+        <div className={cn(docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents', narrowDesktop && hasSelection && drawer === 'right' && 'dock-beside-properties')}>
           {!(tight && hasStarted(state)) && <DrawingHints />}
           <UnderlayHint />
           <ModifyHost covered={showSheets} />
