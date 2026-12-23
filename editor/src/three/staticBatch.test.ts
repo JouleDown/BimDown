@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Line, LineBasicMaterial, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three';
-import { buildStaticBatch, releaseStaticBatch, resolveBatchElementId } from './staticBatch.ts';
+import { buildStaticBatch, hideInBatch, releaseStaticBatch, resolveBatchElementId } from './staticBatch.ts';
 
 const wallMat = new MeshStandardMaterial({ color: '#ccc' });
 const glassMat = new MeshStandardMaterial({ color: '#9cf', transparent: true, opacity: 0.3 });
@@ -56,6 +56,22 @@ describe('static batching', () => {
 
     releaseStaticBatch(batch);
     expect(root.children).toHaveLength(0);
+  });
+
+  it('takes an element out and brings it back, the others stay', () => {
+    const batch = buildStaticBatch(source());
+    const root = new Group();
+    batch.objects.forEach(o => root.add(o));
+    const back = hideInBatch(batch.objects, new Set(['lv-1:w-2', 'lv-1:g-1']));
+    expect([pick(root, 4), pick(root, 0), pick(root, 6)]).toEqual([null, 'lv-1:w-0', 'lv-1:w-3']);
+    expect(batch.objects.filter(o => !o.visible)).toHaveLength(1);
+    back();
+    // (a drag hides after the floor was picked from: the tree is built on the full index)
+    expect(pick(root, 0)).toBe('lv-1:w-0');
+    expect(batch.objects.every(o => o.visible)).toBe(true);
+    const fresh = buildStaticBatch(source());
+    expect((batch.objects.find(o => o.userData.batch) as Mesh).geometry.index!.array)
+      .toEqual((fresh.objects.find(o => o.userData.batch) as Mesh).geometry.index!.array);
   });
 
   it('keeps faces front-facing under a mirroring transform', () => {

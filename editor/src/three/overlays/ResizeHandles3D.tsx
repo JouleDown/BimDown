@@ -1,6 +1,7 @@
 import { useRef, useCallback } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
-import { Billboard, Html, Line } from '@react-three/drei';
+import { Billboard, Html } from '@react-three/drei';
+import { Line } from '../primitives/Line.tsx';
 import { Plane, Vector2, Vector3, type Group, type PerspectiveCamera, type OrthographicCamera } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { CanonicalElement, Point, LineElement, SpatialLineElement } from '../../model/elements.ts';

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { SphereGeometry, MeshBasicMaterial } from 'three';
-import { Line, Html } from '@react-three/drei';
+import { Html } from '@react-three/drei';
+import { Line } from '../primitives/Line.tsx';
 import { useEditorState } from '../../state/EditorContext.tsx';
 import { resolveLineStrokeWidth } from '../../utils/geometry.ts';
 import { resolveHeight } from '../utils/elementTo3D.ts';
@@ -179,7 +180,7 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
               const a = (i / 48) * Math.PI * 2;
               return [center.x + r * Math.cos(a), elevation + 0.05, -(center.y + r * Math.sin(a))] as [number, number, number];
             })}
-            color="#4fc3f7" lineWidth={1} transparent opacity={0.4}
+            color="#4fc3f7" lineWidth={1} opacity={0.4}
           />
           {/* Angle line */}
           <Line
@@ -329,7 +330,6 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
             color="#4fc3f7"
             lineWidth={1}
             opacity={0.5}
-            transparent
           />
           <Line
             points={[
@@ -339,7 +339,6 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
             color="#4fc3f7"
             lineWidth={1}
             opacity={0.5}
-            transparent
           />
         </group>
       );
@@ -400,7 +399,6 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
             dashSize={0.2}
             gapSize={0.15}
             opacity={0.5}
-            transparent
           />
         )}
         {/* Vertex dots */}

@@ -1,7 +1,8 @@
-import { useRef, useMemo, useState, useEffect } from 'react';
+import { useCallback, useRef, useMemo, useState, useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { useEditorState } from '../state/EditorContext.tsx';
-import SceneContent from './SceneContent.tsx';
+import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
+import SceneContent, { type View3D } from './SceneContent.tsx';
+import CanvasContextMenu from '../components/CanvasContextMenu.tsx';
 import MarqueeSelection from '../components/MarqueeSelection.tsx';
 import { CanvasOverlay3DProjector, CanvasOverlay3DContainer } from './CanvasOverlay3D.tsx';
 import { parseLayer } from '../model/parse.ts';
@@ -10,40 +11,35 @@ import type { OverlayItem } from '../hooks/useOverlayItems.ts';
 import { SectionBoxGizmo, createSectionBoxBridge } from './SectionBox.tsx';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 
-/** Derive initial camera position from element bounds so the camera
- *  starts roughly above the model center, before CameraFit frames it. */
+/** Where the camera starts, roughly above the model, before CameraFit frames it.
+ *  Once per model: opening another level must change neither the view nor the fog. */
 function useInitialCamera(): { position: [number, number, number]; far: number } {
-  const { project, currentLevel } = useEditorState();
+  const { project, currentLevel, modelName } = useEditorState();
+  const [found] = useState<{ model?: string; camera?: { position: [number, number, number]; far: number } }>(() => ({}));
 
   return useMemo(() => {
-    if (!project) return { position: [30, 40, 30], far: 2000 };
-
-    const floorsToTry = [project.floors.get(currentLevel), ...project.floors.values()];
-    for (const floor of floorsToTry) {
-      if (!floor) continue;
-      const allElements = floor.layers.flatMap(l => parseLayer(l));
-      const bounds = computeBounds(allElements);
-      if (bounds) {
-        const cx = bounds.x + bounds.w / 2;
-        const cz = -(bounds.y + bounds.h / 2);
-        const size = Math.max(bounds.w, bounds.h);
-        const dist = size * 2;
-        return {
-          position: [cx + dist, dist, cz + dist] as [number, number, number],
-          far: Math.max(2000, dist * 10),
-        };
-      }
+    if (found.model === modelName && found.camera) return found.camera;
+    for (const floor of project ? [project.floors.get(currentLevel), ...project.floors.values()] : []) {
+      const bounds = floor && computeBounds(floor.layers.flatMap(l => parseLayer(l)));
+      if (!bounds) continue;
+      const cx = bounds.x + bounds.w / 2;
+      const cz = -(bounds.y + bounds.h / 2);
+      const dist = Math.max(bounds.w, bounds.h) * 2;
+      Object.assign(found, { model: modelName, camera: { position: [cx + dist, dist, cz + dist], far: Math.max(2000, dist * 10) } });
+      return found.camera!;
     }
     return { position: [30, 40, 30], far: 2000 };
-  }, [project, currentLevel]);
+  }, [project, currentLevel, modelName, found]);
 }
 
 interface Canvas3DProps {
   overlayItems?: OverlayItem[];
   elevation?: number;
+  /** Keeps the camera while the plan is open. */
+  view?: React.RefObject<View3D | null>;
 }
 
-export default function Canvas3D({ overlayItems, elevation = 0 }: Canvas3DProps) {
+export default function Canvas3D({ overlayItems, elevation = 0, view }: Canvas3DProps) {
   const { position, far } = useInitialCamera();
   const state = useEditorState();
   // For the tools: written here, not inside the canvas, whose own renderer lags behind flushSync
@@ -70,6 +66,9 @@ export default function Canvas3D({ overlayItems, elevation = 0 }: Canvas3DProps)
 
   const items = overlayItems ?? [];
   const [sectionBox] = useState(createSectionBoxBridge);
+  const dispatch = useEditorDispatch();
+  const [menu, setMenu] = useState<{ x: number; y: number; targetId: string | null } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   return (
     <div style={{ width: '100%', height: '100%', position: 'relative' }}>
@@ -83,7 +82,7 @@ export default function Canvas3D({ overlayItems, elevation = 0 }: Canvas3DProps)
       >
         <color attach="background" args={[bgColor]} />
         <fog attach="fog" args={[bgColor, far * 0.3, far * 0.9]} />
-        <SceneContent sectionBox={sectionBox} stateRef={stateRef} />
+        <SceneContent sectionBox={sectionBox} stateRef={stateRef} view={view} onMenu={setMenu} />
         {items.length > 0 && (
           <CanvasOverlay3DProjector
             items={items}
@@ -93,6 +92,11 @@ export default function Canvas3D({ overlayItems, elevation = 0 }: Canvas3DProps)
         )}
       </Canvas>
       <SectionBoxGizmo bridge={sectionBox} />
+      {menu && state.document && (
+        <CanvasContextMenu menu={menu} selectedIds={state.selectedIds} document={state.document} visibleLayers={state.visibleLayers}
+          dispatch={dispatch} canvasDispatch={a => { if (a.type === 'ZOOM_TO_FIT') window.dispatchEvent(new Event('zoom-to-fit-3d')); }}
+          onClose={closeMenu} readonly={state.readonly} />
+      )}
       {state.marquee && <MarqueeSelection marquee={state.marquee} />}
       <CanvasOverlay3DContainer>
         {items.map((item) => (

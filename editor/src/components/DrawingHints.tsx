@@ -59,7 +59,7 @@ const VARIANT_HINTS: Record<string, string> = {
 export default function DrawingHints() {
   const t = useTouchText();
   const touch = useTouchInput();
-  const { activeTool, drawingState } = useCoreEditorState();
+  const { activeTool, drawingState, backTo3D } = useCoreEditorState();
   const { drawingAttrs, drawingTarget } = useEditorState();
 
   const modifyOpts = useModifyOptions();
@@ -128,7 +128,7 @@ export default function DrawingHints() {
   return (
     <div data-dock="text" className="absolute top-16 left-1/2 z-20 -translate-x-1/2 pointer-events-none animate-in fade-in slide-in-from-top-1 duration-200">
       <div className="glass-panel rounded-lg border border-border px-3 py-1.5 shadow-[var(--shadow-panel)]">
-        <span className="text-[11px] text-muted-foreground select-none">{text}{shift && ` · ${t(shift)}`}</span>
+        <span className="text-[11px] text-muted-foreground select-none">{backTo3D && <><b className="font-semibold text-foreground">{t('hint.backTo3D')}</b> · </>}{text}{shift && ` · ${t(shift)}`}</span>
       </div>
     </div>
   );

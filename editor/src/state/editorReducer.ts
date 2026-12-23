@@ -528,10 +528,9 @@ function editLevels(state: EditorState, action: IdsAction, others: ReadonlyMap<s
   return locked > 0 ? refuse(next, 'notice.lockedKept', { count: locked }) : next;
 }
 
-/** Switch 2D / 3D: select ↔ orbit follow, and 3D all-floors shows every floor's layers. */
+/** Switch 2D / 3D: the plan has no orbit tool, and 3D all-floors shows every floor's layers. */
 function applyViewMode(state: EditorState, mode: ViewMode): EditorState {
   let tool = state.activeTool;
-  if (mode === '3d' && tool === 'select') tool = 'orbit';
   if (mode === '2d' && tool === 'orbit') tool = 'select';
   // Entering 3D all-floors after a 2D level switch (which keeps only that
   // level's layers): show every floor's layers again, e.g. the columns and
@@ -546,7 +545,7 @@ function applyViewMode(state: EditorState, mode: ViewMode): EditorState {
   if (mode === '2d' && [...selectedIds].some(id => { const lv = toLevelId(id); return lv !== null && lv !== 'global' && lv !== state.currentLevel; })) {
     selectedIds = new Set(otherLevels(state, [...selectedIds]).open);
   }
-  return { ...state, viewMode: mode, activeTool: tool, visibleLayers, selectedIds };
+  return { ...state, viewMode: mode, activeTool: tool, visibleLayers, selectedIds, backTo3D: false };
 }
 
 function coreReducer(state: EditorState, action: EditorAction): EditorState {
@@ -815,11 +814,10 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     }
 
     case 'SET_TOOL': {
-      // In 3D mode, 'select' should become 'orbit' (the 3D equivalent default tool)
-      let tool = action.tool;
-      // Authoring tools work in the plan: leave 3D for them
-      if (state.viewMode === '3d' && toolNeeds2D(tool)) state = applyViewMode(state, '2d');
-      if (state.viewMode === '3d' && tool === 'select') tool = 'orbit';
+      const tool = action.tool;
+      // Authoring tools work in the plan: leave 3D for them, and come back when they are done
+      if (state.viewMode === '3d' && toolNeeds2D(tool)) state = { ...applyViewMode(state, '2d'), backTo3D: true };
+      else if (state.backTo3D && tool === 'select') state = applyViewMode(state, '3d');
       return {
         ...state,
         activeTool: tool,

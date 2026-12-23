@@ -85,7 +85,18 @@ function liveElements(live: LiveLevel): Iterable<CanonicalElement> {
 }
 
 export function buildCrossLevelIndex(project: ProjectData, live?: LiveLevel): CrossLevelIndex {
-  const elevations = new Map(project.levels.map(l => [l.id, l.elevation]));
+  const byLevel = new Map<string, Iterable<CanonicalElement>>();
+  for (const [levelId, floor] of project.floors) {
+    if (live && levelId === live.levelId) continue;
+    byLevel.set(levelId, floor.layers.filter(l => CROSS_LEVEL_TABLES.has(l.tableName)).flatMap(parsed));
+  }
+  if (live) byLevel.set(live.levelId, liveElements(live));
+  return crossLevelOf(project.levels, byLevel);
+}
+
+/** The index over elements already at hand, by level. */
+export function crossLevelOf(levels: ProjectData['levels'], byLevel: ReadonlyMap<string, Iterable<CanonicalElement>>): CrossLevelIndex {
+  const elevations = new Map(levels.map(l => [l.id, l.elevation]));
   const byId = new Map<string, CrossLevelEntry[]>();
   const shafts: CrossLevelEntry[] = [];
   const attachTargets: CrossLevelEntry[] = [];
@@ -99,14 +110,7 @@ export function buildCrossLevelIndex(project: ProjectData, live?: LiveLevel): Cr
     if (isShaft(el)) shafts.push(entry);
     if (el.tableName === 'roof' || el.tableName === 'slab' || el.tableName === 'structure_slab') attachTargets.push(entry);
   };
-  for (const [levelId, floor] of project.floors) {
-    if (live && levelId === live.levelId) continue;
-    for (const layer of floor.layers) {
-      if (!CROSS_LEVEL_TABLES.has(layer.tableName)) continue;
-      for (const el of parsed(layer)) add(el, levelId);
-    }
-  }
-  if (live) for (const el of liveElements(live)) add(el, live.levelId);
+  for (const [levelId, elements] of byLevel) for (const el of elements) add(el, levelId);
   return {
     find(rawId, preferLevel) {
       const list = byId.get(stripPrefix(rawId));

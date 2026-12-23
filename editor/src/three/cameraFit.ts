@@ -3,14 +3,14 @@ import { Box3, type Object3D, type BufferGeometry } from 'three';
 export type Vec3 = [number, number, number];
 export interface Box3D { min: Vec3; max: Vec3 }
 
-/** World-space box of the visible geometry under `root` (hidden floors are skipped), or null if empty. */
-export function visibleBox(root: Object3D): Box3D | null {
+/** World-space box of the visible geometry under `root` (hidden floors are skipped, `counts` can skip more), or null if empty. */
+export function visibleBox(root: Object3D, counts?: (o: Object3D) => boolean): Box3D | null {
   root.updateWorldMatrix(true, true);
   const box = new Box3();
   const part = new Box3();
   root.traverseVisible(o => {
     const geo = (o as Object3D & { geometry?: BufferGeometry }).geometry;
-    if (!geo?.attributes?.position) return;
+    if (!geo?.attributes?.position || (counts && !counts(o))) return;
     if (!geo.boundingBox) geo.computeBoundingBox();
     if (!geo.boundingBox || geo.boundingBox.isEmpty()) return;
     part.copy(geo.boundingBox).applyMatrix4(o.matrixWorld);

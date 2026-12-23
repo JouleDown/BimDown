@@ -275,7 +275,7 @@ export default function CanvasContextMenu({
       {setItems}
       <Sep />
       <Item label={t('ctx.zoomToFit')} shortcut={keyText('⌘0')} onClick={act(() => canvasDispatch({ type: 'ZOOM_TO_FIT' }))} />
-      <Item label={t('ctx.zoom100')} shortcut={keyText('⌘1')} onClick={act(() => canvasDispatch({ type: 'ZOOM_TO_PERCENT', percent: 100 }))} />
+      {full.viewMode === '2d' && <Item label={t('ctx.zoom100')} shortcut={keyText('⌘1')} onClick={act(() => canvasDispatch({ type: 'ZOOM_TO_PERCENT', percent: 100 }))} />}
     </div>
   );
 }
