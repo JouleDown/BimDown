@@ -25,7 +25,7 @@ interface UseCanvasKeyboardOptions {
   stateRef: React.MutableRefObject<EditorState>;
   applyZoomBy: (delta: number) => void;
   applyZoomToFit: () => void;
-  applyZoomToPercent: (pct: number) => void;
+  applyScreenScale: (n: number) => void;
   zoomToSelection: () => void;
   /** Plan units per screen pixel now. */
   unitsPerPx: () => number;
@@ -35,7 +35,7 @@ interface UseCanvasKeyboardOptions {
 }
 
 export function useCanvasKeyboard({
-  globalDispatch, stateRef, applyZoomBy, applyZoomToFit, applyZoomToPercent, zoomToSelection, unitsPerPx, activeDiscipline, onToolKeyDown,
+  globalDispatch, stateRef, applyZoomBy, applyZoomToFit, applyScreenScale, zoomToSelection, unitsPerPx, activeDiscipline, onToolKeyDown,
 }: UseCanvasKeyboardOptions) {
   // Apart from the other keys: held down, it lasts through the renders its own moves cause
   const nudge = useMemo(() => createNudge(() => stateRef.current, globalDispatch), [stateRef, globalDispatch]);
@@ -154,7 +154,7 @@ export function useCanvasKeyboard({
         case '1':
           if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
-            applyZoomToPercent(100);
+            applyScreenScale(100);
           }
           break;
         case 'a': case 'A':
@@ -208,5 +208,5 @@ export function useCanvasKeyboard({
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [globalDispatch, applyZoomBy, applyZoomToFit, applyZoomToPercent, zoomToSelection, unitsPerPx, activeDiscipline, stateRef, onToolKeyDown, nudge]);
+  }, [globalDispatch, applyZoomBy, applyZoomToFit, applyScreenScale, zoomToSelection, unitsPerPx, activeDiscipline, stateRef, onToolKeyDown, nudge]);
 }

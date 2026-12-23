@@ -401,7 +401,7 @@
   "ctx.selectAll": "Select All",
   "ctx.showAllLayers": "Show All Layers",
   "ctx.zoomToFit": "Zoom to Fit",
-  "ctx.zoom100": "Zoom 100%",
+  "ctx.zoom100": "Zoom to 1:100",
   "ctx.move": "Move",
   "ctx.copy": "Copy",
   "ctx.rotate": "Rotate",
@@ -1118,8 +1118,8 @@
   "sheets.zoomFit": "Fit sheet",
   "sheets.rendering": "Drawing views…",
   "sheets.uncrop": "Show the whole view",
-  "views.planScale": "View scale",
-  "views.planScaleTitle": "Annotation text, tags and dimensions are sized for this print scale",
+  "views.planScale": "Drawing scale",
+  "views.planScaleTitle": "Sets the size of texts, tags and dimensions. The zoom stays as it is",
   "views.mode3d": "Solid",
   "views.modeDrawing": "Lines",
   "views.modeTitle": "As a line drawing with notes and dimensions, or as the solid model",
@@ -1791,5 +1791,7 @@
   "room.open": "Not closed: close the gap in red",
   "room.taken": "Already room {{name}}",
   "notice.roomNoWalls": "No walls around this point: a room needs walls or room separators",
-  "library.onWall": "On the wall with its back: move away from the wall to turn it"
+  "library.onWall": "On the wall with its back: move away from the wall to turn it",
+  "view.about": "~1:{{scale}}",
+  "view.screenScale": "Size of the plan on screen. Click to choose"
 }

@@ -297,6 +297,6 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, controlsRef, resize
   const unitsPerPx = useCallback(() => 1, []);
   useCanvasKeyboard({
     globalDispatch: useEditorDispatch(), stateRef, activeDiscipline: state.activeDiscipline, onToolKeyDown,
-    applyZoomBy: moves.zoomBy, applyZoomToFit: zoomToFit, applyZoomToPercent: none, zoomToSelection, unitsPerPx,
+    applyZoomBy: moves.zoomBy, applyZoomToFit: zoomToFit, applyScreenScale: none, zoomToSelection, unitsPerPx,
   });
 }

@@ -35,6 +35,21 @@ export function usableInsets(insets: Insets, size: Size): Insets {
   return { left, right, top, bottom };
 }
 
+/** `t` at another scale (kept in range), the point `x`, `y` of the canvas staying where it is. */
+export function zoomAbout(t: ViewTransform, scale: number, x: number, y: number): ViewTransform {
+  const next = Math.min(Math.max(scale, MIN_SCALE), MAX_SCALE), ratio = next / t.scale;
+  return { scale: next, x: x - (x - t.x) * ratio, y: y - (y - t.y) * ratio };
+}
+
+/** Pixels a real metre takes at 1:1 (a CSS pixel is 1/96 inch, whatever the screen makes of it). */
+const PX_PER_M_REAL = 96 / 0.0254;
+/** The plan's scale on screen: 1:n with `pxPerM` pixels to the metre. Works both ways. */
+export const screenScale = (pxPerM: number): number => PX_PER_M_REAL / pxPerM;
+/** As it is shown: two figures, for it is about right on any one screen. */
+export const roundScale = (n: number): number => Number(n.toPrecision(2));
+/** Offered in the view bar. */
+export const SCREEN_SCALES = [20, 50, 100, 200, 500];
+
 /**
  * Transform that fits `content` (SVG units) inside the part of the canvas not
  * covered by `insets`, leaving `padding` px around it.

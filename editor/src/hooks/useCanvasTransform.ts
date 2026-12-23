@@ -2,7 +2,7 @@ import { useRef, useCallback, useLayoutEffect, useState } from 'react';
 import type { ViewTransform } from '../state/editorTypes.ts';
 import { viewReaders } from '../state/keptView.ts';
 import { metre } from '../annotation/geometry.ts';
-import { MAX_SCALE, MIN_SCALE, boxInView, revealTransform, fitTransform, keepInPlace, measureOverlayInsets, sameBox, shouldAutoFit, unionBox, type Box } from '../utils/fitView.ts';
+import { NO_INSETS, zoomAbout, boxInView, revealTransform, fitTransform, keepInPlace, measureOverlayInsets, usableInsets, sameBox, shouldAutoFit, unionBox, type Box } from '../utils/fitView.ts';
 
 /** The plan's view while the plan is not on screen (3D). Without `project`: of whatever opens. */
 export interface PlanView { project?: string; level: string | null; hadContent: boolean; viewBox: Box; size: { w: number; h: number }; transform: ViewTransform; userMoved: boolean }
@@ -191,26 +191,19 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
 
   // ────── ZOOM FUNCTIONS ──────
 
+  /** Without a point (keys, a scale from the list): about the middle of the canvas between the panels. */
   const applyZoomBy = useCallback((delta: number, centerX?: number, centerY?: number) => {
-    updateTransform(prev => {
-      const newScale = Math.min(Math.max(prev.scale * delta, MIN_SCALE), MAX_SCALE);
-      if (centerX !== undefined && centerY !== undefined) {
-        const ratio = newScale / prev.scale;
-        return {
-          scale: newScale,
-          x: centerX - (centerX - prev.x) * ratio,
-          y: centerY - (centerY - prev.y) * ratio,
-        };
-      }
-      return { ...prev, scale: newScale };
-    });
-  }, [updateTransform]);
+    const el = containerRef.current;
+    if (!el) return;
+    const size = { w: el.clientWidth, h: el.clientHeight };
+    const { left, right, top, bottom } = centerX === undefined ? usableInsets(measureOverlayInsets(el), size) : NO_INSETS;
+    const x = centerX ?? (left + size.w - right) / 2, y = centerY ?? (top + size.h - bottom) / 2;
+    updateTransform(prev => zoomAbout(prev, prev.scale * delta, x, y));
+  }, [updateTransform, containerRef]);
 
   const applyZoomToFit = useCallback((animated = true) => fitView(animated), [fitView]);
 
-  const applyZoomToScale = useCallback((scale: number) => {
-    updateTransform(prev => ({ ...prev, scale }));
-  }, [updateTransform]);
+  const applyZoomToScale = useCallback((scale: number) => applyZoomBy(scale / transformRef.current.scale), [applyZoomBy]);
 
   const applyZoomToBBox = useCallback((minX: number, minY: number, maxX: number, maxY: number) => {
     userMovedRef.current = true;

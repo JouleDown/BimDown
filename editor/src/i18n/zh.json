@@ -401,7 +401,7 @@
   "ctx.selectAll": "全选",
   "ctx.showAllLayers": "显示所有图层",
   "ctx.zoomToFit": "缩放至全部",
-  "ctx.zoom100": "缩放 100%",
+  "ctx.zoom100": "缩放到 1:100",
   "ctx.move": "移动",
   "ctx.copy": "复制",
   "ctx.rotate": "旋转",
@@ -1118,8 +1118,8 @@
   "sheets.zoomFit": "适应窗口",
   "sheets.rendering": "正在生成视图…",
   "sheets.uncrop": "恢复整个视图",
-  "views.planScale": "视图比例",
-  "views.planScaleTitle": "注释文字、标记和尺寸按此出图比例显示",
+  "views.planScale": "图纸比例",
+  "views.planScaleTitle": "决定文字、标记和尺寸标注的大小，不改变画面缩放",
   "views.mode3d": "实体",
   "views.modeDrawing": "线稿",
   "views.modeTitle": "线稿（可加文字和尺寸）或实体模型",
@@ -1791,5 +1791,7 @@
   "room.open": "墙没有围合：请补上标红的缺口",
   "room.taken": "这里已有房间 {{name}}",
   "notice.roomNoWalls": "这里没有围合的墙：房间要由墙或房间分隔线围成",
-  "library.onWall": "背面贴在墙上：离开墙才能转向"
+  "library.onWall": "背面贴在墙上：离开墙才能转向",
+  "view.about": "约 1:{{scale}}",
+  "view.screenScale": "平面图在屏幕上的大小，点开可选"
 }
