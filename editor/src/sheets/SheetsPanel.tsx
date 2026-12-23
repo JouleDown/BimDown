@@ -21,6 +21,7 @@ import { levelNameIn } from '../model/displayNames.ts';
 import { hasPlan } from '../export/drawing/plan.ts';
 import { openDialog } from '../state/modifyUi.ts';
 import { isTyping } from '../utils/typing.ts';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
 import ConfirmDialog from '../components/ConfirmDialog.tsx';
 import { cn } from '../lib/utils';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
@@ -65,6 +66,18 @@ function TextField({ label, value, onCommit, disabled, hint, testId, placeholder
         onBlur={e => { if (e.target.value !== value) onCommit(e.target.value); }}
         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
     </Field>
+  );
+}
+
+/** A list to pick from, in the look of the fields beside it. */
+function Choice({ value, options, onPick, disabled, testId }: { value: string; options: [value: string, label: string][]; onPick: (v: string) => void; disabled?: boolean; testId: string }) {
+  return (
+    <Select value={value} disabled={disabled} onValueChange={v => { if (v && v !== value) onPick(v); }}>
+      <SelectTrigger size="sm" className={cn(INPUT, 'text-foreground')} data-testid={testId}>
+        <span className="truncate">{options.find(o => o[0] === value)?.[1] ?? value}</span>
+      </SelectTrigger>
+      <SelectContent>{options.map(([v, label]) => <SelectItem key={v} value={v}>{label}</SelectItem>)}</SelectContent>
+    </Select>
   );
 }
 
@@ -248,10 +261,8 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
                 <TextField label={t('sheets.number')} value={sheet.number} disabled={readonly} testId="sheet-number"
                   onCommit={v => v.trim() && !set.sheets.some(s => s.id !== sheet.id && s.number === v.trim()) && updateSheet({ number: v.trim() })} />
                 <Field label={t('sheets.paper')}>
-                  <select className={INPUT} value={sheet.paper} disabled={readonly} data-testid="sheet-paper"
-                    onChange={e => updateSheet({ paper: e.target.value as SheetPaper })}>
-                    {(Object.keys(SHEET_PAPERS) as SheetPaper[]).map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
+                  <Choice value={sheet.paper} disabled={readonly} testId="sheet-paper" options={(Object.keys(SHEET_PAPERS) as SheetPaper[]).map(p => [p, p])}
+                    onPick={v => updateSheet({ paper: v as SheetPaper })} />
                 </Field>
               </div>
               <TextField label={t('sheets.name')} value={sheet.name} disabled={readonly} testId="sheet-name" onCommit={v => updateSheet({ name: v.trim() })} />
@@ -302,25 +313,47 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
         </div>
 
         {/* Views palette / viewport properties */}
-        <div className={cn('flex w-60 shrink-0 flex-col gap-2 overflow-y-auto border-l border-border/60 p-2', DRAWER, 'phone:right-0', drawer !== 'views' && 'phone:hidden')}>
+        <div className={cn('flex w-60 shrink-0 flex-col border-l border-border/60', DRAWER, 'phone:right-0', drawer !== 'views' && 'phone:hidden')}>
+          {/* The list keeps its place when a view is picked: the view's properties come up under it */}
+          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2" data-testid="views-list-scroll">
+              <div data-testid="views-palette">
+                <span className="text-2xs font-semibold text-muted-foreground">{t('sheets.views')}</span>
+                <p className="text-2xs text-muted-foreground">{tt('sheets.viewsHint')}</p>
+              </div>
+              {palette.map(g => (
+                <div key={g.group} className="flex flex-col gap-0.5">
+                  <span className="px-1 text-2xs font-medium text-muted-foreground">{g.group}</span>
+                  {g.items.map(it => {
+                    const on = placedOn(it.spec);
+                    return (
+                      <div key={it.testId} draggable={!readonly && !!sheet && !touchInput} data-testid={it.testId}
+                        onDragStart={e => { e.dataTransfer.setData(DRAG_MIME, JSON.stringify(it.spec)); e.dataTransfer.effectAllowed = 'copy'; }}
+                        onDoubleClick={() => { if (!touchInput) place(it.spec, null); }}
+                        onClick={() => { if (touchInput) place(it.spec, null); }}
+                        className={cn('flex cursor-grab items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-2xs hover:border-border hover:bg-accent active:cursor-grabbing',
+                          (readonly || !sheet) && 'cursor-default opacity-60')}>
+                        <span className="truncate">{it.label}</span>
+                        {on.length > 0 && <span className="ml-auto shrink-0 rounded-sm bg-[var(--accent-dim)] px-1 text-2xs text-primary">{on.join(', ')}</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+          </div>
           {vp && sheet ? (
-            <div className="flex flex-col gap-1.5" data-testid="viewport-props">
+            <div className="flex max-h-[60%] shrink-0 flex-col gap-1.5 overflow-y-auto border-t border-border/60 p-2" data-testid="viewport-props">
               <span className="text-2xs font-semibold text-muted-foreground">{t('sheets.viewport')}</span>
               <div className="text-2xs font-medium">{composed?.viewports.find(p => p.vp.id === vp.id)?.title}</div>
               {(vp.type === 'plan' || vp.type === 'section' || vp.type === 'elevation') && (
                 <Field label={t('sheets.scale')}>
-                  <select className={INPUT} value={vp.scale} disabled={readonly} data-testid="viewport-scale"
-                    onChange={e => updateVp(vp.id, { scale: parseInt(e.target.value, 10) })}>
-                    {[...new Set([...SCALES, vp.scale])].sort((a, b) => a - b).map(s => <option key={s} value={s}>1:{s}</option>)}
-                  </select>
+                  <Choice value={String(vp.scale)} disabled={readonly} testId="viewport-scale" options={[...new Set([...SCALES, vp.scale])].sort((a, b) => a - b).map(s => [String(s), `1:${s}`])}
+                    onPick={v => updateVp(vp.id, { scale: parseInt(v, 10) })} />
                 </Field>
               )}
               {vp.type === 'plan' && (
                 <Field label={t('sheets.discipline')}>
-                  <select className={INPUT} value={vp.discipline} disabled={readonly} data-testid="viewport-discipline"
-                    onChange={e => updateVp(vp.id, { discipline: e.target.value as DrawingDiscipline })}>
-                    {DISCIPLINES.map(d => <option key={d} value={d}>{t(`sheets.discipline.${d}`)}</option>)}
-                  </select>
+                  <Choice value={vp.discipline} disabled={readonly} testId="viewport-discipline" options={DISCIPLINES.map(d => [d, t(`sheets.discipline.${d}`)])}
+                    onPick={v => updateVp(vp.id, { discipline: v as DrawingDiscipline })} />
                 </Field>
               )}
               {composed?.outside.includes(vp.id) && (
@@ -356,32 +389,6 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
               )}
             </div>
           ) : null}
-          {/* The views stay listed under the viewport properties: drop one view after another */}
-          <>
-              <div className={cn(vp && sheet && 'mt-1 border-t border-border/60 pt-2')} data-testid="views-palette">
-                <span className="text-2xs font-semibold text-muted-foreground">{t('sheets.views')}</span>
-                <p className="text-2xs text-muted-foreground">{tt('sheets.viewsHint')}</p>
-              </div>
-              {palette.map(g => (
-                <div key={g.group} className="flex flex-col gap-0.5">
-                  <span className="px-1 text-2xs font-medium text-muted-foreground">{g.group}</span>
-                  {g.items.map(it => {
-                    const on = placedOn(it.spec);
-                    return (
-                      <div key={it.testId} draggable={!readonly && !!sheet && !touchInput} data-testid={it.testId}
-                        onDragStart={e => { e.dataTransfer.setData(DRAG_MIME, JSON.stringify(it.spec)); e.dataTransfer.effectAllowed = 'copy'; }}
-                        onDoubleClick={() => { if (!touchInput) place(it.spec, null); }}
-                        onClick={() => { if (touchInput) place(it.spec, null); }}
-                        className={cn('flex cursor-grab items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-2xs hover:border-border hover:bg-accent active:cursor-grabbing',
-                          (readonly || !sheet) && 'cursor-default opacity-60')}>
-                        <span className="truncate">{it.label}</span>
-                        {on.length > 0 && <span className="ml-auto shrink-0 rounded-sm bg-[var(--accent-dim)] px-1 text-2xs text-primary">{on.join(', ')}</span>}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-          </>
         </div>
       </div>
 

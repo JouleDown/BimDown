@@ -19,6 +19,7 @@ import { elementBounds } from '../schedule/quantities.ts';
 import { toElementId } from '../model/ids.ts';
 import { parseLayer } from '../model/parse.ts';
 import ToolScroller from './ToolScroller.tsx';
+import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { useEscCloses } from '../hooks/useEscCloses.ts';
 import { Icon } from './Icons.tsx';
@@ -33,6 +34,8 @@ type Config = ScheduleConfig;
 const defaultConfig = defaultScheduleConfig;
 
 const fileSafe = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'schedule';
+
+const NO_GROUP = '__none';
 
 /** Schedule settings of a project (open schedule, columns / grouping / sort per schedule), kept across reloads. */
 interface SavedSchedules { catKey?: string; configs: Record<string, Config> }
@@ -183,11 +186,15 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
         </ToolScroller>
         <label className="max-md:order-2 flex shrink-0 items-center gap-1 text-2xs text-muted-foreground">
           {t('schedule.groupBy')}
-          <select className="h-7 rounded-md border border-input bg-transparent px-1 text-2xs text-foreground"
-            value={config.groupBy} onChange={e => setConfig({ groupBy: e.target.value })} data-testid="schedule-group">
-            <option value="">{t('schedule.noGrouping')}</option>
-            {cat.columns.filter(c => c.kind === 'text').map(c => <option key={c.key} value={c.key}>{t(c.label)}</option>)}
-          </select>
+          <Select value={config.groupBy || NO_GROUP} onValueChange={v => setConfig({ groupBy: !v || v === NO_GROUP ? '' : v })}>
+            <SelectTrigger size="sm" className="max-w-40 px-2 text-2xs text-foreground" data-testid="schedule-group">
+              <span className="truncate">{t(cat.columns.find(c => c.key === config.groupBy)?.label ?? 'schedule.noGrouping')}</span>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_GROUP}>{t('schedule.noGrouping')}</SelectItem>
+              {cat.columns.filter(c => c.kind === 'text').map(c => <SelectItem key={c.key} value={c.key}>{t(c.label)}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>
         {config.groupBy && (
           <label className="max-md:order-2 flex shrink-0 cursor-pointer items-center gap-1 text-2xs text-muted-foreground" title={t('schedule.itemizeHint')}>
