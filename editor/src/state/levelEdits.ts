@@ -20,6 +20,7 @@ import { takenIds } from '../model/takenIds.ts';
 import { insertCenter, isInsert, seatInsert, seatLoose, type Missed } from '../model/seatInsert.ts';
 import type { EditorState } from './editorTypes.ts';
 import type { CanonicalElement, LineElement } from '../model/elements.ts';
+import { metre } from '../annotation/geometry.ts';
 import { resolveHostedGeometry } from '../geometry/hosted.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
 import type { EditCommand } from '../model/history.ts';
@@ -295,8 +296,8 @@ export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string,
   for (const el of back) {
     const hosts = withGlobalHosts(state.project, levelId, there);
     const wall = hosts.get(el.hostId ?? '');
-    const at = wall?.geometry === 'line' && resolveHostedGeometry(wall, el.locationParam ?? 0, parseFloat(el.attrs.width ?? '') || 0.9);
-    if (!at || Math.hypot(at.start.x - el.start.x, at.start.y - el.start.y) + Math.hypot(at.end.x - el.end.x, at.end.y - el.end.y) > 0.01) {
+    const at = wall?.geometry === 'line' && resolveHostedGeometry(wall, el.locationParam ?? 0, parseFloat(el.attrs.width ?? '') || 0.9 * metre());
+    if (!at || Math.hypot(at.start.x - el.start.x, at.start.y - el.start.y) + Math.hypot(at.end.x - el.end.x, at.end.y - el.end.y) > 0.01 * metre()) {
       const seat = seatInsert(el, insertCenter(el), hosts, 0);
       if ('missed' in seat) { patch.delete(el.id); gone.add(el.id); continue; }
       patch.set(el.id, seat.el);
