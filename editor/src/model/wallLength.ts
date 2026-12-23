@@ -46,7 +46,7 @@ export function wallLengthEdit(elements: ReadonlyMap<string, CanonicalElement>, 
   if (!isJoinable(wall) || wall.arc || isPinned(wall)) return null;
   const f = wallFrame(wall);
   const by = length - wallLength(wall);
-  if (!f || !Number.isFinite(length) || length <= 0.01 || Math.abs(by) < 1e-6) return null;
+  if (!f || !Number.isFinite(length) || length <= 0 || Math.abs(by) < 1e-6) return null;
   const { end, movers } = movingEnd(elements, wall);
   const sign = end === 'end' ? 1 : -1;
   const d: Point = { x: f.u.x * by * sign, y: f.u.y * by * sign };

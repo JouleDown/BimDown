@@ -26,7 +26,7 @@ import { Input } from './ui/input';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { NumberInput } from './NumberInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
-import { lengthLimitOf } from '../utils/lengthText.ts';
+import { LAYER_LIMIT, lengthLimitOf } from '../utils/lengthText.ts';
 import { LengthInput, NumberField } from './LengthInput.tsx';
 import { numericFieldError } from '../geometry/modelChecks.ts';
 import { countTypeUsage } from '../state/typeEdits.ts';
@@ -440,7 +440,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
                             </Select>
                           </td>
                           <td className="py-0.5 pr-1">
-                            <LengthInput unit={project} className={cn(CELL_INPUT, 'text-right')} value={String(l.thickness)} step={0.0005} min={0} limit={{ positive: true, min: 0.0001 * upm, max: upm, asMetres: 0 }}
+                            <LengthInput unit={project} className={cn(CELL_INPUT, 'text-right')} value={String(l.thickness)} step={0.0005} min={0} limit={LAYER_LIMIT(upm)}
                               onCommit={v => setLayer(i, { thickness: Number(v) })} />
                           </td>
                           <td className="py-0.5 pr-1">

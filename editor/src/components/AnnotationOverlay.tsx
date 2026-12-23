@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDraft } from '../hooks/useDraft.ts';
 import { showNotice } from '../state/modifyUi.ts';
-import { typedUnit } from '../utils/lengthText.ts';
+import { notLengthKey, typedUnit } from '../utils/lengthText.ts';
 import { isTyping } from '../utils/typing.ts';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -11,7 +11,7 @@ import type { CanonicalElement, LineElement, Point } from '../model/elements.ts'
 import { toElementId, generateId } from '../model/ids.ts';
 import { ANNOTATION_DISCIPLINE, fmtCoord } from '../annotation/model.ts';
 import {
-  annotationUnits, parseRef, textWidth, showDimension, parseShownDimension, thicknessOf, sub, add, mul, len, mid, readableAngle,
+  annotationUnits, parseRef, textWidth, showDimension, editDimension, parseShownDimension, thicknessOf, sub, add, mul, len, mid, readableAngle,
   type Lookup,
 } from '../annotation/geometry.ts';
 import { chainDirection, chainRows, dimensionElements, type PickedRef, type DimMode, type DimRowDraft } from '../annotation/pick.ts';
@@ -279,12 +279,12 @@ function TempDimEditor({ dim, rect, onApply, onPin, onClose, pinLabel }: {
   const ref = useRef<HTMLInputElement>(null);
   const { t } = useTranslation();
   const [refused, setRefused] = useState('');
-  const shown = showDimension(dim.value);
+  const shown = editDimension(dim.value);
   const { draft, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, (text, how) => {
     if (text.trim() === shown) return true;
     const v = parseShownDimension(text);
-    if (v !== null && v >= 0) { onApply(text); return true; }
-    const why = v === null ? 'input.notLength' : 'input.notNegative';
+    if (v !== null && v >= 0 && dim.apply?.(v)) { onApply(text); return true; }
+    const why = v === null ? notLengthKey(annotationUnits()) : v < 0 ? 'input.notNegative' : v === 0 ? 'input.positive' : 'input.notApplied';
     if (how === 'enter') setRefused(why); else showNotice(why);
     return false;
   });

@@ -1,3 +1,5 @@
+import { clearNotice, currentNotice } from '../state/modifyUi.ts';
+import { setDisplayUnit } from '../utils/displayUnit.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createHarness, saveHarness } from '../test/authorHarness.ts';
 import { STARTER_KEY_ATTR } from '../elements/equipment.tsx';
@@ -9,7 +11,7 @@ import { analyzeFittings } from './fittings.ts';
 import { insertAccessory } from './accessoryTool.ts';
 import { arrayLayout } from './arrayTool.ts';
 import { computeRunFlows, sizeDuct, sizePipe, equivalentDiameter } from './calc.ts';
-import { commitTyped } from './routeTool.ts';
+import { commitTyped, typedSegmentEnd, sayNoSegment } from './routeTool.ts';
 import { mepCrossingGaps, clipSegment } from './crossings.ts';
 import { setMepView, UNASSIGNED } from './mepView.ts';
 import { taken } from '../test/taken.ts';
@@ -71,6 +73,17 @@ describe('continuous routing', () => {
     commitTyped({ dispatch: h.dispatch, getState: () => h.state }, '2.5');
     const p = els(h.state, 'pipe')[0] as SpatialLineElement;
     expect(p.end).toEqual({ x: 0, y: 2.5 });
+  });
+
+  it('in millimetres a run of 5 is 5 m, also at an angle; ΔX and ΔY are what is typed', () => {
+    setDisplayUnit('mm');
+    try {
+      const at = (text: string) => typedSegmentEnd({ x: 0, y: 0 }, { x: 1, y: 0 }, text, 'm');
+      expect(['5', '5<90', '50mm', '@3.0,500', '@3000,5'].map(at)).toEqual([{ x: 5, y: 0 }, { x: 0, y: 5 }, { x: 0.05, y: 0 }, { x: 3, y: 0.5 }, { x: 3, y: 0.005 }]);
+      // What draws nothing says so
+      const said = (text: string) => { clearNotice(); sayNoSegment(text, 'm'); return currentNotice(); };
+      expect(['0', '@0,0', '@3,2', '5mm', '@'].map(t => [at(t), said(t)])).toEqual([[null, 'input.zeroLength'], [null, 'input.zeroLength'], [null, 'notice.runTooShort'], [null, 'notice.runTooShort'], [null, 'input.zeroLength']]);
+    } finally { setDisplayUnit(null); }
   });
 
   it('a branch onto a main at another height drops into it and tees', () => {

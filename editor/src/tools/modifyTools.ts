@@ -26,7 +26,7 @@ import { nearestPointOnSegment } from '../utils/snap.ts';
 import { nearestPointOnArc } from '../geometry/arc.ts';
 import { getProjectUnits, readNumber } from '../utils/units.ts';
 import { toElementId, toSelectionId, idOnLevel } from '../model/ids.ts';
-import { parseTypedLength, typedKey, resolveTypedPoint } from './typedInput.ts';
+import { parseTypedLength, typedKey, resolveTypedPoint, isTypedZero, sayNotPlaced } from './typedInput.ts';
 import { getModifyOptions, setModifyOptions } from './modifyOptions.ts';
 import { expandCopySet } from '../model/copySet.ts';
 import { projectNumbers } from '../state/levelEdits.ts';
@@ -333,7 +333,9 @@ export const arrayTool: ToolHandler = {
       const r = typedKey(e, ds.typed);
       if (r.handled) {
         e.preventDefault();
-        const target = r.commit && r.typed ? resolveTypedPoint(m.ref, ds.cursor, r.typed, getProjectUnits(s)) : null;
+        const zero = !!r.commit && isTypedZero(r.typed!, getProjectUnits(s));
+        if (zero) sayNotPlaced(r.typed!, getProjectUnits(s), { moving: true });
+        const target = r.commit && r.typed && !zero ? resolveTypedPoint(m.ref, ds.cursor, r.typed, getProjectUnits(s)) : null;
         if (target) arrayAt(ctx, target);
         else {
           const Ts = arrayTransforms(m, typedFrom(m.ref, ds.cursor ?? m.ref, r.typed, getProjectUnits(s)));
@@ -455,13 +457,15 @@ function offsetBy(ctx: ToolContext, typed: TypedInput | undefined): number {
 }
 
 function showOffset(ctx: ToolContext, el: LineElement | SpatialLineElement | null, p: Point, typed: TypedInput | undefined) {
-  const shifted = el && offsetElement(el, offsetBy(ctx, typed), offsetSide(el, p));
+  const zero = !!typed && isTypedZero(typed, getProjectUnits(ctx.getState()));
+  const shifted = el && !zero && offsetElement(el, offsetBy(ctx, typed), offsetSide(el, p));
   setModify(ctx, { preview: shifted ? [shifted] : undefined }, p, { typed, host: el ? { id: el.id, t: 0 } : undefined });
   if ((el?.id ?? null) !== toElementId(ctx.getState().hoveredId ?? '')) ctx.dispatch({ type: 'SET_HOVER', id: el?.id ?? null });
 }
 
 function applyOffset(ctx: ToolContext, el: LineElement | SpatialLineElement, p: Point, typed: TypedInput | undefined) {
   const s = ctx.getState();
+  if (typed && isTypedZero(typed, getProjectUnits(s))) { sayNotPlaced(typed, getProjectUnits(s), { moving: true }); return; }
   const distance = offsetBy(ctx, typed);
   const r = s.document && offsetPatch(s.document.elements, el.id, distance, offsetSide(el, p), getModifyOptions().offsetCopy, takenIds(s));
   if (!r) return;
@@ -496,6 +500,7 @@ export const offsetTool: ToolHandler = {
       const line = ds.host && s.document?.elements.get(ds.host.id);
       const el = line && canOffset(line) && ds.cursor ? line : null;
       if (r.commit && el) applyOffset(ctx, el, ds.cursor!, r.typed);
+      else if (r.commit && isTypedZero(r.typed!, getProjectUnits(s))) sayNotPlaced(r.typed!, getProjectUnits(s), { moving: true });
       else if (r.commit) {
         setModifyOptions({ offsetDistance: offsetBy(ctx, r.typed) });
         ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: undefined } });

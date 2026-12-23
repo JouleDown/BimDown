@@ -12,6 +12,7 @@ import { relocateTool } from './relocateTool.ts';
 import { escapeTool } from './drawingControl.ts';
 import { showNotice } from '../state/modifyUi.ts';
 import type { Tool } from '../state/editorTypes.ts';
+import { setDisplayUnit } from '../utils/displayUnit.ts';
 
 vi.mock('../state/modifyUi.ts', async load => ({ ...await load<typeof import('../state/modifyUi.ts')>(), showNotice: vi.fn() }));
 
@@ -101,6 +102,25 @@ describe('typed values (75)', () => {
     h.key('#');
     expect(showNotice).toHaveBeenLastCalledWith('notice.typedKey', { key: '#' });
     expect(h.state.drawingState!.typed!.length).toBe('3');
+  });
+
+  it('in millimetres 5 is a 5 m wall, also at an angle; ΔX and ΔY are what is typed; 0 says why', () => {
+    setDisplayUnit('mm');
+    try {
+      const to = (s: string, table = 'wall') => {
+        const h = createHarness();
+        h.pick(table); h.click(0, 0); h.move(1, 0); type(h, s); h.key('Enter'); h.done();
+        return of(h, table).map(w => w.end)[0];
+      };
+      expect([to('5'), to('5<90'), to('3000'), to('3.6'), to('5mm<90')]).toEqual([{ x: 5, y: 0 }, { x: 0, y: 5 }, { x: 3, y: 0 }, { x: 3.6, y: 0 }, { x: 0, y: 0.005 }]);
+      expect([to('@3000,2000'), to('@3.0,2.0'), to('@300,5')]).toEqual([{ x: 3, y: 2 }, { x: 3, y: 2 }, { x: 0.3, y: 0.005 }]);
+      expect(to('5<90', 'beam')).toEqual({ x: 0, y: 5 });
+      for (const zero of ['0', '@0,0']) for (const table of ['wall', 'beam']) {
+        vi.mocked(showNotice).mockClear();
+        expect(to(zero, table)).toBeUndefined();
+        expect(showNotice, zero + table).toHaveBeenCalledWith('input.zeroLength');
+      }
+    } finally { setDisplayUnit(null); }
   });
 
   it('works in polygons, beams and stairs too', () => {
@@ -234,6 +254,21 @@ describe('trim, extend and split show the change (70)', () => {
     expect(d.map(x => Math.round(Math.hypot(x.b.x - x.a.x, x.b.y - x.a.y) * 1000))).toEqual([1050, 4950]);
     type(h, '1.234'); h.key('Enter');
     expect(of(h, 'wall').map(w => Math.round(Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y) * 1000)).sort()).toEqual([1234, 4766]);
+  });
+
+  it('a typed cut follows the wall rule in millimetres, and says why there is none', () => {
+    setDisplayUnit('mm');
+    try {
+      const h = createHarness();
+      wall(h, [0, 0], [6, 0]);
+      h.use({ cursor: '', onPointerMove: splitTool.onPointerMove, onKeyDown: splitTool.onKeyDown });
+      h.click(1.03, 0);
+      type(h, '9'); h.key('Enter');
+      expect(of(h, 'wall')).toHaveLength(1);
+      expect(showNotice).toHaveBeenLastCalledWith('notice.splitNoRoom', { min: '100 mm', length: '6000 mm' });
+      h.key('Backspace'); type(h, '2'); h.key('Enter');
+      expect(of(h, 'wall').map(w => +(w.end.x - w.start.x).toFixed(6)).sort()).toEqual([2, 4]);
+    } finally { setDisplayUnit(null); }
   });
 });
 

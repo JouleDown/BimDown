@@ -44,4 +44,12 @@ describe('parseLength', () => {
     expect(convertLength(12000, 'mm', 'm')).toBeCloseTo(12);
     expect(convertLength(1, 'ft', 'in')).toBeCloseTo(12);
   });
+
+  it('reads the usual feet and inch forms', () => {
+    const inches = (raw: string) => { const r = readLength(raw, 'ft'); return r && Number(convertLength(r.value, r.unit, 'in').toFixed(4)); };
+    expect([`1'-6 1/2"`, `1'6-1/2"`, `1' 6.5"`, `1'-1/2"`, `1/4"`, `6 1/2"`, `6½"`, `1’-6½”`, `1'6''`, `5'6`, `1 ft 6 in`, `18 in`, `1.5 ft`, `-1'-6"`, `1,5'`, `1 1/2`, `1.5`].map(inches))
+      .toEqual([18.5, 18.5, 18.5, 12.5, 0.25, 6.5, 6.5, 18.5, 18, 66, 18, 18, 18, -18, 18, 18, 18]);
+    expect([`1'-6 1/0"`, `1"6'`, `1/`, `'`, `1'2'3`].map(inches)).toEqual([null, null, null, null, null]);
+    expect(readLength('1/2', 'mm')).toBeNull();
+  });
 });

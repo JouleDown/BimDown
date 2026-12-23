@@ -63,8 +63,17 @@ export function useDisplayUnit(project: ProjectUnit, kind?: LengthKind): Project
   return useSyncExternalStore(subscribe, read, read);
 }
 
-/** Decimals worth showing in an input (about a tenth of a millimetre). */
-const DIGITS: Record<ProjectUnit, number> = { m: 4, mm: 1, ft: 4, in: 3 };
+/** Decimals of an input: metric ones show all that is stored (a micrometre), feet and inches start here. */
+const DIGITS: Record<ProjectUnit, number> = { m: 6, mm: 3, ft: 4, in: 3 };
+
+/** A length in `unit` as text, with the decimals it takes to tell it from another one (a hundredth of a millimetre in feet and inches). */
+export function lengthDigits(value: number, unit: ProjectUnit): string {
+  let digits = DIGITS[unit];
+  const lost = () => Math.abs(Number(value.toFixed(digits)) - value) / unitsPerMetreOf(unit);
+  // A thin layer needs more: 0.2 mm is 0.00066 ft
+  while (digits < 6 && lost() > Math.min(1e-5, Math.abs(value) / unitsPerMetreOf(unit) * 1e-3)) digits++;
+  return String(Number(value.toFixed(digits)));
+}
 
 const isNumber = (s: string) => s.trim() !== '' && Number.isFinite(Number(s));
 
@@ -72,7 +81,7 @@ const isNumber = (s: string) => s.trim() !== '' && Number.isFinite(Number(s));
 export function toShown(value: string, project: ProjectUnit, kind?: LengthKind): string {
   const to = displayUnitOf(project, kind);
   if (to === project || !isNumber(value)) return value;
-  return String(Number(convertLength(Number(value), project, to).toFixed(DIGITS[to])));
+  return lengthDigits(convertLength(Number(value), project, to), to);
 }
 
 /** A number in the shown unit as text in the project's unit. */

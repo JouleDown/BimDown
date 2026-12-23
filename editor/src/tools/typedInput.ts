@@ -21,7 +21,10 @@ const NUMBER_CHAR = /^[0-9.,\-'"]$/;
 const WITH_UNIT = /^-?[\d.,]*\d[.,]?(m|mm|c|cm|f|ft|i|in)$/i;
 
 /** `key` goes on the value typed so far (`cur`): a digit, a mark, or a letter of a unit. */
-export const typesInto = (cur: string, key: string): boolean => NUMBER_CHAR.test(key) || (key.length === 1 && WITH_UNIT.test(cur + key));
+export const typesInto = (cur: string, key: string): boolean => NUMBER_CHAR.test(key)
+  // The fraction of 1'-6 1/2"; elsewhere the space bar still pans
+  || (key === '/' && /\d$/.test(cur)) || (key === ' ' && cur.includes("'") && !cur.endsWith(' '))
+  || (key.length === 1 && WITH_UNIT.test(cur + key));
 
 /** The key as a plain character: full-width ones from Chinese input too. */
 export const plainKey = (key: string): string => (key.length === 1 && key !== ' ' ? plain(key) || key : key);
@@ -89,8 +92,20 @@ export function complete({ length, angle }: Pick<TypedInput, 'length' | 'angle'>
 }
 
 /** A typed length (bare: in the display unit) in project units. */
-export function parseTypedLength(raw: string, project: ProjectUnit): number | null {
-  return readTypedLength(raw, project)?.value ?? null;
+export function parseTypedLength(raw: string, project: ProjectUnit, built = false): number | null {
+  return readTypedLength(raw, project, built)?.value ?? null;
+}
+
+/** A length typed as 0, or @0,0: it leads nowhere. `rect`: neither side may be 0. */
+export function isTypedZero(typed: TypedInput, project: ProjectUnit, rect = false): boolean {
+  const zero = (s: string) => { const v = parseTypedLength(s, project); return v !== null && Math.abs(v) < 1e-9; };
+  if (typed.relative) return [typed.length, typed.angle].every(s => s === '' || zero(s));
+  return zero(typed.length) || (rect && zero(typed.angle));
+}
+
+/** Enter did nothing with the typed value: says why (typedKey says it of half a number). `moving`: a distance, nothing drawn. */
+export function sayNotPlaced(typed: TypedInput, project: ProjectUnit, { rect = false, moving = false } = {}): void {
+  if (isTypedZero(typed, project, rect)) showNotice(moving ? 'input.zeroDistance' : 'input.zeroLength');
 }
 
 /** @ΔX,ΔY from `anchor` (a value left out is 0). */
@@ -105,6 +120,8 @@ export function resolveTypedPoint(
   cursor: Point | null,
   typed: TypedInput,
   unit: ProjectUnit,
+  /** Something is drawn at this length (readTypedLength). */
+  built = false,
 ): Point | null {
   if (typed.relative) return offsetFrom(anchor, typed, unit);
   const angle = readNumber(typed.angle);
@@ -117,7 +134,7 @@ export function resolveTypedPoint(
     const len = Math.hypot(dx, dy);
     dir = len > 1e-9 ? { x: dx / len, y: dy / len } : { x: 1, y: 0 };
   }
-  const len = parseTypedLength(typed.length, unit)
+  const len = parseTypedLength(typed.length, unit, built)
     ?? (cursor ? Math.hypot(cursor.x - anchor.x, cursor.y - anchor.y) : null);
   if (len == null || Math.abs(len) < 1e-9) return null;
   return { x: clean(anchor.x + dir.x * len), y: clean(anchor.y + dir.y * len) };
@@ -136,8 +153,8 @@ export function resolveTypedRectCorner(
   if (typed.relative) return offsetFrom(anchor, typed, unit);
   const sx = cursor && cursor.x < anchor.x ? -1 : 1;
   const sy = cursor && cursor.y < anchor.y ? -1 : 1;
-  const w = parseTypedLength(typed.length, unit) ?? (cursor ? Math.abs(cursor.x - anchor.x) : null);
-  const h = parseTypedLength(typed.angle, unit) ?? (cursor ? Math.abs(cursor.y - anchor.y) : null);
+  const w = parseTypedLength(typed.length, unit, true) ?? (cursor ? Math.abs(cursor.x - anchor.x) : null);
+  const h = parseTypedLength(typed.angle, unit, true) ?? (cursor ? Math.abs(cursor.y - anchor.y) : null);
   if (w == null || h == null || Math.abs(w) < 1e-9 || Math.abs(h) < 1e-9) return null;
   return { x: anchor.x + sx * Math.abs(w), y: anchor.y + sy * Math.abs(h) };
 }

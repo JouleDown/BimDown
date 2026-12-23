@@ -36,10 +36,11 @@ import { takenIds } from '../model/takenIds.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import type { SnapResult } from '../utils/snap.ts';
 import { drawSnap } from '../tools/drawSnap.ts';
-import { complete, resolveTypedPoint, typesInto } from '../tools/typedInput.ts';
+import { complete, isTypedZero, resolveTypedPoint, sayNotPlaced, typesInto } from '../tools/typedInput.ts';
+import { showNotice } from '../state/modifyUi.ts';
 import type { TypedInput } from '../state/editorTypes.ts';
 import type { ProjectUnit } from '../types.ts';
-import { getProjectUnits } from '../utils/units.ts';
+import { formatLength, getProjectUnits } from '../utils/units.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
 import { resolveNextLevelId } from '../tools/levelUtil.ts';
 import { variantDefaults } from '../tools/variantDefaults.ts';
@@ -801,11 +802,19 @@ export function segmentWith(text: string, key: string): string | null {
 export function typedSegmentEnd(from: Point, cursor: Point | null, text: string, unit: ProjectUnit): Point | null {
   const t = typedSegment(text);
   if (!complete(t) || !t.relative && !t.length) return null;
-  const at = resolveTypedPoint(from, cursor, t, unit);
-  return at && Math.hypot(at.x - from.x, at.y - from.y) > 1e-6 ? { x: round(at.x), y: round(at.y) } : null;
+  const at = resolveTypedPoint(from, cursor, t, unit, true);
+  return at && Math.hypot(at.x - from.x, at.y - from.y) >= JOIN_TOL ? { x: round(at.x), y: round(at.y) } : null;
 }
 
-/** Enter with a typed segment: draw it. False when it can't be read. */
+/** Why Enter draws nothing: a length of 0, a run too short to be one, or a value that can't be read. */
+export function sayNoSegment(text: string, unit: ProjectUnit): void {
+  const t = typedSegment(text);
+  if (isTypedZero(t, unit)) sayNotPlaced(t, unit);
+  else if (complete(t) && (t.relative || t.length)) showNotice('notice.runTooShort', { min: formatLength(JOIN_TOL, unit) });
+  else showNotice('notice.typedUnread', { text });
+}
+
+/** Enter with a typed segment: draw it. False when there is none to draw (sayNoSegment). */
 export function commitTyped(api: RouteApi, text: string): boolean {
   const state = api.getState();
   const from = state.drawingState?.points[0];

@@ -122,7 +122,7 @@ function show(ctx: ToolContext, cursor: Point, typed: DrawingState['typed']) {
   const state = ctx.getState();
   const unit = getProjectUnits(state);
   const points = state.drawingState?.points ?? [];
-  const p = stairPreview(state, typedFrom(points[points.length - 1], cursor, typed, unit));
+  const p = stairPreview(state, typedFrom(points[points.length - 1], cursor, typed, unit, true));
   const going = p && formatLength(p.going, unit);
   ctx.dispatch({
     type: 'SET_DRAWING_STATE',

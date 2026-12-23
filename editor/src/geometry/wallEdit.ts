@@ -16,6 +16,8 @@ import { intersectLines, isJoinable, projectOnWall, wallFrame, wallLength, type 
 export type Patch = Map<string, CanonicalElement | null>;
 
 const MIN_LEN = 0.02;
+/** A cut leaves at least this much wall on either side. */
+export const MIN_PIECE = MIN_LEN * 5;
 
 export interface RefLine { p: Point; d: Point }
 
@@ -142,7 +144,7 @@ export function splitWall(
     const lo = posOf(h) - widthOf(h) / 2, hi = posOf(h) + widthOf(h) / 2;
     if (s > lo && s < hi) s = s - lo < hi - s ? lo : hi;
   }
-  if (s < MIN_LEN * 5 || s > len - MIN_LEN * 5) return null;
+  if (s < MIN_PIECE || s > len - MIN_PIECE) return null;
 
   const newId = generateId(w.tableName, taken);
   let first: LineElement, second: LineElement, point: Point;

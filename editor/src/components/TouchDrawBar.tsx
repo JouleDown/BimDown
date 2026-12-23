@@ -73,7 +73,7 @@ function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) 
   const complete = !!entry.length && (entry.kind === 'angle' || !!entry.angle || entry.kind === 'segment' && !!typedSegment(entry.length).angle);
   // The unit sits inside the box: the bar has no room to spare on a phone
   const unitOf = (name: TypedEntry['field'], value: string) => (name === 'length' ? entry.kind !== 'angle' : entry.kind !== 'length')
-    ? (/[@<]/.test(value) ? '' : typedUnit(value, unit)) : '°';
+    ? (/[@<]/.test(value) ? '' : typedUnit(value, unit, entry.built && entry.kind !== 'offset')) : '°';
   const secondBox = useRef<HTMLInputElement>(null);
   const field = (name: TypedEntry['field'], label: string, value: string) => (
     <span className="relative flex">

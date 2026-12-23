@@ -129,7 +129,7 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
             <Label className={LABEL}>{t('stair.calc.going')}</Label>
             {single && editable ? (
               <>
-                <LengthInput unit={project} className={INPUT} value={fmtProject(calc.going * upm)} testId="stair-going" limit={goingLimit(upm)}
+                <LengthInput unit={project} className={INPUT} value={String(Number((calc.going * upm).toFixed(6)))} testId="stair-going" limit={goingLimit(upm)}
                   title={t('stair.calc.goingEditTip')}
                   onCommit={v => reshape(calc.risers, parseFloat(v) / upm, 'Stair going')} />
                 <span className="text-[10px] text-muted-foreground">{shownUnitLabel(project)}</span>
@@ -266,7 +266,12 @@ export function StairDrawHint() {
       <Label className="text-[10px] text-muted-foreground" title={t('stair.calc.riserTip')}>{t('stair.calc.riserLabel')}</Label>
       <LengthInput unit={project} className={cn(BAR_INPUT, !c.riserOk && 'border-amber-500')} value={fmtLen(c.riser)} testId="stair-draw-riser" limit={riserLimit(c.upm)}
         title={c.riserOk ? undefined : t('stair.calc.riserWarn', { value: mm(c.riser), min: mm(L.riserMin), max: mm(L.riserMax) })}
-        onCommit={v => set({ step_count: String(Math.max(1, Math.round(c.rise / (parseFloat(v) / c.upm)))) })} />
+        onCommit={v => {
+          // Whole risers fill the height: the nearest that do, said when it isn't what was typed
+          const n = Math.max(1, Math.round(c.rise / (parseFloat(v) / c.upm)));
+          set({ step_count: String(n) });
+          if (Math.abs(c.rise / n - parseFloat(v) / c.upm) > 5e-5) return { key: 'input.riserFits', values: { count: String(n), value: mm(c.rise / n) } };
+        }} />
       <span className={UNIT}>{shownUnitLabel(project)}</span>
       </div>
       <div className="flex items-center gap-1.5">

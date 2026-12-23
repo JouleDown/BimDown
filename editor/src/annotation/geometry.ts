@@ -12,8 +12,8 @@
  */
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
-import { convertLength } from '../utils/units.ts';
-import { displayUnitOf } from '../utils/displayUnit.ts';
+import { convertLength, unitsPerMetreOf } from '../utils/units.ts';
+import { displayUnitOf, lengthDigits } from '../utils/displayUnit.ts';
 import { readTypedLength } from '../utils/lengthText.ts';
 import { nearestPointOnArc, pointOnArc } from '../geometry/arc.ts';
 
@@ -247,6 +247,12 @@ export function showDimension(value: number, unit: ProjectUnit = currentUnit): s
   const to = displayUnitOf(unit), v = convertLength(value, unit, to);
   if (to === 'm') { const s = String(Math.round(v * 1000) / 1000); return s.length - s.indexOf('.') > 3 && s.includes('.') ? s : v.toFixed(2); }
   return to === 'in' ? `${Math.round(v * 100) / 100}"` : formatDimension(v, to);
+}
+
+/** A dimension in its edit box: as on the drawing, or with more decimals when that hides some of it. */
+export function editDimension(value: number, unit: ProjectUnit = currentUnit): string {
+  const label = showDimension(value, unit), read = parseShownDimension(label, unit), to = displayUnitOf(unit);
+  return read !== null && Math.abs(read - value) / unitsPerMetreOf(unit) < 1e-5 ? label : lengthDigits(convertLength(value, unit, to), to);
 }
 
 /** What was typed over a dimension on the canvas, in project units. */

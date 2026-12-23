@@ -28,6 +28,8 @@ export interface Harness {
   pick(table: string, attrs?: Record<string, string>, variantId?: string): void;
   /** Click at model coordinates with the active placement tool. */
   click(x: number, y: number, button?: number, mods?: { shiftKey?: boolean; altKey?: boolean }): void;
+  /** The pointer moves there, no click. */
+  move(x: number, y: number): void;
   /** Press at the first point, move through the others and let go (with `hold`: not yet). */
   drag(points: [number, number][], mods?: { shiftKey?: boolean; altKey?: boolean }, hold?: boolean): void;
   /** Drive this tool with `click`; `under` = the element (raw id) it finds below the pointer. */
@@ -78,6 +80,9 @@ export function createHarness(levels: Level[] = [{ id: 'lv-1', number: '1', name
       tool.onPointerMove?.(ctx, e);
       tool.onPointerDown?.(ctx, e);
       tool.onPointerUp?.(ctx, e);
+    },
+    move(x, y) {
+      tool?.onPointerMove?.(ctx, { clientX: x * PX, clientY: y * PX, preventDefault() {}, stopPropagation() {} } as unknown as React.PointerEvent);
     },
     drag(points, mods = {}, hold = false) {
       if (!tool) throw new Error('no tool picked');

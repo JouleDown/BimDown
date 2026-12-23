@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDraft } from '../hooks/useDraft.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
-import { showNotice } from '../state/modifyUi.ts';
+import { noticedSince, showNotice } from '../state/modifyUi.ts';
 import type { FieldMessage } from '../utils/lengthText.ts';
 import { readNumber } from '../utils/units.ts';
 import { Input } from './ui/input';
@@ -15,8 +15,8 @@ export type FieldReading = { value: string; shown: string; note?: FieldMessage }
 interface NumberInputProps {
   /** As shown in the box. */
   value: string;
-  /** Gets the value once, on Enter or when the box is left; never a half-typed one. */
-  onCommit: (value: string) => void;
+  /** Gets the value once, on Enter or when the box is left; never a half-typed one. May return what to say about it. */
+  onCommit: (value: string) => FieldMessage | void;
   /** An emptied box hands over ''; without it, it takes its value back. */
   allowEmpty?: boolean;
   /** Whole numbers only (counts). */
@@ -90,6 +90,8 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
   const [message, setMessage] = useState<(FieldMessage & { error: boolean }) | null>(null);
   const reading = (text: string, exact: boolean) => (read ? read(text, exact) : readNumberField(text, { integer, positive, min, max }));
   const shown = formatForDisplay(value);
+  const latest = useRef(shown);
+  useEffect(() => { latest.current = shown; }, [shown]);
 
   /** The draft came from the wheel or the arrow keys, not from typing. */
   const stepped = useRef(false);
@@ -103,9 +105,20 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
     const r = reading(text, stepped.current);
     const said = 'error' in r ? { ...r.error, error: true } : r.note && { ...r.note, error: false };
     // The box may be gone once it is left: then the notice line says it
-    if (said) { if (how === 'enter') setMessage(said); else showNotice(said.key, said.values); }
+    if (said) {
+      if (how === 'leave') showNotice(said.key, said.values);
+      else if (said.error || ('shown' in r && r.shown === shown)) setMessage(said);
+    }
     if ('error' in r) return false;
-    if (r.shown !== shown) onCommit(r.value);
+    if (r.shown === shown) return true;
+    const at = Date.now();
+    const reply = onCommit(r.value);
+    if (reply) { if (how === 'enter') setMessage({ ...reply, error: false }); else showNotice(reply.key, reply.values); }
+    // Once the edit is through: how the text was read, or that nothing came of it (unless a notice gave the reason)
+    else if (how === 'enter') setTimeout(() => {
+      if (latest.current !== shown) setMessage(said ?? null);
+      else if (!noticedSince(at)) setMessage({ key: 'input.notApplied', error: false });
+    }, 60);
     return true;
   };
   const { draft, focused, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, commit);
@@ -174,6 +187,7 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
             placeholder={placeholder}
             disabled={disabled}
             title={title}
+            data-draft={draft !== null || undefined}
             aria-invalid={message?.error || undefined}
             data-testid={testId}
             onChange={e => { stepped.current = false; clearTimeout(timer.current); setMessage(null); setDraft(e.target.value); }}

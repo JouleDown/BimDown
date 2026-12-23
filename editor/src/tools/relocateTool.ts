@@ -101,7 +101,7 @@ export const relocateTool: ToolHandler = {
     const s = ctx.getState();
     const origin = s.drawingState?.points[0];
     return typePoint(ctx, e, p => { if (origin) execute(ctx, origin, p); },
-      typed => { if (origin) follow(ctx, s, origin, s.drawingState?.cursor ?? origin, typed); });
+      typed => { if (origin) follow(ctx, s, origin, s.drawingState?.cursor ?? origin, typed); }, false);
   },
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {

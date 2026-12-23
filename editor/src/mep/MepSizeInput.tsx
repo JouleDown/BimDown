@@ -4,7 +4,8 @@
  * accepts "65", "DN65", "de110", "Ø250", "1-1/2\"", and offers the standard
  * series in a pick list. The stored value stays in project units.
  */
-import { fromShown, toShown, useDisplayUnit } from '../utils/displayUnit.ts';
+import { convertLength } from '../utils/units.ts';
+import { fromShown, lengthDigits, toShown, useDisplayUnit } from '../utils/displayUnit.ts';
 import { useRef, useState } from 'react';
 import { useDraft } from '../hooks/useDraft.ts';
 import { showNotice } from '../state/modifyUi.ts';
@@ -12,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
 import type { ProjectUnit } from '../types.ts';
-import { formatMepSize, readSize, sizeDisplayUnit, sizeFromDisplay, sizeOptions, sizeToDisplay, toMetres, type SizeKey } from './sizes.ts';
+import { formatMepSize, isNamedSize, readSize, sizeDisplayUnit, sizeFromDisplay, sizeOptions, toMetres, type SizeKey } from './sizes.ts';
 import { cn } from '../lib/utils.ts';
 
 /** MEP line tables whose size_x / size_y use this field. */
@@ -27,9 +28,15 @@ export function sizeFieldText(table: string, key: SizeKey, attrs: Record<string,
   const v = parseFloat(value);
   if (!(v > 0)) return value;
   const shape = attrs.shape || (table === 'duct' || table === 'cable_tray' ? 'rect' : 'round');
-  if (table === 'pipe' && key === 'size_x') return formatMepSize('pipe', 'round', toMetres(v, unit), 0, { material: attrs.material, unit });
-  if (shape === 'round' && key === 'size_x' && table === 'duct') return `Ø${sizeToDisplay(v, unit)}`;
-  return String(sizeToDisplay(v, unit));
+  const disp = sizeDisplayUnit(unit);
+  const size = lengthDigits(convertLength(v, unit, disp), disp);
+  if (table === 'pipe' && key === 'size_x') {
+    // DN65 is 65 mm; another size keeps its number (a tag may still call it by the nearest name)
+    const mm = toMetres(v, unit) * 1000, name = formatMepSize('pipe', 'round', mm / 1000, 0, { material: attrs.material, unit });
+    return isNamedSize(name, mm) ? name : `Ø${size}${disp === 'in' ? '"' : ''}`;
+  }
+  if (shape === 'round' && key === 'size_x' && table === 'duct') return `Ø${size}`;
+  return size;
 }
 
 interface MepSizeInputProps {
@@ -62,7 +69,7 @@ function SizeInput({ table, sizeKey, attrs, value, onChange, unit, className, pl
     const read = readSize(text, unit, table);
     if ('error' in read) {
       setRefused(how === 'enter');
-      showNotice(read.error, { min: read.limit, max: read.limit });
+      showNotice(read.error === 'input.notSize' && sizeDisplayUnit(unit) === 'in' ? 'input.notSizeInches' : read.error, { min: read.limit, max: read.limit });
       return false;
     }
     if (read.note) showNotice('input.readAs', read.note);

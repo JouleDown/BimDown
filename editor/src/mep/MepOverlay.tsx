@@ -6,14 +6,14 @@
  */
 import { showNotice } from '../state/modifyUi.ts';
 import { plainKey } from '../tools/typedInput.ts';
-import { lengthLimitOf, typedUnit } from '../utils/lengthText.ts';
+import { lengthLimitOf, typedReading } from '../utils/lengthText.ts';
 import { isTyping } from '../utils/typing.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { LengthInput } from '../components/LengthInput.tsx';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
-import { commitTyped, getRouteSnapshot, isRouteTool, isRouting, segmentWith, setTypedLength, typedSegment, subscribeRoute, ORTHO_KEY, SLOPE_KEY } from './routeTool.ts';
+import { commitTyped, getRouteSnapshot, isRouteTool, isRouting, sayNoSegment, segmentWith, setTypedLength, typedSegment, subscribeRoute, ORTHO_KEY, SLOPE_KEY } from './routeTool.ts';
 import { ARRAY_PIPE_KEY, SPACING_KEY, arrayLayout } from './arrayTool.ts';
 import type { EditorAction, EditorState } from '../state/editorTypes.ts';
 
@@ -51,7 +51,7 @@ export default function MepOverlay() {
         setTypedLength(typed.slice(0, -1));
       } else if (e.key === 'Enter' && typed) {
         if (commitTyped({ dispatch: dispatch as (a: EditorAction) => void, getState: () => stateRef.current }, typed)) setTypedLength('');
-        else showNotice('notice.typedUnread', { text: typed });
+        else sayNoSegment(typed, getProjectUnits(stateRef.current));
       } else if (e.key === 'Escape' && typed) {
         setTypedLength('');
       } else if (typed && e.key.length === 1 && !/[\p{L} ?]/u.test(e.key)) {
@@ -108,7 +108,7 @@ export default function MepOverlay() {
       {pending && <span className="tabular-nums text-amber-600">{wanted > route.z ? t('mep.route.rise', { z: formatElevation(wanted, unit) }) : t('mep.route.drop', { z: formatElevation(wanted, unit) })}</span>}
       {target?.tableName === 'pipe' && slope !== 0 && <span className="tabular-nums text-muted-foreground">{t('mep.route.slope', { s: slope })}</span>}
       {routing
-        ? <span className="tabular-nums text-foreground pointer-coarse:hidden">{route.typed ? t('mep.route.typed', { l: typedSegment(route.typed).field === 'angle' || route.typed.startsWith('@') ? route.typed : `${route.typed} ${typedUnit(route.typed, unit)}`.trim() }) : t('mep.route.typeHint')}</span>
+        ? <span className="tabular-nums text-foreground pointer-coarse:hidden">{route.typed ? t('mep.route.typed', { l: typedSegment(route.typed).field === 'angle' || route.typed.startsWith('@') ? route.typed : `${route.typed}${typedReading(route.typed, unit, true)}` }) : t('mep.route.typeHint')}</span>
         : <span className="text-muted-foreground pointer-coarse:hidden">{t('mep.route.startHint')}</span>}
     </div>
   );

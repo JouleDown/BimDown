@@ -31,6 +31,8 @@ export interface TypedEntry {
   /** Second value: the angle, or a rectangle's height. Absent when the tool takes one value. */
   angle?: string;
   field: 'length' | 'angle';
+  /** The length is the size of what is drawn (readTypedLength). */
+  built?: boolean;
 }
 
 const entry = (kind: TypedEntry['kind'], typed: DrawingState['typed'], two = true): TypedEntry =>
@@ -47,14 +49,14 @@ export function typedEntry(s: DrawState): TypedEntry | null {
   if (s.activeTool === 'rotate') return ds.modify?.center && !ds.modify.pickCenter ? entry('angle', ds.typed, false) : null;
   if (s.activeTool === 'array') return ds.modify?.ref ? entry('length', ds.typed) : null;
   if (ds.points.length === 0) return null;
-  if (s.activeTool === 'relocate' || isDrawingPolygon(s)) return entry('length', ds.typed);
-  if (s.activeTool === 'draw_grid' || s.activeTool === 'draw_section') return entry('length', ds.typed);
+  if (s.activeTool === 'relocate' || isDrawingPolygon(s)) return { ...entry('length', ds.typed), built: s.activeTool !== 'relocate' };
+  if (s.activeTool === 'draw_grid' || s.activeTool === 'draw_section') return { ...entry('length', ds.typed), built: true };
   if (s.activeTool !== 'draw_line') return null;
-  if (isRouting(s)) return { kind: 'segment', length: getRouteSnapshot().typed, field: 'length' };
-  if (!isWallDrawTable(s.drawingTarget?.tableName)) return entry('length', ds.typed);
+  if (isRouting(s)) return { kind: 'segment', length: getRouteSnapshot().typed, field: 'length', built: true };
+  if (!isWallDrawTable(s.drawingTarget?.tableName)) return { ...entry('length', ds.typed), built: true };
   if (ds.arcEnd) return null;
   const { mode } = wallDrawOptions(s.drawingAttrs);
-  return mode === 'pick' ? null : entry(mode === 'rect' ? 'rect' : 'length', ds.typed);
+  return mode === 'pick' ? null : { ...entry(mode === 'rect' ? 'rect' : 'length', ds.typed), built: true };
 }
 
 /** Something is typed: the next point is at that length, whatever the pointer says. */

@@ -82,11 +82,11 @@ export function sizeToDisplay(v: number, unit: ProjectUnit | undefined): number 
   return sizeDisplayUnit(unit) === 'in' ? Math.round((m / 0.0254) * 100) / 100 : Math.round(m * 10000) / 10;
 }
 
-/** Display number (mm / in) → stored size (project units), rounded to 0.1 mm. */
+/** Display number (mm / in) → stored size (project units), rounded to a micrometre. */
 export function sizeFromDisplay(d: number, unit: ProjectUnit | undefined): number {
   const m = sizeDisplayUnit(unit) === 'in' ? d * 0.0254 : d / 1000;
   const v = fromMetres(m, unit);
-  return unit === 'mm' ? Math.round(v * 10) / 10 : Math.round(v * 1e5) / 1e5;
+  return unit === 'mm' ? Math.round(v * 1e3) / 1e3 : Math.round(v * 1e6) / 1e6;
 }
 
 /** Sizes a run can have, mm: smallest, largest, and the largest a bare 1.5 is read as in metres. */
@@ -121,8 +121,17 @@ export function readSize(raw: string, unit: ProjectUnit | undefined, table = 'du
   }
   if (mm < min * (1 - 1e-9)) return { error: 'input.tooSmall', limit: text(min) };
   if (mm > max * (1 + 1e-9)) return { error: 'input.tooLarge', limit: text(max) };
-  if (disp === 'mm') return { value: read.unit === 'in' || read.unit === 'ft' ? Math.round(mm) : Math.round(mm * 10) / 10, note };
+  if (disp === 'mm') return { value: read.unit === 'in' || read.unit === 'ft' ? Math.round(mm) : Math.round(mm * 1e3) / 1e3, note };
   return { value: read.unit === 'in' ? read.value : mm / 25.4 };
+}
+
+/** `name` (DN65, de110, 2-1/2") is what `mm` measures, not only the nearest one. */
+export function isNamedSize(name: string, mm: number): boolean {
+  const metric = name.match(/^(?:DN|de)(\d+)$/);
+  if (metric) return Math.abs(Number(metric[1]) - mm) < 0.05;
+  const dn = Object.keys(NPS).find(k => NPS[Number(k)] === name);
+  const inches = readLength(name, 'in');
+  return !!dn && (Math.abs(Number(dn) - mm) < 0.05 || (!!inches && Math.abs(convertLength(inches.value, inches.unit, 'mm') - mm) < 0.05));
 }
 
 /** Display label of one size value (mm / inch), e.g. "400", "16\"". */

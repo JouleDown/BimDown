@@ -7,7 +7,7 @@ import { getActiveUnderlayStore } from '../underlay/UnderlayContext.tsx';
 import { steppedTurn } from '../underlay/transform.ts';
 import { drawSnap } from './drawSnap.ts';
 import { typedFrom } from './typedPoint.ts';
-import { typedKey, resolveTypedPoint } from './typedInput.ts';
+import { isTypedZero, sayNotPlaced, typedKey, resolveTypedPoint } from './typedInput.ts';
 
 /** Calibration and rotation pick points of the drawing as drawn: only object snaps (model, DXF). */
 const AS_DRAWN: SnapType[] = ['grid', 'gridline', 'length', 'angle'];
@@ -81,7 +81,9 @@ export const underlayTool: ToolHandler = {
     const r = typedKey(e, snap!.typed);
     if (!r.handled) return false;
     e.preventDefault();
-    const target = r.commit && r.typed
+    const zero = !!r.commit && isTypedZero(r.typed!, getProjectUnits(ctx.getState()));
+    if (zero) sayNotPlaced(r.typed!, getProjectUnits(ctx.getState()), { moving: true });
+    const target = r.commit && r.typed && !zero
       ? resolveTypedPoint(mode.base, snap!.cursor ?? lastCursor, r.typed, getProjectUnits(ctx.getState()))
       : null;
     if (target) store.click(target);

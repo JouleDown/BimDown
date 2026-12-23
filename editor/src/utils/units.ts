@@ -35,6 +35,21 @@ export function getUnitSuffix(unit: ProjectUnit): string {
   }
 }
 
+const MIXED = String.raw`(?:\d+[ -]+)?\d+\/[1-9]\d*|\d+\.?\d*|\.\d+`;
+const IMPERIAL = new RegExp(String.raw`^(?:(${MIXED})\s*')?\s*-?\s*(?:(${MIXED})\s*"?)?$`);
+const FRACTION = /^(?:(\d+)[ -]+)?(\d+)\/([1-9]\d*)$/;
+
+/** `6`, `6.5`, `1/2`, `6 1/2`, `6-1/2` (one of MIXED). */
+function readMixed(s: string): number {
+  const f = s.match(FRACTION);
+  return f ? Number(f[1] ?? 0) + Number(f[2]) / Number(f[3]) : Number(s);
+}
+
+/** Feet and inches written out, as marks: `1 ft 6 in`, `1'6''`; decimal commas and thousands as in readNumber. */
+const withMarks = (s: string): string => s.replace(/''/g, '"')
+  .replace(/\s*(feet|foot|ft|英尺)\.?/g, "'").replace(/\s*(inches|inch|in|英寸)\.?/g, '"')
+  .replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(/(\d),(?=\d)/g, '$1.');
+
 /** Parse user input that may be imperial notation (`5'-6"`, `5'6"`, `5' 6"`,
  *  `5'`, `6"`, `5.5'`) and return the numeric value in `target` units. Plain
  *  decimal strings (no `'` or `"`) fall through to a normal float parse so the
@@ -55,12 +70,10 @@ export function parseImperialLength(raw: string, target: 'ft' | 'in'): number | 
     const n = parseFloat(trimmed);
     return Number.isFinite(n) ? n : null;
   }
-  // The inch mark may be left out after feet (5'6)
-  const m = body.match(/^(?:(\d+(?:\.\d+)?)\s*')?\s*-?\s*(?:(\d+(?:\.\d+)?)\s*"?)?$/);
-  if (!m || (!m[1] && !m[2])) return null;
-  const feet = m[1] ? parseFloat(m[1]) : 0;
-  const inches = m[2] ? parseFloat(m[2]) : 0;
-  const totalInches = feet * 12 + inches;
+  // Each part a decimal, a fraction or both (6 1/2); the inch mark may be left out after feet (5'6)
+  const m = body.match(IMPERIAL);
+  if (!m || (!m[1] && !m[2]) || (!m[1] && !body.endsWith('"'))) return null;
+  const totalInches = (m[1] ? readMixed(m[1]) : 0) * 12 + (m[2] ? readMixed(m[2]) : 0);
   return sign * (target === 'ft' ? totalInches / 12 : totalInches);
 }
 
@@ -68,12 +81,10 @@ const LENGTH_SUFFIXES: Record<string, { unit: ProjectUnit; factor?: number }> = 
   mm: { unit: 'mm' }, '毫米': { unit: 'mm' },
   cm: { unit: 'mm', factor: 10 }, '厘米': { unit: 'mm', factor: 10 },
   m: { unit: 'm' }, '米': { unit: 'm' },
-  ft: { unit: 'ft' }, feet: { unit: 'ft' }, '英尺': { unit: 'ft' },
-  in: { unit: 'in' }, inch: { unit: 'in' }, inches: { unit: 'in' }, '英寸': { unit: 'in' },
 };
 
 /** Full-width digits and signs (Chinese input), curly marks and the real minus, as plain characters. */
-export const plain = (raw: string) => raw.replace(/[’′＇]/g, "'").replace(/[”″＂]/g, '"').normalize('NFKC').replace(/−/g, '-').replace(/。/g, '.').trim();
+export const plain = (raw: string) => raw.replace(/(\d)(?=[¼½¾⅐-⅞])/g, '$1 ').replace(/[’′＇]/g, "'").replace(/[”″＂]/g, '"').normalize('NFKC').replace(/⁄/g, '/').replace(/−/g, '-').replace(/。/g, '.').trim();
 
 const hasThousands = (s: string) => /^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s);
 
@@ -91,11 +102,14 @@ export interface TypedLength { value: number; unit: ProjectUnit; bare: boolean; 
 /** A length as typed: `3000`, `200mm`, `-0.2 m`, `5'-6"`. A bare number is in `fallback` units (`bare`). */
 export function readLength(raw: string, fallback: ProjectUnit): TypedLength | null {
   const text = plain(raw).toLowerCase();
-  if (/['"]/.test(text)) {
-    const unit = text.includes("'") ? 'ft' : 'in';
-    const value = parseImperialLength(text, unit);
+  const marked = withMarks(text);
+  if (/['"]/.test(marked)) {
+    const unit = marked.includes("'") ? 'ft' : 'in';
+    const value = parseImperialLength(marked, unit);
     return value === null ? null : { value, unit, bare: false };
   }
+  // 6 1/2 where feet or inches are shown
+  if (text.includes('/')) return (fallback === 'ft' || fallback === 'in') && FRACTION.test(text) ? { value: readMixed(text), unit: fallback, bare: true } : null;
   const m = text.match(/^([^a-z\u4e00-\u9fff]+)([a-z\u4e00-\u9fff]*)$/);
   const n = m ? readNumber(m[1]) : null;
   if (!m || n === null) return null;

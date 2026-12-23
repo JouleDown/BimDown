@@ -18,12 +18,12 @@ import type { CanonicalElement, LineElement, Point } from '../model/elements.ts'
 import { drawSnap, drawStep } from './drawSnap.ts';
 import { parseTypedLength, typedKey } from './typedInput.ts';
 import { computePixelSize, nearestPointOnSegment } from '../utils/snap.ts';
-import { getProjectUnits } from '../utils/units.ts';
+import { formatLength, getProjectUnits } from '../utils/units.ts';
 import { isJoinable, projectOnWall, wallLength } from '../geometry/wallJoins.ts';
 import { isPinned } from '../model/pins.ts';
 import { nearestPointOnArc } from '../geometry/arc.ts';
 import {
-  refLineOfElement, splitWall, straightWall, trimExtendToCorner, trimExtendToReference, type Patch, type RefLine,
+  MIN_PIECE, refLineOfElement, splitWall, straightWall, trimExtendToCorner, trimExtendToReference, type Patch, type RefLine,
 } from '../geometry/wallEdit.ts';
 
 const GRID_PREFIX = 'grid:';
@@ -218,7 +218,7 @@ function splitOf(state: ToolStateSnapshot, wall: LineElement, at: Point, px: num
   if (!wall.arc) {
     const s = Math.max(0, Math.min(len, projectOnWall(wall, at)?.along ?? 0));
     const unit = getProjectUnits(state);
-    const typed = state.drawingState?.typed ? parseTypedLength(state.drawingState.typed.length, unit) : null;
+    const typed = state.drawingState?.typed ? parseTypedLength(state.drawingState.typed.length, unit, true) : null;
     const near = Math.min(s, len - s);
     const step = px ? drawStep(px, unit) : 0;
     const want = typed ?? (step ? Math.round(near / step) * step : near);
@@ -274,7 +274,10 @@ export const splitTool: ToolHandler = {
         e.preventDefault();
         const next = { ...state, drawingState: { ...ds, typed: r.typed } };
         const s = splitOf(next, wall, ds.cursor, computePixelSize(ctx.screenToSvg));
-        if (r.commit) applySplit(ctx, s);
+        if (r.commit && !s.r) {
+          const unit = getProjectUnits(state);
+          showNotice('notice.splitNoRoom', { min: formatLength(MIN_PIECE, unit), length: formatLength(wallLength(wall), unit) });
+        } else if (r.commit) applySplit(ctx, s);
         else { ctx.dispatch({ type: 'SET_DRAWING_STATE', state: next.drawingState }); showSplit({ ...ctx, getState: () => next }, s, ds.cursor); }
         return true;
       }

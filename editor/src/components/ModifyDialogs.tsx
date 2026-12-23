@@ -4,6 +4,7 @@
  * (name, number, elevation, move the levels above), selection filter, save
  * selection, and the keyboard shortcut cheat sheet.
  */
+import { holdsDraft } from '../utils/typing.ts';
 import { Label } from './ui/label';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -32,7 +33,7 @@ const label = 'mb-1 block text-[10px] font-medium uppercase tracking-wide text-m
 function Modal({ title, onClose, children, wide, testId }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; testId?: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || holdsDraft(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
       onClose();

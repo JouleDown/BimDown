@@ -73,7 +73,7 @@ export default function SectionMarks2D({ scale }: { scale: number }) {
           onOpen={() => dispatch({ type: 'OPEN_VIEW', view: { kind: 'section', id: s.id } })} />
       ))}
       {drawing && (
-        <SectionMark section={{ start: drawingState!.points[0], end: typedFrom(drawingState!.points[0], drawing, drawingState!.typed, getProjectUnits(state)), name: '' }} scale={scale} preview />
+        <SectionMark section={{ start: drawingState!.points[0], end: typedFrom(drawingState!.points[0], drawing, drawingState!.typed, getProjectUnits(state), true), name: '' }} scale={scale} preview />
       )}
     </g>
   );
