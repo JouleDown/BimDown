@@ -9,8 +9,8 @@ import type { CanonicalElement, Point, SpatialLineElement } from '../model/eleme
 import type { ToolContext } from '../tools/types.ts';
 import { drawSnap } from '../tools/drawSnap.ts';
 import { resolveNextLevelId } from '../tools/levelUtil.ts';
-import { generateId } from '../model/ids.ts';
-import { reservedIds } from './reservedIds.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
+import { takenIds } from '../model/takenIds.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { getStarter, materializeStarter, starterBaseOffset, type EquipmentStarter } from '../elements/equipment_starters.ts';
 
@@ -43,7 +43,7 @@ interface ArrayOpts {
 }
 
 /** Terminals (+ connectors) and, optionally, the pipework feeding them. */
-export function buildArray(layout: ArrayLayout, opts: ArrayOpts, existingIds: Set<string>): CanonicalElement[] {
+export function buildArray(layout: ArrayLayout, opts: ArrayOpts, existingIds: TakenIds): CanonicalElement[] {
   const out: CanonicalElement[] = [];
   const heads: { x: number; y: number; ref: string; z: number }[] = [];
   const port = opts.starter.ports[0];
@@ -90,7 +90,7 @@ function arrayBetween(state: ReturnType<ToolContext['getState']>, a: Point, b: P
   if (!starter) return { layout: { xs: [], ys: [] }, elements: [] };
   const spacing = parseFloat(da[SPACING_KEY] || '3') || 3;
   const layout = arrayLayout(a.x, a.y, b.x, b.y, spacing);
-  const ids = reservedIds(state.document?.elements);
+  const ids = takenIds(state);
   const isSprinkler = starter.type_enum === 'sprinkler_head';
   const withPipe = pipes && isSprinkler && da[ARRAY_PIPE_KEY] !== 'false';
   const elements = buildArray(layout, {

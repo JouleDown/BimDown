@@ -9,6 +9,7 @@
  * The tools stay active after each operation; Esc drops the first pick, then
  * leaves the tool.
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { EditorAction, ModifyState, Tool } from '../state/editorTypes.ts';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
@@ -212,7 +213,7 @@ function splitOf(state: ToolStateSnapshot, wall: LineElement, at: Point, px: num
     const along = (s <= len / 2 ? want : len - want) / len;
     p = { x: wall.start.x + (wall.end.x - wall.start.x) * along, y: wall.start.y + (wall.end.y - wall.start.y) * along };
   }
-  return { wall, r: splitWall(state.document!.elements, wall.id, p) };
+  return { wall, r: splitWall(state.document!.elements, wall.id, p, takenIds(state)) };
 }
 
 function applySplit(ctx: ToolContext, s: ReturnType<typeof splitOf> | null) {

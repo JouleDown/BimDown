@@ -4,6 +4,7 @@
  * projects and tabs; an in-memory copy backs it up where the clipboard can't
  * be read (permissions, headless browsers).
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { EditorAction, EditorState } from './editorTypes.ts';
 import { toSelectionId, idOnLevel } from '../model/ids.ts';
 import { getProjectUnits } from '../utils/units.ts';
@@ -11,7 +12,7 @@ import {
   buildClipboard, parseClipboard, pasteElements, pasteNeedsTypesSaved, rememberClipboard, rememberedClipboard, serializeClipboard, type ClipboardPayload,
 } from '../model/clipboard.ts';
 import { startPaste } from '../tools/modifyTools.ts';
-import { copyToLevelsPatches, levelCopyIds, levelElements, projectNumbers, takenIds, withGrids, type LevelPatches } from './levelEdits.ts';
+import { copyToLevelsPatches, levelCopyIds, levelElements, projectNumbers, withGrids, type LevelPatches } from './levelEdits.ts';
 import { withoutStacked } from '../model/stacked.ts';
 import { isInsert, missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
 import { withGlobalHosts } from '../model/globalHosts.ts';

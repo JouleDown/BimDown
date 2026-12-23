@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext } from './types.ts';
 import { autoNumberCreated } from '../state/numbering.ts';
 import { cleanNumber } from '../model/serialize.ts';
@@ -20,7 +21,6 @@ import type { Point } from '../model/elements.ts';
 import { inlinePorts, insertInlineEquipment } from '../mep/inlineEquipment.ts';
 import { wallMount } from '../mep/wallMount.ts';
 import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
-import { reservedIds } from '../mep/reservedIds.ts';
 
 /** A module's own place tool (e.g. library furniture), if it declares one. */
 function moduleTool(ctx: ToolContext): ToolHandler | undefined {
@@ -179,14 +179,14 @@ function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, click
     if (inline && doc) {
       const hit = findPipeBodyHit(clicked, doc, { tolerance: 0.2, pickPadding: 0.15, endZoneRatio: 0.02 });
       if (hit && hit.pipe.tableName === inline.table) {
-        const inserted = insertInlineEquipment(hit.pipe, hit.point, starter, levelId, reservedIds(doc), doc);
+        const inserted = insertInlineEquipment(hit.pipe, hit.point, starter, levelId, takenIds(state), doc);
         // The new device takes its mark like any placed equipment (VAV-3, P-2 …)
         const els = inserted && autoNumberCreated(state, inserted.filter(e => !doc.has(e.id)))
           .concat(inserted.filter(e => doc.has(e.id)));
         if (els) return { elements: els, inline: true, description: `Insert ${starter.label_en}` };
       }
     }
-    const existing = new Set(state.document?.elements.keys() ?? []);
+    const existing = takenIds(state);
     let rotationOverride = da.rotation !== undefined && da.rotation !== ''
       ? parseFloat(da.rotation) || 0
       : undefined;
@@ -209,7 +209,7 @@ function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, click
   const w = parseFloat(mergedAttrs[sxKey] || '0.3') || 0.3;
   const h = parseFloat(mergedAttrs[syKey] || '') || w;
 
-  const existingIds = new Set(state.document?.elements.keys() ?? []);
+  const existingIds = takenIds(state);
   const id = generateId(target.tableName, existingIds);
 
   // Sync x/y attrs from the placement coordinate when the table declares

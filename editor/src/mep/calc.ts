@@ -9,13 +9,13 @@
  * pump), else an open end; terminals with a flow are the loads. Loops
  * are cut by the traversal (spanning tree), which is fine for sizing.
  */
+import type { TakenIds } from '../model/ids.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement } from '../model/elements.ts';
 import { isMepLineTable } from '../model/mepTopology.ts';
 import { parsePortRef } from '../utils/portRef.ts';
 import { endZ } from '../model/mepSplit.ts';
 import { DE_MM, DN_MM, RECT_DUCT_MM, ROUND_DUCT_MM, isPlasticPipe, upToSeries } from './sizes.ts';
 import { portSection, transitionsForRuns } from './transitions.ts';
-import { reservedIds } from './reservedIds.ts';
 import { sameSize } from './routeTool.ts';
 
 type MepCurve = LineElement | SpatialLineElement;
@@ -286,8 +286,8 @@ export interface SizeSystemOpts {
   rate?: number;
   /** Runs past the last branch (no flow) take the size of the run before them. */
   deadEnds?: boolean;
-  /** Add transitions where a resized run meets a device port of another size. */
-  transitions?: boolean;
+  /** Ids new elements must not take. With them, transitions are added where a resized run meets a device port of another size. */
+  taken?: TakenIds;
   /** For new transition nodes. */
   levelId?: string;
 }
@@ -362,11 +362,11 @@ export function sizeSystem(elements: ReadonlyMap<string, CanonicalElement>, syst
     if (c.attrs.size_x === v.sx && (round || c.attrs.size_y === v.sy)) continue;
     resized.push({ ...c, strokeWidth: parseFloat(v.sx), attrs: { ...c.attrs, size_x: v.sx, size_y: v.sy } } as MepCurve);
   }
-  if (!(o.transitions ?? true)) return resized;
+  if (!o.taken) return resized;
   // Where a resized run meets a device port of another size: a stub at the port size.
   const live = new Map(elements);
   for (const c of resized) live.set(c.id, c);
-  return transitionsForRuns(resized, live, reservedIds(live), o.levelId ?? '');
+  return transitionsForRuns(resized, live, o.taken, o.levelId ?? '');
 }
 
 /** A short run at a device port's size (a transition stub or a neck): sizing leaves it. */

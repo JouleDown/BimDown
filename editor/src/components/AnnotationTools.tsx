@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import { isTyping } from '../utils/typing.ts';
 import { useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -94,7 +95,7 @@ export function TagAllButton() {
   const dispatch = useEditorDispatch();
   const onClick = () => {
     if (!state.document) return;
-    const tags = tagAllElements(state.document.elements, ['door', 'window', 'space'], state.drawingAttrs.content || 'auto');
+    const tags = tagAllElements(state.document.elements, ['door', 'window', 'space'], takenIds(state), state.drawingAttrs.content || 'auto');
     if (tags.length > 0) dispatch({ type: 'CREATE_ELEMENTS', elements: tags, description: 'Tag all', selectPrimary: false });
   };
   return (

@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanonicalElement, Point, LineElement, SpatialLineElement, PointElement } from '../model/elements.ts';
@@ -10,7 +11,7 @@ import { getElementModule, supportsArcEdit } from '../elements/registry.ts';
 import { useGeometryContext } from '../adapters/svg/context.tsx';
 import { gatherConnectorSnapPoints, isMepLineTable } from '../utils/connectorSnap.ts';
 import { findPipeBodyHit, type MepCurveElement } from '../utils/pipeBodyHit.ts';
-import { generateId, toElementId } from '../model/ids.ts';
+import { generateId, toElementId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { snapshotReshape, type WallJoin } from '../geometry/wallJoins.ts';
 import { insertVertexChanges, removeVertexChanges } from '../geometry/polygonEdit.ts';
@@ -241,7 +242,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
               snapshot as MepCurveElement,
               hit,
               side,
-              elements,
+              takenIds(stateRef.current),
             );
             if (patches) {
               dispatch({
@@ -568,16 +569,13 @@ function buildEndpointTJunctionPatch(
   preDragSnapshot: MepCurveElement,
   hit: ReturnType<typeof findPipeBodyHit> & object,
   side: 'start' | 'end',
-  elements: ReadonlyMap<string, CanonicalElement>,
+  taken: TakenIds,
 ): EndpointTJunctionPatch | null {
   const target = hit.pipe;
   if (target.id === liveDragged.id) return null;
 
-  const existingIds = new Set(elements.keys());
-  const newNodeId = generateId('mep_node', existingIds);
-  existingIds.add(newNodeId);
-  const newPipeId = generateId(target.tableName, existingIds);
-  existingIds.add(newPipeId);
+  const newNodeId = generateId('mep_node', taken);
+  const newPipeId = generateId(target.tableName, taken);
 
   const isSpatial = target.geometry === 'spatial_line';
   const spatialT = target as unknown as { startZ?: number; endZ?: number };

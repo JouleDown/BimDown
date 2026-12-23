@@ -4,7 +4,7 @@
  * dimension tool and unit-tested on its own.
  */
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
-import { generateId } from '../model/ids.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
 import { ANNOTATION_DISCIPLINE, fmtCoord, isAnnotationTable } from './model.ts';
 import {
   formatRef, isHostedOpening, thicknessOf, projectOntoLine, sub, add, mul, dot, len, metre,
@@ -191,8 +191,7 @@ export function wallRunPicks(wall: LineElement, elements: Iterable<CanonicalElem
 }
 
 /** Build dimension elements for drafted rows. */
-export function dimensionElements(rows: DimRowDraft[], existingIds: Iterable<string>): LineElement[] {
-  const ids = new Set(existingIds);
+export function dimensionElements(rows: DimRowDraft[], ids: TakenIds): LineElement[] {
   return rows.map(r => {
     const id = generateId('dimension', ids);
     ids.add(id);

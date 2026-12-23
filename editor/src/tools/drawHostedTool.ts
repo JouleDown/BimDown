@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import { hostTablesFor, widthAttrFor, isHostedTable } from '../model/elements.ts';
@@ -128,7 +129,7 @@ function candidateOn(ctx: ToolContext, raw: { wall: LineElement; t: number; base
   if (!found.ok) return { element: null, host, note: overlapNote(elements, found.blockedBy), blockedBy: found.blockedBy };
 
   const { start, end } = resolveHostedGeometry(wall, found.position, width);
-  const id = generateId(target.tableName, new Set(elements.keys()));
+  const id = generateId(target.tableName, takenIds(state));
   const last = state.drawingState?.preview?.[0];
   const swing: Record<string, string> = target.tableName !== 'door' ? {} : {
     swing_side: Math.abs(raw.side) <= KEEP_SIDE_PX * opts.px && last?.hostId === wall.id ? last.attrs.swing_side : raw.side >= 0 ? 'left' : 'right',

@@ -31,8 +31,8 @@
 import type { CanonicalElement, SpatialLineElement, PointElement, Point } from '../model/elements.ts';
 import type { ToolContext, ToolStateSnapshot } from '../tools/types.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
-import { generateId } from '../model/ids.ts';
-import { reservedIds } from './reservedIds.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
+import { takenIds } from '../model/takenIds.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import type { SnapResult } from '../utils/snap.ts';
 import { drawSnap } from '../tools/drawSnap.ts';
@@ -281,11 +281,11 @@ class Builder {
   readonly out: MepCurve[] = [];
   /** Device connectors / hosts patched to the run's system. */
   readonly patches: CanonicalElement[] = [];
-  private ids: Set<string>;
+  private ids: TakenIds;
   private state: RouteState;
   constructor(state: RouteState) {
     this.state = state;
-    this.ids = reservedIds(state.document?.elements);
+    this.ids = takenIds(state);
   }
   get table(): string { return this.state.drawingTarget!.tableName; }
   segment(a: Point, za: number, b: Point, zb: number, refs: { from?: string; to?: string } = {}, over: Record<string, string> = {}): MepCurve | null {

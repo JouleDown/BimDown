@@ -7,6 +7,7 @@ import { transformPatch } from './modifyOps.ts';
 import { translation } from './transform.ts';
 import { projectNumbers } from '../state/levelEdits.ts';
 import type { CanonicalElement } from './elements.ts';
+import { taken } from '../test/taken.ts';
 
 const pt = (id: string, c: number[]) => ({ type: 'Feature', properties: { id }, geometry: { type: 'Point', coordinates: c } });
 const ln = (id: string, a: number[], b: number[]) => ({ type: 'Feature', properties: { id }, geometry: { type: 'LineString', coordinates: [a, b] } });
@@ -36,7 +37,7 @@ describe('copy set', () => {
     expect([...expandCopySet(els, ['pi-1', 'pi-2'])].sort()).toEqual(['mn-1', 'pi-1', 'pi-2']);
     expect([...expandCopySet(els, ['pi-1', 'pi-2', 'pi-3'])].sort()).toEqual(['mn-1', 'mn-2', 'pi-1', 'pi-2', 'pi-3']);
     const set = expandCopySet(els, ['pi-1', 'pi-2', 'pi-3']);
-    const { clones, idMap } = cloneElements(els, set, { taken: new Set(els.keys()) });
+    const { clones, idMap } = cloneElements(els, set, { taken: taken(els) });
     const c = (id: string) => clones.get(idMap.get(id)!)!;
     expect(c('pi-1').attrs.to).toBe(idMap.get('mn-1'));
     expect(c('pi-2').attrs).toMatchObject({ from: idMap.get('mn-1'), to: idMap.get('mn-2') });
@@ -49,14 +50,14 @@ describe('copy set', () => {
     const els = state.document!.elements;
     const set = expandCopySet(els, ['eq-1', 'tm-1']);
     expect([...set].sort()).toEqual(['ci-1', 'eq-1', 'tm-1']);
-    const { clones, idMap } = cloneElements(els, set, { taken: new Set(els.keys()), keepOutsideRefs: true });
+    const { clones, idMap } = cloneElements(els, set, { taken: taken(els), keepOutsideRefs: true });
     const ci = clones.get(idMap.get('ci-1')!)!;
     expect(ci.hostId).toBe(idMap.get('eq-1'));
     expect(clones.get(idMap.get('tm-1')!)!.attrs.circuit_id).toBe(idMap.get('ci-1'));
     // A light copied alone on the same level stays on its circuit; across levels / projects it is unassigned
-    const same = cloneElements(els, ['tm-2'], { taken: new Set(els.keys()), keepOutsideRefs: true });
+    const same = cloneElements(els, ['tm-2'], { taken: taken(els), keepOutsideRefs: true });
     expect([...same.clones.values()][0].attrs.circuit_id).toBe('ci-1');
-    const away = cloneElements(els, ['tm-2'], { taken: new Set(els.keys()) });
+    const away = cloneElements(els, ['tm-2'], { taken: taken(els) });
     expect([...away.clones.values()][0].attrs.circuit_id).toBe('');
   });
 
@@ -65,14 +66,14 @@ describe('copy set', () => {
     const els = state.document!.elements;
     const ids = ['fu-1', 'sp-1', 'w-1']; // the door rides along with its wall
     const T = translation(0, 10);
-    const numbered = transformPatch(els, ids, T, true, projectNumbers(state));
+    const numbered = transformPatch(els, ids, T, true, taken(els), projectNumbers(state));
     const copies = [...numbered.patch.values()].filter((e): e is CanonicalElement => !!e);
     const of = (t: string) => copies.filter(e => e.tableName === t);
     expect(of('furniture')).toHaveLength(1);
     expect(of('furniture')[0].attrs.family).toBe('desk');
     expect(of('space')[0].attrs.number).toBe('102');
     expect(of('door')[0].attrs.number).toBe('D02');
-    const kept = [...transformPatch(els, ids, T, true).patch.values()].filter((e): e is CanonicalElement => !!e);
+    const kept = [...transformPatch(els, ids, T, true, taken(els)).patch.values()].filter((e): e is CanonicalElement => !!e);
     expect(kept.find(e => e.tableName === 'space')!.attrs.number).toBe('101');
   });
 
@@ -112,11 +113,11 @@ describe('envelope attributes under modify', () => {
     f['lv-1/wall.csv'] = f['lv-1/wall.csv'].replace(/^id,([^\n]*)/, 'id,$1,top_attach_id').replace(/\n(w-\d[^\n]*)/g, '\n$1,ro-1');
     const { state } = await load(f);
     const els = state.document!.elements;
-    const alone = cloneElements(els, ['w-1'], { taken: new Set(els.keys()), keepOutsideRefs: true });
+    const alone = cloneElements(els, ['w-1'], { taken: taken(els), keepOutsideRefs: true });
     expect([...alone.clones.values()][0].attrs.top_attach_id).toBe('ro-1');
-    const both = cloneElements(els, ['w-1', 'ro-1'], { taken: new Set(els.keys()), keepOutsideRefs: true });
+    const both = cloneElements(els, ['w-1', 'ro-1'], { taken: taken(els), keepOutsideRefs: true });
     expect(both.clones.get(both.idMap.get('w-1')!)!.attrs.top_attach_id).toBe(both.idMap.get('ro-1'));
-    const away = cloneElements(els, ['w-1'], { taken: new Set(els.keys()) });
+    const away = cloneElements(els, ['w-1'], { taken: taken(els) });
     expect([...away.clones.values()][0].attrs.top_attach_id).toBe('');
   });
 });

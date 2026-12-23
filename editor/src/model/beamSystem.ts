@@ -6,7 +6,7 @@
  * dimensions on them survive.
  */
 import type { CanonicalElement, Point, PolygonElement, SpatialLineElement } from './elements.ts';
-import { generateId } from './ids.ts';
+import { generateId, type TakenIds } from './ids.ts';
 import { retypeAttrs, type TypeCatalog } from './types/catalog.ts';
 import type { Segment } from './structuralLayout.ts';
 
@@ -74,8 +74,8 @@ export function regenerateBeamSystem(
   sys: PolygonElement,
   elements: ReadonlyMap<string, CanonicalElement>,
   catalog: TypeCatalog | undefined,
+  ids: TakenIds,
   template: Record<string, string> = {},
-  taken: Iterable<string> = elements.keys(),
 ): Map<string, CanonicalElement | null> {
   const patch = new Map<string, CanonicalElement | null>();
   const own = [...elements.values()].filter(e => e.tableName === 'beam' && e.attrs.beam_system_id === sys.id) as SpatialLineElement[];
@@ -89,7 +89,6 @@ export function regenerateBeamSystem(
   attrs.beam_system_id = sys.id;
   const startZ = first?.startZ ?? (parseFloat(attrs.start_z ?? '0') || 0);
   const endZ = first?.endZ ?? (parseFloat(attrs.end_z ?? `${startZ}`) || startZ);
-  const ids = new Set(taken);
   const strokeWidth = parseFloat(attrs.size_x || '0.25') || 0.25;
   segs.forEach(([s, e], i) => {
     const old = own[i];

@@ -4,10 +4,10 @@
  * double, so the copy is left out and what refers to it uses the one there.
  */
 import type { CanonicalElement } from './elements.ts';
+import { REF_ATTRS, withRenamed } from './refs.ts';
 
 /** Attributes in which two identical elements may differ: names, and references that a copy rewrites. */
-const REFS = ['host_id', 'group_id', 'beam_system_id', 'top_attach_id', 'circuit_id', 'boundary_walls', 'start_ref', 'end_ref', 'from', 'to'];
-const OWN = new Set(['id', 'number', 'name', 'pinned', 'door_numbers', 'level_id', 'base_level_id', 'top_level_id', ...REFS]);
+const OWN = new Set(['id', 'number', 'name', 'pinned', 'door_numbers', 'level_id', 'base_level_id', 'top_level_id', ...REF_ATTRS]);
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const num = (v: string) => (v.trim() !== '' && Number.isFinite(Number(v)) ? String(r3(Number(v))) : v);
@@ -31,12 +31,6 @@ export function withoutStacked(list: readonly CanonicalElement[], there: Iterabl
   }
   if (same.size === 0) return { elements: [...list], same };
   const left = list.filter(el => !same.has(el.id));
-  const elements = left.filter(el => el.tableName !== 'model_group' || left.some(m => m.attrs.group_id === el.id)).map(el => {
-    const attrs = { ...el.attrs };
-    // "w-3", "w-3:port", "w-3;w-4"
-    for (const k of REFS) if (attrs[k]) attrs[k] = attrs[k].split(';').map(ref => ref.replace(/^[^:@;/]+/, id => same.get(id) ?? id)).join(';');
-    const hostId = el.hostId && (same.get(el.hostId) ?? el.hostId);
-    return { ...el, attrs, ...(hostId ? { hostId } : {}) };
-  });
+  const elements = left.filter(el => el.tableName !== 'model_group' || left.some(m => m.attrs.group_id === el.id)).map(el => withRenamed(el, same));
   return { elements, same };
 }

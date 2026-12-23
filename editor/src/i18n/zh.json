@@ -57,6 +57,7 @@
   "warnings.kind.duplicate_id": "ID 重复",
   "warnings.duplicateId": "ID {{id}} 在 {{file}} 中出现多次，只加载了第一行",
   "warnings.duplicateIdTables": "ID {{id}} 在 {{level}} 被多张表同时使用（{{tables}}）",
+  "warnings.idInGlobal": "ID {{id}} 在 {{level}} 和 global/ 里都有，引用它的构件（{{count}} 个）按 {{level}} 上的那个处理",
   "warnings.kind.mesh": "3D 模型文件",
   "warnings.meshLoad": "{{id}}：模型文件 {{file}} 加载失败",
   "warnings.meshMismatch": "{{id}}：模型文件 {{file}} 不在构件所在位置（可能是旧版导出），改用构件自身几何显示",

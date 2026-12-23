@@ -7,6 +7,7 @@ import { pasteElements } from '../model/clipboard.ts';
 import { gridSequence, nextGridLabel, setGridDrawOptions } from './drawGridTool.ts';
 import { persistGrids } from '../utils/persist.ts';
 import { memoryDataSource } from '../test/memoryDataSource.ts';
+import { taken } from '../test/taken.ts';
 
 const grid = (id: string, number: string, x1: number, y1: number, x2: number, y2: number): LineElement => ({
   id, tableName: 'grid', discipline: 'reference', geometry: 'line',
@@ -29,17 +30,17 @@ describe('grid names', () => {
 
   it('arrayed and copied grids take the next free names', () => {
     const els = map(grid('gr-1', '1', 0, 0, 0, 20), grid('gr-2', 'A', 0, 0, 30, 0));
-    const arr = arrayPatch(els, ['gr-1'], linearArrayTransforms({ x: 7.2, y: 0 }, 4, false));
+    const arr = arrayPatch(els, ['gr-1'], linearArrayTransforms({ x: 7.2, y: 0 }, 4, false), taken(els));
     expect(names(arr.patch)).toEqual(['2', '3', '4']);
-    const rows = arrayPatch(els, ['gr-2'], linearArrayTransforms({ x: 0, y: 8.4 }, 4, false));
+    const rows = arrayPatch(els, ['gr-2'], linearArrayTransforms({ x: 0, y: 8.4 }, 4, false), taken(els));
     expect(names(rows.patch)).toEqual(['B', 'C', 'D']);
-    const copy = transformPatch(map(...els.values(), grid('gr-3', 'B', 0, 8, 30, 8)), ['gr-2'], translation(0, 4), true);
+    const copy = transformPatch(map(...els.values(), grid('gr-3', 'B', 0, 8, 30, 8)), ['gr-2'], translation(0, 4), true, taken([...els.keys(), 'gr-3']));
     expect(names(copy.patch)).toEqual(['C']);
   });
 
   it('pasted grids skip the names the project uses', () => {
     const p = { version: 1, project: 'x', levelId: 'lv-1', levels: [], base: { x: 0, y: 0 }, selected: ['gr-1'], elements: [grid('gr-1', '1', 0, 0, 0, 10)] };
-    const { elements } = pasteElements(p as never, 'lv-1', [], new Set(['gr-1']), { x: 5, y: 0 }, undefined, undefined, new Set(['1', '2']));
+    const { elements } = pasteElements(p as never, 'lv-1', [], taken(['gr-1']), { x: 5, y: 0 }, undefined, undefined, new Set(['1', '2']));
     expect(elements[0].attrs.number).toBe('3');
   });
 

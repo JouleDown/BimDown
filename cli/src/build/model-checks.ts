@@ -157,3 +157,27 @@ export function numericFieldError(field: string, raw: string | undefined): 'posi
   if (NON_NEGATIVE_FIELDS.has(field) && v < 0) return 'non_negative';
   return null;
 }
+
+/** The attributes that refer to another element: `w-3`, `w-3:port`, `w-3@face` or `w-3;w-4`. */
+export const REF_ATTRS = [
+  'host_id', 'group_id', 'beam_system_id', 'top_attach_id', 'circuit_id', 'boundary_walls', 'start_ref', 'end_ref', 'from', 'to',
+];
+/** The id at the head of one reference. */
+export const REF_ID = /^[^:@;/]+/;
+
+/** Ids a row refers to. */
+export function refIds(row: Readonly<Record<string, string | undefined>>): string[] {
+  return REF_ATTRS.flatMap(k => (row[k] ?? '').split(';')).flatMap(ref => REF_ID.exec(ref.trim())?.[0] ?? []);
+}
+
+/**
+ * Ids that exist on a level and in global/ and that the level's rows refer to
+ * (id → the rows): the level's own element is used, which may not be the one meant.
+ */
+export function ambiguousRefs(rows: Iterable<Readonly<Record<string, string | undefined>>>, onLevel: { has(id: string): boolean }, inGlobal: { has(id: string): boolean }): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const row of rows) for (const id of new Set(refIds(row))) {
+    if (onLevel.has(id) && inGlobal.has(id)) out.set(id, [...(out.get(id) ?? []), row.id ?? '']);
+  }
+  return out;
+}

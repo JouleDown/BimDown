@@ -13,12 +13,11 @@
  * and stacks), for one APPLY_PATCH.
  */
 import type { CanonicalElement, Point, PointElement, SpatialLineElement, LineElement } from '../model/elements.ts';
-import { generateId } from '../model/ids.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { endZ, isVertical, splitCurveAt } from '../model/mepSplit.ts';
 import { parsePortRef } from '../utils/portRef.ts';
 import { isSanitaryFixture } from '../elements/equipment_starters.ts';
-import { reservedIds } from './reservedIds.ts';
 import { systemPreset } from './systemPresets.ts';
 
 type MepCurve = LineElement | SpatialLineElement;
@@ -31,6 +30,8 @@ const isDrainSystem = (s: string | undefined) => DRAIN.test((s ?? '').trim());
 
 export interface AutoVentOptions {
   levelId: string;
+  /** Ids new pipes and fittings must not take. */
+  taken: TakenIds;
   /** Model units per metre (1 for metre projects, 1000 for mm). */
   upm?: number;
   /** Fixtures closer than this (metres) share one vent branch. Default 3. */
@@ -139,7 +140,7 @@ export function autoVent(elements: ReadonlyMap<string, CanonicalElement>, opts: 
   const upm = opts.upm ?? 1;
   const result: AutoVentResult = { patch: [], groups: [], skipped: [] };
   const live = new Map(elements);
-  const ids = reservedIds(elements);
+  const ids = opts.taken;
   const changed = new Map<string, CanonicalElement>();
   const put = (el: CanonicalElement) => { live.set(el.id, el); changed.set(el.id, el); ids.add(el.id); };
 

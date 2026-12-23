@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext } from './types.ts';
 import type { CanonicalElement, LineElement, Point, SpatialLineElement } from '../model/elements.ts';
 import { geometryTypeForTable } from '../model/elements.ts';
@@ -102,7 +103,7 @@ function placeLinePoint(ctx: ToolContext, pt: Point, portRef?: string) {
     const start = points[0];
     const end = pt;
 
-    const existingIds = new Set(state.document?.elements.keys() ?? []);
+    const existingIds = takenIds(state);
     const id = generateId(target.tableName, existingIds);
     const da = state.drawingAttrs;
 
@@ -269,7 +270,7 @@ function createVerticalElement(
   target: { tableName: string; discipline: string; variantId?: string },
   pt: { x: number; y: number },
 ) {
-  const existingIds = new Set(state.document?.elements.keys() ?? []);
+  const existingIds = takenIds(state);
   const id = generateId(target.tableName, existingIds);
   const da = state.drawingAttrs;
   const strokeWidth = resolveLineStrokeWidth(target.tableName, da) ?? FALLBACK_STROKE[target.tableName] ?? 0.1;

@@ -5,7 +5,7 @@
  * afterwards beyond the opening's host and the walls' top attach.
  */
 import type { CanonicalElement, LineElement, PolygonElement } from './elements.ts';
-import { generateId } from './ids.ts';
+import { generateId, type TakenIds } from './ids.ts';
 import { defaultAttrs } from './defaults.ts';
 import { formatNumberList } from '../geometry/roofSolver.ts';
 import type { DormerLayout } from '../geometry/dormer.ts';
@@ -15,7 +15,7 @@ export interface DormerPlacement {
   /** The main roof the opening is cut in. */
   hostRoofId: string;
   levelId: string;
-  existingIds: Iterable<string>;
+  taken: TakenIds;
   wallThickness: number;
   roofThickness: number;
   material: string;
@@ -23,7 +23,7 @@ export interface DormerPlacement {
 }
 
 export function dormerElements(p: DormerPlacement): CanonicalElement[] {
-  const ids = new Set(p.existingIds);
+  const ids = p.taken;
   const take = (table: string) => {
     const id = generateId(table, ids);
     ids.add(id);

@@ -16,6 +16,7 @@
  * shift every higher level by the same amount (storey heights above kept).
  * Global (multi-storey) elements keep their absolute coordinates.
  */
+import { takenIds } from '../model/takenIds.ts';
 import { seatLoose, type Missed } from '../model/seatInsert.ts';
 import type { EditorState } from './editorTypes.ts';
 import type { CanonicalElement } from '../model/elements.ts';
@@ -103,14 +104,6 @@ export function projectNumbers(s: { project: ProjectData | null; document: Docum
     addNumbers(pool, [...layer.csvRows.values()].map(r => ({ tableName: layer.tableName, number: r.number, door_numbers: r.door_numbers })));
   }
   return pool;
-}
-
-/** Ids a new element on `levelId` must not reuse (that level's and global/'s). */
-export function takenIds(state: EditorState, levelId: string): Set<string> {
-  const taken = new Set(levelElements(state, levelId).keys());
-  for (const gl of state.project?.globalLayers ?? []) for (const id of gl.csvRows.keys()) taken.add(id);
-  for (const g of state.grids) taken.add(g.id);
-  return taken;
 }
 
 export function floorFromElements(levelId: string, levelName: string, elements: Iterable<CanonicalElement>): FloorData {
@@ -380,9 +373,7 @@ export function copyToLevelsPatches(
 export function duplicateLevelPatches(state: EditorState, levelId: string, target: Level): LevelPatches {
   const source = levelElements(state, levelId);
   const levels = [...(state.project?.levels ?? []), target];
-  const taken = new Set<string>();
-  for (const gl of state.project?.globalLayers ?? []) for (const id of gl.csvRows.keys()) taken.add(id);
-  for (const g of state.grids) taken.add(g.id);
+  const taken = takenIds(state, target.id);
   // Rooms, doors and windows of the new level take its numbers (D101 → D201), never ones in use
   const levelBases = { from: levelNumberBase(levels.find(l => l.id === levelId)), to: levelNumberBase(target) };
   const { clones } = cloneElements(source, source.keys(), { taken, numbers: projectNumbers(state), levelBases });

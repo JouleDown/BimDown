@@ -3,6 +3,7 @@ import type { CanonicalElement, LineElement } from '../model/elements.ts';
 import { findWallJoins, applyMoveJoins, applyReshapeJoins, rehostChildren } from './wallJoins.ts';
 import { splitWall, trimExtendToCorner, trimExtendToReference } from './wallEdit.ts';
 import { resolveHostedGeometry } from './hosted.ts';
+import { taken } from '../test/taken.ts';
 
 function wall(id: string, x1: number, y1: number, x2: number, y2: number, t = 0.2): LineElement {
   return {
@@ -165,7 +166,7 @@ describe('modify tools', () => {
     const m = new Map<string, CanonicalElement>([
       ['w-1', w], ['d-1', door('d-1', w, 2)], ['d-2', door('d-2', w, 8)],
     ]);
-    const r = splitWall(m, 'w-1', { x: 5, y: 0.3 })!;
+    const r = splitWall(m, 'w-1', { x: 5, y: 0.3 }, taken(m))!;
     expect(r.point).toEqual({ x: 5, y: 0 });
     expect((r.patch.get('w-1') as LineElement).end).toEqual({ x: 5, y: 0 });
     expect((r.patch.get(r.newId) as LineElement).start).toEqual({ x: 5, y: 0 });
@@ -180,14 +181,14 @@ describe('modify tools', () => {
   it('split inside a door moves to the door edge', () => {
     const w = wall('w-1', 0, 0, 10, 0);
     const m = new Map<string, CanonicalElement>([['w-1', w], ['d-1', door('d-1', w, 5, 1)]]);
-    const r = splitWall(m, 'w-1', { x: 5.2, y: 0 })!;
+    const r = splitWall(m, 'w-1', { x: 5.2, y: 0 }, taken(m))!;
     expect(r.point.x).toBeCloseTo(5.5);
   });
 
   it('splits an arc wall into two arcs through the same points', () => {
     const w: LineElement = { ...wall('w-1', -5, 0, 5, 0), arc: { rx: 5, ry: 5, rotation: 0, largeArc: false, sweep: false } };
     const m = new Map<string, CanonicalElement>([['w-1', w]]);
-    const r = splitWall(m, 'w-1', { x: 0, y: 6 })!;
+    const r = splitWall(m, 'w-1', { x: 0, y: 6 }, taken(m))!;
     expect(Math.hypot(r.point.x, r.point.y)).toBeCloseTo(5);
     const a = r.patch.get('w-1') as LineElement, b = r.patch.get(r.newId) as LineElement;
     expect(a.arc!.rx).toBeCloseTo(5);

@@ -14,7 +14,7 @@
 import type { CanonicalElement, PointElement, Point } from './elements.ts';
 import { ANNOTATION_TABLES } from '../annotation/model.ts';
 import { parseRef } from '../annotation/geometry.ts';
-import { generateId } from './ids.ts';
+import { generateId, type TakenIds } from './ids.ts';
 import { cloneElements, expandCopySet, groupMembers, RENUMBER_TABLES } from './copySet.ts';
 import {
   boundsCenter, compose, elementsBounds, invert, mirrorAcross, rotationAbout, transformElements, translation, type Xform,
@@ -64,7 +64,7 @@ export function createGroupPatch(
   elements: ReadonlyMap<string, CanonicalElement>,
   ids: Iterable<string>,
   name: string,
-  taken: Set<string>,
+  taken: TakenIds,
 ): { patch: Map<string, CanonicalElement | null>; groupId: string } | null {
   const raw = [...ids].filter(id => elements.get(id)?.tableName !== GROUP_TABLE);
   // Selecting a group selects its row too: regrouping a whole group nests nothing, it re-forms
@@ -172,7 +172,7 @@ export interface InstanceOnLevel {
   elements: ReadonlyMap<string, CanonicalElement>;
   rowId: string;
   /** Ids already used on that level (new members get fresh ones). */
-  taken: Set<string>;
+  taken: TakenIds;
 }
 
 /**
@@ -222,7 +222,7 @@ export function propagateGroupEdit(
 
   // New content of the target: the edited instance mapped into the target's frame
   const nowIds = [...instanceElements(edited, editedRowId)];
-  const taken = new Set(target.taken);
+  const taken = new Set(target.taken) as TakenIds;
   for (const id of usedB) taken.delete(id);
   const preset = new Map<string, string>();
   for (const id of nowIds) { const m = matchOf.get(id); if (m) preset.set(id, m); }

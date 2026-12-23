@@ -6,8 +6,8 @@
  */
 import type { CanonicalElement, LineElement, PointElement, SpatialLineElement } from '../model/elements.ts';
 import type { ToolContext } from '../tools/types.ts';
-import { generateId } from '../model/ids.ts';
-import { reservedIds } from './reservedIds.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
+import { takenIds } from '../model/takenIds.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
 import { resolveNextLevelId } from '../tools/levelUtil.ts';
@@ -32,7 +32,7 @@ export function insertAccessory(
   curve: MepCurve,
   at: { x: number; y: number },
   kind: string,
-  existingIds: Set<string>,
+  existingIds: TakenIds,
   levelId: string,
 ): CanonicalElement[] | null {
   const spatial = curve.geometry === 'spatial_line';
@@ -105,7 +105,7 @@ function accessoryAt(ctx: ToolContext, e: React.PointerEvent): CanonicalElement[
   const kind = state.drawingAttrs.kind || 'gate_valve';
   const hit = findPipeBodyHit(pt, elements, { tolerance: 0.2, pickPadding: 0.15, endZoneRatio: 0.02 });
   if (!hit || !accessoryFits(kind, hit.pipe.tableName)) return null;
-  return insertAccessory(hit.pipe, hit.point, kind, reservedIds(elements), resolveNextLevelId(state));
+  return insertAccessory(hit.pipe, hit.point, kind, takenIds(state), resolveNextLevelId(state));
 }
 
 /** The accessory on the run under the pointer; nothing off a run, where a click does nothing. */

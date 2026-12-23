@@ -4,6 +4,7 @@ import { resolveMepSystemColor } from '../elements/_mepLineShared.tsx';
 import type { SystemDef } from '../types.ts';
 import { loadProject } from '../utils/loader.ts';
 import { files } from '../test/annotationFixture.ts';
+import { taken } from '../test/taken.ts';
 
 /** sRGB hex → CIELAB (D65). */
 function lab(hex: string): [number, number, number] {
@@ -96,7 +97,7 @@ describe('one spelling per system (audit r3: lavatory DHWS ports on a DHW librar
   it('a placed fixture takes the project\'s spelling of its systems; without one, the default tag', async () => {
     const { getStarter, materializeStarter } = await import('../elements/equipment_starters.ts');
     const lav = getStarter('lavatory')!;
-    const tags = (codes?: string[]) => materializeStarter(lav, { x: 0, y: 0 }, 'lv-1', new Set(), undefined, undefined, codes)
+    const tags = (codes?: string[]) => materializeStarter(lav, { x: 0, y: 0 }, 'lv-1', taken(), undefined, undefined, codes)
       .filter(e => e.tableName === 'connector').map(e => e.attrs.system_type).sort();
     expect(tags()).toContain('DHWS');
     const onDhw = tags(['DCW', 'DHW', 'SAN', 'VENT']);

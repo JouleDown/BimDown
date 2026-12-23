@@ -23,6 +23,7 @@
  * to it; without one the first click counts and the going follows (straight:
  * the run is as long as clicked), and the last run ends after the risers left.
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { Point } from '../model/elements.ts';
 import { defaultAttrs } from '../model/defaults.ts';
@@ -169,7 +170,7 @@ export function drawGoing(state: Pick<ToolStateSnapshot, 'document' | 'project' 
   return defaultGoing((topZ - baseZ) / steps / upm) * upm;
 }
 
-type StairState = Pick<ToolStateSnapshot, 'document' | 'project' | 'drawingAttrs'>;
+type StairState = Pick<ToolStateSnapshot, 'document' | 'project' | 'drawingAttrs' | 'grids'>;
 
 /**
  * Walking-line clicks (plus cursor) fitted so every run is its risers × going.
@@ -293,7 +294,7 @@ function stairFrom(state: StairState, points: Point[]): CanonicalElement[] | nul
   const stairType = layout.landings.some(l => l.steps) ? 'winder' : da.stair_type;
   return stairElements({
     layout,
-    existingIds: state.document?.elements.keys() ?? [],
+    taken: takenIds(state),
     levelId: state.document?.levelId ?? '',
     attrs: { ...defaultAttrs('stair', resolveNextLevelId(state as ToolStateSnapshot)), ...da, ...(stairType ? { stair_type: stairType } : {}) },
     width: num(da.width, 1.2) || 1.2,
