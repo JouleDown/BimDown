@@ -15,9 +15,9 @@ import { cn } from '../lib/utils';
 import { DEFAULT_CUT_HEIGHT, PLAN_SCALES, storePlanScale } from './viewTypes.ts';
 import { metre } from '../annotation/geometry.ts';
 
-const ICON_BTN = 'flex size-8 cursor-pointer items-center justify-center rounded-lg border-none transition-all';
+const ICON_BTN = 'flex size-8 cursor-pointer items-center justify-center rounded-md border-none transition-all';
 const idle = 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground';
-const active = 'bg-[var(--accent-dim)] text-[var(--color-accent)]';
+const active = 'bg-[var(--accent-dim)] text-primary';
 
 function BarPopover({ label, icon, on, testId, children }: { label: string; icon: ReactNode; on?: boolean; testId: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -89,7 +89,7 @@ function ViewRangePopover() {
             <div className="flex rounded-md border border-border p-0.5">
               {(['dashed', 'hidden'] as const).map(style => (
                 <button key={style} data-testid={`above-${style}`}
-                  className={cn('h-6 cursor-pointer rounded-md border-none px-2 text-xs', views.aboveCut === style ? active : 'bg-transparent text-muted-foreground')}
+                  className={cn('h-7 cursor-pointer rounded-md border-none px-2 text-xs', views.aboveCut === style ? active : 'bg-transparent text-muted-foreground')}
                   onClick={() => dispatch({ type: 'SET_ABOVE_CUT_STYLE', style })}>
                   {t(`views.above.${style}`)}
                 </button>
@@ -126,12 +126,12 @@ function SectionBoxButtons() {
       </Tooltip>
       {on && (
         <>
-          <button className={cn('h-7 cursor-pointer rounded-md border-none px-1.5 text-[10px] font-medium disabled:cursor-default disabled:opacity-40', idle)}
+          <button className={cn('h-7 cursor-pointer rounded-md border-none px-1.5 text-2xs font-medium disabled:cursor-default disabled:opacity-40', idle)}
             data-testid="section-box-fit" disabled={selectedIds.size === 0}
             onClick={() => window.dispatchEvent(new Event('section-box-fit'))}>
             {t('views.fitSelection')}
           </button>
-          <button className={cn('h-7 cursor-pointer rounded-md border-none px-1.5 text-[10px] font-medium', idle)}
+          <button className={cn('h-7 cursor-pointer rounded-md border-none px-1.5 text-2xs font-medium', idle)}
             data-testid="section-box-reset"
             onClick={() => window.dispatchEvent(new Event('section-box-reset'))}>
             {t('views.reset')}

@@ -63,10 +63,11 @@ export default function ViewPane({ width, onResize }: { width: number; onResize:
           onPointerUp={() => { resize.current = null; }}
         />
       )}
-      <div className="glass-panel flex shrink-0 items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1 phone:flex-wrap">
-        <span className="phone:flex-1 truncate px-1 text-sm font-semibold" data-testid="view-pane-title">{title}</span>
+      <div className="glass-panel @container shrink-0 border-b border-[var(--panel-border)] px-2 py-1">
+       <div className="flex items-center gap-1 @max-[34rem]:flex-wrap">
+        <span className="min-w-0 truncate @max-[34rem]:flex-1 px-1 text-sm font-semibold" data-testid="view-pane-title">{title}</span>
         {open.kind === 'elevation' && (
-          <div className="ml-1 flex items-center gap-0.5 phone:order-2">
+          <div className="ml-1 flex items-center gap-0.5 @max-[34rem]:order-2">
             {DIRS.map(d => (
               <button key={d} className={cn(BTN, open.dir === d && 'bg-[var(--accent-dim)] font-medium text-primary')}
                 title={t(`views.dir.${d}`)}
@@ -77,7 +78,7 @@ export default function ViewPane({ width, onResize }: { width: number; onResize:
           </div>
         )}
         {section && !readonly && (
-          <div className="ml-1 flex items-center gap-1 phone:order-2">
+          <div className="ml-1 flex items-center gap-1 @max-[34rem]:order-2">
             <input
               key={section.id}
               className="h-7 w-16 rounded-md border border-transparent bg-transparent px-1 text-xs hover:bg-[var(--bg-input)] focus-visible:border-primary"
@@ -104,7 +105,7 @@ export default function ViewPane({ width, onResize }: { width: number; onResize:
             </button>
           </div>
         )}
-        <div className="ml-2 flex items-center phone:order-2 rounded-md border border-border px-0.5 h-7 shrink-0 pointer-coarse:h-10" title={t('views.modeTitle')}>
+        <div className="ml-2 flex items-center @max-[34rem]:order-2 rounded-md border border-border px-0.5 h-7 shrink-0 pointer-coarse:h-10" title={t('views.modeTitle')}>
           {(['drawing', '3d'] as const).map(m => (
             <button key={m} className={cn('h-6 cursor-pointer rounded-sm border-none px-2 text-xs pointer-coarse:h-9', mode === m ? 'bg-[var(--accent-dim)] text-primary' : 'bg-transparent text-muted-foreground')}
               data-testid={`view-mode-${m}`} onClick={() => setMode(m)}>
@@ -125,8 +126,9 @@ export default function ViewPane({ width, onResize }: { width: number; onResize:
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
         </div>
-        {/* Phone: the title and the close button first, the rest on a second row */}
-        <div className="hidden h-0 basis-full phone:order-1 phone:block" />
+        {/* Narrow (a phone, the pane made small): the title and the close button first, the rest on a second row */}
+        <div className="hidden h-0 basis-full @max-[34rem]:order-1 @max-[34rem]:block" />
+       </div>
       </div>
       <div className="relative min-h-0 flex-1">
         <Suspense fallback={null}>

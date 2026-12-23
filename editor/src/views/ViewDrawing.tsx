@@ -238,19 +238,19 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
   const preview = (() => {
     if (tool !== 'dimension' || !cursor || pts.length === 0) return null;
     const a = pts[0], b = pts[1] ?? cursor;
-    return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#3a7bff" strokeWidth={1.5 / cam.zoom} strokeDasharray={`${4 / cam.zoom} ${3 / cam.zoom}`} />;
+    return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--plan-selected)" strokeWidth={1.5 / cam.zoom} strokeDasharray={`${4 / cam.zoom} ${3 / cam.zoom}`} />;
   })();
 
   const sel = annos.find(a => a.el.id === selected);
   const selBox = sel ? itemsBounds(sel.items) : null;
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1 phone:flex-wrap">
+    <div className="@container flex h-full flex-col">
+      <div className="glass-panel flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1">
         <label className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground">
-          <span className="phone:hidden">{t('views.drawingScale')}</span>
+          <span className="@max-[28rem]:hidden phone:hidden">{t('views.drawingScale')}</span>
           <Select value={String(scale)} onValueChange={v => { if (v) setScale(parseInt(v, 10)); }}>
-            <SelectTrigger className="h-7 w-20 text-xs tabular-nums" data-testid="view-drawing-scale">1:{scale}</SelectTrigger>
+            <SelectTrigger className="h-7 w-20 text-xs tabular-nums" data-testid="view-drawing-scale" aria-label={`${t('views.drawingScale')}: 1:${scale}`}>1:{scale}</SelectTrigger>
             <SelectContent>{SCALES.map(s => <SelectItem key={s} value={String(s)}>1:{s}</SelectItem>)}</SelectContent>
           </Select>
         </label>
@@ -267,7 +267,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
             {sel && <button className={cn(BTN, 'hover:text-destructive')} title={t('views.deleteAnnotation')} aria-label={t('views.deleteAnnotation')} onClick={() => remove(sel.el)} data-testid="view-anno-delete"><X size={14} /></button>}
           </>
         )}
-        <span className="ml-auto truncate text-2xs text-muted-foreground">
+        <span className="min-w-0 flex-1 basis-0 truncate text-right phone:max-w-full phone:flex-none text-2xs text-muted-foreground">
           {tool === 'dimension' ? tt('views.addDimension') : tool === 'text' ? tt('views.addText') : ''}
         </span>
       </div>
@@ -292,10 +292,10 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
             {annos.map(a => a.el.id !== note?.id && <DrawingItemsSvg key={a.el.id} items={a.items} layers={annoLayers} pm={pm} />)}
             {selBox && (
               <rect x={selBox.minX - 3 / cam.zoom} y={selBox.minY - 3 / cam.zoom} width={selBox.maxX - selBox.minX + 6 / cam.zoom} height={selBox.maxY - selBox.minY + 6 / cam.zoom}
-                fill="rgba(58,123,255,0.08)" stroke="#3a7bff" strokeWidth={1 / cam.zoom} />
+                fill="rgba(58,123,255,0.08)" stroke="var(--plan-selected)" strokeWidth={1 / cam.zoom} />
             )}
             {preview}
-            {tool !== 'select' && cursor && <circle cx={cursor.x} cy={cursor.y} r={3 / cam.zoom} fill="none" stroke="#3a7bff" strokeWidth={1.2 / cam.zoom} />}
+            {tool !== 'select' && cursor && <circle cx={cursor.x} cy={cursor.y} r={3 / cam.zoom} fill="none" stroke="var(--plan-selected)" strokeWidth={1.2 / cam.zoom} />}
           </g>
         </svg>
       </div>

@@ -19,10 +19,10 @@ export default function ViewsList() {
   });
   return (
     <div data-testid="views-list" className="glass-panel flex min-h-0 max-h-[30%] shrink-0 flex-col rounded-xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
-      <div className="flex shrink-0 items-center justify-between px-3 pt-1.5">
-        <span className="text-2xs font-semibold text-muted-foreground">{t('views.list')}</span>
+      <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
+        <span className="truncate whitespace-nowrap text-2xs font-semibold text-muted-foreground">{t('views.list')}</span>
         {!readonly && (
-          <button className={cn('-mr-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md border-none', activeTool === 'draw_section' ? on : off)}
+          <button className={cn('-my-1.5 -mr-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none', activeTool === 'draw_section' ? on : off)}
             data-testid="new-section" title={t('views.newSection')} aria-label={t('views.newSection')}
             onClick={() => dispatch({ type: 'SET_TOOL', tool: activeTool === 'draw_section' ? 'select' : 'draw_section' })}>
             <Plus size={14} />
