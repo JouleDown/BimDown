@@ -97,11 +97,12 @@ export function startRelocate(
   state: { selectedIds: Set<string>; document: { elements: ReadonlyMap<string, CanonicalElement>; levelId: string } | null },
   dispatch: (a: EditorAction) => void,
   mode: 'move' | 'copy',
+  fromButton = false,
 ) {
   if (state.selectedIds.size > 0 && [...state.selectedIds].every(isGlobalId)) { showNotice('notice.globalElement'); return; }
   const one = state.selectedIds.size === 1 ? state.document?.elements.get(idOnLevel([...state.selectedIds][0], state.document.levelId)) : undefined;
   dispatch({ type: 'SET_TOOL', tool: isInsert(one) ? 'relocate_hosted' : 'relocate' });
   dispatch({ type: 'SET_DRAWING_TARGET', target: { tableName: mode, discipline: '' } });
   const hold = isInsert(one) ? null : firstHold(state);
-  dispatch({ type: 'SET_DRAWING_STATE', state: { points: hold ? [hold] : [], cursor: null } });
+  dispatch({ type: 'SET_DRAWING_STATE', state: { points: hold ? [hold] : [], cursor: null, fromButton } });
 }

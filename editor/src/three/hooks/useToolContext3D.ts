@@ -46,12 +46,12 @@ export function useToolContext3D(floorElevation: number, stateRef: React.RefObje
   const dragHeightRef = useRef<number | null>(null);
 
   // Convert screen (client) coords to model (x, y) via a horizontal plane raycast
-  const screenToSvg = useCallback((clientX: number, clientY: number): { x: number; y: number } | null => {
-    const height = dragHeightRef.current ?? floorElevation;
+  const screenToSvg = useCallback((clientX: number, clientY: number, at?: number): { x: number; y: number } | null => {
+    const taken = at ?? dragHeightRef.current, height = taken ?? floorElevation;
     const hit = new Vector3();
     if (!rayAt(clientX, clientY, gl, camera).ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -height), hit)) return null;
     // Near the horizon a pixel is worth half the site: a dragged element stays where it is
-    if (dragHeightRef.current !== null && hit.distanceTo(camera.position) > (camera as { far?: number }).far! * 0.4) return null;
+    if (taken !== null && hit.distanceTo(camera.position) > (camera as { far?: number }).far! * 0.4) return null;
     // 3D coords (x, elev, z) → model coords (x, y) where model y = -z
     return { x: hit.x, y: -hit.z };
   }, [camera, gl, floorElevation]);

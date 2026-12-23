@@ -75,7 +75,7 @@ export default function SelectionActions() {
     });
   };
 
-  const enterRelocate = (mode: 'move' | 'copy') => startRelocate(state, dispatch, mode);
+  const enterRelocate = (mode: 'move' | 'copy') => startRelocate(state, dispatch, mode, true);
 
   return (
     <div

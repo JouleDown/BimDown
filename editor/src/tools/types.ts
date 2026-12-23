@@ -19,8 +19,8 @@ export interface ToolContext {
   containerRef: React.RefObject<HTMLDivElement | null>;
   /** Current editor state snapshot */
   getState: () => ToolStateSnapshot;
-  /** Convert screen coords to SVG coords */
-  screenToSvg: (clientX: number, clientY: number) => { x: number; y: number } | null;
+  /** Convert screen coords to SVG coords. In 3D: on the horizontal plane at `height`, else at the open level. */
+  screenToSvg: (clientX: number, clientY: number, height?: number) => { x: number; y: number } | null;
   /** Find element ID from a DOM event target */
   findElementId: (target: EventTarget | null) => string | null;
   /** Set active snap result for visual feedback */

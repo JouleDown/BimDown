@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHarness, type Harness } from '../test/authorHarness.ts';
-import type { CanonicalElement, LineElement, PointElement } from '../model/elements.ts';
+import type { ToolContext } from './types.ts';
+import type { CanonicalElement, LineElement, PointElement, PolygonElement } from '../model/elements.ts';
 import { selectTool } from './selectTool.ts';
 import { relocateTool } from './relocateTool.ts';
 import { startRelocate } from './relocateHostedTool.ts';
@@ -182,6 +183,82 @@ describe('Move and Copy', () => {
     h.move(3, 20); h.move(3, 0); h.click(3, 0);
     expect(el(h, 'w-1').start).not.toEqual({ x: 0, y: 0 });
     expect(h.state.activeTool).toBe('select');
+  });
+
+  it('what the ghost shows is what a click does, also a few pixels from an end or the middle', () => {
+    for (const [x, y] of [[5, 0.05], [0.05, 0]]) for (const far of [0.04, 0.05, 0.06, 0.08, 0.1, 0.2]) {
+      const h = start('move');
+      h.move(x, y); h.move(x, y + far);
+      const [dx, dy] = shown(h);
+      expect(dy, `${far}`).toBeGreaterThan(0);
+      h.click(x, y + far);
+      expect([el(h, 'w-1').start, h.state.activeTool], `${far}`).toEqual([{ x: dx, y: dy }, 'select']);
+    }
+  });
+
+  it('a slab is taken anywhere in it; coming from the button, one click puts it there, also over itself', () => {
+    const slab = (fromButton: boolean) => {
+      const h = createHarness();
+      h.pick('slab');
+      for (const [x, y] of [[0, 0], [8, 0], [8, 6], [0, 6], [0, 0]]) h.click(x, y);
+      h.done();
+      select(h, 'sl-1');
+      startRelocate(h.state, h.dispatch, 'move', fromButton);
+      h.use(relocateTool);
+      return h;
+    };
+    const corner = (h: Harness) => (h.state.document!.elements.get('sl-1') as unknown as PolygonElement).vertices[0];
+    let h = slab(false);
+    h.move(3, 2); expect(shown(h)).toEqual([0, 0]);
+    h.click(4, 4); expect(corner(h)).toEqual({ x: 1, y: 2 });
+    h = slab(true);
+    h.move(2, 1); h.click(1, 1); expect(corner(h)).toEqual({ x: 1, y: 1 });
+  });
+
+  describe('in 3D', () => {
+    /** Looks north and down: a pixel up the screen is further away on a plane, and what stands higher shows higher. */
+    const DOWN = 0.5;
+    const view = (h: Harness, hit: { id: string; z: number } | null) => {
+      const plan = (cx: number, cy: number, z = 0) => ({ x: cx / 100, y: (cy / 100 - z) / DOWN });
+      const ctx = {
+        dispatch: h.dispatch, getState: () => h.state, setSnap: () => {}, findElementId: () => null, screenToSvg: plan,
+        screenToScenePoint: (cx: number, cy: number) => (hit ? { elementId: hit.id, ...plan(cx, cy, hit.z), elevation: hit.z } : null),
+      } as unknown as ToolContext;
+      const at = (cx: number, cy: number) => ({ clientX: cx, clientY: cy, button: 0, pointerType: 'mouse' }) as unknown as React.PointerEvent;
+      return { move: (x: number, y: number) => relocateTool.onPointerMove!(ctx, at(x, y)), click: (x: number, y: number) => { relocateTool.onPointerMove!(ctx, at(x, y)); relocateTool.onPointerDown!(ctx, at(x, y)); } };
+    };
+
+    it('with the pointer on the face or the top, it follows from there at that height', () => {
+      for (const z of [0.2, 1.5, 3]) {
+        const h = start('move'), hit = { id: 'lv-1:w-1', z }, v = view(h, hit);
+        v.move(300, z * 100);
+        expect(shown(h), `${z}`).toEqual([0, 0]);
+        v.move(300, z * 100 + 4);
+        expect(shown(h)[1], `${z}`).toBeCloseTo(0.1, 6);
+        v.move(300, z * 100 - 50);
+        expect(shown(h)[1], `${z}`).toBeCloseTo(-1, 6); // comes forward with the pointer
+        v.click(400, z * 100 - 100);
+        expect(el(h, 'w-1').start, `${z}`).toEqual({ x: 1, y: -2 });
+      }
+    });
+
+    it('from the button, one click on the ground puts it there; a click on its face takes hold', () => {
+      const h = createHarness();
+      h.pick('wall'); h.click(0, 0); h.click(10, 0); h.done();
+      select(h, 'w-1');
+      startRelocate(h.state, h.dispatch, 'move', true);
+      const on = view(h, { id: 'lv-1:w-1', z: 1.5 }), off = view(h, null);
+      off.move(500, 300); on.move(300, 150);
+      expect(shown(h)).toEqual([0, 0]);
+      on.click(300, 150);
+      expect(h.state.activeTool).toBe('relocate');
+      off.click(300, 200);
+      expect(el(h, 'w-1').start).toEqual({ x: 0, y: 1 });
+      select(h, 'w-1');
+      startRelocate(h.state, h.dispatch, 'move', true);
+      off.move(480, 300); off.click(500, 250);
+      expect(el(h, 'w-1').start).toEqual({ x: 0, y: 5 });
+    });
   });
 
   it('put back where it was: no step, no copy on top of it', () => {

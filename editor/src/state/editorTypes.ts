@@ -123,8 +123,10 @@ export interface SelectionSet {
 export interface DrawingState {
   points: { x: number; y: number }[];  // placed points so far
   cursor: { x: number; y: number } | null;  // current mouse position in SVG coords
-  /** Move / Copy: where on the selection the pointer took it. */
-  grab?: { x: number; y: number };
+  /** Move / Copy: where on the selection the pointer took it; in 3D also how high, and it goes on at that height. */
+  grab?: { x: number; y: number; z?: number };
+  /** Move / Copy started by a button: the pointer comes to the selection from elsewhere. */
+  fromButton?: boolean;
   baseOffset?: number;  // computed elevation offset for hosted element preview
   /** If the first placed point was snapped to a connector port, remember the
    *  full port reference ("host_id:port_name" or bare host_id) so the
