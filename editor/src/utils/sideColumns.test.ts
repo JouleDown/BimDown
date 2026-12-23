@@ -60,6 +60,30 @@ describe('an elevation beside the plan', () => {
   });
 });
 
+describe('a window too small for the widths that were set', () => {
+  const wide = { properties: 420, side: 560 };
+  it('one column, or two that share one, give way before the canvas', () => {
+    for (let w = 768; w < 1400; w += 9) for (const stacked of [true, false]) for (const open of [{ properties: true, side: true }, { properties: false, side: true }, { properties: true, side: false }]) {
+      const l = layoutColumns({ width: w, stacked, open, widths: wide });
+      expect(w - l.right - (l.foldLeft ? 12 : 228), `at ${w}`).toBeGreaterThanOrEqual(220);
+    }
+  });
+  it('with an elevation open, it keeps the room for its buttons and the plan its own', () => {
+    for (let w = 768; w < 1600; w += 9) for (const side of [true, false]) {
+      const c = layoutColumns(columnsBesidePane({ width: w, stacked: w < 1024, open: { properties: true, side }, widths: wide }));
+      const p = layoutPane(w, c, 0.5);
+      const plan = w - c.right - p.width - 8 - (p.foldLeft ? 12 : 228);
+      expect(plan, `plan at ${w}`).toBeGreaterThanOrEqual(160);
+      expect(p.width, `elevation at ${w}`).toBeGreaterThanOrEqual(w < 830 ? 280 : 330);
+    }
+  });
+  it('a drag never takes the canvas either', () => {
+    const at: ColumnsInput = { width: 800, stacked: true, open: { properties: true, side: true }, widths: wide };
+    const l = layoutColumns({ ...at, widths: dragColumn('side', 560, at) });
+    expect(800 - l.right - 228).toBeGreaterThanOrEqual(220);
+  });
+});
+
 describe('what is remembered', () => {
   const kept = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } });
