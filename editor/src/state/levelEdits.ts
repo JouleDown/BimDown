@@ -35,6 +35,7 @@ import { isVerticalSpanTable } from '../model/tableRegistry.ts';
 import type { ProjectData } from '../types.ts';
 import type { DocumentState } from '../model/document.ts';
 import { elementsToGrids } from '../utils/gridBridge.ts';
+import { freeId } from '../model/freeId.ts';
 
 export type ElementPatch = Map<string, CanonicalElement | null>;
 
@@ -74,15 +75,16 @@ function levelIdsEver({ project, history }: Pick<EditorState, 'project' | 'histo
  */
 export function freeLevelId(state: Pick<EditorState, 'project' | 'history'>): { id: string; n: number } {
   const now = new Set((state.project?.levels ?? []).map(l => l.id)), had = levelIdsEver(state);
-  const free = (used: ReadonlySet<string>) => { let n = 1; while (used.has(`lv-${n}`)) n++; return n; };
-  return { id: `lv-${free(had)}`, n: free(now) };
+  let n = 1;
+  while (now.has(`lv-${n}`) || now.has(`lv-${n}a`)) n++;
+  return { id: freeId('lv', had), n };
 }
 
 /** The same for several new levels at once; `used`: the numbers taken. */
 export function freeLevelIds(state: Pick<EditorState, 'project' | 'history'>, count: number, used: ReadonlySet<string>): { ids: string[]; numbers: string[] } {
-  const first = Number(freeLevelId(state).id.slice(3)), had = levelIdsEver(state);
+  const had = levelIdsEver(state);
   const ids: string[] = [], numbers: string[] = [];
-  for (let n = first; ids.length < count; n++) if (!had.has(`lv-${n}`)) ids.push(`lv-${n}`);
+  while (ids.length < count) { ids.push(freeId('lv', had)); had.add(ids.at(-1)!); }
   for (let n = 1; numbers.length < count; n++) if (!used.has(String(n))) numbers.push(String(n));
   return { ids, numbers };
 }

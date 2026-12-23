@@ -10,6 +10,7 @@
  * reaches every element that follows it; a differing value is an override.
  */
 import { getElementModule } from '../../elements/registry.ts';
+import { freeId } from '../freeId.ts';
 
 export type LayerFunction = 'core' | 'substrate' | 'insulation' | 'air_gap' | 'membrane' | 'finish';
 
@@ -327,10 +328,7 @@ export function resolvedLayers(
 
 /** Next free `{prefix}-{n}` id among `ids`. */
 function nextId(prefix: string, ids: Iterable<string>): string {
-  const used = new Set(ids);
-  let n = 1;
-  while (used.has(`${prefix}-${n}`)) n++;
-  return `${prefix}-${n}`;
+  return freeId(prefix, new Set(ids));
 }
 
 export function nextTypeId(catalog: TypeCatalog, typeTable: string): string {

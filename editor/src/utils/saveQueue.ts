@@ -1,4 +1,4 @@
-import { fetchBinaryFile, type DataSource } from './dataSource.ts';
+import { fetchBinaryFile, type DataSource, type FileChange, type MergeClash } from './dataSource.ts';
 
 /**
  * Every write of the editor waits here until the data source has taken it. A
@@ -11,6 +11,11 @@ import { fetchBinaryFile, type DataSource } from './dataSource.ts';
  * A source that answers 401 (signed out) puts the queue on hold: nothing is
  * sent any more, reads give what was last read, edits go on waiting. The host
  * signs the user in again, asks `changedOutside`, then calls `release` or `discard`.
+ *
+ * What the editor shows can be older than the files: an AI run or another tab
+ * writes them too. A save of what is shown (`savingShown`) therefore says which
+ * version it was made from, and goes into the newer one table by table when
+ * there is one (`DataSource.mergeTable`).
  */
 interface Entry {
   send: () => Promise<void>;
@@ -43,6 +48,17 @@ export function changedSince({ text, base }: Omit<UnsentFile, 'path'>, now: stri
   return base ? !base.includes(now) : now !== null && text !== null;
 }
 
+/** The version of a file that is shown in the editor. */
+interface Shown {
+  /** As it was read, or last saved */
+  text: string | null;
+  /** Saved since it was read: what the editor sent (the text itself, or what went into a newer version, until that is read) */
+  was?: string | null;
+  /** Sent without an answer: the server may hold these */
+  sent: (string | null)[];
+}
+const tableOf = (path: string) => /^(.+)\.(csv|geojson)$/.exec(path)?.[1];
+
 const signedOut = (err: unknown) => (err as { status?: unknown } | null)?.status === 401;
 
 const FIRST_RETRY_MS = 500;
@@ -68,6 +84,13 @@ export class SaveQueue {
   private readonly known = new Map<string, (string | null)[]>();
   private listed: string[] | undefined;
   private held = false;
+  /** The files behind what is shown; undefined until a project was read (useLiveProject). */
+  private shown: Map<string, Shown> | undefined;
+  private readonly merging = new Map<string, Promise<void>>();
+  /** The editor's own way of writing these files, unedited (utils/savedForm.ts). */
+  savedForm: (files: ReadonlyMap<string, string>, table: string) => Promise<ReadonlyMap<string, string>> = async files => files;
+  /** Someone else had changed the same thing as a save; the save stands. */
+  onClash: (table: string, clashes: MergeClash[]) => void = () => {};
   /** Hands over edits still waiting for the autosave (EditorShell). */
   flushEdits: () => void = () => {};
 
@@ -75,12 +98,33 @@ export class SaveQueue {
     this.ds = ds;
   }
 
-  save(path: string, content: string): Promise<void> {
-    return this.add(path, () => this.write(path, content), { read: async () => content, deletes: false });
+  /** `shown`: made from what the editor shows, so it must not replace what someone else has written since. */
+  save(path: string, content: string, shown = false): Promise<void> {
+    return this.add(path, () => (shown ? this.writeShown(path, content) : this.write(path, content)), { read: async () => content, deletes: false });
   }
 
-  delete(path: string): Promise<void> {
-    return this.add(path, () => this.write(path, null), { read: async () => null, deletes: true });
+  delete(path: string, shown = false): Promise<void> {
+    return this.add(path, () => (shown ? this.writeShown(path, null) : this.write(path, null)), { read: async () => null, deletes: true });
+  }
+
+  /** `ds` that notes what is read, for `take` once it is shown. A file with a write waiting shows that, not what the server holds. */
+  reading(ds: DataSource): { ds: DataSource; take: (all: boolean) => void } {
+    const read = new Map<string, string | null>();
+    const mine = new Set(this.entries.keys());
+    const out: DataSource = Object.create(ds);
+    out.fetchText = async path => {
+      const text = await ds.fetchText(path);
+      read.set(path, text);
+      return text;
+    };
+    return {
+      ds: out,
+      take: all => {
+        const shown = new Map(all ? [...this.shown ?? []].filter(([path]) => mine.has(path)) : this.shown);
+        for (const [path, text] of read) if (!mine.has(path)) shown.set(path, { text, sent: [] });
+        this.shown = shown;
+      },
+    };
   }
 
   /**
@@ -102,7 +146,7 @@ export class SaveQueue {
     return this.add(path, async () => {
       let server: string | null = null;
       const next = (await read(async () => (server = await this.server(path))))!;
-      if (next !== server) await this.write(path, next);
+      if (next !== server) await this.write(path, next, this.ds.mergeTable && [server]);
     }, { read, deletes: false, merges: true });
   }
 
@@ -157,12 +201,76 @@ export class SaveQueue {
     }
   }
 
-  private async write(path: string, text: string | null): Promise<void> {
+  private async writeShown(path: string, text: string | null): Promise<void> {
+    const table = tableOf(path);
+    if (!this.shown || !this.ds.mergeTable || !table) return this.write(path, text);
+    // The other file of the table is being put together with this one
+    await this.merging.get(table);
+    let from = this.shown.get(path);
+    if (from && from.was !== undefined && from.was === text && !from.sent.length) return;
+    if (!from) this.shown.set(path, from = { text: null, sent: [] });
+    try {
+      await this.write(path, text, [from.text, ...from.sent]);
+      this.shown.set(path, { text, was: text, sent: [] });
+    } catch (err) {
+      const { status, code } = (err ?? {}) as { status?: unknown; code?: unknown };
+      if (status === undefined) from.sent.push(text);
+      if (code !== 'changed') throw err;
+      await this.merge(table, path, text);
+    }
+  }
+
+  private async merge(table: string, path: string, text: string | null): Promise<void> {
+    const running = this.merging.get(table);
+    if (running) {
+      await running;
+      const s = this.shown!.get(path);
+      if (s?.was === text && !s.sent.length) return;
+      return this.merge(table, path, text);
+    }
+    const run = this.mergeNow(table, path, text);
+    const settled = run.catch(() => {});
+    this.merging.set(table, settled);
+    try { await run; } finally { this.merging.delete(table); }
+  }
+
+  /** Both files of the table: an element is in one as well as in the other. */
+  private async mergeNow(table: string, path: string, text: string | null): Promise<void> {
+    const shown = this.shown!;
+    for (const p of [`${table}.csv`, `${table}.geojson`]) if (!shown.has(p)) shown.set(p, { text: null, sent: [] });
+    const files = new Map([...shown].flatMap(([p, s]) => (s.text === null ? [] : [[p, s.text] as const])));
+    const saved = await this.savedForm(files, table);
+    const now = new Map<string, string | null>();
+    const change = async (p: string): Promise<FileChange> => {
+      const s = shown.get(p);
+      const base = s?.text ?? null;
+      const was = s?.was !== undefined ? s.was : base === null ? null : saved.get(p) ?? base;
+      const waits = this.entries.get(p)?.file;
+      now.set(p, p === path ? text : waits ? await waits.read(async () => was) : was);
+      return { base, was, now: now.get(p)! };
+    };
+    const changes = { csv: await change(`${table}.csv`), geo: await change(`${table}.geojson`) };
+    const { files: stored, clashes } = await this.ds.mergeTable!(table, changes).catch(err => {
+      if ((err as { status?: unknown } | null)?.status === undefined) for (const [p, t] of now) shown.get(p)?.sent.push(t);
+      throw err;
+    });
+    for (const [p, t] of now) {
+      // (unless a newer version is shown by now)
+      const s = shown.get(p);
+      if (this.shown!.get(p) === s) this.shown!.set(p, { text: s?.text ?? null, was: t, sent: [] });
+      this.known.set(p, [stored[p] ?? null]);
+    }
+    if (clashes.length) this.onClash(table, clashes);
+  }
+
+  /** `base`: see DataSource.saveFile */
+  private async write(path: string, text: string | null, base?: (string | null)[]): Promise<void> {
     // The answer can get lost with the write done
     const before = this.known.get(path);
     if (before && !before.includes(text)) this.known.set(path, [...before, text]);
-    await (text === null ? this.ds.deleteFile!(path) : this.ds.saveFile(path, text));
+    await (text === null ? this.ds.deleteFile!(path, base) : this.ds.saveFile(path, text, base));
     this.known.set(path, [text]);
+    if (!base && this.shown?.has(path)) this.shown.set(path, { text, sent: [] });
     if (this.listed) this.listed = [...this.listed.filter(p => p !== path), ...(text === null ? [] : [path])];
   }
 
@@ -391,6 +499,16 @@ export function queuedDataSource(ds: DataSource): DataSource {
   if (ds.saveBinary) out.saveBinary = (path, data) => q.saveBinary(path, data);
   out.fetchBinary = path => q.readBinary(path);
   if (ds.listFiles) out.listFiles = () => q.list();
+  queues.set(out, q);
+  return out;
+}
+
+/** `ds` (of queuedDataSource) for saving what the editor shows: it goes into what others wrote meanwhile, instead of replacing it. */
+export function savingShown(ds: DataSource): DataSource {
+  const q = saveQueue(ds);
+  const out: DataSource = Object.create(ds);
+  out.saveFile = (path, content) => q.save(path, content, true);
+  if (ds.deleteFile) out.deleteFile = path => q.delete(path, true);
   queues.set(out, q);
   return out;
 }

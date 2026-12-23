@@ -1,5 +1,6 @@
 import type { CsvRow } from '../types.ts';
 import type { SectionDef } from './viewTypes.ts';
+import { freeId } from '../model/freeId.ts';
 
 export const VIEW_CSV_PATH = 'global/view.csv';
 const HEADER = 'id,name,view_type,start_x,start_y,end_x,end_y,depth';
@@ -40,10 +41,7 @@ export function sectionsToCsv(sections: SectionDef[]): string {
 
 /** Next free `vw-N` id. */
 export function nextSectionId(sections: SectionDef[]): string {
-  const used = new Set(sections.map(s => s.id));
-  let n = 1;
-  while (used.has(`vw-${n}`)) n++;
-  return `vw-${n}`;
+  return freeId('vw', new Set(sections.map(s => s.id)));
 }
 
 /** Default label for a new section: the next unused letter (A, B, …, Z, AA…). */

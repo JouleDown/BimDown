@@ -1,7 +1,7 @@
 /** Edits stay in the save queue, visible to every read, until the source took them. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DataSource } from './dataSource.ts';
-import { queuedDataSource, saveQueue, SaveQueue, unsavedQueues } from './saveQueue.ts';
+import type { DataSource, TableChange } from './dataSource.ts';
+import { queuedDataSource, saveQueue, SaveQueue, savingShown, unsavedQueues } from './saveQueue.ts';
 import { stampSpatialZMarker, persistMetadataFields } from './persist.ts';
 
 let files: Record<string, string>;
@@ -301,5 +301,84 @@ describe('settled', () => {
     q.flushEdits = () => { void ds.saveFile('a.csv', 'newer'); };
     expect(await q.settled()).toBe(false);
     q.discard();
+  });
+});
+
+describe('saving what is shown while others write the file', () => {
+  let merges: Array<[string, TableChange]>;
+  /** A server that keeps to `base`; it answers a merge with the file as the other left it, plus the change's name. */
+  async function open() {
+    merges = [];
+    files = { 'lv-1/wall.csv': 'v1', 'lv-1/wall.geojson': 'g1' };
+    const plain = source();
+    const ds = queuedDataSource({
+      ...plain,
+      saveFile: async (p, c, base) => {
+        if (base && !base.includes(files[p] ?? null)) throw Object.assign(new Error('409'), { status: 409, code: 'changed' });
+        await plain.saveFile(p, c);
+      },
+      mergeTable: async (table, change) => {
+        if (failure) throw new TypeError('Failed to fetch');
+        merges.push([table, change]);
+        files[`${table}.csv`] += `+${change.csv!.now}`;
+        return { files: { ...files }, clashes: [{ id: 'w-1', how: 'changed', fields: ['number'] }] };
+      },
+    });
+    const q = saveQueue(ds);
+    q.savedForm = async read => new Map([...read].map(([p, t]) => [p, `form of ${t}`]));
+    const told = vi.fn();
+    q.onClash = told;
+    const show = async () => { const r = q.reading(ds); for (const p of Object.keys(files)) await r.ds.fetchText(p); r.take(true); };
+    await show();
+    return { ds, shown: savingShown(ds), q, told, show };
+  }
+
+  it('replaces the version it was made from, and goes into a newer one', async () => {
+    const { shown, told, show } = await open();
+    await shown.saveFile('lv-1/wall.csv', 'v2');
+    expect(files['lv-1/wall.csv']).toBe('v2');
+    files['lv-1/wall.csv'] = 'ai';
+    await shown.saveFile('lv-1/wall.csv', 'v3');
+    expect(files['lv-1/wall.csv']).toBe('ai+v3');
+    expect(merges).toEqual([['lv-1/wall', { csv: { base: 'v2', was: 'v2', now: 'v3' }, geo: { base: 'g1', was: 'form of g1', now: 'form of g1' } }]]);
+    expect(told).toHaveBeenCalledWith('lv-1/wall', [{ id: 'w-1', how: 'changed', fields: ['number'] }]);
+    // Not read again yet: the next save counts from what was sent
+    await shown.saveFile('lv-1/wall.csv', 'v4');
+    expect(merges[1]![1].csv).toEqual({ base: 'v2', was: 'v3', now: 'v4' });
+    await show();
+    await shown.saveFile('lv-1/wall.csv', 'v5');
+    expect(files['lv-1/wall.csv']).toBe('v5');
+    expect(merges).toHaveLength(2);
+  });
+
+  it('a write that got through without an answer is no change of somebody else', async () => {
+    const { ds, shown } = await open();
+    const send = saveQueue(ds).ds.saveFile;
+    saveQueue(ds).ds.saveFile = async (p, c, base) => { await send(p, c, base); throw new TypeError('Failed to fetch'); };
+    await shown.saveFile('lv-1/wall.csv', 'v2');
+    saveQueue(ds).ds.saveFile = send;
+    await shown.saveFile('lv-1/wall.csv', 'v3');
+    expect([files['lv-1/wall.csv'], merges]).toEqual(['v3', []]);
+  });
+
+  it('what is read while a save waits is not what the server has', async () => {
+    const { shown, q, show } = await open();
+    failure = 'offline';
+    await shown.saveFile('lv-1/wall.csv', 'v2');
+    failure = null;
+    files['lv-1/wall.csv'] = 'ai';
+    await show(); // (shows v2)
+    q.retry();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(files['lv-1/wall.csv']).toBe('ai+v2');
+  });
+
+  it('other writes replace the file as ever: a level taken away', async () => {
+    const { ds, shown } = await open();
+    files['lv-1/wall.csv'] = 'ai';
+    await ds.deleteFile!('lv-1/wall.csv');
+    expect(files['lv-1/wall.csv']).toBeUndefined();
+    await shown.saveFile('lv-1/wall.csv', 'new');
+    expect([files['lv-1/wall.csv'], merges]).toEqual(['new', []]);
   });
 });

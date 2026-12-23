@@ -34,6 +34,7 @@ import { copyToLevels } from '../state/clipboardCommands.ts';
 import { keyText } from '../utils/keyText.ts';
 import { keptWithout } from '../state/removeLevel.ts';
 import { levelLabel, typedLevelName, systemLabel } from '../model/displayNames.ts';
+import { freeId } from '../model/freeId.ts';
 
 interface LeftPanelProps {
   levels: Level[];
@@ -203,10 +204,7 @@ function LeftPanel({
       saveMepSystems(mepSystems.map(s => s.id === system.id ? system : s));
     } else {
       // Add: generate the next sys-N id.
-      const existing = new Set(mepSystems.map(s => s.id));
-      let n = 1;
-      while (existing.has(`sys-${n}`)) n++;
-      saveMepSystems([...mepSystems, { ...system, id: `sys-${n}` }]);
+      saveMepSystems([...mepSystems, { ...system, id: freeId('sys', new Set(mepSystems.map(s => s.id))) }]);
     }
   };
 

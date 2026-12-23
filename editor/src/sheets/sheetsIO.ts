@@ -4,6 +4,7 @@ import type { DrawingDiscipline } from '../export/drawing/types.ts';
 import {
   SHEET_PAPERS, DEFAULT_PAPER, type SheetDef, type SheetPaper, type SheetSet, type ViewportDef, type ViewportType,
 } from './sheetTypes.ts';
+import { freeId } from '../model/freeId.ts';
 
 export const SHEET_CSV_PATH = 'global/sheet.csv';
 export const VIEWPORT_CSV_PATH = 'global/sheet_viewport.csv';
@@ -90,10 +91,7 @@ export function viewportsToCsv(viewports: ViewportDef[]): string {
 }
 
 function nextId(prefix: string, used: Iterable<string>): string {
-  const set = new Set(used);
-  let n = 1;
-  while (set.has(`${prefix}-${n}`)) n++;
-  return `${prefix}-${n}`;
+  return freeId(prefix, new Set(used));
 }
 
 export const nextSheetId = (set: SheetSet) => nextId('sh', set.sheets.map(s => s.id));

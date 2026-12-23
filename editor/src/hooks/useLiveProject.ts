@@ -117,11 +117,13 @@ export function useLiveProject(model: string): () => Promise<void> {
         waiting = new Set();
         const again = () => { waiting = new Set([...batch, ...waiting]); };
         try {
-          const actions = await readChanges(ds, batch, loaded ? stateRef.current : { ...stateRef.current, project: null }, model);
+          const reading = queue.reading(ds);
+          const actions = await readChanges(reading.ds, batch, loaded ? stateRef.current : { ...stateRef.current, project: null }, model);
           if (!active) return;
           if (loaded && edited()) { again(); continue; }
           loaded = true;
           failures = 0;
+          reading.take(actions.some(a => a.type === 'SET_PROJECT'));
           for (const action of actions) dispatch(action);
         } catch (err) {
           console.error('Project load failed:', err);

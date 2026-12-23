@@ -1,5 +1,6 @@
 import type { CanonicalElement } from './elements.ts';
 import { prefixForTable } from './tableRegistry.ts';
+import { freeId } from './freeId.ts';
 import { allElementModules } from '../elements/registry.ts';
 
 /** Reverse lookup: prefix → tableName.
@@ -42,10 +43,7 @@ export type TakenIds = Set<string> & { readonly __taken: true };
 
 /** The next free id of a table; it is taken from then on. */
 export function generateId(tableName: string, taken: TakenIds): string {
-  const prefix = prefixForTable(tableName);
-  let n = 1;
-  while (taken.has(`${prefix}-${n}`)) n++;
-  const id = `${prefix}-${n}`;
+  const id = freeId(prefixForTable(tableName), taken);
   taken.add(id);
   return id;
 }
