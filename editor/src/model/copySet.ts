@@ -90,26 +90,42 @@ export function levelNumberBase(level: Pick<Level, 'number'> | undefined): numbe
   return Number.isFinite(n) && n > 0 ? n * 100 : 0;
 }
 
+/** `whole`: all of the level is copied, so the numbers themselves tell its hundred. */
+export interface LevelBases { from: number; to: number; whole?: boolean }
+
+/** A level-scheme number met one in use where the copy goes. */
+export interface NumberBlocked { table: string; number: string }
+
+const LAST_DIGITS = /^(.*?)(\d+)(\D*)$/;
+
+/** The hundred the numbers of a level are in: its own, or the one all of them share (a level inserted below moved it up: D301 on level 5). */
+function hundredOf(numbers: readonly string[], fromBase: number): number {
+  const all = new Set(numbers.map(n => { const m = LAST_DIGITS.exec(n), v = m ? parseInt(m[2], 10) : 0; return v % 100 === 0 ? 0 : v - (v % 100); }));
+  return all.has(fromBase) || all.size !== 1 ? fromBase : [...all][0] || fromBase;
+}
+
 /**
- * The number of a copy moved from the level with base `fromBase` to the one
- * with `toBase` (D104 on level 1 → D204 on level 2), when `n` follows the
- * level scheme and that number is free; else the next free after `n`.
+ * The numbers of copies moved from one level to another
+ * (D104 on level 1 → D204 on level 2), in the order given. One
+ * already in use gives way to the next free after it, so the copies stay in
+ * the order of the originals. Numbers off the level scheme take the next free
+ * after themselves. Adds them to `used`; `blocked` is filled with those in the way.
  */
-export function levelShiftedNumber(n: string, used: ReadonlySet<string>, fromBase: number, toBase: number): string {
-  const m = /^(.*?)(\d+)(\D*)$/.exec(n);
-  if (m && fromBase > 0 && toBase > 0 && fromBase !== toBase) {
-    const seq = parseInt(m[2], 10);
-    if (seq > fromBase && seq < fromBase + 100) {
-      const c = `${m[1]}${seq - fromBase + toBase}${m[3]}`;
-      if (!used.has(c)) return c;
-      // Taken on the target level: the next free in its range (D2xx)
-      for (let i = toBase + 1; i < toBase + 100; i++) {
-        const d = `${m[1]}${i}${m[3]}`;
-        if (!used.has(d)) return d;
-      }
+export function levelShiftedNumbers(numbers: readonly string[], used: Set<string>, { from: fromBase, to: toBase, whole }: LevelBases, blocked: string[] = []): string[] {
+  const from = whole ? hundredOf(numbers, fromBase) : fromBase, before = new Set(used);
+  const read = numbers.map((n, i) => { const m = LAST_DIGITS.exec(n); return { n, i, m, seq: m ? parseInt(m[2], 10) : 0 }; });
+  const out = [...numbers];
+  for (const { n, i, m, seq } of [...read].sort((a, b) => a.seq - b.seq || a.i - b.i)) {
+    let to: string | undefined;
+    if (m && from > 0 && toBase > 0 && fromBase !== toBase && seq > from && seq < from + 100) {
+      const at = (k: number) => `${m[1]}${toBase + k}${m[3]}`, first = seq - from;
+      if (before.has(at(first))) blocked.push(at(first));
+      for (let k = 0; k < 99 && !to; k++) { const c = at((first - 1 + k) % 99 + 1); if (!used.has(c)) to = c; }
     }
+    out[i] = to ?? nextFreeNumber(n, used);
+    used.add(out[i]);
   }
-  return nextFreeNumber(n, used);
+  return out;
 }
 
 /** A–Z, AA, AB… (bijective base 26) ↔ 1, 2, 3… */
@@ -187,10 +203,36 @@ export interface CloneOptions {
   /** Numbers in use: copied rooms, doors and windows take the next free one (and add it). */
   numbers?: NumberPool;
   /** Copies go to another level: level-scheme numbers move to its range (D101 → D201). */
-  levelBases?: { from: number; to: number };
+  levelBases?: LevelBases;
+  /** Filled with the numbers of that range the copies had to pass over. */
+  blocked?: NumberBlocked[];
   /** Grid names in use where the copies go (default: the grids of `elements`).
    *  Copied grids always take the next free name: two axes can't share one. */
   gridNames?: Set<string>;
+}
+
+/** New numbers for the copies of rooms, doors and windows; those of a curtain wall's door panels ('' without one) count with the doors. */
+function copiedNumbers(list: readonly CanonicalElement[], pool: NumberPool, { levelBases, blocked }: CloneOptions): Map<CanonicalElement, string[]> {
+  const out = new Map<CanonicalElement, string[]>(), slots = new Map<string, { el: CanonicalElement; k: number; n: string }[]>();
+  for (const el of list) {
+    const panels = el.tableName === 'curtain_wall';
+    if (!panels && !RENUMBER_TABLES.has(el.tableName)) continue;
+    const own = panels ? (el.attrs.door_numbers ?? '').split(';').map(n => n.trim()) : [(el.attrs.number ?? '').trim()];
+    if (!own.some(Boolean)) continue;
+    out.set(el, own);
+    const table = panels ? 'door' : el.tableName;
+    own.forEach((n, k) => { if (!n) return; const at = slots.get(table); if (at) at.push({ el, k, n }); else slots.set(table, [{ el, k, n }]); });
+  }
+  for (const [table, all] of slots) {
+    let used = pool.get(table);
+    if (!used) pool.set(table, used = new Set());
+    const passed: string[] = [], numbers = all.map(s => s.n);
+    const next = levelBases ? levelShiftedNumbers(numbers, used, levelBases, passed)
+      : numbers.map(n => { const c = nextFreeNumber(n, used); used.add(c); return c; });
+    all.forEach((s, i) => { out.get(s.el)![s.k] = next[i]; });
+    blocked?.push(...passed.map(number => ({ table, number })));
+  }
+  return out;
 }
 
 /**
@@ -216,6 +258,7 @@ export function cloneElements(
   const keep = !!opts.keepOutsideRefs;
   let gridPool = opts.gridNames;
   const map = (id: string): string | null => idMap.get(id) ?? (keep && elements.has(id) ? id : null);
+  const copied = opts.numbers ? copiedNumbers(list, opts.numbers, opts) : new Map<CanonicalElement, string[]>();
   const clones = new Map<string, CanonicalElement>();
   for (const el of list) {
     const nid = idMap.get(el.id)!;
@@ -240,26 +283,9 @@ export function cloneElements(
     }
     // Devices follow a copied circuit; otherwise same-level copies stay on theirs
     if (attrs.circuit_id) attrs.circuit_id = map(attrs.circuit_id) ?? '';
-    if (opts.numbers && RENUMBER_TABLES.has(el.tableName) && attrs.number?.trim()) {
-      let used = opts.numbers.get(el.tableName);
-      if (!used) opts.numbers.set(el.tableName, used = new Set());
-      attrs.number = opts.levelBases
-        ? levelShiftedNumber(attrs.number.trim(), used, opts.levelBases.from, opts.levelBases.to)
-        : nextFreeNumber(attrs.number.trim(), used);
-      used.add(attrs.number);
-    }
-    // Curtain wall door panels are numbered with the doors
-    if (opts.numbers && el.tableName === 'curtain_wall' && attrs.door_numbers?.trim()) {
-      let used = opts.numbers.get('door');
-      if (!used) opts.numbers.set('door', used = new Set());
-      attrs.door_numbers = attrs.door_numbers.split(';').map(raw => {
-        const n = raw.trim();
-        if (!n) return '';
-        const m = opts.levelBases ? levelShiftedNumber(n, used!, opts.levelBases.from, opts.levelBases.to) : nextFreeNumber(n, used!);
-        used!.add(m);
-        return m;
-      }).join(';');
-    }
+    const numbered = copied.get(el);
+    if (numbered && el.tableName === 'curtain_wall') attrs.door_numbers = numbered.join(';');
+    else if (numbered) attrs.number = numbered[0];
     if (el.tableName === 'grid') {
       gridPool ??= gridNames(elements.values());
       attrs.number = nextGridName(attrs.number ?? '', gridPool);

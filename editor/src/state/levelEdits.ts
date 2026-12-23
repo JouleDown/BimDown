@@ -30,7 +30,7 @@ import { withoutStacked } from '../model/stacked.ts';
 import { parseLevelLayers, withGlobalHosts } from '../model/globalHosts.ts';
 import { rowsLeft } from './projectParts.ts';
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
-import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberPool } from '../model/copySet.ts';
+import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberBlocked, type NumberPool } from '../model/copySet.ts';
 import { isVerticalSpanTable } from '../model/tableRegistry.ts';
 import type { ProjectData } from '../types.ts';
 import type { DocumentState } from '../model/document.ts';
@@ -135,6 +135,12 @@ export function projectNumbers(s: { project: ProjectData | null; document: Docum
     addNumbers(pool, [...layer.csvRows.values()].map(r => ({ tableName: layer.tableName, number: r.number, door_numbers: r.door_numbers })));
   }
   return pool;
+}
+
+/** The level a door, window or room number is used on; undefined in global/ or nowhere. */
+export function levelOfNumber(s: EditorState, { table, number }: NumberBlocked): Level | undefined {
+  return s.project?.levels.find(l => [...levelElements(s, l.id).values()].some(e => (e.tableName === table && e.attrs.number?.trim() === number)
+    || (table === 'door' && e.tableName === 'curtain_wall' && !!e.attrs.door_numbers?.split(';').some(n => n.trim() === number))));
 }
 
 export function floorFromElements(levelId: string, levelName: string, elements: Iterable<CanonicalElement>): FloorData {
@@ -476,7 +482,7 @@ export function copyToLevelsPatches(
  * them as they will be. When the first copy takes the place of the level above,
  * what stands on `levelId` ends at the copy from then on, as high as it was.
  */
-export function duplicateLevelPatches(state: EditorState, levelId: string, copies: readonly Level[], levels: readonly Level[], missed: Missed[] = []): LevelPatches {
+export function duplicateLevelPatches(state: EditorState, levelId: string, copies: readonly Level[], levels: readonly Level[], missed: Missed[] = [], blocked: NumberBlocked[] = []): LevelPatches {
   const above = (list: readonly Level[], id: string) => { const z = list.find(l => l.id === id)!.elevation; return list.filter(l => l.elevation > z).sort((a, b) => a.elevation - b.elevation)[0]; };
   const source = levelElements(state, levelId);
   const was = above(state.project!.levels, levelId), now = above(levels, levelId);
@@ -491,15 +497,15 @@ export function duplicateLevelPatches(state: EditorState, levelId: string, copie
     if (patch.size > 0) out.set(levelId, patch);
   }
   const numbers = projectNumbers(state);
-  for (const copy of copies) out.set(copy.id, levelCopy(state, source, levelId, copy, levels, numbers, missed));
+  for (const copy of copies) out.set(copy.id, levelCopy(state, source, levelId, copy, levels, numbers, missed, blocked));
   return out;
 }
 
-function levelCopy(state: EditorState, source: ReadonlyMap<string, CanonicalElement>, levelId: string, target: Level, levels: readonly Level[], numbers: NumberPool, missed: Missed[]): ElementPatch {
+function levelCopy(state: EditorState, source: ReadonlyMap<string, CanonicalElement>, levelId: string, target: Level, levels: readonly Level[], numbers: NumberPool, missed: Missed[], blocked: NumberBlocked[]): ElementPatch {
   const taken = takenIds(state, target.id);
   // Rooms, doors and windows of the new level take its numbers (D101 → D201), never ones in use
-  const levelBases = { from: levelNumberBase(levels.find(l => l.id === levelId)), to: levelNumberBase(target) };
-  const { clones } = cloneElements(source, source.keys(), { taken, numbers, levelBases });
+  const levelBases = { from: levelNumberBase(levels.find(l => l.id === levelId)), to: levelNumberBase(target), whole: true };
+  const { clones } = cloneElements(source, source.keys(), { taken, numbers, levelBases, blocked });
   const patch: ElementPatch = new Map();
   for (const [id, el] of clones) {
     const attrs = retargetLevelAttrs(el.attrs, levelId, target.id, levels);

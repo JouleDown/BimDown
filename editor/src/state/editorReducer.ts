@@ -47,11 +47,11 @@ import { applyStairConsistency, stairsTouchedBy } from '../model/stairElements.t
 import { isViewsAction, PART_ACTIONS, viewsReducer } from '../views/viewsReducer.ts';
 import { editPart, stepPart, withoutViewports } from './projectParts.ts';
 import { dimensionChain, slideDimension } from '../annotation/chain.ts';
-import { expandCopySet, cloneElements } from '../model/copySet.ts';
+import { expandCopySet, cloneElements, type NumberBlocked } from '../model/copySet.ts';
 import { transformElements, translation } from '../model/transform.ts';
 import { cleanupGroups, GROUP_TABLE, instanceElements, isGroupable, propagateGroupEdit } from '../model/groups.ts';
 import {
-  applyLevelPatches, beforeOf, closeLevel, copyToLevelsPatches, leftOut, levelCopyIds, duplicateLevelPatches, levelElements, multiLevelCommand, projectNumbers,
+  applyLevelPatches, beforeOf, closeLevel, copyToLevelsPatches, leftOut, levelCopyIds, duplicateLevelPatches, levelElements, levelOfNumber, multiLevelCommand, projectNumbers,
   redoMulti, settledDocument, stepLevels, stepPatch, undoMulti, withGrids, type LevelPatches,
 } from './levelEdits.ts';
 import { editGlobalSpan, GLOBAL_SPAN_FIELDS, inGlobal, moveGlobal, skipsLevels, stepGlobal, withoutLost } from './globalElements.ts';
@@ -1830,9 +1830,12 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'DUPLICATE_LEVEL': {
       if (!state.project || !state.project.levels.some(l => l.id === action.levelId)) return state;
       const levels = [...(action.others ?? state.project.levels), ...action.copies].sort((a, b) => a.elevation - b.elevation);
-      const missed: Missed[] = [];
-      const next = pushMultiLevel(state, 'Duplicate level', duplicateLevelPatches(state, action.levelId, action.copies, levels, missed), levels);
-      return missed.length > 0 ? refuse(next, 'notice.insertsLeftOut') : next;
+      const missed: Missed[] = [], blocked: NumberBlocked[] = [];
+      const next = pushMultiLevel(state, 'Duplicate level', duplicateLevelPatches(state, action.levelId, action.copies, levels, missed, blocked), levels);
+      if (missed.length > 0) return refuse(next, 'notice.insertsLeftOut');
+      // Numbers people gave stay where they are, also on a level that moved up: say why the new ones skip them
+      const at = blocked[0] && levelOfNumber(state, blocked[0]), now = levels.find(l => l.id === at?.id);
+      return now ? refuse(next, 'notice.numbersKept', { number: blocked[0].number, levels: [now] }) : next;
     }
 
     case 'COPY_TO_LEVELS': {

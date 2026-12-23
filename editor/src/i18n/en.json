@@ -1223,6 +1223,7 @@
   "notice.clipboardEmpty": "Nothing to paste: copy elements first",
   "notice.copiedToLevels": "Copied to {{count}} level(s)",
   "notice.pastedToLevels": "Pasted on {{count}} level(s)",
+  "notice.numbersKept": "Levels copied. Existing numbers stay as they are: {{number}} is on {{levels}} now, so the new levels skip numbers in use",
   "notice.levelDuplicated": "Level duplicated: {{name}}",
   "notice.alsoOnOtherLevels": "Also {{count}} on other levels: Delete, Change type and property edits apply to them too",
   "paste.noLevel": "Open a level to paste",
