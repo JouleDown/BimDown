@@ -69,7 +69,7 @@ export default function UnderlayPanel() {
             asset={snap.assets.get(assetKey(u))}
             selected={u.id === snap.selectedId}
             editable={editable}
-            onSelect={() => store.select(u.id === snap.selectedId ? null : u.id)}
+            onSelect={() => { store.select(u.id === snap.selectedId ? null : u.id); dispatch({ type: 'CLEAR_SELECTION' }); }}
             onToggle={patch => store.change(u.id, patch)}
           />
         ))}

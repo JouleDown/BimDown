@@ -87,7 +87,7 @@ export const SCHEDULES: ScheduleCategory[] = [
     columns: [NUMBER, C('name', 'schedule.col.name', 'text'), LEVEL,
       // Net area at the wall faces (Revit's default); the centre-line area as an optional column
       C('area', 'schedule.col.area', 'area', true, true), C('gross_area', 'schedule.col.grossAreaCentreline', 'area', false, true),
-      C('perimeter', 'schedule.col.perimeter', 'length', true, true), COUNT],
+      C('perimeter', 'schedule.col.perimeter', 'length'), COUNT],
   },
   {
     // Host = the wall's mark / type, not its internal id
@@ -114,7 +114,7 @@ export const SCHEDULES: ScheduleCategory[] = [
     columns: [NUMBER, LEVEL, CATEGORY, { ...TYPE_NAME, defaultOn: false }, C('function', 'schedule.col.function', 'text'), MATERIAL,
       { ...GRADE, defaultOn: false }, C('thickness', 'schedule.col.thickness', 'length'), C('area', 'schedule.col.netArea', 'area', true, true),
       C('gross_area', 'schedule.col.grossArea', 'area', false, true),
-      C('perimeter', 'schedule.col.perimeter', 'length', false, true), C('volume', 'schedule.col.volume', 'volume', true, true), COUNT],
+      C('perimeter', 'schedule.col.perimeter', 'length', false), C('volume', 'schedule.col.volume', 'volume', true, true), COUNT],
   },
   {
     // Structural take-off: per type and grade, concrete volume and steel weight
@@ -275,6 +275,17 @@ function furnitureValues(el: CanonicalElement, rooms: LevelRoom[], lang: Drawing
 
 const FACTS_TABLES = new Set(['beam', 'brace', 'slab', 'structure_slab']);
 
+/** How many elements each schedule lists (the door panels of curtain walls apart): enough to tell the empty ones. */
+export function scheduleCounts(project: ProjectData, liveLevel?: string, live?: Map<string, CanonicalElement>): Map<string, number> {
+  const { levels, global } = collectLevels(project, liveLevel, live);
+  const all = [...levels.flatMap(l => l.elements), ...global];
+  return new Map(SCHEDULES.map(c => {
+    const tables = new Set(c.tables);
+    const n = all.filter(el => tables.has(el.tableName) && (!c.filter || c.filter(el))).length;
+    return [c.key, n || (c.key === 'doors' && all.some(el => el.tableName === 'curtain_wall' && el.attrs.panels?.includes('door')) ? 1 : 0)];
+  }));
+}
+
 /** All rows of a schedule across every level. */
 export function scheduleRows(
   cat: ScheduleCategory, project: ProjectData, unit: ProjectUnit,
@@ -421,15 +432,15 @@ export function groupRows(rows: ScheduleRow[], groupBy: string, columns: Schedul
   return keys.map(k => ({ key: k, rows: map.get(k)!, totals: totalsOf(map.get(k)!, columns) }));
 }
 
-/** Group rows collapsed to one row each (text shown when the group shares it, totals summed), as one group. */
-export function collapseGroups(groups: RowGroup[], columns: ScheduleColumn[]): RowGroup[] {
+/** Group rows collapsed to one row each (what the group shares, `varies` where it differs, totals summed), as one group. */
+export function collapseGroups(groups: RowGroup[], columns: ScheduleColumn[], varies: string = drawingLabel(drawingLang(), 'type.varies')): RowGroup[] {
   const rows: ScheduleRow[] = groups.filter(g => g.rows.length > 0).map(g => {
     const first = g.rows[0];
     const values: ScheduleRow['values'] = {};
     for (const c of columns) {
       if (c.total) { values[c.key] = g.totals[c.key]; continue; }
       const v = first.values[c.key];
-      values[c.key] = g.rows.every(r => r.values[c.key] === v) ? v : undefined;
+      values[c.key] = g.rows.every(r => (r.values[c.key] ?? '') === (v ?? '')) ? v : varies;
     }
     return { ...first, values, members: g.rows.map(r => ({ sid: r.sid, id: r.id, levelId: r.levelId, table: r.table })) };
   });
@@ -440,10 +451,10 @@ export function collapseGroups(groups: RowGroup[], columns: ScheduleColumn[]): R
  * The groups a schedule shows: sorted rows grouped by `groupBy`; when not
  * itemized, each group collapsed to one row (then sorted).
  */
-export function scheduleGroups(rows: ScheduleRow[], columns: ScheduleColumn[], groupBy: string, sort: SortState, itemize = true): RowGroup[] {
+export function scheduleGroups(rows: ScheduleRow[], columns: ScheduleColumn[], groupBy: string, sort: SortState, itemize = true, varies?: string): RowGroup[] {
   const groups = groupRows(sortRows(rows, sort), groupBy, columns);
   if (itemize || !groupBy) return groups;
-  const [g] = collapseGroups(groups, columns);
+  const [g] = collapseGroups(groups, columns, varies);
   return [{ ...g, rows: sortRows(g.rows, sort) }];
 }
 

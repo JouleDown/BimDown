@@ -1,9 +1,9 @@
 import { takenIds } from '../model/takenIds.ts';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import FoundationLayoutDialog, { type FoundationLayoutMode } from './FoundationLayoutDialog.tsx';
 import { useEditorDispatch, useCoreEditorState } from '../state/EditorContext.tsx';
-import { Move, Copy, Trash2, FlipHorizontal, FlipVertical, RotateCw, ArrowLeftRight, FlipHorizontal2, Grid3x3, Layers, Pin, PinOff, Group, Ungroup, PencilRuler, Filter } from 'lucide-react';
+import { Move, Copy, Trash2, FlipHorizontal, FlipVertical, RotateCw, ArrowLeftRight, FlipHorizontal2, Grid3x3, Layers, Pin, PinOff, Group, Ungroup, PencilRuler, Filter, MoreHorizontal } from 'lucide-react';
 import { enterModifyToolFor } from '../tools/modifyTools.ts';
 import { startRelocate } from '../tools/relocateHostedTool.ts';
 import { allPinned, createGroup, flipSelectedWalls, requestDelete, selectedGroup, setPinned, ungroup } from '../state/selectionOps.ts';
@@ -12,13 +12,18 @@ import type { EditorState } from '../state/editorTypes.ts';
 import { idOnLevel } from '../model/ids.ts';
 import type { Point } from '../model/elements.ts';
 import { canFlipWalls } from '../state/typeEdits.ts';
+import { cn } from '../lib/utils';
 import { Icon } from './Icons.tsx';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { beamsBetweenColumns, gridDirections, type Segment } from '../model/structuralLayout.ts';
 import { beamElements } from '../tools/drawRegionTool.ts';
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 
 const btnClass = 'flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-[var(--bg-hover)] transition-colors';
+
+/** What can be done with the selection; `keys` its two letters. */
+interface Action { label: string; keys?: string; icon: ReactNode; run: () => void; testId?: string }
 
 export default function SelectionActions() {
   const { t } = useTranslation();
@@ -77,182 +82,66 @@ export default function SelectionActions() {
 
   const enterRelocate = (mode: 'move' | 'copy') => startRelocate(state, dispatch, mode, true);
 
+  const in2d = !state.readonly && state.viewMode === '2d';
+  const flip = (key: string, one: string, other: string) => () =>
+    dispatch({ type: 'UPDATE_ATTRS', id: singleId!, attrs: { [key]: (el!.attrs[key] || one) === other ? one : other } });
+
+  // By icon: what every selection has, and turning a door or a wall round
+  const row: (Action | false)[] = [
+    { label: t('ctx.move'), keys: 'MV', icon: <Move size={14} />, run: () => enterRelocate('move'), testId: 'sel-move' },
+    { label: t('ctx.copy'), keys: 'CO', icon: <Copy size={14} />, run: () => enterRelocate('copy'), testId: 'sel-copy' },
+    in2d && { label: t('modify.rotate'), keys: 'RO', icon: <RotateCw size={14} />, run: () => enterModifyToolFor(dispatch, state, 'rotate'), testId: 'sel-rotate' },
+    in2d && { label: t('modify.mirror'), keys: 'MM', icon: <FlipHorizontal2 size={14} />, run: () => enterModifyToolFor(dispatch, state, 'mirror'), testId: 'sel-mirror' },
+    isDoor && { label: t('ctx.flipHinge'), icon: <FlipHorizontal size={14} />, run: flip('hinge_position', 'start', 'end') },
+    isDoor && { label: t('ctx.flipSwing'), icon: <FlipVertical size={14} />, run: flip('swing_side', 'left', 'right') },
+    flippable && { label: t('ctx.flipWall'), icon: <ArrowLeftRight size={14} />, run: () => flipSelectedWalls(full, dispatch), testId: 'flip-wall' },
+    { label: t('ctx.delete'), icon: <Trash2 size={14} />, run: () => requestDelete(full, dispatch), testId: 'sel-delete' },
+  ];
+  // The rest by name, in the list
+  const more: (Action | false | null)[] = [
+    !state.readonly && selectedColumns.length >= 2 && { label: t('ctx.beamsBetween'), icon: <Icon name="beams_between" width={16} height={16} />, run: placeBeamsBetween, testId: 'sel-beams-between' },
+    !state.readonly && anyColumn && { label: t('fdn.padsTitle'), icon: <Icon name="isolated_foundation" width={16} height={16} />, run: () => setFdnDialog('pads'), testId: 'sel-pads-under' },
+    !state.readonly && anyColumn && { label: t('fdn.capsTitle'), icon: <Icon name="pile_foundation" width={16} height={16} />, run: () => setFdnDialog('caps'), testId: 'sel-caps-under' },
+    !state.readonly && pileCap && { label: t('fdn.pilesTitle'), icon: <Icon name="pile_foundation" width={16} height={16} />, run: () => setFdnDialog('piles'), testId: 'sel-piles-in-cap' },
+    in2d && { label: t('modify.array'), keys: 'AR', icon: <Grid3x3 size={14} />, run: () => enterModifyToolFor(dispatch, state, 'array'), testId: 'sel-array' },
+    in2d && levelsCount > 1 && { label: t('levels.copyTo'), icon: <Layers size={14} />, run: () => openDialog({ kind: 'levels', mode: 'copy' }), testId: 'sel-copy-levels' },
+    in2d && { label: t(pinned ? 'ctx.unpin' : 'ctx.pin'), keys: pinned ? 'UP' : 'PN', icon: pinned ? <PinOff size={14} /> : <Pin size={14} />, run: () => setPinned(full, dispatch, !pinned), testId: 'sel-pin' },
+    in2d && !!group && { label: t('ctx.editGroup'), keys: 'EG', icon: <PencilRuler size={14} />, run: () => dispatch({ type: 'START_GROUP_EDIT', groupId: group.id }), testId: 'sel-edit-group' },
+    in2d && !!group && { label: t('ctx.ungroup'), keys: 'UG', icon: <Ungroup size={14} />, run: () => ungroup(full, dispatch), testId: 'sel-ungroup' },
+    in2d && !group && !state.groupEdit && { label: t('ctx.createGroup'), keys: 'GP', icon: <Group size={14} />, run: () => createGroup(full, dispatch), testId: 'sel-group' },
+    in2d && selectedIds.size > 1 && { label: t('ctx.selectionFilter'), keys: 'SF', icon: <Filter size={14} />, run: () => openDialog({ kind: 'filter' }), testId: 'sel-filter' },
+  ];
+  const listed = more.filter(a => !!a);
+
   return (
     <div
-      className="flex items-center gap-0.5 glass-panel rounded-xl border border-[var(--panel-border)] px-1 py-0.5 shadow-[var(--shadow-panel)]"
-      onWheel={(e) => e.stopPropagation()}
+      className="flex items-center gap-0.5 phone:gap-0 phone:px-0 glass-panel rounded-xl border border-[var(--panel-border)] px-1 py-0.5 shadow-[var(--shadow-panel)]"
+      onWheel={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}
     >
-      {/* Generic actions */}
-      <button className={btnClass} title={t('ctx.move', 'Move')}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => { e.stopPropagation(); enterRelocate('move'); }}
-      >
-        <Move size={14} />
-      </button>
-      <button className={btnClass} title={t('ctx.copy', 'Copy')} data-testid="sel-copy"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => { e.stopPropagation(); enterRelocate('copy'); }}
-      >
-        <Copy size={14} />
-      </button>
-      <button className={`${btnClass} hover:!text-destructive`} title={t('ctx.delete', 'Delete')}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          requestDelete(full, dispatch);
-        }}
-      >
-        <Trash2 size={14} />
-      </button>
-
-      {/* Columns: beams between them */}
-      {selectedColumns.length >= 2 && !state.readonly && (
-        <>
-          <div className="mx-0.5 h-4 w-px bg-[var(--panel-border)]" />
-          <button className={btnClass} title={t('ctx.beamsBetween')}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => { e.stopPropagation(); placeBeamsBetween(); }}
-          >
-            <Icon name="beams_between" width={16} height={16} />
-          </button>
-        </>
-      )}
-
-      {/* Batch foundations */}
-      {(anyColumn || pileCap) && !state.readonly && (
-        <>
-          <div className="mx-0.5 h-4 w-px bg-[var(--panel-border)]" />
-          <button className={btnClass} title={t(pileCap ? 'fdn.pilesTitle' : 'fdn.padsTitle')} data-testid={pileCap ? 'sel-piles-in-cap' : 'sel-pads-under'}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => { e.stopPropagation(); setFdnDialog(pileCap ? 'piles' : 'pads'); }}
-          >
-            <Icon name={pileCap ? 'pile_foundation' : 'isolated_foundation'} width={16} height={16} />
-          </button>
-          {anyColumn && (
-            <button className={btnClass} title={t('fdn.capsTitle')} data-testid="sel-caps-under"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); setFdnDialog('caps'); }}
-            >
-              <Icon name="pile_foundation" width={16} height={16} />
-            </button>
-          )}
-        </>
+      {row.filter(a => !!a).map(a => (
+        <button key={a.label} className={cn(btnClass, a.testId === 'sel-delete' && 'hover:!text-destructive')} data-testid={a.testId}
+          title={a.keys ? `${a.label} (${a.keys})` : a.label} aria-label={a.label}
+          onClick={(e) => { e.stopPropagation(); a.run(); }}>
+          {a.icon}
+        </button>
+      ))}
+      {listed.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger className={cn(btnClass, 'data-popup-open:bg-accent data-popup-open:text-foreground')} title={t('sel.more')} aria-label={t('sel.more')} data-testid="sel-more">
+            <MoreHorizontal size={14} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-max">
+            {listed.map(a => (
+              <DropdownMenuItem key={a.label} className="gap-2" onClick={a.run} data-testid={a.testId}>
+                <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">{a.icon}</span>
+                {a.label}
+                {a.keys && <DropdownMenuShortcut className="pl-4">{a.keys}</DropdownMenuShortcut>}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
       <FoundationLayoutDialog mode={fdnDialog ?? 'pads'} open={!!fdnDialog} onClose={() => setFdnDialog(null)} />
-
-      {/* Door-specific actions */}
-      {isDoor && el && singleId && (
-        <>
-          <div className="mx-0.5 h-4 w-px bg-[var(--panel-border)]" />
-          <button className={btnClass} title={t('ctx.flipHinge', 'Flip Hinge')}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              const current = el.attrs.hinge_position || 'start';
-              dispatch({ type: 'UPDATE_ATTRS', id: singleId, attrs: { hinge_position: current === 'end' ? 'start' : 'end' } });
-            }}
-          >
-            <FlipHorizontal size={14} />
-          </button>
-          <button className={btnClass} title={t('ctx.flipSwing', 'Flip Swing')}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              const current = el.attrs.swing_side || 'left';
-              dispatch({ type: 'UPDATE_ATTRS', id: singleId, attrs: { swing_side: current === 'right' ? 'left' : 'right' } });
-            }}
-          >
-            <FlipVertical size={14} />
-          </button>
-        </>
-      )}
-
-      {/* Walls: flip the exterior side (layer order) */}
-      {flippable && doc && (
-        <>
-          <div className="mx-0.5 h-4 w-px bg-[var(--panel-border)]" />
-          <button className={btnClass} title={t('ctx.flipWall')} data-testid="flip-wall"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              flipSelectedWalls(full, dispatch);
-            }}
-          >
-            <ArrowLeftRight size={14} />
-          </button>
-        </>
-      )}
-
-      {/* Modify any selection: rotate, mirror, array, copy to levels */}
-      {!state.readonly && state.viewMode === '2d' && (
-        <>
-          <div className="mx-0.5 h-4 w-px bg-[var(--panel-border)]" />
-          <button className={btnClass} title={`${t('modify.rotate')} (RO)`} data-testid="sel-rotate"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => { e.stopPropagation(); enterModifyToolFor(dispatch, state, 'rotate'); }}
-          >
-            <RotateCw size={14} />
-          </button>
-          <button className={btnClass} title={`${t('modify.mirror')} (MM)`} data-testid="sel-mirror"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => { e.stopPropagation(); enterModifyToolFor(dispatch, state, 'mirror'); }}
-          >
-            <FlipHorizontal2 size={14} />
-          </button>
-          <button className={btnClass} title={`${t('modify.array')} (AR)`} data-testid="sel-array"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => { e.stopPropagation(); enterModifyToolFor(dispatch, state, 'array'); }}
-          >
-            <Grid3x3 size={14} />
-          </button>
-          {levelsCount > 1 && (
-            <button className={btnClass} title={t('levels.copyTo')} data-testid="sel-copy-levels"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); openDialog({ kind: 'levels', mode: 'copy' }); }}
-            >
-              <Layers size={14} />
-            </button>
-          )}
-          <div className="mx-0.5 h-4 w-px bg-[var(--panel-border)]" />
-          <button className={btnClass} title={`${t(pinned ? 'ctx.unpin' : 'ctx.pin')} (${pinned ? 'UP' : 'PN'})`} data-testid="sel-pin"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => { e.stopPropagation(); setPinned(full, dispatch, !pinned); }}
-          >
-            {pinned ? <PinOff size={14} /> : <Pin size={14} />}
-          </button>
-          {group ? (
-            <>
-              <button className={btnClass} title={`${t('ctx.editGroup')} (EG)`} data-testid="sel-edit-group"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => { e.stopPropagation(); dispatch({ type: 'START_GROUP_EDIT', groupId: group.id }); }}
-              >
-                <PencilRuler size={14} />
-              </button>
-              <button className={btnClass} title={`${t('ctx.ungroup')} (UG)`} data-testid="sel-ungroup"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => { e.stopPropagation(); ungroup(full, dispatch); }}
-              >
-                <Ungroup size={14} />
-              </button>
-            </>
-          ) : !state.groupEdit && (
-            <button className={btnClass} title={`${t('ctx.createGroup')} (GP)`} data-testid="sel-group"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); createGroup(full, dispatch); }}
-            >
-              <Group size={14} />
-            </button>
-          )}
-          {selectedIds.size > 1 && (
-            <button className={btnClass} title={`${t('ctx.selectionFilter')} (SF)`} data-testid="sel-filter"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); openDialog({ kind: 'filter' }); }}
-            >
-              <Filter size={14} />
-            </button>
-          )}
-        </>
-      )}
     </div>
   );
 }

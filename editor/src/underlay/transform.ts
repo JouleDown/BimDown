@@ -42,13 +42,17 @@ export function normalizeDeg(a: number): number {
 export function calibrate(u: Placement, p1: Point, p2: Point, distance: number): Placement | null {
   const measured = Math.hypot(p2.x - p1.x, p2.y - p1.y);
   if (!(measured > 1e-12) || !(distance > 0) || !Number.isFinite(distance)) return null;
-  const k = distance / measured;
-  return {
-    x: p1.x + (u.x - p1.x) * k,
-    y: p1.y + (u.y - p1.y) * k,
-    rotation: u.rotation,
-    scale: u.scale * k,
-  };
+  return scaleAbout(u, p1, distance / measured);
+}
+
+/** `k` times as large, about the plan point `at`, which stays put. */
+export function scaleAbout(u: Placement, at: Point, k: number): Placement {
+  return { x: at.x + (u.x - at.x) * k, y: at.y + (u.y - at.y) * k, rotation: u.rotation, scale: u.scale * k };
+}
+
+/** The corners of its local bounds on the plan, in order round it. */
+export function cornersOf(u: Placement, b: Bounds): Point[] {
+  return [{ x: b.minX, y: b.minY }, { x: b.maxX, y: b.minY }, { x: b.maxX, y: b.maxY }, { x: b.minX, y: b.maxY }].map(p => localToWorld(u, p));
 }
 
 export function moveBy(u: Placement, dx: number, dy: number): Placement {
@@ -110,10 +114,7 @@ export function placeInView(local: Bounds, target: Bounds, scale?: number, fill 
 
 /** Plan-space bounding box of local bounds under a placement. */
 export function worldBounds(u: Placement, local: Bounds): Bounds {
-  const corners = [
-    { x: local.minX, y: local.minY }, { x: local.maxX, y: local.minY },
-    { x: local.maxX, y: local.maxY }, { x: local.minX, y: local.maxY },
-  ].map(p => localToWorld(u, p));
+  const corners = cornersOf(u, local);
   return {
     minX: Math.min(...corners.map(p => p.x)), minY: Math.min(...corners.map(p => p.y)),
     maxX: Math.max(...corners.map(p => p.x)), maxY: Math.max(...corners.map(p => p.y)),

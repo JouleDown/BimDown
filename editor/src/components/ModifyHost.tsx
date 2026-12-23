@@ -216,7 +216,7 @@ function Notice() {
   });
   useEffect(() => {
     if (!n) return;
-    const id = setTimeout(clearNotice, Math.max(3500, t(n.key, n.values).length * 90));
+    const id = setTimeout(clearNotice, Math.max(n.action ? 8000 : 3500, t(n.key, n.values).length * 90));
     return () => clearTimeout(id);
   }, [n, t]);
   // Another tool: what was said about the last one goes, unless it is about the change itself
@@ -226,6 +226,10 @@ function Notice() {
   return (
     <div ref={ref} data-testid="modify-notice" data-dock="text" data-over-canvas className="pointer-events-none absolute bottom-(--notice-bottom) mid-free z-50 -translate-x-1/2 rounded-xl border border-border bg-card/95 px-3 py-1.5 text-2xs text-foreground shadow-[var(--shadow-panel)]">
       {t(n.key, n.values)}
+      {n.action && (
+        <button type="button" data-testid="notice-action" className="pointer-events-auto -my-1 ml-2 h-7 cursor-pointer rounded-md border-none bg-transparent px-2 text-2xs text-primary hover:bg-accent"
+          onClick={() => { n.action!.run(); clearNotice(); }}>{t(n.action.key)}</button>
+      )}
     </div>
   );
 }

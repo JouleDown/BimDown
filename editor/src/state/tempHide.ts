@@ -43,8 +43,12 @@ const esc = (s: string) => s.replace(/["\\]/g, '\\$&');
 export function tempHideCss(t: TempHide | null): string {
   if (!t) return '';
   const S = '.canvas-svg .data-layer';
+  // Room names and tags are drawn over the layers, by table (PlanLabels)
+  const L = '.canvas-svg [data-label]', labels = t.layers.map(l => l.split('/')[1]);
   if (t.mode === 'hide') {
     const sel = [
+      ...t.ids.map(id => `${L}[data-id="${esc(id)}"]`),
+      ...labels.map(l => `${L}[data-label="${esc(l)}"]`),
       ...t.ids.map(id => `${S} [data-id="${esc(id)}"]`),
       ...t.layers.map(l => `.canvas-svg .data-layer[data-layer="${esc(l)}"]`),
     ];
@@ -56,5 +60,6 @@ export function tempHideCss(t: TempHide | null): string {
   const rules: string[] = [];
   if (t.layers.length) rules.push(`.canvas-svg .data-layer${keepLayers} [data-id]${keepIds}{display:none}`);
   else rules.push(`${S} [data-id]${keepIds}{display:none}`);
+  rules.push(`${L}${keepIds}${labels.map(l => `:not([data-label="${esc(l)}"])`).join('')}{display:none}`);
   return rules.join('');
 }

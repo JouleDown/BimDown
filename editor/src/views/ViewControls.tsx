@@ -60,7 +60,7 @@ function ViewRangePopover() {
     >
       {() => (
         <div className="flex flex-col gap-2 p-1.5">
-          <div className="flex items-center justify-between gap-4" title={t('views.planScaleTitle')}>
+          <div className="flex items-center justify-between gap-4">
             <span>{t('views.planScale')}</span>
             <Select value={String(views.planScale)} onValueChange={v => {
               const scale = parseInt(v ?? '', 10);
@@ -74,6 +74,8 @@ function ViewRangePopover() {
               </SelectContent>
             </Select>
           </div>
+          {/* Without a note or a dimension in sight nothing changes: say what it is for */}
+          <p className="-mt-1 max-w-52 text-2xs leading-snug text-muted-foreground">{t('views.planScaleTitle')}</p>
           <label className="flex items-center justify-between gap-4">
             <span>{t('views.cutHeight')} ({shownUnitLabel(unit)})</span>
             <LengthInput
@@ -147,7 +149,7 @@ export default function ViewControls() {
   const { viewMode } = useEditorState();
   return (
     <>
-      <Separator orientation="vertical" className="mx-0.5 self-stretch" />
+      {viewMode === '3d' && <Separator orientation="vertical" className="mx-0.5 self-stretch" />}
       {viewMode === '2d' ? <ViewRangePopover /> : <SectionBoxButtons />}
     </>
   );

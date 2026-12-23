@@ -1,10 +1,12 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { Floor3DMode } from '../state/editorTypes.ts';
 import { Tooltip, TooltipTrigger, TooltipContent } from './ui/tooltip';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu';
+import { SCREEN_SCALES } from '../utils/fitView.ts';
 import { Separator } from './ui/separator';
 import { cn } from '../lib/utils';
 import { keyText } from '../utils/keyText.ts';
@@ -13,16 +15,18 @@ import ViewControls from '../views/ViewControls.tsx';
 
 interface ViewToolbarProps {
   onZoomToFit?: () => void;
+  /** The plan is drawn at about 1:n on screen. */
   scale?: number;
+  onScale?: (n: number) => void;
 }
 
-function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
+function ViewToolbar({ onZoomToFit, scale, onScale }: ViewToolbarProps) {
   const { t } = useTranslation();
   const { viewMode, floor3DMode, showMinimap, viewOptions } = useEditorState();
   const dispatch = useEditorDispatch();
 
   return (
-    <div data-tour="viewbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 compact:bottom-[80px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] compact:[&>*]:shrink-0 short:static short:shrink-0 left-3 z-30 flex items-center gap-0.5 glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] select-none">
+    <div data-tour="viewbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 compact:bottom-[80px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] compact:[&>*]:shrink-0 short:static short:shrink-0 left-3 z-30 flex items-center gap-px glass-panel rounded-xl border border-border px-1 py-1 shadow-[var(--shadow-panel)] select-none">
       {/* Zoom to fit (both 2D and 3D) */}
       {onZoomToFit && (
         <>
@@ -43,12 +47,7 @@ function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
         </>
       )}
 
-      {/* 2D-only: scale display */}
-      {viewMode === '2d' && scale != null && (
-        <span className="px-1 text-2xs tabular-nums text-muted-foreground phone:hidden">
-          {(scale * 100).toFixed(scale < 0.01 ? 1 : 0)}%
-        </span>
-      )}
+      {viewMode === '2d' && scale != null && onScale && <ScreenScale scale={scale} onScale={onScale} />}
 
       {/* 3D-only: floor display mode dropdown */}
       {viewMode === '3d' && (
@@ -104,7 +103,6 @@ function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
       {/* Minimap toggle */}
       {viewMode === '2d' && (
         <>
-          <Separator orientation="vertical" className="mx-0.5 self-stretch phone:hidden" />
           <Tooltip>
             <TooltipTrigger
               className={cn(
@@ -169,6 +167,27 @@ function ViewOptionToggle({ on, onClick, label, children }: { on: boolean; onCli
       </TooltipTrigger>
       <TooltipContent side="top">{label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+/** How big the plan is on screen. Another thing than the drawing's own scale, which sets the size of its texts (view range). */
+function ScreenScale({ scale, onScale }: { scale: number; onScale: (n: number) => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        {/* One width for every number: the bar holds still while zooming */}
+        <TooltipTrigger render={<DropdownMenuTrigger />} data-testid="screen-scale"
+          className="flex h-8 w-14 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-2xs whitespace-nowrap tabular-nums text-muted-foreground transition-all hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground phone:hidden">
+          {t('view.about', { scale })}
+        </TooltipTrigger>
+        {!open && <TooltipContent side="top">{t('view.screenScale')}</TooltipContent>}
+      </Tooltip>
+      <DropdownMenuContent side="top" sideOffset={8} align="center" className="w-max min-w-28" data-testid="screen-scales">
+        {SCREEN_SCALES.map(n => <DropdownMenuItem key={n} className="tabular-nums" onClick={() => onScale(n)}>1:{n}</DropdownMenuItem>)}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

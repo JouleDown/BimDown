@@ -64,6 +64,10 @@ export function UnderlayProvider({ children }: { children: ReactNode }) {
     if (edits.length > 0) prune();
   }, [store, replay, levels]);
 
+  // Once elements are worked on it stays put
+  const others = state.selectedIds.size > 0 || !['select', 'pan', 'zoom', 'underlay'].includes(state.activeTool);
+  useEffect(() => { if (others) store.letGo(); }, [store, others]);
+
   const unit = getProjectUnits(state);
   useEffect(() => { store.setUnit(unit); }, [store, unit]);
 

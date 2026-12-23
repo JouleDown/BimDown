@@ -15,10 +15,13 @@ export type ModifyDialog =
   | { kind: 'visibility' }
   | { kind: 'projectSettings' };
 
+/** What a notice offers to do about it. */
+export interface NoticeAction { key: string; run: () => void }
+
 interface UiState {
   dialog: ModifyDialog | null;
   /** i18n key + values of a short message (bottom of the canvas). */
-  notice: { key: string; values?: Record<string, unknown>; at: number } | null;
+  notice: { key: string; values?: Record<string, unknown>; at: number; action?: NoticeAction } | null;
   /** The wall (raw id) whose length is being typed: the plan shows which end moves. */
   lengthOf: string | null;
   /** First letter of a two-letter shortcut, while the second is awaited. */
@@ -43,8 +46,8 @@ export function toggleShortcuts() {
   openDialog(ui.dialog?.kind === 'shortcuts' ? null : { kind: 'shortcuts' });
 }
 
-export function showNotice(key: string, values?: Record<string, unknown>) {
-  ui = { ...ui, notice: { key, values, at: Date.now() } };
+export function showNotice(key: string, values?: Record<string, unknown>, action?: NoticeAction) {
+  ui = { ...ui, notice: { key, values, at: Date.now(), action } };
   emit();
 }
 

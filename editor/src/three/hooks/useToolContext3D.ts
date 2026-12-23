@@ -12,7 +12,7 @@ type ToolDispatchAction = EditorAction | TransformAction;
 
 function isTransformAction(action: ToolDispatchAction): action is TransformAction {
   return action.type === 'SET_TRANSFORM' || action.type === 'ZOOM_BY'
-    || action.type === 'ZOOM_TO_FIT' || action.type === 'ZOOM_TO_PERCENT';
+    || action.type === 'ZOOM_TO_FIT' || action.type === 'ZOOM_TO_SCALE';
 }
 
 /**

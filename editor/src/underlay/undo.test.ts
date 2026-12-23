@@ -57,6 +57,42 @@ describe('underlay undo', () => {
     expect(s.row().scale).toBeCloseTo(12);
   });
 
+  it('dragged by hand: the whole of it, or a corner about the one opposite, each one step', async () => {
+    const s = await setup();
+    const at = (x: number, y: number) => localToWorld(s.row(), { x, y });
+    // (just imported: it can be dragged)
+    const from = at(500, 250), grab = s.store.grabAt(from, 0.01)!;
+    s.store.dragTo(grab, { x: from.x + 2, y: from.y + 1 });
+    expect(s.row()).toEqual(s.u); // only shown there
+    expect(s.store.displayed(s.row()).x).toBeCloseTo(s.u.x + 2);
+    s.store.dragEnd(false);
+    expect(s.store.displayed(s.row())).toEqual(s.u);
+    s.store.dragTo(grab, { x: from.x + 2, y: from.y + 1 });
+    s.store.dragEnd(true);
+    expect([s.row().x, s.row().y]).toEqual([s.u.x + 2, s.u.y + 1].map(v => expect.closeTo(v)));
+
+    const far = at(0, 0), corner = at(1000, 500);
+    s.store.dragTo(s.store.grabAt(corner, 0.01)!, { x: far.x + (corner.x - far.x) * 3, y: far.y + (corner.y - far.y) * 3 });
+    s.store.dragEnd(true);
+    expect(s.row().scale).toBeCloseTo(s.u.scale * 3);
+    expect(at(0, 0).x).toBeCloseTo(far.x);
+    s.dispatch({ type: 'UNDO' });
+    s.dispatch({ type: 'UNDO' });
+    expect(s.row()).toEqual(s.u);
+  });
+
+  it('is not dragged outside its outline, locked, or once something else is worked on', async () => {
+    const s = await setup();
+    const p = localToWorld(s.row(), { x: 500, y: 250 });
+    expect(s.store.grabAt(localToWorld(s.row(), { x: 500, y: 700 }), 0.01)).toBeNull();
+    s.store.letGo();
+    expect(s.store.grabAt(p, 0.01)).toBeNull();
+    s.store.select(s.u.id);
+    expect(s.store.grabAt(p, 0.01)).not.toBeNull();
+    s.store.change(s.u.id, { locked: true });
+    expect(s.store.grabAt(p, 0.01)).toBeNull();
+  });
+
   it('of its opacity leaves the place someone else has given it', async () => {
     const s = await setup();
     s.store.change(s.u.id, { opacity: 0.3 });

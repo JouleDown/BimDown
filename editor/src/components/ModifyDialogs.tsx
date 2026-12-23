@@ -7,12 +7,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Search } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { openDialog, PROJECT_SETTINGS_EVENT, showNotice, useModifyUi, type ModifyDialog } from '../state/modifyUi.ts';
+import { getLayerGroups, listedLayers } from '../state/selectors.ts';
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
 import { copyToLevels, pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
 import { LAYER_STYLES, type Level } from '../types.ts';
-import { formatElevation, getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
+import { formatElevation, formatLength, getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import { WHEEL_DEVICES, setWheelDevice, useWheelDevice } from '../utils/wheelInput.ts';
 import { keyText } from '../utils/keyText.ts';
 import { actsNow, SINGLE_KEYS, TWO_LETTER, whereActs, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
@@ -26,10 +28,16 @@ import { MAX_COPIES, storeyHeight, typicalFloors } from '../state/typicalFloors.
 import { NumberInput } from './NumberInput.tsx';
 import { idOnLevel } from '../model/ids.ts';
 import { cn } from '../lib/utils';
-import { levelLabel, typedLevelName } from '../model/displayNames.ts';
+import { layerLabel, levelLabel, typedLevelName } from '../model/displayNames.ts';
 
 const LINK = 'cursor-pointer rounded-md border-none bg-transparent p-0 text-2xs text-primary hover:underline';
 const ROW = 'flex items-center gap-2 rounded-md px-2 py-1.5 text-xs pointer-coarse:py-2.5';
+
+/** "L2", "L2 to Roof". */
+function levelRange(t: TFunction, ls: Level[]): string {
+  const [a, b] = [ls[0], ls[ls.length - 1]].map(l => (l ? levelLabel(t, l) : ''));
+  return a === b ? a : t('levels.range', { from: a, to: b });
+}
 
 function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () => void }) {
   const { t } = useTranslation();
@@ -49,7 +57,7 @@ function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () =
   const ok = async () => {
     const ids = [...picked];
     if (mode === 'copy') {
-      showNotice(copyToLevels(state, dispatch, ids, hasFloorSlabs && roofOnTop) ?? 'notice.copiedToLevels', { count: ids.length });
+      copyToLevels(state, dispatch, ids, hasFloorSlabs && roofOnTop);
       return;
     }
     const p = await readClipboard();
@@ -108,7 +116,7 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   const typed = name?.trim() && name.trim() !== shownName ? name.trim() : undefined;
   const plan = typed ? typicalFloors(state, levelId, count, height, copyName, typed)! : offered;
 
-  const range = (ls: Level[]) => { const [a, b] = [ls[0], ls[ls.length - 1]].map(l => levelLabel(t, l)); return a === b ? a : t('levels.range', { from: a, to: b }); };
+  const range = (ls: Level[]) => levelRange(t, ls);
   const at = (l: Level) => formatElevation(l.elevation, unit);
   const [first, last] = [plan.copies[0], plan.copies[count - 1]];
   const above = levels.filter(l => l.elevation > src.elevation);
@@ -156,7 +164,8 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
   const [moveAbove, setMoveAbove] = useState(true);
   if (!level) return null;
   const e = parseFloat(elevation);
-  const changed = Number.isFinite(e) && e !== level.elevation;
+  const above = (state.project?.levels ?? []).filter(l => l.elevation > level.elevation).sort((a, b) => a.elevation - b.elevation);
+  const changed = above.length > 0 && Number.isFinite(e) && e !== level.elevation;
   const ok = () => {
     if (!Number.isFinite(e)) return false;
     dispatch({ type: 'RENAME_LEVEL', levelId, name: typedLevelName(t, level, name), number: number.trim() || level.number, elevation: e, moveAbove: changed && moveAbove });
@@ -172,7 +181,7 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
       {/* Always takes its room: the box commits on blur, and a line appearing then would move Save away from under the click */}
       <label className={`flex cursor-pointer items-start gap-2 text-xs text-muted-foreground ${changed ? '' : 'invisible'}`}>
         <input type="checkbox" className="mt-0.5" checked={moveAbove} onChange={ev => setMoveAbove(ev.target.checked)} data-testid="move-above" />
-        <span>{t('levels.moveAbove')}</span>
+        <span>{t('levels.moveAboveBy', { names: levelRange(t, above), dir: t(e > level.elevation ? 'levels.up' : 'levels.down'), by: formatLength(Math.abs(e - level.elevation), unit) })}</span>
       </label>
       <p className="text-2xs leading-relaxed text-muted-foreground">{t('levels.elevationRule')}</p>
     </FormDialog>
@@ -228,30 +237,34 @@ function VisibilityDialog({ onClose }: { onClose: () => void }) {
     return [...keys].map(([key, table]) => ({ key, table }))
       .sort((a, b) => (LAYER_STYLES[a.table]?.order ?? 99) - (LAYER_STYLES[b.table]?.order ?? 99));
   }, [state.project, state.grids, state.document]);
-  const [shown, setShown] = useState<Set<string>>(() => new Set(cats.filter(c => state.visibleLayers.has(c.key)).map(c => c.key)));
+  // What this level has none of is neither on nor off
+  const counts = useMemo(() => new Map<string, number>(getLayerGroups(state).flatMap(g => listedLayers(g.layers).map(l => [`${l.discipline}/${l.tableName}`, l.csvRows.size] as const))), [state]);
+  const here = cats.filter(c => counts.get(c.key)), none = cats.filter(c => !counts.get(c.key) && LAYER_STYLES[c.table] && c.table !== 'connector' && c.table !== 'mep_node');
+  const [shown, setShown] = useState<Set<string>>(() => new Set(here.filter(c => state.visibleLayers.has(c.key)).map(c => c.key)));
   const apply = () => {
     const next = new Set(state.visibleLayers);
-    for (const c of cats) { if (shown.has(c.key)) next.add(c.key); else next.delete(c.key); }
+    for (const c of here) { if (shown.has(c.key)) next.add(c.key); else next.delete(c.key); }
     dispatch({ type: 'SET_VISIBLE_LAYERS', keys: next });
   };
   return (
     <FormDialog title={t('vv.title')} onClose={onClose} testId="visibility-dialog"
       onSubmit={apply} okLabel={t('type.ok')}>
       <div className="-mx-2 flex flex-col">
-        {cats.map(c => {
-          const style = LAYER_STYLES[c.table];
+        {[...here, ...none].map(c => {
+          const count = counts.get(c.key) ?? 0;
           return (
-            <label key={c.key} className={cn(ROW, 'cursor-pointer hover:bg-accent')}>
-              <input type="checkbox" checked={shown.has(c.key)} data-layer-key={c.key}
+            <label key={c.key} className={cn(ROW, count ? 'cursor-pointer hover:bg-accent' : 'opacity-40')}>
+              <input type="checkbox" checked={shown.has(c.key)} disabled={!count} data-layer-key={c.key}
                 onChange={() => setShown(k => { const n = new Set(k); if (n.has(c.key)) n.delete(c.key); else n.add(c.key); return n; })} />
-              <span className="flex-1">{style ? t(`display.${style.displayName}`) : c.table}</span>
+              <span className="flex-1">{layerLabel(t, c.table)}</span>
               <span className="text-2xs text-muted-foreground">{t(`discipline.${c.key.split('/')[0]}`, { defaultValue: c.key.split('/')[0] })}</span>
+              <span className="w-8 text-right text-2xs tabular-nums text-muted-foreground">{count}</span>
             </label>
           );
         })}
       </div>
       <div className="mt-2 flex items-center gap-2 text-2xs">
-        <button type="button" className={LINK} onClick={() => setShown(new Set(cats.map(c => c.key)))}>{t('dialog.all')}</button>
+        <button type="button" className={LINK} onClick={() => setShown(new Set(here.map(c => c.key)))}>{t('dialog.all')}</button>
         <button type="button" className={LINK} onClick={() => setShown(new Set())}>{t('dialog.none')}</button>
       </div>
     </FormDialog>

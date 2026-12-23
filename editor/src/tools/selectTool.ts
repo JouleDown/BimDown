@@ -1,6 +1,8 @@
 import { flushSync } from 'react-dom';
 import type { CanonicalElement, Point, PointElement } from '../model/elements.ts';
 import type { ToolHandler, ToolContext } from './types.ts';
+import { getActiveUnderlayStore } from '../underlay/UnderlayContext.tsx';
+import type { UnderlayGrab } from '../underlay/store.ts';
 import { computePixelSize } from '../utils/snap.ts';
 import { snapFrom } from './drawSnap.ts';
 import { rankPicks, wallChain, type PickCandidate, type RankedPick } from './pickPriority.ts';
@@ -53,6 +55,8 @@ const gesture = {
   /** The selected element under the press, though not on top. */
   selectedId: null as string | null,
   port: null as string | null,
+  /** Pressed on the underlay picked in its panel: a drag takes it along. */
+  underlay: null as UnderlayGrab | null,
   /** What a drag started from, and where it is now. */
   move: null as Move | null,
   reset() {
@@ -64,6 +68,7 @@ const gesture = {
     this.softId = null;
     this.port = null;
     this.selectedId = null;
+    this.underlay = null;
     this.move = null;
   },
 };
@@ -74,6 +79,8 @@ const tabCycle = { key: '', index: -1 };
 
 /** Pixels around the pointer that count as on a floor / roof edge. */
 const EDGE_PX = 6;
+/** Pixels around a corner of an underlay that take hold of it. */
+const GRIP_PX = 8;
 
 /** An invisible hit shape (no fill, no stroke): a pick area, not drawing. */
 function isPickArea(node: Element): boolean {
@@ -156,6 +163,22 @@ export function pressSelected(ctx: ToolContext, e: { clientX: number; clientY: n
   gesture.startSvg = ctx.screenToSvg(e.clientX, e.clientY) ?? { x: 0, y: 0 };
 }
 
+/** The underlay picked in its panel, if a press here takes hold of it. */
+export function underlayAt(ctx: ToolContext, clientX: number, clientY: number): UnderlayGrab | null {
+  const p = ctx.screenToSvg(clientX, clientY);
+  return p ? getActiveUnderlayStore()?.grabAt(p, (ctx.pickPx ?? GRIP_PX) * computePixelSize(ctx.screenToSvg)) ?? null : null;
+}
+
+/** Pressed on the underlay: the moves that follow drag it. */
+export function pressUnderlay(ctx: ToolContext, e: { clientX: number; clientY: number }, grab: UnderlayGrab, soft: string | null = null): void {
+  gesture.reset();
+  gesture.isDragging = true;
+  gesture.underlay = grab;
+  gesture.softId = soft;
+  gesture.startScreen = { x: e.clientX, y: e.clientY };
+  gesture.startSvg = ctx.screenToSvg(e.clientX, e.clientY) ?? { x: 0, y: 0 };
+}
+
 /**
  * Tab / Shift+Tab: select, one at a time, what lies under the pointer, in
  * pick order (a door, its wall, the wall's chain, the room, the slab). Like
@@ -217,8 +240,10 @@ export const selectTool: ToolHandler = {
   cursor: 'default',
 
   onKeyDown(ctx: ToolContext, e: KeyboardEvent) {
+    const store = getActiveUnderlayStore();
+    if (e.key === 'Escape' && !gesture.isDragging && store?.getSnapshot().loose && ctx.getState().selectedIds.size === 0) { store.letGo(); return true; }
     // Esc (or an undo) in the middle of a drag: it never happened
-    if (gesture.isDragging && (gesture.move || gesture.marqueeMoved) && (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'))) {
+    if (gesture.isDragging && (gesture.move || gesture.marqueeMoved || gesture.underlay) && (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'))) {
       this.onPointerCancel?.(ctx);
       e.preventDefault();
       return true;
@@ -255,6 +280,14 @@ export const selectTool: ToolHandler = {
 
     const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
     gesture.startSvg = svgPt || { x: 0, y: 0 };
+
+    // The underlay: its corners before what lies there, the rest of it where there is nothing to pick
+    const grab = ctx.resolveMarquee || e.shiftKey ? null : underlayAt(ctx, e.clientX, e.clientY);
+    if (grab && (grab.corner || !gesture.clickedId)) {
+      pressUnderlay(ctx, e, grab, gesture.softId);
+      (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+      return;
+    }
 
     // A port is not an element of its own: a click on it selects the device it
     // belongs to, and dragging an open one at the device's edge draws a run from
@@ -301,6 +334,14 @@ export const selectTool: ToolHandler = {
     if (!gesture.isDragging) {
       // Hover pre-highlight (Revit): what a click would pick, once per frame
       scheduleHover(ctx);
+      return;
+    }
+
+    if (gesture.underlay) {
+      const p = ctx.screenToSvg(e.clientX, e.clientY);
+      if (!gesture.isMoving && Math.hypot(e.clientX - gesture.startScreen.x, e.clientY - gesture.startScreen.y) <= MOVE_THRESHOLD) return;
+      gesture.isMoving = true;
+      if (p) getActiveUnderlayStore()?.dragTo(gesture.underlay, p, e.shiftKey);
       return;
     }
 
@@ -371,7 +412,11 @@ export const selectTool: ToolHandler = {
       ctx.setSnap(null);
       return;
     }
-    if (gesture.isMarquee) {
+    if (gesture.underlay) {
+      if (gesture.isMoving) getActiveUnderlayStore()?.dragEnd(true);
+      // A bare click is as if it were not there
+      else ctx.dispatch(gesture.softId ? { type: 'SELECT', ids: [gesture.softId] } : { type: 'CLEAR_SELECTION' });
+    } else if (gesture.isMarquee) {
       if (gesture.marqueeMoved) {
         // A real box-select: pick what's inside the rect.
         const state = ctx.getState();
@@ -384,6 +429,7 @@ export const selectTool: ToolHandler = {
         ctx.dispatch({ type: 'SELECT', ids: [gesture.softId], additive: e.shiftKey });
       } else if (!e.shiftKey) {
         // Bare click on empty space → clear the selection on release.
+        getActiveUnderlayStore()?.letGo();
         ctx.dispatch({ type: 'CLEAR_SELECTION' });
       }
       ctx.dispatch({ type: 'SET_MARQUEE', marquee: null });
@@ -405,6 +451,7 @@ export const selectTool: ToolHandler = {
 
   onPointerCancel(ctx: ToolContext) {
     if (gesture.move) endMove(ctx, gesture.move, false);
+    if (gesture.underlay) getActiveUnderlayStore()?.dragEnd(false);
     if (gesture.isMarquee) ctx.dispatch({ type: 'SET_MARQUEE', marquee: null });
     gesture.reset();
     ctx.setSnap(null);

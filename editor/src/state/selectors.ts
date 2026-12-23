@@ -282,6 +282,12 @@ export function getLayerGroups(state: EditorState): LayerGroup[] {
   }));
 }
 
+/** The layers worth a row: with elements on this level, without the ends and plain joints that runs bring along. */
+export function listedLayers(layers: LayerData[]): LayerData[] {
+  return layers.filter(l => l.tableName !== 'connector').map(l => (l.tableName !== 'mep_node' ? l
+    : { ...l, csvRows: new Map([...l.csvRows].filter(([, row]) => (row.kind ?? '').trim())) })).filter(l => l.csvRows.size > 0);
+}
+
 export function getSelectedElementData(state: EditorState): Map<string, { tableName: string; discipline: string; csv: CsvRow }> {
   const result = new Map<string, { tableName: string; discipline: string; csv: CsvRow }>();
   if (state.selectedIds.size === 0) return result;

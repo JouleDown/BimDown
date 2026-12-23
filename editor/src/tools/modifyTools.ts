@@ -414,6 +414,8 @@ export const alignTool: ToolHandler = {
     const gid = el.attrs.group_id;
     const ids = gid ? [...s.document.elements.values()].filter(x => x.id === gid || x.attrs.group_id === gid).map(x => x.id) : [el.id];
     ctx.dispatch({ type: 'MOVE_ELEMENTS', ids, dx: d.x, dy: d.y });
+    // The line it had is not there any more
+    setModify(ctx, { hoverLine: undefined }, p);
   },
   onKeyDown(ctx, e) {
     return escape(ctx, e, () => {

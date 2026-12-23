@@ -1,4 +1,4 @@
-import { memo, useState, useRef, useCallback } from 'react';
+import { memo, useEffect, useState, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { LAYER_STYLES, DISCIPLINE_TABLES } from '../types.ts';
@@ -229,7 +229,18 @@ function ToolGroupButton({ entries, discipline, activeTable, activeVariantId, ac
   const displayEntry = entries[displayIdx];
   const isActive = activeIdx >= 0;
 
+  // Held down, the button opens its list, as the arrow does
+  const held = useRef<ReturnType<typeof setTimeout>>(undefined), opened = useRef(false);
+  const hold = (e: React.PointerEvent) => {
+    opened.current = false;
+    clearTimeout(held.current);
+    if (e.button === 0) held.current = setTimeout(() => { opened.current = true; setTipOpen(false); setOpen(true); }, 450);
+  };
+  const letGo = () => clearTimeout(held.current);
+  useEffect(() => letGo, []);
+
   const handleMainClick = useCallback(() => {
+    if (opened.current) { opened.current = false; return; }
     // The tool's drawing bar opens right above: the tooltip would cover its first fields
     setTipOpen(false);
     onToolClick(displayEntry.table, discipline, displayEntry.variantId);
@@ -242,7 +253,9 @@ function ToolGroupButton({ entries, discipline, activeTable, activeVariantId, ac
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
-    setOpen(prev => !prev);
+    clearTimeout(held.current);
+    // (a finger held down has opened it already)
+    setOpen(prev => opened.current || !prev);
   }, []);
 
   const handleSelect = useCallback((entry: ToolbarEntry, idx: number) => {
@@ -270,6 +283,7 @@ function ToolGroupButton({ entries, discipline, activeTable, activeVariantId, ac
           )}
           aria-pressed={isActive}
           onClick={handleMainClick}
+          onPointerDown={hold} onPointerUp={letGo} onPointerLeave={letGo} onPointerCancel={letGo}
           onContextMenu={handleContextMenu}
         >
           <span className="relative text-base leading-none">
@@ -292,12 +306,14 @@ function ToolGroupButton({ entries, discipline, activeTable, activeVariantId, ac
       {/* Expand arrow — separate right-side strip with upward chevron */}
       <button
         className={cn(
-          'flex w-[11px] pointer-coarse:w-3.5 cursor-pointer items-center justify-center self-stretch rounded-r-lg border-none transition-all',
+          // Takes the pointer some way beside it too: it is narrow
+          'relative flex w-[11px] pointer-coarse:w-3.5 after:absolute after:inset-y-0 after:-left-1 after:-right-0.5 after:content-[""] pointer-coarse:after:-left-1.5 cursor-pointer items-center justify-center self-stretch rounded-r-lg border-none transition-all',
           open
             ? 'bg-accent text-foreground'
             : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
         )}
         onClick={handleExpandClick}
+        title={t('toolbar.variants', { name: t(nameKey) })}
         aria-label={t('toolbar.variants', { name: t(nameKey) })}
         aria-haspopup="menu"
         aria-expanded={open}
