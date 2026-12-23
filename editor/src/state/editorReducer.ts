@@ -48,11 +48,11 @@ import { applyStairConsistency, stairsTouchedBy } from '../model/stairElements.t
 import { isViewsAction, PART_ACTIONS, viewsReducer } from '../views/viewsReducer.ts';
 import { editPart, stepPart, withoutViewports } from './projectParts.ts';
 import { dimensionChain, slideDimension } from '../annotation/chain.ts';
-import { expandCopySet, cloneElements } from '../model/copySet.ts';
+import { expandCopySet, cloneElements, type NumberBlocked } from '../model/copySet.ts';
 import { transformElements, translation } from '../model/transform.ts';
 import { cleanupGroups, GROUP_TABLE, instanceElements, isGroupable, propagateGroupEdit } from '../model/groups.ts';
 import {
-  applyLevelPatches, beforeOf, closeLevel, copyToLevelsPatches, leftOut, levelCopyIds, duplicateLevelPatches, levelElements, multiLevelCommand, projectNumbers,
+  applyLevelPatches, beforeOf, closeLevel, copyToLevelsPatches, leftOut, levelCopyIds, duplicateLevelPatches, levelElements, levelOfNumber, multiLevelCommand, projectNumbers,
   redoMulti, settledDocument, stepLevels, stepPatch, undoMulti, withGrids, type LevelPatches,
 } from './levelEdits.ts';
 import { editGlobalSpan, GLOBAL_SPAN_FIELDS, inGlobal, moveGlobal, skipsLevels, stepGlobal, withoutLost } from './globalElements.ts';
@@ -297,6 +297,11 @@ const NAMED_EDITS = new Set<EditorAction['type']>([...PROJECT_SELECTION_ACTIONS,
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   if (action.type === 'SET_PROJECT_SELECTION') {
     return { ...state, projectSelection: action.levels && action.levels.size > 0 ? action.levels : undefined };
+  }
+  if (state.hostBusy && !state.readonly && action.type !== 'HOST_STEP') {
+    const held = { ...state, readonly: true };
+    const next = editorReducer(held, action);
+    return next === held ? state : { ...next, readonly: false };
   }
   if (!state.readonly) {
     const r = onOwnLevels(state, action);
@@ -1743,6 +1748,25 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'REDO':
       return stepHistory(state, action.type === 'UNDO');
 
+    case 'HOST_BUSY':
+      return { ...state, hostBusy: true };
+
+    case 'HOST_STEP': {
+      const { undoStack, redoStack } = state.history;
+      const own = (c: EditCommand) => c.host === action.id;
+      const known = undoStack.some(own) || redoStack.some(own);
+      const next = state.hostBusy ? { ...state, hostBusy: false } : state;
+      if (state.readonly || !(known || action.add) || (action.undone === false && undoStack.some(own)) || (action.undone && redoStack.some(own))) return next;
+      const step: EditCommand = { ...createCommand('AI run', new Map(), new Map()), host: action.id, external: true };
+      const without = { undoStack: undoStack.filter(c => !own(c)), redoStack: redoStack.filter(c => !own(c)) };
+      return {
+        ...next,
+        history: action.undone === null ? without
+          : action.undone ? { ...without, redoStack: [...without.redoStack, step] }
+          : { ...without, undoStack: [...without.undoStack, step] },
+      };
+    }
+
     case 'SET_EDIT_MODE':
       return { ...state, editMode: action.active };
 
@@ -1842,9 +1866,12 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'DUPLICATE_LEVEL': {
       if (!state.project || !state.project.levels.some(l => l.id === action.levelId)) return state;
       const levels = [...(action.others ?? state.project.levels), ...action.copies].sort((a, b) => a.elevation - b.elevation);
-      const missed: Missed[] = [];
-      const next = pushMultiLevel(state, 'Duplicate level', duplicateLevelPatches(state, action.levelId, action.copies, levels, missed), levels);
-      return missed.length > 0 ? refuse(next, 'notice.insertsLeftOut') : next;
+      const missed: Missed[] = [], blocked: NumberBlocked[] = [];
+      const next = pushMultiLevel(state, 'Duplicate level', duplicateLevelPatches(state, action.levelId, action.copies, levels, missed, blocked), levels);
+      if (missed.length > 0) return refuse(next, 'notice.insertsLeftOut');
+      // Numbers people gave stay where they are, also on a level that moved up: say why the new ones skip them
+      const at = blocked[0] && levelOfNumber(state, blocked[0]), now = levels.find(l => l.id === at?.id);
+      return now ? refuse(next, 'notice.numbersKept', { number: blocked[0].number, levels: [now] }) : next;
     }
 
     case 'COPY_TO_LEVELS': {
@@ -1991,6 +2018,7 @@ function dropLost(state: EditorState, history: EditorState['history']): EditorSt
 
 /** The state with `cmd` taken back or done again; `cmd` when the step changes on the way to the other stack. */
 function takeStep(state: EditorState, cmd: EditCommand, undo: boolean): { next: EditorState; cmd?: EditCommand } | null {
+  if (cmd.host) return { next: { ...state, hostBusy: true, hostReplay: { seq: (state.hostReplay?.seq ?? 0) + 1, id: cmd.host, undo } } };
   if (cmd.level) return stepLevel(state, cmd, undo);
   if (cmd.multi) {
     let next = settleRebased((undo ? undoMulti : redoMulti)(state, cmd, openLevel), cmd, state.project?.types);

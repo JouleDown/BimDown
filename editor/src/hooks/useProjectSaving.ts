@@ -3,7 +3,7 @@
  * project's files. The one place that saves: EditorShell runs it, and so do the
  * tests of the undo history (test/projectShell.ts).
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useEditorState, useEditorDispatch, unsavedMutationKeys } from '../state/EditorContext.tsx';
 import { settledDocument } from '../state/editorReducer.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
@@ -14,12 +14,16 @@ import { gridsToElements, elementsToGrids } from '../utils/gridBridge.ts';
 import { isLoadedLevels, loadTypeCatalog } from '../utils/loader.ts';
 import { useDataSource } from '../utils/DataSourceContext.tsx';
 import type { DataSource } from '../utils/dataSource.ts';
-import { saveQueue } from '../utils/saveQueue.ts';
+import { saveQueue, savingShown } from '../utils/saveQueue.ts';
+import { savedForm } from '../utils/savedForm.ts';
+import { noticeOfClash } from './clashNotice.ts';
 
 export function useProjectSaving(): void {
   const state = useEditorState();
   const dispatch = useEditorDispatch();
-  const ds = useDataSource();
+  const source = useDataSource();
+  // What an AI run or another tab wrote meanwhile stays: a save goes into it (utils/saveQueue.ts)
+  const ds = useMemo(() => savingShown(source), [source]);
   const stateRef = useRef(state);
   stateRef.current = state;
   const dsRef = useRef(ds);
@@ -91,6 +95,8 @@ export function useProjectSaving(): void {
     const queue = saveQueue(ds);
     const save = () => saveEdits.current(ds);
     queue.flushEdits = save;
+    queue.savedForm = savedForm;
+    queue.onClash = (table, clashes) => noticeOfClash(stateRef.current, table, clashes);
     return () => { save(); queue.flushEdits = () => {}; };
   }, [ds]);
 
@@ -167,7 +173,7 @@ export function useProjectSaving(): void {
       if (now.has(id)) continue;
       levelFileOps.current = levelFileOps.current
         .then(() => saveQueue(ds).run(async () => {
-          const files = await removeLevelFiles(ds, id);
+          const files = await removeLevelFiles(source, id);
           // (run again after a failure: what the first try deleted is not there any more)
           removedLevelFiles.current.set(id, { ...removedLevelFiles.current.get(id), ...files });
         }));
@@ -185,11 +191,11 @@ export function useProjectSaving(): void {
           writtenSinceRemoval.current.delete(id);
           // (someone else deleted its folder: there is nothing to put back but what the level holds)
           if (!files) for (const l of stateRef.current.project?.floors.get(id)?.layers ?? []) newer.add(`${l.discipline}/${l.tableName}`);
-          else await restoreLevelFiles(ds, files);
+          else await restoreLevelFiles(source, files);
           if (newer.size > 0) saveLevelLayers.current(id, newer);
         });
     }
-  }, [state.project?.levels, state.readonly, ds]);
+  }, [state.project?.levels, state.readonly, ds, source]);
 
   // Write layers of any level as they are now
   const saveLevelLayers = useRef((levelId: string, keys: Set<string>) => {

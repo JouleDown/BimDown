@@ -13,6 +13,7 @@ import { EditorProvider, useEditorDispatch, useEditorState } from '../state/Edit
 import { initialState } from '../state/editorReducer.ts';
 import type { EditorAction, EditorState } from '../state/editorTypes.ts';
 import { levelElements } from '../state/levelEdits.ts';
+import { useLiveProject } from '../hooks/useLiveProject.ts';
 import { useProjectSaving } from '../hooks/useProjectSaving.ts';
 import { UnderlayProvider, useUnderlayStore } from '../underlay/UnderlayContext.tsx';
 import type { UnderlayStore } from '../underlay/store.ts';
@@ -43,7 +44,8 @@ export class ProjectShell {
     this.ds.listFiles = async () => Object.keys(files);
   }
 
-  static async open(files: Record<string, string>): Promise<ProjectShell> {
+  /** `live`: read through this source instead, and followed as in the app (hooks/useLiveProject.ts). */
+  static async open(files: Record<string, string>, live?: DataSource): Promise<ProjectShell> {
     const shell = new ProjectShell(files);
     function Probe() {
       shell.state = useEditorState();
@@ -51,12 +53,14 @@ export class ProjectShell {
       shell.queued = useDataSource();
       shell.underlays = useUnderlayStore()!;
       useProjectSaving();
+      if (live) useLiveProject('m');
       return null;
     }
     const root = createRoot(document.createElement('div'));
     open.add(root);
-    await act(async () => root.render(createElement(DataSourceProvider, { ds: shell.ds, children: createElement(EditorProvider, { children: createElement(UnderlayProvider, { children: createElement(Probe) }) }) })));
-    await shell.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(shell.ds), grids: await loadGrids(shell.ds), viewMode: '2d' });
+    await act(async () => root.render(createElement(DataSourceProvider, { ds: live ?? shell.ds, children: createElement(EditorProvider, { children: createElement(UnderlayProvider, { children: createElement(Probe) }) }) })));
+    if (live) while (!shell.state.document) await act(async () => { await new Promise(r => setTimeout(r, 5)); });
+    else await shell.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(shell.ds), grids: await loadGrids(shell.ds), viewMode: '2d' });
     return shell;
   }
 
@@ -69,6 +73,11 @@ export class ProjectShell {
   /** Actions of one event, with the autosave still to come. */
   async send(...actions: EditorAction[]): Promise<void> {
     await act(async () => { for (const action of actions) this.emit(action); });
+  }
+
+  /** Time passes, with what the app does in it. */
+  async wait(ms: number): Promise<void> {
+    await act(async () => { await new Promise(r => setTimeout(r, ms)); });
   }
 
   /** Something done to the underlays, then everything saved. */

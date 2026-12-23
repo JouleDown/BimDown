@@ -79,6 +79,7 @@ export function stepNotice(t: T, state: EditorState, covered = false): { key: st
   const step = state.historyStep;
   if (!step) return null;
   const { cmd, moved, undo } = step;
+  if (cmd.host) return null; // the host says what became of it
   const plain = !cmd.level && !cmd.multi && !cmd.underlay && !cmd.part && !cmd.types;
   if (plain && !moved && !covered) return null;
   const what = stepLabel(t, cmd);

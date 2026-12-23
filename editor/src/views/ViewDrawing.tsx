@@ -28,6 +28,7 @@ import { isTyping, viewsCovered } from '../utils/typing.ts';
 import { textNoteSize } from '../annotation/model.ts';
 import { noteToTyped, TextNoteInput, typedToNote } from '../components/TextNoteInput.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
+import { freeId } from '../model/freeId.ts';
 
 type Tool = 'select' | 'dimension' | 'text';
 /** Pixels per metre. */
@@ -39,10 +40,7 @@ const ON = 'bg-[var(--accent-dim)] text-primary';
 const fmt = (n: number) => String(Number(n.toFixed(4)));
 
 function nextId(prefix: string, layers: LayerData[]): string {
-  const used = new Set(layers.flatMap(l => [...l.csvRows.keys()]));
-  let n = 1;
-  while (used.has(`${prefix}-${n}`)) n++;
-  return `${prefix}-${n}`;
+  return freeId(prefix, new Set(layers.flatMap(l => [...l.csvRows.keys()])));
 }
 
 /** Add / remove a row of a view annotation table (immutably). */

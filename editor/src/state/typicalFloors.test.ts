@@ -84,6 +84,46 @@ describe('typical floors', () => {
     expect(h.state.project!.levels).toHaveLength(10);
   });
 
+  const numbered = async (doors: Record<string, string[]>, copy: string, count: number) => {
+    const h = await ProjectShell.open({
+      'project_metadata.json': files()['project_metadata.json'],
+      'global/level.csv': `id,number,name,elevation\n${Object.keys(doors).map((id, i) => `${id},${i + 1},Level ${i + 1},${i * 3}`).join('\n')}\n`,
+      ...Object.fromEntries(Object.entries(doors).flatMap(([lv, ns]) => [
+        [`${lv}/wall.csv`, 'id,number,thickness\nw-1,1,0.2\n'], [`${lv}/wall.geojson`, fc([line('w-1', [0, 0], [40, 0])])],
+        [`${lv}/door.csv`, `id,number,host_id,position,width,height\n${ns.map((n, i) => `d-${i + 1},${n},w-1,${2 + i * 2},0.9,2.1`).join('\n')}\n`]])),
+    });
+    const add = async (from: string, n: number) => {
+      const p = typicalFloors(h.state, from, n, 3, copyName)!;
+      await h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: from, copies: p.copies, others: p.others });
+    };
+    await add(copy, count);
+    const read = () => Object.fromEntries([...h.state.project!.levels].sort((a, b) => a.elevation - b.elevation)
+      .map(l => [l.name, [...levelElements(h.state, l.id).values()].filter(e => e.tableName === 'door').map(e => e.attrs.number)]));
+    return { h, add, read };
+  };
+
+  it('in the middle: doors of the new levels fit them and keep their order, the ones there keep their numbers, and it is said', async () => {
+    const { h, read } = await numbered({ 'lv-1': ['D101'], 'lv-2': ['D203', 'D201', 'D202'], 'lv-3': ['D301', 'D303'], 'lv-4': [] }, 'lv-2', 2);
+    expect(read()).toEqual({
+      'Level 1': ['D101'], 'Level 2': ['D203', 'D201', 'D202'], 'Level 3': ['D305', 'D302', 'D304'], 'Level 4': ['D403', 'D401', 'D402'],
+      'Level 5': ['D301', 'D303'], 'Level 6': [],
+    });
+    expect(h.state.refusal).toMatchObject({ key: 'notice.numbersKept', values: { number: 'D301', levels: [{ name: 'Level 5' }] } });
+  });
+
+  it('a level that moved up is copied into the numbers of the new level, not on from its old ones', async () => {
+    const { add, read, h } = await numbered({ 'lv-1': ['D101'], 'lv-2': ['D201'], 'lv-3': ['D301', 'D302'] }, 'lv-2', 2);
+    const top = h.state.project!.levels.find(l => l.name === 'Level 5')!;
+    await add(top.id, 1);
+    expect(read()).toMatchObject({ 'Level 3': ['D303'], 'Level 5': ['D301', 'D302'], 'Level 6': ['D601', 'D602'] });
+  });
+
+  it('nothing in the way: the plain numbers and nothing said', async () => {
+    const { h, read } = await numbered({ 'lv-1': ['D101', 'D102'], 'lv-2': [] }, 'lv-1', 1);
+    expect(read()).toMatchObject({ 'Level 2': ['D201', 'D202'] });
+    expect(h.state.refusal).toBeUndefined();
+  });
+
   it('saved as it stands: eight copies, a beam under the roof that moved up, and all of it undone', async () => {
     const p = await ProjectShell.open(files());
     const was = await modelOnDisk(p.ds.files);

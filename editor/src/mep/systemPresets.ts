@@ -13,6 +13,7 @@
  * to the preset's colour and name.
  */
 import type { SystemDef } from '../types.ts';
+import { freeId } from '../model/freeId.ts';
 
 export type MepDiscipline = 'hvac' | 'plumbing' | 'fire' | 'electrical' | 'data';
 
@@ -104,15 +105,13 @@ export function presetSystemRows(
   const have = new Set(existing.map(s => s.system_type.trim().toUpperCase()));
   const ids = new Set(existing.map(s => s.id));
   const out: SystemDef[] = [];
-  let n = 1;
   for (const code of picked) {
     const p = systemPreset(code);
     if (!p) continue;
     const codes = [p.code, ...(p.aliases ?? [])];
     if (codes.some(c => have.has(c))) continue;
     const inModel = codes.find(c => usedCodes.has(c));
-    while (ids.has(`sys-${n}`)) n++;
-    const id = `sys-${n}`;
+    const id = freeId('sys', ids);
     ids.add(id);
     const systemType = inModel ?? p.code;
     have.add(systemType);

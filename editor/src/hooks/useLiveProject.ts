@@ -79,10 +79,11 @@ async function readChanges(ds: DataSource, paths: Set<string>, state: EditorStat
  * lands on a newer one. A failed read keeps what is shown (never a partial
  * project) and is retried.
  *
- * Returns `reload`, for a host that knows a round of writes is over. Must be
+ * Returns `reload`, for a host that knows a round of writes is over; it
+ * resolves once what they left is shown. Must be
  * used inside both DataSourceProvider and EditorProvider.
  */
-export function useLiveProject(model: string): () => void {
+export function useLiveProject(model: string): () => Promise<void> {
   const dispatch = useEditorDispatch();
   const state = useEditorState();
   const ds = useDataSource();
@@ -90,7 +91,7 @@ export function useLiveProject(model: string): () => void {
   // Read the current state without re-subscribing on every change
   const stateRef = useRef(state);
   stateRef.current = state;
-  const reloadRef = useRef<() => void>(() => {});
+  const reloadRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     let active = true;
@@ -100,8 +101,8 @@ export function useLiveProject(model: string): () => void {
     let waiting = new Set<string>();
     const queue = saveQueue(ds);
 
+    let reading = Promise.resolve();
     const run = async () => {
-      if (running) return;
       running = true;
       while (active && waiting.size > 0) {
         const { project, lastMutation } = stateRef.current;
@@ -116,11 +117,13 @@ export function useLiveProject(model: string): () => void {
         waiting = new Set();
         const again = () => { waiting = new Set([...batch, ...waiting]); };
         try {
-          const actions = await readChanges(ds, batch, loaded ? stateRef.current : { ...stateRef.current, project: null }, model);
+          const reading = queue.reading(ds);
+          const actions = await readChanges(reading.ds, batch, loaded ? stateRef.current : { ...stateRef.current, project: null }, model);
           if (!active) return;
           if (loaded && edited()) { again(); continue; }
           loaded = true;
           failures = 0;
+          reading.take(actions.some(a => a.type === 'SET_PROJECT'));
           for (const action of actions) dispatch(action);
         } catch (err) {
           console.error('Project load failed:', err);
@@ -132,22 +135,22 @@ export function useLiveProject(model: string): () => void {
       running = false;
     };
 
-    const changed = (path: string) => { waiting.add(path); void run(); };
+    const changed = (path: string) => { waiting.add(path); if (!running) reading = run(); return reading; };
     // Everything, underlays too (they have their own store)
-    const reload = () => { queue.retry(); notifyUnderlayCsvChanged(); changed(RELOAD_ALL); };
+    const reload = () => { queue.retry(); notifyUnderlayCsvChanged(); return changed(RELOAD_ALL); };
     reloadRef.current = reload;
-    changed(RELOAD_ALL);
+    void changed(RELOAD_ALL);
     // Edits left from the last time this project was open: try them again, and read what their steps wrote
     if (queue.waiting) {
       queue.retry();
-      void queue.stepsDone().then(() => { if (active) changed(RELOAD_ALL); });
+      void queue.stepsDone().then(() => { if (active) void changed(RELOAD_ALL); });
     }
 
     const disconnect = ds.watchChanges((path) => {
       // Ignore non-project files (e.g. .DS_Store)
       if (!path.endsWith('.csv') && !path.endsWith('.geojson') && !path.endsWith('.json')) return;
       if (path === UNDERLAY_CSV) { notifyUnderlayCsvChanged(); return; }
-      if (path === RELOAD_ALL) reload(); else changed(path);
+      void (path === RELOAD_ALL ? reload() : changed(path));
     });
 
     return () => {

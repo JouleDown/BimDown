@@ -16,7 +16,7 @@ import {
 import { buildXlsx } from '../schedule/xlsx.ts';
 import { scheduleWorkbook, defaultScheduleConfig, type ScheduleConfig } from '../schedule/workbook.ts';
 import { elementBounds } from '../schedule/quantities.ts';
-import { cellTargets } from '../schedule/editCells.ts';
+import { cellTargeter } from '../schedule/editCells.ts';
 import { toElementId, toSelectionId } from '../model/ids.ts';
 import { parseLayer } from '../model/parse.ts';
 import { duplicateKey } from '../warnings/modelWarnings.ts';
@@ -189,7 +189,8 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   // One cell is edited at a time
   const [editing, setEditing] = useState<{ row: string; column: string } | null>(null);
   const touch = useTouchInput();
-  const targetsOf = (r: ScheduleRow, column: string) => (state.readonly ? [] : cellTargets(r, column, picked));
+  const reached = cellTargeter(picked);
+  const targetsOf = (r: ScheduleRow, column: string) => (state.readonly ? [] : reached(r, column));
   const edit = (r: ScheduleRow, column: string) => {
     if (targetsOf(r, column).length) setEditing({ row: rowKey(r), column });
     else if (r.levelId === 'global' && !state.readonly) showNotice('notice.globalElement');
@@ -216,7 +217,8 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   const move = (r: ScheduleRow, column: string, to: 'down' | 'next' | 'back') => {
     if (to === 'down') {
       if (picked.length > 1 || r.members) return;
-      const next = shownRows.slice(shownRows.findIndex(x => rowKey(x) === rowKey(r)) + 1).find(x => cellTargets(x, column, []).length);
+      const alone = cellTargeter([]);
+      const next = shownRows.slice(shownRows.findIndex(x => rowKey(x) === rowKey(r)) + 1).find(x => alone(x, column).length);
       if (!next) return;
       selectRow(next, false);
       setEditing({ row: rowKey(next), column });

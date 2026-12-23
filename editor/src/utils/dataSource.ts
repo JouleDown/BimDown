@@ -3,17 +3,27 @@
  * Implement this interface for custom data sources.
  */
 
+/** One file of a table: as it was read, as the editor writes that untouched, and as it is to be (null: missing). */
+export interface FileChange { base: string | null; was: string | null; now: string | null }
+export interface TableChange { csv?: FileChange; geo?: FileChange }
+/** An element both changed; the editor's version stands. `gone`: deleted here, changed there. `lost`: the other way round. `new`: made in both places. */
+export interface MergeClash { id: string; how: 'changed' | 'gone' | 'lost' | 'new'; fields: string[] }
+/** What the files hold now, by path */
+export interface TableMerge { files: Record<string, string | null>; clashes: MergeClash[] }
+
 export interface DataSource {
   /** Optional: names the project. Edits not saved when its editor closed go on being saved when another source with this key is opened. */
   saveKey?: string;
   /** Fetch text content from a path relative to the project root */
   fetchText(path: string): Promise<string | null>;
-  /** Write text content to a path */
-  saveFile(path: string, content: string): Promise<void>;
+  /** Write text content to a path. `base`: what the file may hold for it (null: missing); for anything else throw `{ code: 'changed' }`. Only passed to a source with `mergeTable`. */
+  saveFile(path: string, content: string, base?: (string | null)[]): Promise<void>;
   /** Optional: delete a file (missing files are not an error). Needed to
    *  remove a level's folder, an emptied layer or a removed underlay; without
    *  it the files are left in place. */
-  deleteFile?(path: string): Promise<void>;
+  deleteFile?(path: string, base?: (string | null)[]): Promise<void>;
+  /** Optional, for a source others write to as well: put what changed in a table (`lv-1/wall`) into what it holds now. */
+  mergeTable?(table: string, change: TableChange): Promise<TableMerge>;
   /** Subscribe to file changes. Returns unsubscribe function. */
   watchChanges(onFileChanged: (path: string) => void): () => void;
   /** Resolve a project-relative path to a loadable URL (e.g. for Three.js loaders).

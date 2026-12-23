@@ -97,6 +97,10 @@ export interface EditorState {
   floorWrites?: FloorWrites;
   /** Underlay edits undone / redone, for the underlay store to replay (UnderlayProvider). */
   underlayReplay?: { seq: number; edits: (UnderlayEdit & { seq: number })[] };
+  /** A step of the host's (EditCommand.host) undone / redone, for the host to carry out. */
+  hostReplay?: { seq: number; id: string; undo: boolean };
+  /** The host is changing the files right now: no edits until it has said what became of it (HOST_STEP). */
+  hostBusy?: boolean;
   /** The last undo / redo, for the notice that says what it did (ModifyHost). `moved`: it opened another level. */
   historyStep?: { seq: number; undo: boolean; cmd: EditCommand; moved: boolean };
   /** Why the last edit did less than asked, for the notice (ModifyHost). */
@@ -250,6 +254,11 @@ export type EditorAction =
   | { type: 'EXTERNAL_LAYER_UPDATE'; levelId: string; tableName: string; layer: LayerData | null }
   | { type: 'UNDO' }
   | { type: 'REDO' }
+  /** The host begins to change the files (its own undo button). */
+  | { type: 'HOST_BUSY' }
+  /** Where a step of the host's stands: on the undo side, on the redo side (`undone`) or nowhere (null).
+   *  `add`: it is new; else only a step this history knows moves. Ends HOST_BUSY. */
+  | { type: 'HOST_STEP'; id: string; undone: boolean | null; add?: boolean }
   /** An underlay edit the store has already applied, as an undo step. Same `mergeKey` in a row = one step. */
   | { type: 'RECORD_UNDERLAY_EDIT'; edit: UnderlayEdit; mergeKey?: string }
   /** `external`: read from disk, so the open document's grids are replaced too. */

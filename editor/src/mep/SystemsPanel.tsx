@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import type { SystemDef } from '../types.ts';
 import { showNotice } from '../state/modifyUi.ts';
+import { freeId } from '../model/freeId.ts';
 import { keyText } from '../utils/keyText.ts';
 import { cn } from '../lib/utils.ts';
 import { systemLabel } from '../model/displayNames.ts';
@@ -66,14 +67,9 @@ export default function SystemsPanel() {
 
   // One undo step each, saved by EditorShell
   const save = (next: SystemDef[]) => dispatch({ type: 'UPDATE_MEP_SYSTEMS', mepSystems: next });
-  const freeId = () => {
-    let n = 1;
-    while (defs.some(s => s.id === `sys-${n}`)) n++;
-    return `sys-${n}`;
-  };
   const submit = (system: SystemDef) => {
     if (system.id) { save(defs.map(s => (s.id === system.id ? system : s))); return; }
-    save([...defs, { ...system, id: freeId() }]);
+    save([...defs, { ...system, id: freeId('sys', new Set(defs.map(s => s.id))) }]);
   };
   const remove = (gone: SystemDef) => {
     save(defs.filter(s => s !== gone));
@@ -196,7 +192,7 @@ export default function SystemsPanel() {
           <DropdownMenuItem onClick={() => select(menu.line.code)}>{t('mep.systems.select')}</DropdownMenuItem>
           <DropdownMenuItem onClick={() => isolate(menu.line.code)}>{t(view.isolate === menu.line.code ? 'mep.systems.showAll' : 'mep.systems.isolateTip')}</DropdownMenuItem>
           {!readonly && menu.line.code !== UNASSIGNED && <DropdownMenuItem onClick={() => size(menu.line.code)} title={t('mep.systems.sizeTip')}>{t('mep.systems.size')}</DropdownMenuItem>}
-          {!readonly && !menu.line.def && menu.line.code !== UNASSIGNED && <DropdownMenuItem onClick={() => save([...defs, { ...defOf(menu.line), id: freeId() }])}>{t('mep.systems.define')}</DropdownMenuItem>}
+          {!readonly && !menu.line.def && menu.line.code !== UNASSIGNED && <DropdownMenuItem onClick={() => save([...defs, { ...defOf(menu.line), id: freeId('sys', new Set(defs.map(s => s.id))) }])}>{t('mep.systems.define')}</DropdownMenuItem>}
           {!readonly && menu.line.def && <DropdownMenuItem onClick={() => setDialog({ initial: menu.line.def })}>{t('mep.systems.edit')}…</DropdownMenuItem>}
           {!readonly && menu.line.def && <DropdownMenuItem variant="destructive" onClick={() => remove(menu.line.def!)}>{t('panel.delete')}</DropdownMenuItem>}
         </MenuAt>
