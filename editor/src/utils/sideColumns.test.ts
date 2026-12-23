@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { COLUMN_WIDTH, MIN_CANVAS, dragColumn, layoutColumns, layoutPane, paneShareOf, loadColumns, saveColumns, type ColumnsInput } from './sideColumns.ts';
+import { COLUMN_WIDTH, MIN_CANVAS, columnsBesidePane, dragColumn, layoutColumns, layoutPane, paneShareOf, loadColumns, saveColumns, type ColumnsInput } from './sideColumns.ts';
 
 const first = { properties: COLUMN_WIDTH.properties.default, side: COLUMN_WIDTH.side.default };
 const both = (width: number, widths = first): ColumnsInput => ({ width, stacked: false, open: { properties: true, side: true }, widths });
@@ -43,14 +43,20 @@ describe('an elevation beside the plan', () => {
   it('leaves the plan its half at every width, and folds the levels only when both columns are open in a small window', () => {
     const at = (width: number, open: boolean) => layoutPane(width, layoutColumns({ ...both(width), open: { properties: true, side: open } }), 0.5);
     expect(at(1280, false)).toEqual({ width: 392, foldLeft: false });
-    expect(at(1440, true).foldLeft).toBe(false);
+    expect(at(1600, true).foldLeft).toBe(false);
     expect(at(1280, true).foldLeft).toBe(true);
-    expect(at(1280, true).width).toBeGreaterThanOrEqual(260);
+    expect(at(1280, true).width).toBeGreaterThanOrEqual(330);
+  });
+  it('the columns share one before the elevation gets too narrow for its buttons', () => {
+    expect(columnsBesidePane(both(1280)).stacked).toBe(false);
+    const c = columnsBesidePane(both(1100));
+    expect(c.stacked).toBe(true);
+    expect(layoutPane(1100, layoutColumns(c), 0.5).width).toBeGreaterThanOrEqual(330);
   });
   it('a dragged width stays what was asked, within the plan\'s least', () => {
     const c = layoutColumns(both(1440));
-    expect(layoutPane(1440, c, paneShareOf(1440, c, 300)).width).toBe(300);
-    expect(layoutPane(1440, c, paneShareOf(1440, c, 5000)).width).toBe(1440 - c.right - 228 - 8 - 260);
+    expect(layoutPane(1440, c, paneShareOf(1440, c, 280)).width).toBe(330);
+    expect(layoutPane(1440, c, paneShareOf(1440, c, 5000)).width).toBe(1440 - c.right - 12 - 8 - 330);
   });
 });
 

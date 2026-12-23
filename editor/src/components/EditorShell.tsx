@@ -87,9 +87,9 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   // place while nothing is selected: selecting something then covers no part of the drawing.
   const shellRef = useRef<HTMLDivElement>(null);
   const side = !!sidePanel;
-  const columns = useSideColumns(shellRef, { stacked: compact, hasSelection, persistent: !compact && !state.readonly, side });
   // An open elevation or section takes its share of what the panels leave, the plan has the rest
   const paneOpen = !phone && !!state.views.open && !state.views.paneMaximized;
+  const columns = useSideColumns(shellRef, { narrow: compact, hasSelection, persistent: !compact && !state.readonly, side, pane: paneOpen });
   const [paneShare, setPaneShare] = useState(0.5);
   const pane = layoutPane(columns.width, columns, paneShare);
   const folded = !phone && (paneOpen ? pane.foldLeft : columns.foldLeft);
@@ -231,8 +231,13 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
     const was = roomRef.current;
     roomRef.current = { paneOpen, paneRoom };
     if (was.paneOpen === paneOpen && was.paneRoom === paneRoom) return;
-    canvasRef.current?.room((was.paneRoom - paneRoom) / 2, was.paneOpen !== paneOpen);
-    if (was.paneOpen !== paneOpen) window.dispatchEvent(new Event(ROOM_3D_EVENT));
+    if (was.paneOpen === paneOpen) { canvasRef.current?.room((was.paneRoom - paneRoom) / 2, false); return; }
+    // Once the panels have made room (the levels may fold)
+    const id = requestAnimationFrame(() => {
+      canvasRef.current?.room((was.paneRoom - paneRoom) / 2, true);
+      window.dispatchEvent(new Event(ROOM_3D_EVENT));
+    });
+    return () => cancelAnimationFrame(id);
   }, [paneOpen, paneRoom]);
 
   // A phone's properties cover the lower half: what is selected moves up from under them
@@ -360,16 +365,16 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
         {/* One tree for every window size: the chat keeps its text and its run when the window changes */}
         {(side || (!phone && columns.open.properties)) && (
           <div data-canvas-overlay={phone ? undefined : 'right'} data-testid="side-columns"
-            className={phone ? 'contents' : cn('pointer-events-none absolute right-3 top-[var(--bars-top)] bottom-[78px] z-30 flex gap-2 compact:bottom-[var(--bars-bottom)]', compact && 'flex-col-reverse justify-end')}>
+            className={phone ? 'contents' : cn('pointer-events-none absolute right-3 top-[var(--bars-top)] bottom-[78px] z-30 flex gap-2 compact:bottom-[var(--bars-bottom)]', columns.stacked && 'flex-col-reverse justify-end')}>
             {side && (
               <SideColumn key="side" id="side" width={phone ? undefined : columns.widths.side} onResize={columns.resize}
-                className={phone ? 'absolute inset-x-3 top-16 bottom-16 z-[45] short:top-3 short:bottom-3' : compact ? 'relative flex-1' : 'relative'}>
+                className={phone ? 'absolute inset-x-3 top-16 bottom-16 z-[45] short:top-3 short:bottom-3' : columns.stacked ? 'relative flex-1' : 'relative'}>
                 {sidePanel}
               </SideColumn>
             )}
             {!phone && columns.open.properties && (
               <SideColumn key="properties" id="properties" width={columns.widths.properties} onResize={columns.resize}
-                className={compact ? (side ? 'relative max-h-1/2' : 'relative max-h-full') : 'relative'}>
+                className={columns.stacked ? (side ? 'relative max-h-1/2' : 'relative max-h-full') : 'relative'}>
                 <RightPanel selectedData={selectedData} levels={state.project?.levels ?? []} readonly={state.readonly}
                   onClose={state.readonly ? undefined : () => columns.setPropertiesOpen(false)} />
               </SideColumn>
