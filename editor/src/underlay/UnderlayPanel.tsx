@@ -36,7 +36,7 @@ export default function UnderlayPanel() {
   };
 
   return (
-    <div data-tour="underlays" className="glass-panel flex shrink-0 max-h-[45%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
+    <div data-tour="underlays" className="glass-panel flex min-h-9 shrink max-h-[45%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
       <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
         <span className="text-2xs font-semibold text-muted-foreground">{t('underlay.title')}</span>
         {editable && store.canEdit && (
