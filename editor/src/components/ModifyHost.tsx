@@ -18,7 +18,7 @@ import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import type { Level } from '../types.ts';
 import { levelLabel, groupLabel } from '../model/displayNames.ts';
-import { isTyping, topLayer } from '../utils/typing.ts';
+import { notForPlan, topLayer } from '../utils/typing.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import { DRAW_TOOL_SHORTCUTS } from './FloatingToolbar.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
@@ -34,7 +34,7 @@ function useClipboard(stateRef: React.MutableRefObject<EditorState>, dispatch: R
   const pasteHandled = useRef(0);
   useEffect(() => {
     const usable = (e: Event) => {
-      return !isTyping(e.target) && !pageTextSelected();
+      return !notForPlan(e.target) && !pageTextSelected();
     };
     const active = (e: Event) => usable(e) && !stateRef.current.readonly;
     const onCopy = (e: ClipboardEvent) => {
@@ -123,7 +123,7 @@ function useShortcuts(stateRef: React.MutableRefObject<EditorState>, dispatch: R
     const onKey = (e: KeyboardEvent) => {
       if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) quiet();
       if (e.key === '?' && topLayer()?.getAttribute('data-testid') === 'shortcuts-panel') { toggleShortcuts(); return; }
-      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (notForPlan(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const s = stateRef.current;
       if (e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); toggleShortcuts(); seq.reset(); return; }
       if (s.readonly) return;

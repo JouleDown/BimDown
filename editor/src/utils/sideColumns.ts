@@ -25,6 +25,8 @@ export interface ColumnsInput {
   /** Narrow windows and tablets: the columns share one, the properties on top. */
   stacked: boolean;
   open: Record<ColumnId, boolean>;
+  /** An elevation is open beside the plan. */
+  pane?: boolean;
   /** As the user left them. */
   widths: Record<ColumnId, number>;
 }
@@ -37,28 +39,40 @@ export interface ColumnsLayout {
   foldLeft: boolean;
 }
 
+/** What one column leaves of a narrow window. */
+export const MIN_BESIDE_ONE = MIN_CANVAS / 2;
+/** Neither the plan nor an elevation beside it gets narrower than this while anything else can give way (the elevation's buttons need it). */
+const MIN_HALF = 330;
+/** The plan and an elevation, with the levels folded. */
+const BOTH_HALVES = EDGE + 2 * MIN_HALF + COLUMN_GAP;
+
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
 
 /**
  * What gives way when both columns are open and the window is small: first the
  * columns shrink towards their smallest width, then the levels and layers fold
  * into a button. Both columns stay in view, and the canvas keeps MIN_CANVAS.
+ * One column (or two that share one) shrinks for the canvas too, and with an
+ * elevation open they make room for both halves (layoutPane folds the levels).
  */
-export function layoutColumns({ width, stacked, open, widths }: ColumnsInput): ColumnsLayout {
+export function layoutColumns({ width, stacked, open, pane, widths }: ColumnsInput): ColumnsLayout {
   const w = { properties: clamp(widths.properties, COLUMN_WIDTH.properties.min, COLUMN_WIDTH.properties.max), side: clamp(widths.side, COLUMN_WIDTH.side.min, COLUMN_WIDTH.side.max) };
   const both = open.properties && open.side;
-  if (stacked) {
-    const one = open.side ? w.side : w.properties;
-    if (both) w.properties = w.side;
-    return { widths: w, right: both || open.side || open.properties ? EDGE + one + COLUMN_GAP : EDGE, foldLeft: false };
+  if (stacked || !both) {
+    if (!open.properties && !open.side) return { widths: w, right: EDGE, foldLeft: false };
+    const id = open.side ? 'side' : 'properties';
+    const left = pane ? BOTH_HALVES : LEFT_PANEL + COLUMN_GAP + MIN_BESIDE_ONE;
+    const one = Math.max(COLUMN_WIDTH[id].min, Math.min(w[id], width - left - COLUMN_GAP - EDGE));
+    w[id] = one;
+    if (both) w.properties = one;
+    return { widths: w, right: EDGE + one + COLUMN_GAP, foldLeft: false };
   }
-  if (!both) return { widths: w, right: open.properties || open.side ? EDGE + (open.side ? w.side : w.properties) + COLUMN_GAP : EDGE, foldLeft: false };
   const edges = EDGE + 2 * COLUMN_GAP;
   // What the columns may take, first beside the levels, then beside their button
   const room = (left: number) => width - left - MIN_CANVAS - edges;
   const least = COLUMN_WIDTH.properties.min + COLUMN_WIDTH.side.min;
-  const foldLeft = room(LEFT_PANEL + COLUMN_GAP) < least;
-  const over = w.properties + w.side - room(foldLeft ? EDGE : LEFT_PANEL + COLUMN_GAP);
+  const foldLeft = !pane && room(LEFT_PANEL + COLUMN_GAP) < least;
+  const over = w.properties + w.side - (pane ? width - BOTH_HALVES - edges : room(foldLeft ? EDGE : LEFT_PANEL + COLUMN_GAP));
   if (over > 0) {
     const k = Math.min(1, over / Math.max(1, w.properties + w.side - least));
     w.properties = Math.floor(w.properties - (w.properties - COLUMN_WIDTH.properties.min) * k);
@@ -66,9 +80,6 @@ export function layoutColumns({ width, stacked, open, widths }: ColumnsInput): C
   }
   return { widths: w, right: edges + w.properties + w.side, foldLeft };
 }
-
-/** Neither the plan nor an elevation beside it gets narrower than this while anything else can give way (the elevation's buttons need it). */
-const MIN_HALF = 330;
 
 const paneRoom = (width: number, right: number, foldLeft: boolean) => width - right - (foldLeft ? EDGE : LEFT_PANEL + COLUMN_GAP) - COLUMN_GAP;
 
@@ -89,8 +100,8 @@ export function layoutPane(width: number, columns: Pick<ColumnsLayout, 'right' |
 
 /** The columns while an elevation is open: side by side as long as it and the plan have their room. */
 export function columnsBesidePane(input: ColumnsInput): ColumnsInput {
-  const { right } = layoutColumns(input);
-  return paneRoom(input.width, right, true) < 2 * MIN_HALF ? { ...input, stacked: true } : input;
+  const beside = { ...input, pane: true };
+  return paneRoom(input.width, layoutColumns(beside).right, true) < 2 * MIN_HALF ? { ...beside, stacked: true } : beside;
 }
 
 /**
@@ -102,8 +113,8 @@ export function dragColumn(id: ColumnId, asked: number, input: ColumnsInput): Re
   const now = layoutColumns(input);
   const other: ColumnId = id === 'side' ? 'properties' : 'side';
   const beside = !input.stacked && input.open.properties && input.open.side;
-  const free = input.width - now.right - (now.foldLeft ? EDGE : LEFT_PANEL + COLUMN_GAP);
-  const room = now.widths[id] + Math.max(0, free - (beside ? MIN_CANVAS : MIN_CANVAS / 2));
+  const free = input.width - now.right - (input.pane ? BOTH_HALVES : (now.foldLeft ? EDGE : LEFT_PANEL + COLUMN_GAP) + (beside ? MIN_CANVAS : MIN_BESIDE_ONE));
+  const room = now.widths[id] + Math.max(0, free);
   const spare = beside ? now.widths[other] - COLUMN_WIDTH[other].min : 0;
   const w = clamp(Math.round(asked), min, Math.min(max, room + spare));
   return { ...now.widths, [id]: w, [other]: now.widths[other] - Math.max(0, w - room) };

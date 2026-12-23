@@ -24,7 +24,7 @@ import { useTouchText } from '../hooks/useTouchText.ts';
 import { moveCamera, useWheel } from '../hooks/useWheel.ts';
 import { useTouchGesture } from '../hooks/useTouchGesture.ts';
 import { cn } from '../lib/utils';
-import { isTyping } from '../utils/typing.ts';
+import { isTyping, viewsCovered } from '../utils/typing.ts';
 import { textNoteSize } from '../annotation/model.ts';
 import { noteToTyped, TextNoteInput, typedToNote } from '../components/TextNoteInput.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
@@ -174,7 +174,10 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
       setPts([]);
       return;
     }
-    setSelected(hitAt(toModel(e.clientX, e.clientY)));
+    const hit = hitAt(toModel(e.clientX, e.clientY));
+    setSelected(hit);
+    // One thing is picked at a time: the next Delete is not for something on the plan
+    if (hit) dispatch({ type: 'SELECT', ids: [] });
   };
 
   const writeNote = (text: string | null) => {
@@ -196,6 +199,9 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
     setNote({ p, id: el.id, at: { x: r.left + cam.x + p.x * cam.zoom, y: r.top + cam.y - p.y * cam.zoom } });
   };
 
+  const pickedOnPlan = state.selectedIds.size > 0 || !!state.views.section;
+  useEffect(() => { if (pickedOnPlan) setSelected(null); }, [pickedOnPlan]);
+
   const remove = (el: CanonicalElement) => {
     updateLayers(withRow(project.viewAnnotations ?? [], el.tableName, el.id, null));
     setSelected(null);
@@ -203,7 +209,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target) || viewsCovered()) return;
       if (e.key === 'Escape') { setPts([]); setTool('select'); setSelected(null); }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected && !state.readonly) {
         const el = own.find(a => a.id === selected);

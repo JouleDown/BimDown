@@ -1,5 +1,5 @@
 import { takenIds } from '../model/takenIds.ts';
-import { isTyping } from '../utils/typing.ts';
+import { notForPlan } from '../utils/typing.ts';
 import { useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -42,7 +42,7 @@ export default function AnnotationTools() {
   useEffect(() => {
     if (state.readonly || state.viewMode !== '2d') return;
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (notForPlan(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.defaultPrevented || hasTyped(state.drawingState)) return;
       const entry = ANNOTATION_ENTRIES.find(x => x.shortcut === e.key.toUpperCase());
       if (entry) activate(entry.tool, entry.table);

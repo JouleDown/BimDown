@@ -43,11 +43,12 @@ export default function ViewPane({ width, onResize }: { width: number; onResize:
   return (
     <div
       data-testid="view-pane"
+      data-covers={phone || views.paneMaximized ? (mode === '3d' ? 'marks' : 'plan') : undefined}
       data-canvas-overlay={phone || views.paneMaximized ? undefined : 'right'}
       className={cn(
         'absolute top-[var(--bars-top)] z-30 flex flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--bg-canvas)] shadow-[var(--shadow-panel)]',
         // Stay clear of the bottom tool bar (bottom-3, ~57 px tall) when editing; the view bar alone when read-only
-        readonly ? 'bottom-[52px]' : 'bottom-[80px]',
+        readonly ? 'bottom-[52px]' : 'bottom-[80px] compact:bottom-[var(--bars-bottom)] phone:bottom-[80px]',
         phone || views.paneMaximized ? phone ? 'left-3 right-3' : 'left-3 right-[var(--columns-right)]' : 'right-[var(--columns-right)]',
         // Over the view bar and the panel buttons; held sideways it needs the whole height
         'phone:z-[41] short:top-3',

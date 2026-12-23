@@ -91,7 +91,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   const side = !!sidePanel;
   // An open elevation or section takes its share of what the panels leave, the plan has the rest
   const paneOpen = !phone && !!state.views.open && !state.views.paneMaximized;
-  const columns = useSideColumns(shellRef, { narrow: compact, hasSelection, persistent: !compact && !state.readonly, side, pane: paneOpen });
+  const columns = useSideColumns(shellRef, { narrow: compact, hasSelection, persistent: !compact && !state.readonly, closable: !state.readonly, side, pane: paneOpen });
   const [paneShare, setPaneShare] = useState(0.5);
   const pane = layoutPane(columns.width, columns, paneShare);
   const folded = !phone && (paneOpen ? pane.foldLeft : columns.foldLeft);
@@ -228,20 +228,22 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   const handleZoomToFit = state.viewMode === '3d' ? handleZoomToFit3D : handleZoomToFit2D;
 
   // The plan moves over for an elevation, and back
-  const paneRoom = paneOpen ? pane.width + COLUMN_GAP - (pane.foldLeft && !columns.foldLeft ? 220 : 0) : 0;
-  const roomRef = useRef({ paneOpen: false, paneRoom: 0 });
+  const freeLeft = phone || folded ? 12 : 232;
+  const freeRight = columns.right + (paneOpen ? pane.width + COLUMN_GAP : 0);
+  const roomRef = useRef({ paneOpen: false, freeLeft, freeRight });
   useEffect(() => {
     const was = roomRef.current;
-    roomRef.current = { paneOpen, paneRoom };
-    if (was.paneOpen === paneOpen && was.paneRoom === paneRoom) return;
-    if (was.paneOpen === paneOpen) { canvasRef.current?.room((was.paneRoom - paneRoom) / 2, false); return; }
+    roomRef.current = { paneOpen, freeLeft, freeRight };
+    // A column alone moves nothing
+    if (!paneOpen && !was.paneOpen) return;
+    const dx = (freeLeft - was.freeLeft - freeRight + was.freeRight) / 2;
+    if (was.paneOpen === paneOpen) { if (dx) canvasRef.current?.room(dx, false); return; }
     // Once the panels have made room (the levels may fold)
-    const id = requestAnimationFrame(() => {
-      canvasRef.current?.room((was.paneRoom - paneRoom) / 2, true);
+    requestAnimationFrame(() => {
+      canvasRef.current?.room(dx, true);
       window.dispatchEvent(new Event(ROOM_3D_EVENT));
     });
-    return () => cancelAnimationFrame(id);
-  }, [paneOpen, paneRoom]);
+  }, [paneOpen, freeLeft, freeRight]);
 
   // A phone's properties cover the lower half: what is selected moves up from under them
   useEffect(() => {
