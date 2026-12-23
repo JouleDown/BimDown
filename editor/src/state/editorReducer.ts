@@ -45,6 +45,7 @@ import { initialViewsState } from '../views/viewTypes.ts';
 import { applyStairConsistency, stairsTouchedBy } from '../model/stairElements.ts';
 import { isViewsAction, PART_ACTIONS, viewsReducer } from '../views/viewsReducer.ts';
 import { editPart, stepPart } from './projectParts.ts';
+import { dimensionChain, slideDimension } from '../annotation/chain.ts';
 import { expandCopySet, cloneElements } from '../model/copySet.ts';
 import { transformElements, translation } from '../model/transform.ts';
 import { cleanupGroups, GROUP_TABLE, instanceElements, isGroupable, propagateGroupEdit } from '../model/groups.ts';
@@ -1011,7 +1012,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
             continue;
           }
         }
-        next.set(id, moveElement(el, dx, dy));
+        next.set(id, slideDimension(state.document.elements, id, movedSet, dx, dy) ?? moveElement(el, dx, dy));
       }
       // Topology cascade: when an equipment / terminal / mep_node host moves,
       // only the matching endpoint(s) of every pipe/duct/conduit/cable_tray
@@ -2054,7 +2055,7 @@ function joinEditedGroup(state: EditorState, el: CanonicalElement): CanonicalEle
   return { ...el, attrs: { ...el.attrs, group_id: ge.groupId } };
 }
 
-/** Selection ids widened to whole model group instances (row + members), each on its own level. */
+/** Selection ids widened to whole model group instances (row + members) and dimension chains, each on its own level. */
 function expandGroupSelection(state: EditorState, ids: string[]): string[] {
   const out = new Set<string>();
   const groupsOf = new Map<string, Map<string, string[]>>();
@@ -2067,6 +2068,7 @@ function expandGroupSelection(state: EditorState, ids: string[]): string[] {
     const layers = doc ? [] : state.project?.floors.get(level)?.layers ?? [];
     const raw = toElementId(sid);
     const el = doc?.elements.get(raw), layer = layers.find(l => l.csvRows.has(raw));
+    if (el?.tableName === 'dimension') for (const m of dimensionChain(doc!.elements, raw)) out.add(sid.includes(':') ? toSelectionId(level, m) : m);
     const gid = el ? groupId(raw, el.tableName, el.attrs) : layer && groupId(raw, layer.tableName, layer.csvRows.get(raw)!);
     if (!gid || (state.groupEdit?.groupId === gid && state.groupEdit.levelId === level)) continue;
     let groups = groupsOf.get(level);
