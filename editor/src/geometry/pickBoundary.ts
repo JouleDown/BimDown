@@ -113,7 +113,7 @@ export function pickLoop(p: Point, walls: LineElement[], opts: { allowOuter?: bo
   return { outline: mergeCollinear(ring), edges: loopEdges(ring, walls), outer };
 }
 
-function pointInLoop(p: Point, poly: Point[]): boolean {
+export function pointInLoop(p: Point, poly: Point[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i], b = poly[j];
@@ -208,7 +208,7 @@ export function loopWallIds(loop: PickedLoop): string[] {
 }
 
 /** A point inside a polygon: its centroid when inside, else just inside its first long edge. */
-function insidePoint(poly: Point[]): Point | null {
+export function insidePoint(poly: Point[]): Point | null {
   if (poly.length < 3) return null;
   let a = 0, cx = 0, cy = 0;
   for (let i = 0; i < poly.length; i++) {

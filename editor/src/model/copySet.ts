@@ -9,7 +9,7 @@
  *
  * `cloneElements` gives every element a new id unique among `taken` and
  * rewrites the references between the copies (host_id, group_id, dimension
- * refs, MEP from/to, tag hosts). References to elements outside the copy
+ * refs, MEP from/to, tag hosts, the walls of a floor's outline). References to elements outside the copy
  * are dropped (a copied dimension becomes fixed, a copied pipe opens), except
  * `keepOutsideRefs` (same-level copies keep a door on the original wall).
  */
@@ -233,6 +233,11 @@ export function cloneElements(
     if (attrs.beam_system_id) attrs.beam_system_id = idMap.get(attrs.beam_system_id) ?? '';
     // A wall attached to a roof / floor: the copied one, else (same level) the same one, maybe on another level
     if (attrs.top_attach_id) attrs.top_attach_id = idMap.get(attrs.top_attach_id) ?? (keep ? attrs.top_attach_id : '');
+    // A floor, roof or ceiling follows the copied walls when all of them were copied; else it keeps its outline
+    if (attrs.boundary_walls) {
+      const walls = attrs.boundary_walls.split(';').map(w => w.trim()).filter(Boolean).map(w => idMap.get(w) ?? '');
+      attrs.boundary_walls = walls.includes('') ? '' : walls.join(';');
+    }
     // Devices follow a copied circuit; otherwise same-level copies stay on theirs
     if (attrs.circuit_id) attrs.circuit_id = map(attrs.circuit_id) ?? '';
     if (opts.numbers && RENUMBER_TABLES.has(el.tableName) && attrs.number?.trim()) {
@@ -286,8 +291,8 @@ export function cloneElements(
 
 /**
  * Level references of an element copied from level `from` to level `to`:
- * the top constraint keeps the same number of storeys up (or falls back to
- * "the level above" when there is no such level).
+ * the top constraint, and the top of a multi-storey stair, keep the same number
+ * of storeys up (or fall back to "the level above" when there is no such level).
  */
 export function retargetLevelAttrs(attrs: Record<string, string>, from: string, to: string, levels: readonly Level[]): Record<string, string> {
   if (from === to) return attrs;
@@ -296,10 +301,11 @@ export function retargetLevelAttrs(attrs: Record<string, string>, from: string, 
   const next = { ...attrs };
   if ('level_id' in next) next.level_id = to;
   if (next.base_level_id) next.base_level_id = to;
-  if (next.top_level_id && fi >= 0 && ti >= 0) {
-    const top = sorted.findIndex(l => l.id === next.top_level_id);
+  for (const key of ['top_level_id', 'multistory_top_level_id']) {
+    if (!next[key] || fi < 0 || ti < 0) continue;
+    const top = sorted.findIndex(l => l.id === next[key]);
     const target = top >= 0 ? sorted[ti + (top - fi)] : undefined;
-    next.top_level_id = target ? target.id : '';
+    next[key] = target ? target.id : '';
   }
   return next;
 }

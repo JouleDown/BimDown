@@ -111,6 +111,7 @@ function dropLevelRefs(attrs: Record<string, string>, levelId: string): Record<s
   if ('level_id' in next) next.level_id = levelId;
   if (next.base_level_id) next.base_level_id = levelId;
   if (next.top_level_id) next.top_level_id = '';
+  if (next.multistory_top_level_id) next.multistory_top_level_id = '';
   return next;
 }
 

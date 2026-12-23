@@ -41,8 +41,11 @@ const GRID_COORD_TOLERANCE = 0.01;
 
 // Fields that contain IDs and need remapping (schema reference fields + known ID string fields)
 const KNOWN_ID_FIELDS = new Set([
-  'id', 'host_id', 'top_level_id', 'level_id',
+  'id', 'host_id', 'top_level_id', 'level_id', 'view_id',
 ]);
+
+/** Fields that contain a list of IDs (`w-1;w-2`). */
+const ID_LIST_FIELDS = new Set(['boundary_walls']);
 
 // Fields that contain port references "host_id:port_name" (or bare "host_id").
 // Only the host_id portion is remapped; port_name is preserved. Dimension
@@ -391,6 +394,10 @@ function remapRow(row: Record<string, string>, remap: Map<string, string>, refFi
         const port = val.slice(colon + 1);
         out[key] = `${remap.get(host) ?? host}:${port}`;
       }
+      continue;
+    }
+    if (ID_LIST_FIELDS.has(key)) {
+      out[key] = val.split(';').map((id) => remap.get(id.trim()) ?? id.trim()).join(';');
       continue;
     }
     if (refFieldNames.has(key) || KNOWN_ID_FIELDS.has(key)) {
