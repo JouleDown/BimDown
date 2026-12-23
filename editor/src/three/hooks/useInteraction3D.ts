@@ -48,6 +48,14 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, controlsRef, resize
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  /** Where the mouse was last over the view; null once it is elsewhere. */
+  const lastMove = useRef<PointerEvent | null>(null);
+  const { activeTool } = state;
+  // Move and Copy started by keys take hold where the pointer is, not at its first movement
+  useEffect(() => {
+    if (lastMove.current && (activeTool === 'relocate' || activeTool === 'relocate_hosted')) getToolHandler(activeTool).onPointerMove?.(toolCtx, lastMove.current as unknown as React.PointerEvent);
+  }, [activeTool, toolCtx]);
+
   const findHit = useCallback((x: number, y: number) => pickElement(x, y, gl, camera, scene), [camera, scene, gl]);
   const findHitElementId = useCallback((x: number, y: number) => findHit(x, y)?.id ?? null, [findHit]);
   const isSelected = useCallback((id: string) => {
@@ -185,6 +193,7 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, controlsRef, resize
 
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
+      lastMove.current = e;
       if (resizeDraggingRef.current) { leaveToHandle(); return; }
       if (!press) {
         const id = findHitElementId(e.clientX, e.clientY);
@@ -261,7 +270,7 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, controlsRef, resize
       if (press) onCancel(e as PointerEvent);
       menu(e.clientX, e.clientY);
     };
-    const onLeave = () => { if (!press) hover(null); };
+    const onLeave = () => { lastMove.current = null; if (!press) hover(null); };
 
     canvas.addEventListener('pointerdown', onDown, { capture: true });
     canvas.addEventListener('pointermove', onMove);

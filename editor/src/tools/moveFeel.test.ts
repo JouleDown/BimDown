@@ -156,6 +156,18 @@ describe('Move and Copy', () => {
     expect([el(h, 'w-1').start, h.state.activeTool]).toEqual([{ x: 1, y: 2 }, 'select']);
   });
 
+  it('the ghost of a wall its corners hold goes only where the wall will go', () => {
+    const h = room();
+    select(h, 'w-1');
+    startRelocate(h.state, h.dispatch, 'move');
+    h.use(relocateTool);
+    h.move(3, 0); h.move(5, 2);
+    const ghost = h.state.drawingState!.modify!.preview!.map(g => [g.id, (g as LineElement).start, (g as LineElement).end]);
+    h.click(5, 2);
+    expect(el(h, 'w-1').start).toEqual({ x: 0, y: 2 });
+    expect(ghost).toEqual(ghost.map(([id]) => [id, el(h, id as string).start, el(h, id as string).end]));
+  });
+
   it('coming from the button, one click on the target puts it there', () => {
     const h = start('move');
     h.move(3, 6); h.click(2, 4);
