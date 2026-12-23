@@ -3,13 +3,14 @@ import '../elements/registerAll.ts';
 import { loadProject, loadGrids } from '../utils/loader.ts';
 import { memoryDataSource, fc } from '../test/memoryDataSource.ts';
 import { parseCsv } from '../utils/loader.ts';
-import { sheetSetFromRows, sheetsToCsv, viewportsToCsv, nextSheetNumber, newSheet } from './sheetsIO.ts';
+import { isDay, isUntouched, sheetSetFromRows, sheetsToCsv, viewportsToCsv, nextSheetNumber, newSheet } from './sheetsIO.ts';
 import { composeSheet, flattenSheet, placeViewport, SheetDrawings, viewPlacements, wrapText } from '../export/drawing/sheetCompose.ts';
-import { buildSheetDxfFiles } from '../export/exportSheets.ts';
+import { buildSheetDxfFiles, setName } from '../export/exportSheets.ts';
 import { textNoteSize } from '../annotation/model.ts';
 import { drawAnnotations } from '../export/annotationExport.ts';
 import { paper } from '../annotation/geometry.ts';
 import type { DrawItem } from '../export/drawing/types.ts';
+import type { SheetDef, SheetSet } from './sheetTypes.ts';
 
 const SHEETS = 'id,number,name,paper,revision,revision_date,revision_note,issue_date,drawn_by,checked_by\n'
   + 'sh-1,A-101,"Plans, sections",A3,B,2026-11-06,Rev note,,GS,NW\nsh-2,A-601,Schedules,A4,,,,2026-11-07,,\n';
@@ -160,4 +161,24 @@ describe('annotation scale (paper sizes)', () => {
     expect(a.texts[0].size).toBeCloseTo(0.22, 9);
     expect(b.texts[0].size).toBeCloseTo(0.44, 9);
   });
+});
+
+describe('a new sheet and what it takes over', () => {
+  const add = (set: SheetSet, patch: Partial<SheetDef> = {}): SheetSet => ({ ...set, sheets: [...set.sheets, { ...newSheet(set), ...patch }] });
+  it('names come from the last sheet that has any', () => {
+    const set = add(add(add({ sheets: [], viewports: [] }), { drawnBy: 'GS', checkedBy: 'NW' }), { drawnBy: '', checkedBy: '' });
+    expect(newSheet(set)).toMatchObject({ drawnBy: 'GS', checkedBy: 'NW' });
+  });
+  it('knows an untouched sheet by what the user could have put on it', () => {
+    const set = add({ sheets: [], viewports: [] }, { drawnBy: 'GS' }), fresh = newSheet(set);
+    expect(isUntouched(fresh, set.sheets)).toBe(true);
+    for (const patch of [{ name: 'X' }, { number: 'K-1' }, { revision: 'A' }, { drawnBy: 'NW' }, { issueDate: '2026-12-01' }]) expect(isUntouched({ ...fresh, ...patch }, set.sheets)).toBe(false);
+  });
+  it('a date is a day that exists', () => {
+    expect(['2026-12-23', '2028-02-29', '2026-13-45', '2026-02-29', '2026-2-3', 'soon'].map(isDay)).toEqual([true, true, false, false, false, false]);
+  });
+});
+
+it('the file of a sheet set is named in the language of the sheets', () => {
+  expect([setName('未命名项目', { lang: 'zh' }, '.pdf'), setName('House', { lang: 'en' }, '.pdf')]).toEqual(['未命名项目-图纸.pdf', 'House-sheets.pdf']);
 });

@@ -3,6 +3,7 @@
  * bodies by type (cylinders for tanks / heaters / pumps, plates for
  * diffusers and lights, boxes otherwise).
  */
+import { lightFill } from '../elements/_ink.ts';
 import { metre } from '../annotation/geometry.ts';
 import { useMemo } from 'react';
 import { BoxGeometry, CylinderGeometry, type BufferGeometry } from 'three';
@@ -45,7 +46,7 @@ export function deviceStroke(f: DeviceFacts): string {
 export function Device2D({ facts, selected }: { facts: DeviceFacts; selected: boolean }) {
   const view = useMepView();
   const stroke = selected ? '#3a7bff' : deviceStroke(facts);
-  const fill = stroke + '26';
+  const fill = lightFill(stroke, 15);
   const sym = facts.table === 'equipment'
     ? equipmentSymbol(facts.type, facts.width, facts.depth, stroke, fill)
     : terminalSymbol(facts.type, facts.width, facts.depth, stroke, fill);

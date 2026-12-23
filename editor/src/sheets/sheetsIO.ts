@@ -134,13 +134,30 @@ export function nextSheetNumber(sheets: SheetDef[], discipline?: string | null):
   return `A-${n}`;
 }
 
-/** The next sheet: who drew and checked the last one, and its issue date, are carried over. */
+/** A day that exists, as YYYY-MM-DD. */
+export function isDay(v: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+}
+
+/** The next sheet: the last sheet's issue date, and who drew and checked the last one that says so, are carried over. */
 export function newSheet(set: SheetSet, paper: SheetPaper = DEFAULT_PAPER, discipline?: string | null): SheetDef {
-  const last = set.sheets.at(-1);
+  const last = set.sheets.at(-1), signed = [...set.sheets].reverse().find(s => s.drawnBy || s.checkedBy);
   return {
     id: nextSheetId(set), number: nextSheetNumber(set.sheets, discipline), name: '', paper,
-    revision: '', revisionDate: '', revisionNote: '', issueDate: last?.issueDate ?? '', drawnBy: last?.drawnBy ?? '', checkedBy: last?.checkedBy ?? '',
+    revision: '', revisionDate: '', revisionNote: '', issueDate: last?.issueDate ?? '', drawnBy: signed?.drawnBy ?? '', checkedBy: signed?.checkedBy ?? '',
   };
+}
+
+/**
+ * Whether a sheet is as it was made: no name or revision, a number of the usual
+ * kind, and no people or date but those it took over from one of `others`.
+ */
+export function isUntouched(sheet: SheetDef, others: SheetDef[]): boolean {
+  const taken = (k: 'drawnBy' | 'checkedBy' | 'issueDate') => !sheet[k] || others.some(s => s[k] === sheet[k]);
+  return !sheet.name && !sheet.revision && !sheet.revisionDate && !sheet.revisionNote && /^[ASM]-\d{3,}$/.test(sheet.number)
+    && taken('drawnBy') && taken('checkedBy') && taken('issueDate');
 }
 
 /** Sheets with their viewports (a viewport of a missing sheet is dropped). */

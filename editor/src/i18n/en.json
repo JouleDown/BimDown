@@ -1118,6 +1118,7 @@
   "sheets.zoomFit": "Fit sheet",
   "sheets.rendering": "Drawing views…",
   "sheets.uncrop": "Show the whole view",
+  "sheets.badDay": "{{text}} is not a date. Write it as 2026-03-15.",
   "views.planScale": "View scale",
   "views.planScaleTitle": "Annotation text, tags and dimensions are sized for this print scale",
   "views.mode3d": "Solid",

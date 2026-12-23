@@ -34,7 +34,7 @@ import { useTouchText } from '../hooks/useTouchText.ts';
 import { moveCamera, useWheel } from '../hooks/useWheel.ts';
 import { useTouchGesture } from '../hooks/useTouchGesture.ts';
 import { DrawingItemsSvg } from './DrawingSvg.tsx';
-import { newSheet } from './sheetsIO.ts';
+import { isDay, newSheet } from './sheetsIO.ts';
 import { startSheets, viewportOf, type ViewSpec } from './startSheet.ts';
 import { CROP_HANDLES, cropped, dragCrop, type CropBox, type CropHandle } from './cropDrag.ts';
 import {
@@ -120,6 +120,11 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   const updateSheet = (patch: Partial<SheetDef>) => {
     if (!sheet) return;
     update({ ...set, sheets: set.sheets.map(s => (s.id === sheet.id ? { ...s, ...patch } : s)) });
+  };
+  const setDay = (key: 'issueDate' | 'revisionDate') => (text: string) => {
+    const day = text.trim(), ok = !day || isDay(day);
+    setError(ok ? '' : t('sheets.badDay', { text: day }));
+    if (ok) updateSheet({ [key]: day });
   };
   const updateVp = (id: string, patch: Partial<ViewportDef>) =>
     update({ ...set, viewports: set.viewports.map(v => (v.id === id ? { ...v, ...patch } : v)) });
@@ -313,11 +318,11 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
               <div className="grid grid-cols-[3rem_1fr] gap-1.5">
                 <TextField label={t('sheets.revision')} value={sheet.revision} disabled={readonly} testId="sheet-revision" onCommit={v => updateSheet({ revision: v.trim() })} />
                 <TextField label={t('sheets.revisionDate')} value={sheet.revisionDate} disabled={readonly} placeholder="YYYY-MM-DD" testId="sheet-revision-date"
-                  onCommit={v => (!v || /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) && updateSheet({ revisionDate: v.trim() })} />
+                  onCommit={setDay('revisionDate')} />
               </div>
               <TextField label={t('sheets.revisionNote')} value={sheet.revisionNote} disabled={readonly} testId="sheet-revision-note" onCommit={v => updateSheet({ revisionNote: v.trim() })} />
               <TextField label={t('sheets.issueDate')} value={sheet.issueDate} disabled={readonly} placeholder="YYYY-MM-DD" hint={t('sheets.issueDateHint')} testId="sheet-issue-date"
-                onCommit={v => (!v || /^\d{4}-\d{2}-\d{2}$/.test(v.trim())) && updateSheet({ issueDate: v.trim() })} />
+                onCommit={setDay('issueDate')} />
               <div className="grid grid-cols-2 gap-1.5">
                 <TextField label={t('sheets.drawnBy')} value={sheet.drawnBy} disabled={readonly} testId="sheet-drawn" onCommit={v => updateSheet({ drawnBy: v.trim() })} />
                 <TextField label={t('sheets.checkedBy')} value={sheet.checkedBy} disabled={readonly} testId="sheet-checked" onCommit={v => updateSheet({ checkedBy: v.trim() })} />

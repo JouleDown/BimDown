@@ -32,6 +32,27 @@ describe('views on sheets', () => {
     }
   });
 
+  it.each<[string, string, string[]]>([
+    ['an untouched sheet goes with its only level', 'sh-2,A-102,,A1,GS\n', ['sh-1']],
+    ['one with a name stays', 'sh-2,A-102,Roof,A1,GS\n', ['sh-1', 'sh-2']],
+    ['one with its own people stays', 'sh-2,A-102,,A1,NW\n', ['sh-1', 'sh-2']],
+    ['two emptied sheets do not take the names on them along', 'sh-2,A-102,,A1,NW\nsh-3,A-103,,A1,NW\n', ['sh-1', 'sh-2', 'sh-3']],
+  ])('%s', async (_, rows, left) => {
+    const ids = rows.trim().split('\n').map(r => r.split(',')[0]);
+    const p = await ProjectShell.open({
+      ...files,
+      'global/sheet.csv': `id,number,name,paper,drawn_by\nsh-1,A-101,Plans,A1,GS\n${rows}`,
+      'global/sheet_viewport.csv': files['global/sheet_viewport.csv'] + ids.map((id, i) => `vp-${i + 5},${id},plan,lv-2,,,architecture,100,200,300,\n`).join(''),
+    });
+    const sheets = (s: EditorState) => s.project!.sheets!.sheets.map(x => x.id), all = sheets(p.state);
+    const s = await p.dispatch({ type: 'REMOVE_LEVEL', levelId: 'lv-2' });
+    expect([sheets(s), s.history.undoStack.length]).toEqual([left, 1]);
+    expect(p.ds.files['global/sheet.csv'].trim().split('\n').slice(1).map(l => l.split(',')[0])).toEqual(left);
+    const back = await p.dispatch(UNDO);
+    expect([sheets(back), back.project!.sheets!.viewports.length]).toEqual([all, 4 + ids.length]);
+    expect(sheets(await p.dispatch(REDO))).toEqual(left);
+  });
+
   it('a selected section line is let go when something else is picked, or it is gone', async () => {
     const p = await ProjectShell.open(files);
     const sel = async (...a: EditorAction[]) => (await p.dispatch(...a)).views.section;
