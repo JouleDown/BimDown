@@ -24,6 +24,20 @@ export function isTyping(target: EventTarget | null): boolean {
   return inTextBox(el) || !!el?.closest?.(ANY_LAYER) || (typeof document !== 'undefined' && !!topLayer());
 }
 
+/**
+ * A panel lying over the plan says so with `data-covers`: "editor" over the
+ * plan and its panes (the sheets), "plan" over the plan alone (a view filling
+ * the canvas), "marks" where the selected elements still show but not the
+ * plan's section lines (that view in solid).
+ */
+const covers = (...what: string[]) => typeof document !== 'undefined' && !!document.querySelector(what.map(w => `[data-covers=${w}]`).join(','));
+export const viewsCovered = (): boolean => covers('editor');
+export const planCovered = (): boolean => covers('editor', 'plan');
+export const sectionLinesCovered = (): boolean => covers('editor', 'plan', 'marks');
+
+/** The key is not for the plan: somebody types, a layer is open, or what is picked cannot be seen. */
+export const notForPlan = (target: EventTarget | null): boolean => isTyping(target) || planCovered();
+
 /** The focused checkbox, radio or slider uses this key itself (Space ticks it, arrows move it). */
 export function usesKey(target: EventTarget | null, key: string): boolean {
   const el = target as HTMLInputElement | null;

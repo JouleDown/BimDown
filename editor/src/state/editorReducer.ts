@@ -303,7 +303,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   // Another tool or level, or an undo, in the middle of a drag: the drag never happened.
   // A preview counted from the drag's start: it starts there again
   if (state.preview && (CANCELS_DRAG.has(action.type) || ('preview' in action && action.preview === 'total'))) state = coreReducer(state, { type: 'CANCEL_PREVIEW' });
-  const next = keepHidden(state, onLevel(state, trackPreview(state, cascadeBoundaryWalls(state, cascadeBeamSystems(state, coreReducer(state, action), action), action), action), action), action);
+  const next = sectionSeen(state, keepHidden(state, onLevel(state, trackPreview(state, cascadeBoundaryWalls(state, cascadeBeamSystems(state, coreReducer(state, action), action), action), action), action), action));
   // Any selection change ends a project-wide selection
   return next.projectSelection && next.selectedIds !== state.selectedIds ? { ...next, projectSelection: undefined } : next;
 }
@@ -2085,6 +2085,14 @@ function joinEditedGroup(state: EditorState, el: CanonicalElement): CanonicalEle
   const ge = state.groupEdit;
   if (!ge || state.document?.levelId !== ge.levelId || el.attrs.group_id || !isGroupable(el)) return el;
   return { ...el, attrs: { ...el.attrs, group_id: ge.groupId } };
+}
+
+/** A picked section line is let go once another level, 3D or another view is looked at: Delete must not take it unseen. */
+function sectionSeen(prev: EditorState, next: EditorState): EditorState {
+  const { section, open } = next.views;
+  if (!section) return next;
+  const elsewhere = !!open && open !== prev.views.open && !(open.kind === 'section' && open.id === section);
+  return elsewhere || next.viewMode === '3d' || next.currentLevel !== prev.currentLevel ? noSection(next) : next;
 }
 
 /** What is picked is no section line any more. */

@@ -187,7 +187,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   ];
 
   return (
-    <div data-testid="sheets-panel"
+    <div data-testid="sheets-panel" data-covers="editor"
       className="absolute inset-3 z-40 flex flex-col overflow-hidden rounded-xl border border-border bg-[var(--bg-canvas)] shadow-[var(--shadow-panel)] animate-in fade-in duration-150">
       {/* Header */}
       <div className="glass-panel flex shrink-0 items-center gap-1 border-b border-border/60 px-2 py-1.5">

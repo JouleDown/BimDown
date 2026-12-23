@@ -4,7 +4,7 @@
  * starts placement in the `furniture` table; while placing, R / Shift+R rotate
  * by 90° and M mirrors.
  */
-import { isTyping } from '../utils/typing.ts';
+import { notForPlan } from '../utils/typing.ts';
 import { typesAtCursor } from '../tools/drawingControl.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Popover, PopoverContent } from '../components/ui/popover';
@@ -76,7 +76,7 @@ function usePlacementKeys(active: boolean, fixture = false) {
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (notForPlan(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (typesAtCursor(e.key, ds)) return;
       const k = e.key.toLowerCase();
       // A fixture rotates with R (no mirror)

@@ -43,6 +43,7 @@ export default function ViewPane({ width, onResize }: { width: number; onResize:
   return (
     <div
       data-testid="view-pane"
+      data-covers={phone || views.paneMaximized ? (mode === '3d' ? 'marks' : 'plan') : undefined}
       data-canvas-overlay={phone || views.paneMaximized ? undefined : 'right'}
       className={cn(
         'absolute top-[var(--bars-top)] z-30 flex flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--bg-canvas)] shadow-[var(--shadow-panel)]',

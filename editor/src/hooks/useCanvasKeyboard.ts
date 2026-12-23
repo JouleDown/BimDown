@@ -7,7 +7,7 @@ import { finishPolygon, isDrawingPolygon } from '../tools/drawPolygonTool.ts';
 import { MODIFY_TOOL_SHORTCUTS, enterModifyTool } from '../tools/wallModifyTools.ts';
 import { escapeTool } from '../tools/drawingControl.ts';
 import { startDrawing } from '../tools/startDrawing.ts';
-import { isTyping, usesKey } from '../utils/typing.ts';
+import { isTyping, planCovered, sectionLinesCovered, usesKey } from '../utils/typing.ts';
 import { firstLetterWait, lastTwoLetter, pressedAt } from '../tools/shortcuts.ts';
 import { flipSelectedDoor, rotatePlacement } from '../tools/placementRotate.ts';
 import { createNudge, duplicateOffset } from '../tools/nudge.ts';
@@ -58,6 +58,11 @@ export function useCanvasKeyboard({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isTyping(e.target) || usesKey(e.target, e.key)) return;
       if (!e.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) clearTimeout(opening);
+      if (planCovered() && e.key !== 'Escape' && !((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key))) {
+        // Only undo and redo reach a plan nobody sees (and Ctrl+D is still no bookmark)
+        if ((e.ctrlKey || e.metaKey) && /^[da]$/i.test(e.key)) e.preventDefault();
+        return;
+      }
       if (!stateRef.current.readonly && onToolKeyDown?.(e)) return;
 
       if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Digit1' || e.code === 'Digit2')) {
@@ -110,7 +115,7 @@ export function useCanvasKeyboard({
         case 'Delete': case 'Backspace':
           if (stateRef.current.readonly) break;
           if (stateRef.current.selectedIds.size > 0) requestDelete(stateRef.current, globalDispatch);
-          else if (stateRef.current.views.section) globalDispatch({ type: 'REMOVE_SECTION', id: stateRef.current.views.section });
+          else if (stateRef.current.views.section && !sectionLinesCovered()) globalDispatch({ type: 'REMOVE_SECTION', id: stateRef.current.views.section });
           break;
         case ' ':
           e.preventDefault();
@@ -180,7 +185,7 @@ export function useCanvasKeyboard({
         globalDispatch({ type: 'SET_SPACE_HELD', held: false });
         const tap = spaceTap;
         spaceTap = null;
-        if (tap && !tap.panned && performance.now() - tap.at < 300 && !stateRef.current.readonly) {
+        if (tap && !tap.panned && performance.now() - tap.at < 300 && !planCovered() && !stateRef.current.readonly) {
           const s = { ...stateRef.current, activeTool: tap.tool };
           if (!rotatePlacement(s, globalDispatch, e.shiftKey ? -1 : 1)) flipSelectedDoor(s, globalDispatch);
         }

@@ -40,4 +40,17 @@ describe('views on sheets', () => {
     expect(await sel({ type: 'SELECT_SECTION', id: 'vw-1' }, { type: 'SET_TOOL', tool: 'pan' })).toBeNull();
     expect(await sel({ type: 'SELECT_SECTION', id: 'vw-1' }, { type: 'REMOVE_SECTION', id: 'vw-1' })).toBeNull();
   });
+
+  it.each<[string, EditorAction[], string | null]>([
+    ['another level', [{ type: 'SET_LEVEL', levelId: 'lv-2' }], null],
+    ['3D and back', [{ type: 'SET_VIEW_MODE', mode: '3d' }, { type: 'SET_VIEW_MODE', mode: '2d' }], null],
+    ['an elevation', [{ type: 'OPEN_VIEW', view: { kind: 'elevation', dir: 'south' } }], null],
+    ['another section', [{ type: 'OPEN_VIEW', view: { kind: 'section', id: 'vw-2' } }], null],
+    ['its own view, and that closed', [{ type: 'OPEN_VIEW', view: { kind: 'section', id: 'vw-1' } }, { type: 'OPEN_VIEW', view: null }], 'vw-1'],
+  ])('a selected section line, once the user looks at %s', async (_, actions, picked) => {
+    const p = await ProjectShell.open(files);
+    await p.dispatch({ type: 'SELECT_SECTION', id: 'vw-1' });
+    for (const a of actions) await p.dispatch(a);
+    expect(p.state.views.section).toBe(picked);
+  });
 });

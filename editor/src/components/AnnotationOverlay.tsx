@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useDraft } from '../hooks/useDraft.ts';
 import { showNotice } from '../state/modifyUi.ts';
 import { notLengthKey, typedUnit } from '../utils/lengthText.ts';
-import { isTyping } from '../utils/typing.ts';
+import { notForPlan } from '../utils/typing.ts';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
@@ -130,7 +130,7 @@ export default function AnnotationOverlay({ scale, editNote, onNoteEdited }: Pro
   useEffect(() => {
     if (state.activeTool !== 'draw_dimension') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Enter' || isTyping(e.target)) return;
+      if (e.key !== 'Enter' || notForPlan(e.target)) return;
       const cursor = state.drawingState?.cursor;
       if (!cursor || annotationToolState.picks.length < 2) return;
       placeDimensions(dispatch, state, (state.drawingAttrs.dim_mode || 'aligned') as DimMode, cursor);

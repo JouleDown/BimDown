@@ -7,7 +7,7 @@
 import { showNotice } from '../state/modifyUi.ts';
 import { plainKey, strayKey } from '../tools/typedInput.ts';
 import { lengthLimitOf, typedReading } from '../utils/lengthText.ts';
-import { isTyping } from '../utils/typing.ts';
+import { notForPlan } from '../utils/typing.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { LengthInput } from '../components/LengthInput.tsx';
 import { useEffect, useSyncExternalStore } from 'react';
@@ -43,7 +43,7 @@ export default function MepOverlay() {
   useEffect(() => {
     if (!routing) return;
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (notForPlan(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const typed = getRouteSnapshot().typed;
       const next = segmentWith(typed, plainKey(e.key));
       if (next !== null) {
