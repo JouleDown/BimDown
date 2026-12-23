@@ -176,3 +176,9 @@
   --radius-xl: 12px;
   --radius-2xl: 12px;
 }
+
+/* One checkbox everywhere: the accent when on, dark when the page is */
+@layer base {
+  input[type='checkbox'] { accent-color: var(--primary); }
+  .dark input[type='checkbox'] { color-scheme: dark; }
+}

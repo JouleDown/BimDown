@@ -40,15 +40,9 @@ import { selectedElsewhere } from '../state/selectionOps.ts';
 import ModulePropertyPanel from './ModulePropertyPanel.tsx';
 import { levelLabel, systemLabel, placeName, typedText, groupLabel } from '../model/displayNames.ts';
 import { idOnLevel, toElementId } from '../model/ids.ts';
+import { FIELD_INPUT, FIELD_SELECT, FIELD_UNIT } from './fieldClasses.ts';
 import { ElementWarnings } from './WarningsPanel.tsx';
 import { NON_NEGATIVE_FIELDS, POSITIVE_FIELDS } from '../geometry/modelChecks.ts';
-
-// Shared input styling so number / text / select / level controls read as one
-// system: transparent until interaction, soft fill on hover, accent border on
-// focus. Keeps the panel calm at rest instead of a grid of grey boxes.
-const FIELD_INPUT =
-  'h-[22px] min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-right text-2xs tabular-nums transition-colors hover:bg-[var(--bg-input)] focus-visible:border-primary focus-visible:bg-[var(--bg-input)]';
-const FIELD_SELECT = `${FIELD_INPUT} gap-0.5`;
 
 interface RightPanelProps {
   selectedData: Map<string, { tableName: string; discipline: string; csv: CsvRow }>;
@@ -232,13 +226,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
       {/* Header */}
       <div className="relative shrink-0 border-b border-border/50 px-3 pb-2 pt-2.5">
         <div className="flex items-center gap-2 pr-6">
-          <span
-            className="flex size-7 shrink-0 items-center justify-center rounded-md"
-            style={{
-              color: style?.color,
-              backgroundColor: style?.color ? `color-mix(in srgb, ${style.color} 14%, transparent)` : undefined,
-            }}
-          >
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-foreground/[0.06] text-foreground" data-testid="prop-icon">
             <Icon name={mixedTables ? 'default' : firstData.tableName} width={15} height={15} />
           </span>
           <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">
@@ -493,7 +481,7 @@ function PropertyRow({
               min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min ?? (NON_NEGATIVE_FIELDS.has(f.key) ? 0 : undefined)}
               max={f.max}
             />
-            <span className="w-4 shrink-0 select-none text-left text-2xs text-muted-foreground">{renderedUnit ?? ''}</span>
+            <span className={FIELD_UNIT}>{renderedUnit ?? ''}</span>
           </>
         ) : table === 'text_note' && f.key === 'text' && !mixed ? (
           <TextLinesInput
