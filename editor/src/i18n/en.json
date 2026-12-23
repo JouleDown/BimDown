@@ -1695,6 +1695,8 @@
   "touch.rotate": "Rotate",
   "panel.floorsLayers": "Levels and layers",
   "panel.properties": "Properties",
+  "panel.nothingSelected": "Nothing selected. Select something to see and change it here.",
+  "panel.resize": "Drag to set the width, double-click to reset",
   "panel.close": "Close",
   "save.retrying": "Your last changes are not saved yet. Trying again…",
   "save.stopped": "Your last changes could not be saved. They are only in this window.",

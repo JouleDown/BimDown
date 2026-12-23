@@ -80,7 +80,7 @@ export default function MepOverlay() {
     const cur = state.drawingState?.cursor;
     const n = pts.length === 1 && cur ? arrayLayout(pts[0].x, pts[0].y, cur.x, cur.y, parseFloat(da[SPACING_KEY] || '3') || 3) : null;
     return (
-      <div data-dock className="absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-array-hud">
+      <div data-dock className="absolute bottom-[124px] mid-free z-30 flex -translate-x-1/2 items-center gap-2 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-array-hud">
         <label className="flex items-center gap-1 text-[10px] text-muted-foreground">{t('mep.array.spacing')}
           <LengthInput unit={unit} className="h-6 w-14 rounded px-1 text-right text-[10px]" value={da[SPACING_KEY] ?? String(3 * metre())} onCommit={v => set(SPACING_KEY, v)} step={0.1} min={0.1 * metre()} limit={lengthLimitOf('terminal', 'spacing', unit)} />
           <span>{shownUnitLabel(unit)}</span>
@@ -100,7 +100,7 @@ export default function MepOverlay() {
   const ortho = state.drawingAttrs[ORTHO_KEY] !== 'false';
   const toggleOrtho = () => dispatch({ type: 'SET_DRAWING_ATTRS', attrs: { ...state.drawingAttrs, [ORTHO_KEY]: ortho ? 'false' : 'true' } });
   return (
-    <div data-dock className="pointer-events-none absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-route-hud">
+    <div data-dock className="pointer-events-none absolute bottom-[124px] mid-free z-30 flex -translate-x-1/2 items-center gap-3 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-route-hud">
       <button type="button" data-testid="mep-ortho" aria-pressed={ortho} title={t('mep.route.orthoTip')} onClick={toggleOrtho}
         className={`pointer-events-auto cursor-pointer rounded border border-border px-1.5 py-[1px] text-[10px] font-semibold ${ortho ? 'bg-accent text-foreground' : 'bg-transparent text-muted-foreground'}`}>
         {ortho ? t('mep.route.ortho') : t('mep.route.free')}

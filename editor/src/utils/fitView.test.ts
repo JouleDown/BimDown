@@ -128,3 +128,14 @@ describe('fitting underlays', () => {
     expect(unionBox(null, null)).toBeNull();
   });
 });
+
+describe('fitting between the panels', () => {
+  it('stays left of the properties and the AI at 1280, with the levels at the left', () => {
+    const viewBox: Box = { x: 0, y: 0, w: 30, h: 15 }, size: Size = { w: 1280, h: 800 };
+    const insets = { left: 220, right: 580, top: 54, bottom: 152 };
+    const t = fitTransform(viewBox, viewBox, size, insets);
+    const s = Math.min(size.w / viewBox.w, size.h / viewBox.h), ox = (size.w - viewBox.w * s) / 2;
+    expect(t.x + ox * t.scale).toBeGreaterThanOrEqual(insets.left);
+    expect(t.x + (ox + viewBox.w * s) * t.scale).toBeLessThanOrEqual(size.w - insets.right);
+  });
+});

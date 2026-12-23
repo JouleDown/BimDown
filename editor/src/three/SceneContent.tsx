@@ -21,7 +21,8 @@ import ResizeHandles3D from './overlays/ResizeHandles3D.tsx';
 import Grids3D from './overlays/Grids3D.tsx';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { MOUSE, DirectionalLight, Vector3, Plane, PerspectiveCamera, type Group } from 'three';
-import { visibleBox, fitCameraToBox, type Box3D, type Vec3 } from './cameraFit.ts';
+import { visibleBox, fitCameraToBox, freeView, type Box3D, type Vec3 } from './cameraFit.ts';
+import { measureOverlayInsets } from '../utils/fitView.ts';
 import { SectionBoxController, type SectionBoxBridge } from './SectionBox.tsx';
 import KeptShaders from './primitives/KeptShaders.tsx';
 import SectionCaps from './SectionCaps.tsx';
@@ -44,7 +45,7 @@ function ViewControls3D({ controlsRef }: { controlsRef: React.RefObject<OrbitCon
 }
 
 /** Where the 3D camera was when the view was left (2D), and in which model. */
-export interface View3D { model: string; position: Vec3; target: Vec3 }
+export interface View3D { model: string; position: Vec3; target: Vec3; shift?: { x: number; y: number } }
 
 /**
  * Frames the model: orbit target at the centre of the rendered floors, camera
@@ -63,7 +64,10 @@ function CameraFit({ modelRef, memory }: { modelRef: React.RefObject<Group | nul
   const camera = useThree(s => s.camera);
   const width = useThree(s => s.size.width);
   const height = useThree(s => s.size.height);
+  const canvas = useThree(s => s.gl.domElement);
   const controls = useThree(s => s.controls) as OrbitControlsImpl | null;
+  /** Where the picture's middle is, set by a fit: a panel that opens later moves nothing. */
+  const shift = useRef({ x: 0, y: 0 });
   const fittedFor = useRef<string | null>(null);
 
   /** `only`: this box instead of the model, from where the camera looks now. */
@@ -73,16 +77,18 @@ function CameraFit({ modelRef, memory }: { modelRef: React.RefObject<Group | nul
     const sb = sectionBoxRef.current;
     const box = only ?? (sb ? { min: [sb.minX, sb.minZ, -sb.maxY] as Vec3, max: [sb.maxX, sb.maxZ, -sb.minY] as Vec3 } : visibleBox(modelRef.current));
     if (!box) return false;
-    const { target, position, distance } = fitCameraToBox(box, camera.fov, width / height, only && camera.position.clone().sub(controls.target).toArray() as Vec3 | undefined, only && 2);
+    const free = freeView(camera.fov, { w: width, h: height }, measureOverlayInsets(canvas));
+    const { target, position, distance } = fitCameraToBox(box, free.fov, free.aspect, only && camera.position.clone().sub(controls.target).toArray() as Vec3 | undefined, only && 2);
     controls.target.set(...target);
     camera.position.set(...position);
     camera.far = Math.max(camera.far, distance * 10);
-    camera.updateProjectionMatrix();
+    shift.current = { x: free.x, y: free.y };
+    camera.setViewOffset(width, height, free.x, free.y, width, height);
     controls.update();
     return true;
   // project/floor mode/level: re-measure after the model or the visible floors change
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, floor3DMode, currentLevel, modelRef, controls, camera, width, height]);
+  }, [project, floor3DMode, currentLevel, modelRef, controls, camera, canvas, width, height]);
 
   useEffect(() => {
     if (fittedFor.current === modelName) return;
@@ -90,14 +96,21 @@ function CameraFit({ modelRef, memory }: { modelRef: React.RefObject<Group | nul
     if (left?.model === modelName && controls) {
       controls.target.set(...left.target);
       camera.position.set(...left.position);
+      if (left.shift) shift.current = left.shift;
       controls.update();
       fittedFor.current = modelName;
     } else if (fit()) fittedFor.current = modelName;
   }, [fit, modelName, memory, controls, camera]);
 
   useEffect(() => () => {
-    if (memory && controls && fittedFor.current) memory.current = { model: fittedFor.current, position: camera.position.toArray(), target: controls.target.toArray() };
+    if (memory && controls && fittedFor.current) memory.current = { model: fittedFor.current, position: camera.position.toArray(), target: controls.target.toArray(), shift: shift.current };
   }, [memory, controls, camera]);
+
+  // The canvas changes size, or the 3D view comes back: the shift stays the same number of px
+  useEffect(() => {
+    const { x, y } = shift.current;
+    if (camera instanceof PerspectiveCamera && width && height && (x || y)) camera.setViewOffset(width, height, x, y, width, height);
+  }, [controls, camera, width, height]);
 
   useEffect(() => {
     const onFit = () => { fit(); };

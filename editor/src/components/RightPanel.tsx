@@ -1,5 +1,5 @@
 import { Label } from './ui/label';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Level, CsvRow } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
@@ -48,23 +48,53 @@ const FIELD_SELECT = `${FIELD_INPUT} gap-0.5`;
 interface RightPanelProps {
   selectedData: Map<string, { tableName: string; discipline: string; csv: CsvRow }>;
   levels: Level[];
-  offsetRight?: number;
   readonly?: boolean;
-  /** Shown as a drawer: the ✕ closes it and keeps the selection. */
+  /** Closes the panel; the selection stays. */
   onClose?: () => void;
 }
 
-export default function RightPanel({ selectedData, levels, offsetRight: _, readonly, onClose }: RightPanelProps) {
-  if (selectedData.size === 0) return null;
+export default function RightPanel({ selectedData, levels, readonly, onClose }: RightPanelProps) {
 
   return (
-    <div
-      className="pointer-events-none absolute left-[228px] top-[var(--bars-top)] bottom-[78px] compact:bottom-[var(--bars-bottom)] z-30 flex w-52 flex-col animate-in fade-in slide-in-from-left-2 duration-200 compact:left-auto compact:right-3 compact:top-[calc(var(--bars-top)+60px)] compact:w-64 phone:top-3 phone:bottom-3 phone:z-50 phone:w-80 phone:max-w-[calc(100%-1.5rem)]"
-    >
-      <div data-testid="properties-card" data-canvas-overlay={onClose ? 'right' : 'left'} className="pointer-events-auto glass-panel flex min-h-0 max-h-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
-        <PropertiesContent selectedData={selectedData} levels={levels} readonly={readonly} onClose={onClose} />
-      </div>
+    <div data-testid="properties-card" className="glass-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)] compact:flex-initial phone:absolute phone:inset-x-3 phone:bottom-3 phone:z-50 phone:max-h-1/2">
+      {selectedData.size > 0
+        ? <PropertiesContent selectedData={selectedData} levels={levels} readonly={readonly} onClose={onClose} />
+        : <NothingSelected onClose={onClose} />}
     </div>
+  );
+}
+
+function PanelClose({ onClick, className }: { onClick: () => void; className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <Button variant="ghost" size="icon-xs" className={cn('size-7 text-muted-foreground pointer-coarse:size-11', className)}
+      onClick={onClick} aria-label={t('panel.close')} data-testid="properties-close">&#x2715;</Button>
+  );
+}
+
+/** Nothing selected: what the level holds, so the column has its use and its place. */
+function NothingSelected({ onClose }: { onClose?: () => void }) {
+  const { t } = useTranslation();
+  const state = useEditorState();
+  const level = state.project?.levels.find(l => l.id === state.currentLevel);
+  const counts = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const el of state.document?.elements.values() ?? []) if (LAYER_STYLES[el.tableName]) n.set(el.tableName, (n.get(el.tableName) ?? 0) + 1);
+    return [...n].sort((a, b) => (LAYER_STYLES[a[0]]?.order ?? 99) - (LAYER_STYLES[b[0]]?.order ?? 99));
+  }, [state.document]);
+  return (
+    <>
+      <div className="relative flex h-[43px] shrink-0 items-center border-b border-border/50 px-3 pr-9">
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{level ? levelLabel(t, level) : t('panel.properties')}</span>
+        {onClose && <PanelClose className="absolute right-1 top-1 pointer-coarse:right-0 pointer-coarse:top-0" onClick={onClose} />}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-xs">
+        <p className="mb-2 text-muted-foreground">{t('panel.nothingSelected')}</p>
+        {counts.map(([table, n]) => (
+          <div key={table} className="flex justify-between py-0.5"><span className="text-muted-foreground">{t(`display.${LAYER_STYLES[table]!.displayName}`)}</span><span className="tabular-nums">{n}</span></div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -181,7 +211,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
           >
             <Icon name={mixedTables ? 'default' : firstData.tableName} width={15} height={15} />
           </span>
-          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold tracking-tight">
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">
             {mixedTables ? t('prop.multipleTypes')
               : isSingleSelection ? t(`layer.${firstData.tableName}`, { defaultValue: style ? t(`display.${style.displayName}`) : firstData.tableName })
               : `${style ? t(`display.${style.displayName}`) : firstData.tableName} (${selectedData.size})`}
@@ -193,16 +223,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
             </span>
           )}
         </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="absolute right-1.5 top-1.5 size-5 text-muted-foreground pointer-coarse:right-0 pointer-coarse:top-0 pointer-coarse:size-11"
-          onClick={onClose ?? (() => dispatch({ type: 'CLEAR_SELECTION' }))}
-          aria-label={t('panel.close')}
-          data-testid="properties-close"
-        >
-          &#x2715;
-        </Button>
+        <PanelClose className="absolute right-1 top-1 pointer-coarse:right-0 pointer-coarse:top-0" onClick={onClose ?? (() => dispatch({ type: 'CLEAR_SELECTION' }))} />
         {!editableSelection && !readonly && (
           <div className="mt-1 text-[10px] text-muted-foreground" data-testid="prop-global">{t('notice.globalElement')}</div>
         )}

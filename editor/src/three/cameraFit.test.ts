@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Group, Mesh } from 'three';
-import { fitCameraToBox, visibleBox, DEFAULT_VIEW_DIR, type Box3D, type Vec3 } from './cameraFit.ts';
+import { fitCameraToBox, freeView, visibleBox, DEFAULT_VIEW_DIR, type Box3D, type Vec3 } from './cameraFit.ts';
 
 /** Normalized device coords of a world point for a camera at `pos` looking at `target` (y up). */
 function project(p: Vec3, pos: Vec3, target: Vec3, fovDeg: number, aspect: number): [number, number] {
@@ -70,5 +70,20 @@ describe('visibleBox', () => {
     [100, 0, -215.15].forEach((v, k) => expect(b.min[k]).toBeCloseTo(v, 6));
     [140, 4, -214.85].forEach((v, k) => expect(b.max[k]).toBeCloseTo(v, 6));
     expect(visibleBox(new Group())).toBeNull();
+  });
+});
+
+describe('fitting between the panels', () => {
+  it('every corner lands in the part of the canvas they leave free', () => {
+    const size = { w: 1280, h: 800 }, insets = { left: 220, right: 580, top: 54, bottom: 80 };
+    const box: Box3D = { min: [0, 0, -12], max: [30, 9, 0] };
+    const free = freeView(45, size, insets);
+    const { position, target } = fitCameraToBox(box, free.fov, free.aspect);
+    for (let i = 0; i < 8; i++) {
+      const [x, y] = project([i & 1 ? 30 : 0, i & 2 ? 9 : 0, i & 4 ? 0 : -12], position, target, 45, size.w / size.h);
+      const px = (x + 1) / 2 * size.w - free.x, py = (1 - y) / 2 * size.h - free.y;
+      expect(px).toBeGreaterThan(insets.left); expect(px).toBeLessThan(size.w - insets.right);
+      expect(py).toBeGreaterThan(insets.top); expect(py).toBeLessThan(size.h - insets.bottom);
+    }
   });
 });

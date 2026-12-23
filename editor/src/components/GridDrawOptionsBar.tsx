@@ -33,7 +33,7 @@ export default function GridDrawOptionsBar() {
   return (
     <div data-testid="grid-options"
       data-dock
-      data-canvas-overlay="bottom" className="options-bar absolute bottom-[80px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap glass-panel rounded-[10px] border border-border px-3 py-[5px] shadow-[var(--shadow-panel)]">
+      data-canvas-overlay="bottom" className="options-bar absolute bottom-[80px] mid-free z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap glass-panel rounded-[10px] border border-border px-3 py-[5px] shadow-[var(--shadow-panel)]">
       <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-[#ef476f] select-none">
         <Icon name="grid" width={20} height={20} /> {t('display.Grids')}
       </span>

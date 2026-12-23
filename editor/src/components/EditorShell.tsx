@@ -1,5 +1,5 @@
 import { useDisplayUnit } from '../utils/displayUnit.ts';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch, WhileSettled } from '../state/EditorContext.tsx';
 import { getProcessedLayers, getProcessedLayersFromDocument, getComputedViewBox, getLayerGroups, getSelectedElementData } from '../state/selectors.ts';
@@ -16,6 +16,8 @@ import SnapSettingsPanel, { isSnapInteraction } from './SnapSettingsPanel.tsx';
 import TopBar from './TopBar.tsx';
 import DrawingPropertiesBar from './DrawingPropertiesBar.tsx';
 import RightPanel from './RightPanel.tsx';
+import SideColumn from './SideColumn.tsx';
+import { useSideColumns } from '../hooks/useSideColumns.ts';
 import DrawingHints from './DrawingHints.tsx';
 import MepOverlay from '../mep/MepOverlay.tsx';
 import SelectionActions from './SelectionActions.tsx';
@@ -23,7 +25,7 @@ import EmptyStart from './EmptyStart.tsx';
 import { retryableLazy } from './retryableLazy.tsx';
 import { HostProjectName } from '../state/projectName.ts';
 import ModifyHost from './ModifyHost.tsx';
-import { useCompactLayout, useNarrowDesktop, usePhoneLayout, useShortLayout } from '../hooks/usePhoneLayout.ts';
+import { useCompactLayout, usePhoneLayout, useShortLayout } from '../hooks/usePhoneLayout.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { useKeyboardInset } from '../hooks/useKeyboardInset.ts';
 import { cn } from '../lib/utils';
@@ -50,7 +52,8 @@ const Canvas3D = retryableLazy(() => import('../three/Canvas3D.tsx'));
 const MODIFY_TOOLS = new Set(['rotate', 'mirror', 'array', 'align', 'offset', 'paste']);
 
 interface EditorShellProps {
-  paddingRight?: number;
+  /** The host's panel (the AI chat), in a column beside the properties */
+  sidePanel?: ReactNode;
   /** Ways to begin, shown over the canvas while the project is empty */
   emptyStart?: ReactNode;
   /** The host's name for the project, for file names while its metadata has none */
@@ -59,7 +62,7 @@ interface EditorShellProps {
 
 const NO_LEVELS: import('../types.ts').Level[] = [];
 
-export default function EditorShell({ paddingRight = 0, emptyStart, projectName }: EditorShellProps) {
+export default function EditorShell({ sidePanel, emptyStart, projectName }: EditorShellProps) {
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
@@ -68,18 +71,28 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
   const short = useShortLayout();
   const touch = useTouchInput();
   const compact = useCompactLayout();
-  const narrowDesktop = useNarrowDesktop();
   // Bars over the tool bar stack up instead of having their own places
   const docked = compact || touch;
   useKeyboardInset();
   // Phone: the side panels are drawers. One closes when a tool starts or its selection is gone.
-  // Tablet: only the properties are, beside the canvas, and stay open or closed as left.
   const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
   const hasSelection = state.selectedIds.size > 0;
   useEffect(() => { if (phone) setDrawer(null); }, [phone, state.activeTool]);
-  // A narrow window with a mouse shows them, as a wide one does
-  useEffect(() => { if (narrowDesktop) setDrawer('right'); }, [narrowDesktop]);
   useEffect(() => { if (phone && !hasSelection) setDrawer(d => (d === 'right' ? null : d)); }, [phone, hasSelection]);
+
+  // The columns on the right (utils/sideColumns.ts). In a wide window the properties keep their
+  // place while nothing is selected: selecting something then covers no part of the drawing.
+  const shellRef = useRef<HTMLDivElement>(null);
+  const side = !!sidePanel;
+  const columns = useSideColumns(shellRef, { stacked: compact, hasSelection, persistent: !compact && !state.readonly, side });
+  // Folded away for want of room, the levels and layers open over the canvas
+  const folded = !phone && columns.foldLeft;
+  const [leftOver, setLeftOver] = useState(false);
+  useEffect(() => { if (!folded) setLeftOver(false); }, [folded]);
+  const free = {
+    '--free-left': `${phone || (folded && !leftOver) ? 12 : 232}px`,
+    '--free-right': `${phone ? 12 : columns.right}px`,
+  } as CSSProperties;
 
   // Drawing by touch: buttons for what the keyboard does; the snap switches open from there
   const placing = !state.readonly && isPlacingTool(state.activeTool);
@@ -215,13 +228,24 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
   return (
     <HostProjectName.Provider value={projectName}>
     <UnderlayProvider>
-    <div className="relative h-full w-full">
+    <div ref={shellRef} className="relative h-full w-full" style={free}>
       <div className="relative h-full overflow-hidden">
         {/* Buttons that open the side panels as drawers */}
-        {compact && !drawer && (
+        {phone && !drawer && (
           <div className="absolute left-[var(--bars-left)] top-[var(--bars-top)] z-30 flex flex-col gap-1">
-            {phone && <DrawerButton label={t('panel.floorsLayers')} testId="open-floors" onClick={() => setDrawer('left')}>☰</DrawerButton>}
+            <DrawerButton label={t('panel.floorsLayers')} testId="open-floors" onClick={() => setDrawer('left')}>☰</DrawerButton>
             {hasSelection && <DrawerButton label={t('panel.properties')} testId="open-properties" onClick={() => setDrawer('right')}>ⓘ</DrawerButton>}
+          </div>
+        )}
+        {folded && (
+          <div className="absolute left-3 top-[var(--bars-top)] z-40" style={leftOver ? { left: 'calc(var(--spacing) * 52 + 20px)' } : undefined}>
+            <DrawerButton label={t(leftOver ? 'panel.close' : 'panel.floorsLayers')} testId="open-floors" onClick={() => setLeftOver(o => !o)}>{leftOver ? '✕' : '☰'}</DrawerButton>
+          </div>
+        )}
+        {/* Closed, the properties leave a button where they were */}
+        {!phone && !columns.wanted && (hasSelection || !compact) && !state.readonly && (
+          <div className="absolute right-[var(--free-right)] top-[var(--bars-top)] z-30">
+            <DrawerButton label={t('panel.properties')} testId="open-properties" onClick={() => columns.setPropertiesOpen(true)}>ⓘ</DrawerButton>
           </div>
         )}
         {phone && drawer && (
@@ -234,7 +258,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
           </div>
         )}
 
-        {(!phone || drawer === 'left') && (
+        {(phone ? drawer === 'left' : !folded || leftOver) && (
           <WhileSettled><LeftPanel
             levels={state.project?.levels ?? NO_LEVELS}
             currentLevel={state.currentLevel}
@@ -267,12 +291,12 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
             they never cover the element next to the selection (a shift-click
             there used to hit Copy) */}
         {selectionContent && !snapping && (
-          <div className="pointer-events-none absolute inset-x-[444px] top-[60px] z-30 flex justify-center pointer-fine:md:max-[1279px]:right-3 compact:contents">
+          <div className="pointer-events-none absolute left-[var(--free-left)] right-[var(--free-right)] top-[60px] z-30 flex justify-center compact:top-[var(--bars-top)] phone:contents">
           <div data-testid="selection-bar" data-bar data-canvas-overlay="top" className={cn('pointer-events-auto',
-            'compact:absolute compact:z-30 compact:top-[var(--bars-top)] compact:left-[calc(var(--bars-left)+52px)] compact:max-w-[calc(100%-var(--bars-left)-64px)] compact:overflow-x-auto compact:rounded-lg compact:[scrollbar-width:none]')}>{selectionContent}</div>
+            'max-w-full overflow-x-auto rounded-lg [scrollbar-width:none] phone:absolute phone:z-30 phone:top-[var(--bars-top)] phone:left-[calc(var(--bars-left)+52px)] phone:max-w-[calc(100%-var(--bars-left)-64px)]')}>{selectionContent}</div>
           </div>
         )}
-        <div className={cn(docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents', narrowDesktop && hasSelection && drawer === 'right' && 'dock-beside-properties')}>
+        <div className={docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents'}>
           {!(tight && hasStarted(state)) && <DrawingHints />}
           <UnderlayHint />
           <ModifyHost covered={showSheets} />
@@ -298,14 +322,27 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
         {/* Room zoom-to-fit keeps for a tool's options (two rows), so that starting one covers nothing */}
         {!state.readonly && !docked && <div data-canvas-overlay="bottom" aria-hidden className="pointer-events-none invisible absolute bottom-[80px] left-1/2 h-18 w-px" />}
         {!state.readonly && <UnderlayFileInput />}
-        {(!compact || drawer === 'right') && (
-          <RightPanel
-            selectedData={selectedData}
-            levels={state.project?.levels ?? []}
-            offsetRight={paddingRight}
-            readonly={state.readonly}
-            onClose={compact ? () => setDrawer(null) : undefined}
-          />
+        {phone && drawer === 'right' && (
+          <RightPanel selectedData={selectedData} levels={state.project?.levels ?? []} readonly={state.readonly} onClose={() => setDrawer(null)} />
+        )}
+        {/* One tree for every window size: the chat keeps its text and its run when the window changes */}
+        {(side || (!phone && columns.open.properties)) && (
+          <div data-canvas-overlay={phone ? undefined : 'right'} data-testid="side-columns"
+            className={phone ? 'contents' : cn('pointer-events-none absolute right-3 top-[var(--bars-top)] bottom-[78px] z-30 flex gap-2 compact:bottom-[var(--bars-bottom)]', compact && 'flex-col-reverse justify-end')}>
+            {side && (
+              <SideColumn key="side" id="side" width={phone ? undefined : columns.widths.side} onResize={columns.resize}
+                className={phone ? 'absolute inset-x-3 top-16 bottom-16 z-[45] short:top-3 short:bottom-3' : compact ? 'relative flex-1' : 'relative'}>
+                {sidePanel}
+              </SideColumn>
+            )}
+            {!phone && columns.open.properties && (
+              <SideColumn key="properties" id="properties" width={columns.widths.properties} onResize={columns.resize}
+                className={compact ? (side ? 'relative max-h-1/2' : 'relative max-h-full') : 'relative'}>
+                <RightPanel selectedData={selectedData} levels={state.project?.levels ?? []} readonly={state.readonly}
+                  onClose={state.readonly ? undefined : () => columns.setPropertiesOpen(false)} />
+              </SideColumn>
+            )}
+          </div>
         )}
         {showSchedule && <SchedulePanel onClose={() => setShowSchedule(false)} />}
         {showWarnings && <WarningsPanel warnings={warnings} onClose={() => setShowWarnings(false)} />}

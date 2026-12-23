@@ -1,4 +1,5 @@
 import { metre } from '../annotation/geometry.ts';
+import { usableInsets, type Insets, type Size } from '../utils/fitView.ts';
 import { Box3, type Object3D, type BufferGeometry } from 'three';
 
 export type Vec3 = [number, number, number];
@@ -29,6 +30,19 @@ const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+/**
+ * The part of the canvas the panels leave free: the angle and shape to fit for,
+ * and how far the picture moves (px) so its middle is the middle of that part.
+ */
+export function freeView(fovDeg: number, size: Size, insets: Insets): { fov: number; aspect: number; x: number; y: number } {
+  const { left, right, top, bottom } = usableInsets(insets, size);
+  const w = size.w - left - right, h = size.h - top - bottom;
+  return {
+    fov: Math.atan(Math.tan((fovDeg * Math.PI) / 360) * h / size.h) * 360 / Math.PI,
+    aspect: w / h, x: (right - left) / 2, y: (bottom - top) / 2,
+  };
+}
 
 /** Default view: from the front-right, looking down about 30°. */
 export const DEFAULT_VIEW_DIR: Vec3 = norm([1, 0.8, 1]);

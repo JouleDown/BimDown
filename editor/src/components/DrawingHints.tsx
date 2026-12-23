@@ -126,7 +126,7 @@ export default function DrawingHints() {
     : SHIFT_HOLDS.has(activeTool) || modifyHint === 'hint.mirrorDraw2' || modifyHint === 'hint.array2' || modifyHint === 'hint.rotate2' ? 'hint.shift' : null;
 
   return (
-    <div data-dock="text" className="absolute top-16 left-1/2 z-20 -translate-x-1/2 pointer-events-none animate-in fade-in slide-in-from-top-1 duration-200">
+    <div data-dock="text" className="absolute top-16 mid-free z-20 -translate-x-1/2 pointer-events-none animate-in fade-in slide-in-from-top-1 duration-200">
       <div className="glass-panel rounded-lg border border-border px-3 py-1.5 shadow-[var(--shadow-panel)]">
         <span className="text-[11px] text-muted-foreground select-none">{backTo3D && <><b className="font-semibold text-foreground">{t('hint.backTo3D')}</b> · </>}{text}{shift && ` · ${t(shift)}`}</span>
       </div>

@@ -28,7 +28,7 @@ export default function EmptyStart({ children }: { children: ReactNode }) {
   return (
     <div data-testid="empty-start"
       className={cn(
-        'pointer-events-none absolute inset-x-3 top-16 bottom-20 z-20 flex items-center justify-center transition-[opacity,visibility] duration-200',
+        'pointer-events-none absolute left-[var(--free-left)] right-[var(--free-right)] top-16 bottom-20 z-20 flex items-center justify-center transition-[opacity,visibility] duration-200',
         'compact:top-[132px] compact:bottom-[140px] short:top-14 short:bottom-16',
         !shown && 'invisible opacity-0',
       )}>

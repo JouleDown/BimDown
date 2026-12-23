@@ -24,15 +24,20 @@ function viewBoxMapping(viewBox: Box, size: Size) {
   return { s, ox: (size.w - viewBox.w * s) / 2, oy: (size.h - viewBox.h * s) / 2 };
 }
 
+/** Insets that leave next to nothing on an axis (a sheet over a phone's canvas) do not count on it. */
+export function usableInsets(insets: Insets, size: Size): Insets {
+  let { left, right, top, bottom } = insets;
+  if (size.w - left - right < Math.min(size.w * 0.35, 200)) left = right = 0;
+  if (size.h - top - bottom < Math.min(size.h * 0.35, 200)) top = bottom = 0;
+  return { left, right, top, bottom };
+}
+
 /**
  * Transform that fits `content` (SVG units) inside the part of the canvas not
- * covered by `insets`, leaving `padding` px around it. Insets that would leave
- * less than ~a third of the canvas on an axis are ignored on that axis.
+ * covered by `insets`, leaving `padding` px around it.
  */
 export function fitTransform(content: Box, viewBox: Box, size: Size, insets: Insets = NO_INSETS, padding = 24): ViewTransform {
-  let { left, right, top, bottom } = insets;
-  if (size.w - left - right < size.w * 0.35) left = right = 0;
-  if (size.h - top - bottom < size.h * 0.35) top = bottom = 0;
+  const { left, right, top, bottom } = usableInsets(insets, size);
   const availW = Math.max(size.w - left - right - padding * 2, 1);
   const availH = Math.max(size.h - top - bottom - padding * 2, 1);
 

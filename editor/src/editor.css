@@ -18,12 +18,19 @@
 @media (max-width: 767.98px), (pointer: coarse) and (max-width: 900px) { :root { --bars-left: 12px; } }
 @media (pointer: coarse) and (max-height: 500px) { :root { --bars-top: 72px; --bars-bottom: 74px; --bars-left: 12px; } }
 
+/* In the middle of the canvas that the panels leave free (EditorShell sets how much that is) */
+.mid-free {
+  left: calc(50% + (var(--free-left, 12px) - var(--free-right, 12px)) / 2);
+  width: max-content;
+  max-width: calc(100% - var(--free-left, 12px) - var(--free-right, 12px));
+}
+
 /* Hints, options and touch buttons, stacked over the tool bar instead of each
    at its own place. --keyboard is the height an on-screen keyboard covers. */
 .dock {
   position: absolute;
-  left: var(--bars-left);
-  right: 12px;
+  left: var(--free-left);
+  right: var(--free-right);
   bottom: max(80px, calc(var(--keyboard, 0px) + 8px));
   z-index: 30;
   display: flex;
@@ -49,8 +56,6 @@
 /* A tool's options wrap onto a second line instead of running off screen; they
    stay between the side panels. A narrow window's dock scrolls sideways instead. */
 .options-bar:not(.dock > *) {
-  width: max-content;
-  max-width: calc(100% - 480px);
   flex-wrap: wrap;
   row-gap: 4px;
 }
@@ -58,7 +63,6 @@
 
 /* With a mouse there is room for them to wrap in the dock too: nothing scrolls out of sight */
 @media (min-width: 768px) and (pointer: fine) {
-  .dock-beside-properties { right: 276px; }
   .dock > [data-dock] { flex-wrap: wrap; row-gap: 4px; }
   .dock > .options-bar > * { flex-wrap: wrap; }
 }
