@@ -67,6 +67,26 @@ export function layoutColumns({ width, stacked, open, widths }: ColumnsInput): C
   return { widths: w, right: edges + w.properties + w.side, foldLeft };
 }
 
+/** Neither the plan nor an elevation beside it gets narrower than this. */
+const MIN_HALF = 260;
+
+const paneRoom = (width: number, right: number, foldLeft: boolean) => width - right - (foldLeft ? EDGE : LEFT_PANEL + COLUMN_GAP) - COLUMN_GAP;
+
+/** The share a dragged width comes to. */
+export const paneShareOf = (width: number, columns: Pick<ColumnsLayout, 'right' | 'foldLeft'>, asked: number): number =>
+  asked / Math.max(1, paneRoom(width, columns.right, layoutPane(width, columns, 0.5).foldLeft));
+
+/**
+ * An elevation or section beside the plan: `share` of what the panels leave.
+ * With no room for both, the levels and layers fold into their button.
+ */
+export function layoutPane(width: number, columns: Pick<ColumnsLayout, 'right' | 'foldLeft'>, share: number): { width: number; foldLeft: boolean } {
+  const room = (foldLeft: boolean) => paneRoom(width, columns.right, foldLeft);
+  const foldLeft = columns.foldLeft || room(false) < 2 * MIN_HALF;
+  const all = room(foldLeft);
+  return { width: Math.round(clamp(all * share, Math.min(MIN_HALF, all / 2), Math.max(all - MIN_HALF, all / 2))), foldLeft };
+}
+
 /**
  * The widths after a column is dragged: it stops where the canvas would lose
  * its room; beside another column, that one gives way first.

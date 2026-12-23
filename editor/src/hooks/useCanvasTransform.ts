@@ -70,6 +70,13 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     setTransform(updater, animated);
   }, [setTransform]);
 
+  /** Move to a view smoothly. */
+  const glideTo = useCallback((next: ViewTransform) => {
+    if (svgRef.current) svgRef.current.style.transition = 'transform 0.3s cubic-bezier(0.25, 0.1, 0.25, 1)';
+    setTransform(next, true);
+    setTimeout(() => { if (svgRef.current) svgRef.current.style.transition = 'none'; }, 300);
+  }, [setTransform, svgRef]);
+
   /** Fit the level's content into the canvas area not covered by floating panels. */
   const fitView = useCallback((animated: boolean, box?: Box) => {
     const el = containerRef.current;
@@ -78,17 +85,25 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     const next = bounds
       ? fitTransform(bounds, viewBox, { w: el.clientWidth, h: el.clientHeight }, measureOverlayInsets(el))
       : { x: 0, y: 0, scale: 1 };
-    if (!animated) { setTransform(next); return; }
-    if (svgRef.current) {
-      svgRef.current.style.transition = 'transform 0.3s cubic-bezier(0.25, 0.1, 0.25, 1)';
-    }
-    setTransform(next, true);
-    setTimeout(() => {
-      if (svgRef.current) {
-        svgRef.current.style.transition = 'none';
-      }
-    }, 300);
-  }, [containerRef, viewBox, contentBounds, getUnderlayBounds, svgRef, setTransform]);
+    if (animated) glideTo(next); else setTransform(next);
+  }, [containerRef, viewBox, contentBounds, getUnderlayBounds, glideTo, setTransform]);
+
+  /**
+   * An elevation opened beside the plan, changed its width or closed. A plan as
+   * it was fitted is fitted again; one the user has zoomed keeps its scale, and
+   * its middle goes `dx` to the middle of the room there is now.
+   */
+  const applyRoom = useCallback((dx: number, animated: boolean) => {
+    if (!userMovedRef.current) { fitView(animated); return; }
+    const t = transformRef.current, next = { ...t, x: t.x + dx };
+    if (animated) glideTo(next); else setTransform(next);
+  }, [fitView, glideTo, setTransform]);
+
+  /** Move the plan by px, smoothly. */
+  const applyPanBy = useCallback((dx: number, dy: number) => {
+    const t = transformRef.current;
+    glideTo({ ...t, x: t.x + dx, y: t.y + dy });
+  }, [glideTo]);
 
   // ────── AUTO-FIT ──────
   // Fit on project open / floor switch, and once when an empty level first
@@ -180,6 +195,8 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     applyZoomToFit,
     applyZoomToScale,
     applyZoomToBBox,
+    applyRoom,
+    applyPanBy,
     subscribeTransform,
   };
 }

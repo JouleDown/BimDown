@@ -448,7 +448,7 @@
   "error.title": "Something went wrong",
   "error.tryAgain": "Try Again",
 
-  "input.scrollToAdjust": "Scroll to adjust",
+  "input.scrollToAdjust": "Click, then scroll or press ↑ ↓ to adjust",
   "input.notNumber": "Type a number, like 2.5",
   "input.notLength": "Type a length, like 200mm or 0.2 m",
   "input.integer": "Whole numbers only",
@@ -1696,6 +1696,7 @@
   "panel.floorsLayers": "Levels and layers",
   "panel.properties": "Properties",
   "panel.nothingSelected": "Nothing selected. Select something to see and change it here.",
+  "panel.done": "Done",
   "panel.resize": "Drag to set the width, double-click to reset",
   "panel.close": "Close",
   "save.retrying": "Your last changes are not saved yet. Trying again…",

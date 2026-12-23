@@ -10,6 +10,9 @@ export const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** Panels floating over the canvas mark themselves with `data-canvas-overlay="<side>"`. */
 export const CANVAS_OVERLAY_ATTR = 'data-canvas-overlay';
 
+/** An elevation beside the 3D view opened or closed: its picture moves to the middle of the room there is. */
+export const ROOM_3D_EVENT = 'bimdown:room-3d';
+
 /** Low enough to see a whole site plan from a small model's view. */
 export const MIN_SCALE = 0.002;
 export const MAX_SCALE = 100;

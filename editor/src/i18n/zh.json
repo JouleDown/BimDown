@@ -448,7 +448,7 @@
   "error.title": "出了点问题",
   "error.tryAgain": "重试",
 
-  "input.scrollToAdjust": "滚动调整",
+  "input.scrollToAdjust": "点入后滚动或按 ↑ ↓ 调整",
   "input.notNumber": "请输入数字，例如 2.5",
   "input.notLength": "请输入长度，例如 200mm 或 0.2m",
   "input.integer": "只能填整数",
@@ -1696,6 +1696,7 @@
   "panel.floorsLayers": "楼层和图层",
   "panel.properties": "属性",
   "panel.nothingSelected": "未选中构件。选中后在这里查看和修改。",
+  "panel.done": "完成",
   "panel.resize": "拖动调整宽度，双击恢复",
   "panel.close": "关闭",
   "save.retrying": "最近的修改还没保存，正在重试…",

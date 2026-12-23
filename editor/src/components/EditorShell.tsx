@@ -16,7 +16,10 @@ import SnapSettingsPanel, { isSnapInteraction } from './SnapSettingsPanel.tsx';
 import TopBar from './TopBar.tsx';
 import DrawingPropertiesBar from './DrawingPropertiesBar.tsx';
 import RightPanel from './RightPanel.tsx';
+import { toElementId } from '../model/ids.ts';
 import SideColumn from './SideColumn.tsx';
+import { COLUMN_GAP, layoutPane, paneShareOf } from '../utils/sideColumns.ts';
+import { ROOM_3D_EVENT } from '../utils/fitView.ts';
 import { useSideColumns } from '../hooks/useSideColumns.ts';
 import DrawingHints from './DrawingHints.tsx';
 import MepOverlay from '../mep/MepOverlay.tsx';
@@ -86,12 +89,17 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   const side = !!sidePanel;
   const columns = useSideColumns(shellRef, { stacked: compact, hasSelection, persistent: !compact && !state.readonly, side });
   // Folded away for want of room, the levels and layers open over the canvas
-  const folded = !phone && columns.foldLeft;
+  // An open elevation or section takes its share of what the panels leave, the plan has the rest
+  const paneOpen = !phone && !!state.views.open && !state.views.paneMaximized;
+  const [paneShare, setPaneShare] = useState(0.5);
+  const pane = layoutPane(columns.width, columns, paneShare);
+  const folded = !phone && (paneOpen ? pane.foldLeft : columns.foldLeft);
   const [leftOver, setLeftOver] = useState(false);
   useEffect(() => { if (!folded) setLeftOver(false); }, [folded]);
   const free = {
     '--free-left': `${phone || (folded && !leftOver) ? 12 : 232}px`,
-    '--free-right': `${phone ? 12 : columns.right}px`,
+    '--free-right': `${phone ? 12 : columns.right + (paneOpen ? pane.width + COLUMN_GAP : 0)}px`,
+    '--columns-right': `${phone ? 12 : columns.right}px`,
   } as CSSProperties;
 
   // Drawing by touch: buttons for what the keyboard does; the snap switches open from there
@@ -216,6 +224,33 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   const handleZoomToFit3D = useCallback(() => window.dispatchEvent(new Event('zoom-to-fit-3d')), []);
   const handleZoomToFit = state.viewMode === '3d' ? handleZoomToFit3D : handleZoomToFit2D;
 
+  // The plan moves over for an elevation, and back
+  const paneRoom = paneOpen ? pane.width + COLUMN_GAP - (pane.foldLeft && !columns.foldLeft ? 220 : 0) : 0;
+  const roomRef = useRef({ paneOpen: false, paneRoom: 0 });
+  useEffect(() => {
+    const was = roomRef.current;
+    roomRef.current = { paneOpen, paneRoom };
+    if (was.paneOpen === paneOpen && was.paneRoom === paneRoom) return;
+    canvasRef.current?.room((was.paneRoom - paneRoom) / 2, was.paneOpen !== paneOpen);
+    if (was.paneOpen !== paneOpen) window.dispatchEvent(new Event(ROOM_3D_EVENT));
+  }, [paneOpen, paneRoom]);
+
+  // A phone's properties cover the lower half: what is selected moves up from under them
+  useEffect(() => {
+    if (!phone || drawer !== 'right') return;
+    const shell = shellRef.current?.getBoundingClientRect();
+    const sheet = document.querySelector('[data-testid="properties-card"]')?.getBoundingClientRect();
+    const boxes = [...stateRef.current.selectedIds].flatMap(id => [...document.querySelectorAll(`.canvas-svg [data-id="${CSS.escape(toElementId(id))}"]`)].map(el => el.getBoundingClientRect()).filter(r => r.width || r.height));
+    if (!shell || !sheet || !boxes.length) return;
+    const top = Math.min(...boxes.map(b => b.top)), bottom = Math.max(...boxes.map(b => b.bottom));
+    if (bottom <= sheet.top - 12) return;
+    const bars = Math.max(shell.top, ...[...document.querySelectorAll('[data-canvas-overlay="top"]')].map(el => el.getBoundingClientRect().bottom));
+    canvasRef.current?.panBy(0, (bars + sheet.top) / 2 - (top + bottom) / 2);
+  }, [phone, drawer]);
+
+  // What lies over the canvas takes the pointer: nothing under it stays highlighted
+  useEffect(() => { if (showSchedule || showSheets || state.views.open) dispatch({ type: 'SET_HOVER', id: null }); }, [showSchedule, showSheets, state.views.open, dispatch]);
+
   // Poll scale from canvas (updates on re-render triggered by state changes)
   useEffect(() => {
     const id = setInterval(() => {
@@ -248,13 +283,11 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
             <DrawerButton label={t('panel.properties')} testId="open-properties" onClick={() => columns.setPropertiesOpen(true)}>ⓘ</DrawerButton>
           </div>
         )}
-        {phone && drawer && (
+        {phone && drawer === 'left' && (
           <div className="absolute inset-0 z-[45] bg-black/30" onClick={() => setDrawer(null)} data-testid="drawer-backdrop">
-            {drawer === 'left' && (
-              <div className="absolute left-[calc(var(--spacing)*72+20px)] top-3">
-                <DrawerButton label={t('panel.close')} testId="close-drawer" onClick={() => setDrawer(null)}>✕</DrawerButton>
-              </div>
-            )}
+            <div className="absolute left-[calc(var(--spacing)*72+20px)] top-3">
+              <DrawerButton label={t('panel.close')} testId="close-drawer" onClick={() => setDrawer(null)}>✕</DrawerButton>
+            </div>
           </div>
         )}
 
@@ -284,7 +317,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
         )}
         {emptyStart && <EmptyStart>{emptyStart}</EmptyStart>}
         {/* Elevation / section pane docked over the right of the canvas */}
-        <ViewPane />
+        <ViewPane width={pane.width} onResize={w => setPaneShare(paneShareOf(columns.width, columns, w))} />
         {/* Hide the top discipline bar while the snap panel occupies the same slot. */}
         {!(snapping && !docked) && <WhileSettled><TopBar warningCount={warnings.length} /></WhileSettled>}
         {/* Selection actions dock under the view bar, away from the model, so

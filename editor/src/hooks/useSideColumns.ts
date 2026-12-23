@@ -32,5 +32,5 @@ export function useSideColumns(ref: React.RefObject<HTMLElement | null>, { stack
     const other = id === 'side' ? 'properties' : 'side';
     return { ...s, widths: { ...next, [other]: open[other] && !stacked ? next[other] : s.widths[other] } };
   });
-  return { ...layout, open, wanted: saved.propertiesOpen, setPropertiesOpen, resize };
+  return { ...layout, width, open, wanted: saved.propertiesOpen, setPropertiesOpen, resize };
 }

@@ -22,6 +22,7 @@ import { toShown } from '../utils/displayUnit.ts';
 import type { LengthLimit } from '../utils/lengthText.ts';
 import { fieldLimit } from '../model/fieldLimits.ts';
 import { ScrollArea } from './ui/scroll-area';
+import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
 import { cn } from '../lib/utils';
 import LineLengthRow from './LineLengthRow.tsx';
 import { TypeSelect } from './TypeSelect.tsx';
@@ -54,12 +55,15 @@ interface RightPanelProps {
 }
 
 export default function RightPanel({ selectedData, levels, readonly, onClose }: RightPanelProps) {
+  const { t } = useTranslation();
 
   return (
     <div data-testid="properties-card" className="glass-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)] compact:flex-initial phone:absolute phone:inset-x-3 phone:bottom-3 phone:z-50 phone:max-h-1/2">
       {selectedData.size > 0
         ? <PropertiesContent selectedData={selectedData} levels={levels} readonly={readonly} onClose={onClose} />
         : <NothingSelected onClose={onClose} />}
+      {/* A phone's sheet: where the thumb is */}
+      {onClose && <Button data-testid="properties-done" className="absolute bottom-3 right-3 z-10 hidden h-10 px-5 shadow-md phone:flex" onClick={onClose}>{t('panel.done')}</Button>}
     </div>
   );
 }
@@ -107,6 +111,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
   const dispatch = useEditorDispatch();
   const state = useEditorState();
   const projectUnit = getProjectUnits(state);
+  const phone = usePhoneLayout();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [typeDialogOpen, setTypeDialogOpen] = useState(false);
 
@@ -181,7 +186,9 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
     list.push(f);
     fieldsByGroup.set(f.group, list);
   }
-  for (const g of PROPERTY_GROUPS) {
+  // A phone shows half a panel: the sizes come first there
+  const groups = phone ? [...PROPERTY_GROUPS].sort((a, b) => Number(b.key === 'geometry') - Number(a.key === 'geometry')) : PROPERTY_GROUPS;
+  for (const g of groups) {
     const gFields = fieldsByGroup.get(g.key);
     if (gFields && gFields.length > 0) {
       grouped.push({ labelKey: g.labelKey, fields: gFields });
@@ -288,7 +295,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
         {isSingleSelection && <ElementWarnings id={firstId} />}
         {isSingleSelection && <LineLengthRow id={firstId} editable={!readonly} inputClass={FIELD_INPUT} />}
         {isSingleSelection && <ModulePropertyPanel id={firstId} table={firstData.tableName} editable={!readonly && editableSelection} />}
-        <div className="py-0.5">
+        <div className="py-0.5 phone:pb-16">
           {grouped.map((group, gi) => {
             const isCollapsed = collapsed.has(group.labelKey);
             return (

@@ -17,12 +17,11 @@ const DIRS: ElevationDir[] = ['north', 'south', 'east', 'west'];
 const BTN = 'flex h-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
 
 /** Docked pane (right side of the canvas) showing the open elevation or section. */
-export default function ViewPane() {
+export default function ViewPane({ width, onResize }: { width: number; onResize: (width: number) => void }) {
   const { t } = useTranslation();
   const { views, project, readonly } = useCoreEditorState();
   const unit = getProjectUnits({ project });
   const dispatch = useEditorDispatch();
-  const [width, setWidth] = useState(() => Math.round(Math.min(720, Math.max(380, window.innerWidth * 0.42))));
   const resize = useRef<{ x: number; w: number } | null>(null);
   // 3D (interactive ortho model) or 2D drawing (vector line work + annotations)
   const [mode, setMode] = useState<'3d' | 'drawing'>('3d');
@@ -49,7 +48,7 @@ export default function ViewPane() {
         'absolute top-[var(--bars-top)] z-30 flex flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--bg-canvas)] shadow-[var(--shadow-panel)]',
         // Stay clear of the bottom tool bar (bottom-3, ~57 px tall) when editing; the view bar alone when read-only
         readonly ? 'bottom-[52px]' : 'bottom-[80px]',
-        phone || views.paneMaximized ? 'left-3 right-3' : 'right-[var(--free-right)]',
+        phone || views.paneMaximized ? phone ? 'left-3 right-3' : 'left-3 right-[var(--columns-right)]' : 'right-[var(--columns-right)]',
         // Over the view bar and the panel buttons; held sideways it needs the whole height
         'phone:z-[41] short:top-3',
       )}
@@ -57,9 +56,10 @@ export default function ViewPane() {
     >
       {!phone && !views.paneMaximized && (
         <div
-          className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize hover:bg-[var(--accent-dim)]"
+          className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none hover:bg-[var(--accent-dim)]"
+          data-testid="view-pane-resize"
           onPointerDown={e => { resize.current = { x: e.clientX, w: width }; (e.target as Element).setPointerCapture(e.pointerId); }}
-          onPointerMove={e => { if (resize.current) setWidth(Math.max(300, resize.current.w - (e.clientX - resize.current.x))); }}
+          onPointerMove={e => { if (resize.current) onResize(resize.current.w - (e.clientX - resize.current.x)); }}
           onPointerUp={() => { resize.current = null; }}
         />
       )}

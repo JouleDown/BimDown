@@ -76,6 +76,10 @@ type CanvasAction = EditorAction | TransformAction;
 
 export interface CanvasHandle {
   zoomToFit: () => void;
+  /** An elevation beside the plan opened, closed or changed its width: the middle of the free canvas went by `dx`. */
+  room: (dx: number, animated: boolean) => void;
+  /** Moves the plan by px, smoothly. */
+  panBy: (dx: number, dy: number) => void;
   getScale: () => number;
 }
 
@@ -112,7 +116,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   }, [underlayStore]);
   const {
     transformRef, updateTransform,
-    applyZoomBy, applyZoomToFit, applyZoomToScale, applyZoomToBBox,
+    applyZoomBy, applyZoomToFit, applyZoomToScale, applyZoomToBBox, applyRoom, applyPanBy,
     subscribeTransform,
   } = useCanvasTransform({
     svgRef, containerRef, viewBox, currentLevel: state.currentLevel,
@@ -125,8 +129,10 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
   useImperativeHandle(ref, () => ({
     zoomToFit: applyZoomToFit,
+    room: applyRoom,
+    panBy: applyPanBy,
     getScale: () => transformRef.current.scale * uiScaleRef.current * 15 * upm / PX_PER_M_100,
-  }), [applyZoomToFit, transformRef, upm]);
+  }), [applyZoomToFit, applyRoom, applyPanBy, transformRef, upm]);
 
   // ────── LOCAL SNAP STATE ──────
   const [activeSnap, setActiveSnap] = useState<SnapResult | null>(null);

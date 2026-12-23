@@ -22,7 +22,7 @@ import Grids3D from './overlays/Grids3D.tsx';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { MOUSE, DirectionalLight, Vector3, Plane, PerspectiveCamera, type Group } from 'three';
 import { visibleBox, fitCameraToBox, freeView, type Box3D, type Vec3 } from './cameraFit.ts';
-import { measureOverlayInsets } from '../utils/fitView.ts';
+import { ROOM_3D_EVENT, measureOverlayInsets } from '../utils/fitView.ts';
 import { SectionBoxController, type SectionBoxBridge } from './SectionBox.tsx';
 import KeptShaders from './primitives/KeptShaders.tsx';
 import SectionCaps from './SectionCaps.tsx';
@@ -111,6 +111,17 @@ function CameraFit({ modelRef, memory }: { modelRef: React.RefObject<Group | nul
     const { x, y } = shift.current;
     if (camera instanceof PerspectiveCamera && width && height && (x || y)) camera.setViewOffset(width, height, x, y, width, height);
   }, [controls, camera, width, height]);
+
+  useEffect(() => {
+    const onRoom = () => {
+      if (!(camera instanceof PerspectiveCamera) || !width || !height) return;
+      const { x, y } = freeView(camera.fov, { w: width, h: height }, measureOverlayInsets(canvas));
+      shift.current = { x, y };
+      camera.setViewOffset(width, height, x, y, width, height);
+    };
+    window.addEventListener(ROOM_3D_EVENT, onRoom);
+    return () => window.removeEventListener(ROOM_3D_EVENT, onRoom);
+  }, [camera, canvas, width, height]);
 
   useEffect(() => {
     const onFit = () => { fit(); };
