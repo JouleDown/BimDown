@@ -325,7 +325,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
           {/* As wide as the longest name (to a point), so picking another variant moves no button */}
           <span className="grid text-[9px] leading-none">
             {entries.map(e => (
-              <span key={e.key} className={cn('col-start-1 row-start-1 max-w-12 truncate pb-px', e !== displayEntry && 'invisible')}>{t(entryLabelKey(e))}</span>
+              <span key={e.key} className={cn('col-start-1 row-start-1 max-w-10 truncate pb-px', e !== displayEntry && 'invisible')}>{t(entryLabelKey(e))}</span>
             ))}
           </span>
         </TooltipTrigger>
@@ -339,7 +339,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
       {/* Expand arrow — separate right-side strip with upward chevron */}
       <button
         className={cn(
-          'flex w-3.5 cursor-pointer items-center justify-center self-stretch rounded-r-lg border-none transition-all',
+          'flex w-[11px] pointer-coarse:w-3.5 cursor-pointer items-center justify-center self-stretch rounded-r-lg border-none transition-all',
           open
             ? 'bg-accent text-foreground'
             : 'bg-transparent text-muted-foreground/50 hover:bg-accent hover:text-foreground'
