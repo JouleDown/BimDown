@@ -23,7 +23,7 @@ export function placeName(name: string, lang: DrawingLang = drawingLang()): stri
 
 /** A description or layer name the starter types come with, in the UI language. */
 export function builtInText(text: string, lang: DrawingLang = drawingLang()): string {
-  return lang === 'zh' && Object.hasOwn(STARTER_ZH, text) ? STARTER_ZH[text] : text;
+  return lang === 'zh' && Object.prototype.hasOwnProperty.call(STARTER_ZH, text) ? STARTER_ZH[text] : text;
 }
 
 /** An MEP system's name; the library's own names in the UI language. */

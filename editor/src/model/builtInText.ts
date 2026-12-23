@@ -133,7 +133,7 @@ const PATTERNS: [RegExp, (m: RegExpExecArray) => string | undefined][] = [
 
 /** A name of an example building in Chinese, undefined when it is not one of theirs. */
 export function exampleZh(name: string): string | undefined {
-  if (Object.hasOwn(EXAMPLE_ZH, name)) return EXAMPLE_ZH[name];
+  if (Object.prototype.hasOwnProperty.call(EXAMPLE_ZH, name)) return EXAMPLE_ZH[name];
   for (const [re, zh] of PATTERNS) {
     const m = re.exec(name);
     if (m) return zh(m);
