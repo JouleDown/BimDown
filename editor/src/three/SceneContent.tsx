@@ -7,6 +7,8 @@ import FloorGroup from './FloorGroup.tsx';
 import { useEditorState, useCoreEditorState } from '../state/EditorContext.tsx';
 import type { EditorState } from '../state/editorTypes.ts';
 import { idOnLevel } from '../model/ids.ts';
+import { computeBounds } from '../model/elements.ts';
+import { elementOf } from '../model/globalHosts.ts';
 import { sameData } from '../utils/sameData.ts';
 import { useCameraMoves } from './hooks/useCameraMoves.ts';
 import { groundUnder, type Ground } from './ground.ts';
@@ -18,7 +20,7 @@ import ResizeHandles3D from './overlays/ResizeHandles3D.tsx';
 import Grids3D from './overlays/Grids3D.tsx';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { MOUSE, DirectionalLight, Vector3, Plane, PerspectiveCamera, type Group } from 'three';
-import { visibleBox, fitCameraToBox, type Vec3 } from './cameraFit.ts';
+import { visibleBox, fitCameraToBox, type Box3D, type Vec3 } from './cameraFit.ts';
 import { SectionBoxController, type SectionBoxBridge } from './SectionBox.tsx';
 import KeptShaders from './primitives/KeptShaders.tsx';
 import SectionCaps from './SectionCaps.tsx';
@@ -51,7 +53,10 @@ export interface View3D { model: string; position: Vec3; target: Vec3 }
  * Back from the plan, the view is as it was left.
  */
 function CameraFit({ modelRef, memory }: { modelRef: React.RefObject<Group | null>; memory?: React.RefObject<View3D | null> }) {
-  const { project, modelName, floor3DMode, currentLevel, views } = useEditorState();
+  const state = useEditorState();
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const { project, modelName, floor3DMode, currentLevel, views } = state;
   const sectionBoxRef = useRef(views.sectionBox.enabled ? views.sectionBox.bounds : null);
   sectionBoxRef.current = views.sectionBox.enabled ? views.sectionBox.bounds : null;
   const camera = useThree(s => s.camera);
@@ -60,13 +65,14 @@ function CameraFit({ modelRef, memory }: { modelRef: React.RefObject<Group | nul
   const controls = useThree(s => s.controls) as OrbitControlsImpl | null;
   const fittedFor = useRef<string | null>(null);
 
-  const fit = useCallback((): boolean => {
+  /** `only`: this box instead of the model, from where the camera looks now. */
+  const fit = useCallback((only?: Box3D): boolean => {
     if (!project || !modelRef.current || !controls || !(camera instanceof PerspectiveCamera) || width === 0 || height === 0) return false;
     // With the section box on, frame the box rather than the whole model.
     const sb = sectionBoxRef.current;
-    const box = sb ? { min: [sb.minX, sb.minZ, -sb.maxY] as Vec3, max: [sb.maxX, sb.maxZ, -sb.minY] as Vec3 } : visibleBox(modelRef.current);
+    const box = only ?? (sb ? { min: [sb.minX, sb.minZ, -sb.maxY] as Vec3, max: [sb.maxX, sb.maxZ, -sb.minY] as Vec3 } : visibleBox(modelRef.current));
     if (!box) return false;
-    const { target, position, distance } = fitCameraToBox(box, camera.fov, width / height);
+    const { target, position, distance } = fitCameraToBox(box, camera.fov, width / height, only && camera.position.clone().sub(controls.target).toArray() as Vec3 | undefined, only && 2);
     controls.target.set(...target);
     camera.position.set(...position);
     camera.far = Math.max(camera.far, distance * 10);
@@ -95,11 +101,26 @@ function CameraFit({ modelRef, memory }: { modelRef: React.RefObject<Group | nul
   useEffect(() => {
     const onFit = () => { fit(); };
     const events = ['zoom-to-fit-3d', 'bimdown:zoom-fit']; // the button, the ZF shortcut
+    const onSelection = () => { const box = selectionBox(stateRef.current); if (box) fit(box); };
     for (const name of events) window.addEventListener(name, onFit);
-    return () => { for (const name of events) window.removeEventListener(name, onFit); };
+    window.addEventListener('zoom-to-selection-3d', onSelection);
+    return () => {
+      for (const name of events) window.removeEventListener(name, onFit);
+      window.removeEventListener('zoom-to-selection-3d', onSelection);
+    };
   }, [fit]);
 
   return null;
+}
+
+/** The selection's place in the scene: its plan extent, a storey high from the level it is on. */
+function selectionBox({ document, project, selectedIds, currentLevel }: EditorState): Box3D | null {
+  const b = computeBounds([...selectedIds].flatMap(id => elementOf(id, document, project) ?? []));
+  if (!b || !project) return null;
+  const heights = project.levels.map(l => l.elevation).sort((a, c) => a - c);
+  const from = project.levels.find(l => l.id === currentLevel)?.elevation ?? 0;
+  const to = heights.find(h => h > from + 1e-6) ?? from + 3 * unitsPerMetreOf(getProjectUnits({ project }));
+  return { min: [b.x, from, -b.y - b.h], max: [b.x + b.w, to, -b.y] };
 }
 
 /** Makes the shadow-casting light follow the orbit target so shadows always cover the visible area. */
