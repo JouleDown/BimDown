@@ -55,6 +55,18 @@ describe('build — doors and rooms on a multi-storey wall of global/', () => {
     writeFileSync(join(lv, 'door.csv'), 'id,number,host_id,position,width,height\nd-1,,w-3,3,0.9,2.1\n');
     expect(clash()).toEqual([expect.stringMatching(/^lv-1 {2}id "w-3" is on this level and in global\/ too: d-1 refer/)]);
   });
+
+  it('an outline left behind by a deleted room is no error, and goes', () => {
+    const lv = setup();
+    const square = (id: string) => ({ type: 'Feature', properties: { id }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [6, 0], [6, 4], [0, 4], [0, 0]]] } });
+    const outlines = join(lv, 'space.geojson');
+    writeFileSync(outlines, fc([square('sp-1'), square('sp-9')]));
+    expect(build(testDir).issues).toEqual([]);
+    expect(JSON.parse(readFileSync(outlines, 'utf-8')).features.map((f: { properties: { id: string } }) => f.properties.id)).toEqual(['sp-1']);
+    rmSync(join(lv, 'space.csv'));
+    expect(build(testDir).issues).toEqual([]);
+    expect(existsSync(outlines)).toBe(false);
+  });
 });
 
 describe('standsOnLevel', () => {

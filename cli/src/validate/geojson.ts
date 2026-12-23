@@ -78,7 +78,8 @@ export function validateGeoJsonFile(
     }
     seenIds.add(id);
 
-    if (!csvIds.has(id)) {
+    // (outlines of rooms are derived: build writes them anew from the rows)
+    if (!csvIds.has(id) && tableName !== 'space') {
       issues.push(`${ctx}  id "${id}" has no matching CSV row`);
     }
 

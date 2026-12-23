@@ -100,7 +100,7 @@ export function validateStructure(dir: string): string[] {
         }
         const base = f.replace('.geojson', '');
         const tableName = Object.entries(GEOJSON_FILE_NAMES).find(([, v]) => v === base)?.[0];
-        if (tableName && !files.includes(`${tableName}.csv`)) {
+        if (tableName && tableName !== 'space' && !files.includes(`${tableName}.csv`)) {
           issues.push(`${ld.name}/${f}  orphaned GeoJSON — no matching ${tableName}.csv`);
         }
       } else {
