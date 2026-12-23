@@ -136,10 +136,12 @@ export function nextSheetNumber(sheets: SheetDef[], discipline?: string | null):
   return `A-${n}`;
 }
 
+/** The next sheet: who drew and checked the last one, and its issue date, are carried over. */
 export function newSheet(set: SheetSet, paper: SheetPaper = DEFAULT_PAPER, discipline?: string | null): SheetDef {
+  const last = set.sheets.at(-1);
   return {
     id: nextSheetId(set), number: nextSheetNumber(set.sheets, discipline), name: '', paper,
-    revision: '', revisionDate: '', revisionNote: '', issueDate: '', drawnBy: '', checkedBy: '',
+    revision: '', revisionDate: '', revisionNote: '', issueDate: last?.issueDate ?? '', drawnBy: last?.drawnBy ?? '', checkedBy: last?.checkedBy ?? '',
   };
 }
 

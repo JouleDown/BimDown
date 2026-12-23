@@ -73,7 +73,7 @@ const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'shee
 export function buildSheetDxfFiles(project: ProjectData, modelName: string, opts: SheetExportOptions = {}): [string, string][] {
   return composeSheets(project, opts).map(c => {
     const { items, layers } = flattenSheet(c);
-    const name = `${safeName(modelName)}-${safeName(c.sheet.number)}${c.sheet.name ? `-${safeName(c.sheet.name)}` : ''}.dxf`;
+    const name = `${safeName(modelName)}-${safeName(c.sheet.number)}${c.name ? `-${safeName(c.name)}` : ''}.dxf`;
     return [name, planToDxf({ unit: 'mm', pm: 1, items, layers })];
   });
 }
