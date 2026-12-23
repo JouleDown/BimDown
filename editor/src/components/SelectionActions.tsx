@@ -115,7 +115,7 @@ export default function SelectionActions() {
 
   return (
     <div
-      className="flex items-center gap-0.5 glass-panel rounded-xl border border-[var(--panel-border)] px-1 py-0.5 shadow-[var(--shadow-panel)]"
+      className="flex items-center gap-0.5 phone:gap-0 phone:px-0 glass-panel rounded-xl border border-[var(--panel-border)] px-1 py-0.5 shadow-[var(--shadow-panel)]"
       onWheel={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}
     >
       {row.filter(a => !!a).map(a => (

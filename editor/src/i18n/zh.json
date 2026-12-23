@@ -1119,7 +1119,7 @@
   "sheets.rendering": "正在生成视图…",
   "sheets.uncrop": "恢复整个视图",
   "views.planScale": "图纸比例",
-  "views.planScaleTitle": "决定文字、标记和尺寸标注的大小，不改变画面缩放",
+  "views.planScaleTitle": "决定文字、标记和尺寸的大小，不改变画面缩放",
   "views.mode3d": "实体",
   "views.modeDrawing": "线稿",
   "views.modeTitle": "线稿（可加文字和尺寸）或实体模型",
@@ -1814,6 +1814,6 @@
   "panel.onlyLayer": "只看这一类",
   "panel.hideLayer": "隐藏",
   "panel.showLayer": "显示",
-  "panel.layersEmpty": "这一层还没有构件。在下方工具栏选一个工具开始绘制",
-  "panel.layersNone": "这一层没有构件"
+  "panel.layersEmpty": "这个专业在这一层还没有构件。在下方工具栏选一个工具开始绘制",
+  "panel.layersNone": "这个专业在这一层没有构件"
 }

@@ -1814,6 +1814,6 @@
   "panel.onlyLayer": "Show only these",
   "panel.hideLayer": "Hide",
   "panel.showLayer": "Show",
-  "panel.layersEmpty": "Nothing on this level yet. Pick a tool in the bar below to start drawing",
-  "panel.layersNone": "Nothing on this level"
+  "panel.layersEmpty": "This discipline has nothing on this level yet. Pick a tool in the bar below to start drawing",
+  "panel.layersNone": "This discipline has nothing on this level"
 }

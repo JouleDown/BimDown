@@ -9,7 +9,7 @@ import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import type { CsvRow } from '../types.ts';
 import { snapElements } from '../model/globalHosts.ts';
 import { idOnLevel } from '../model/ids.ts';
-import { placeReader } from '../annotation/elementPlace.ts';
+import { gridPlace, placeReader } from '../annotation/elementPlace.ts';
 import { findType } from '../model/types/catalog.ts';
 import { groupLabel, placeName, typeLabel } from '../model/displayNames.ts';
 import { elementBounds, lineLength } from '../schedule/quantities.ts';
@@ -53,11 +53,12 @@ export default function LayerElementList({ tableName, csvRows }: { tableName: st
   const rows = [...csvRows].map(([id, row]) => ({ id, row, text: [what(id, row), places.get(id)].filter(Boolean).join(' · ') }));
   const times = new Map<string, number>();
   for (const r of rows) times.set(r.text, (times.get(r.text) ?? 0) + 1);
-  /** The length first, where the rest is the same as another's: walls of one type round one room. */
+  /** Where the rest is the same as another's (walls of one type along one corridor): its grid lines, or its length, first. */
   const textOf = ({ id, text }: typeof rows[number]): string => {
     const el = times.get(text)! > 1 ? elementOf(id) : undefined;
-    const length = el && (el.geometry === 'line' || el.geometry === 'spatial_line') ? lineLength(el) : 0;
-    return length ? [formatLength(length, unit), text].filter(Boolean).join(' · ') : text;
+    if (!el || (el.geometry !== 'line' && el.geometry !== 'spatial_line')) return text;
+    const at = gridPlace([el.start, el.end].sort((a, b) => a.x - b.x || a.y - b.y), grids);
+    return [at && !text.includes(at) ? at : formatLength(lineLength(el), unit), text].filter(Boolean).join(' · ');
   };
 
   return (

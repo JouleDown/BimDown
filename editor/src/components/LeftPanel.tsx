@@ -303,7 +303,7 @@ function LeftPanel({
         )}
         <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
           <div className="mb-1">
-            {currentGroupLayers.length === 0 && (
+            {currentGroupLayers.every(l => l.discipline === 'reference') && (
               <p className="m-0 px-2 py-1.5 text-2xs leading-relaxed text-muted-foreground" data-testid="layers-empty">{t(readonly ? 'panel.layersNone' : 'panel.layersEmpty')}</p>
             )}
             {currentGroupLayers.map(layer => {
@@ -329,8 +329,9 @@ function LeftPanel({
                       </button>
                       {viewMode === '2d' && isVisible && (
                         <button type="button" aria-pressed={only} title={t(only ? 'tempHide.restore' : 'panel.onlyLayer')} aria-label={`${name}: ${t(only ? 'tempHide.restore' : 'panel.onlyLayer')}`} data-testid="layer-only"
-                          className={cn('flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent hover:bg-foreground/10 hover:text-foreground pointer-coarse:size-9',
-                            only ? 'text-primary' : 'opacity-0 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100')}
+                          className={cn('flex h-6 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border-none bg-transparent p-0 hover:bg-foreground/10 hover:text-foreground pointer-coarse:size-9',
+                            // Its room is the name's until it is wanted
+                            only ? 'w-6 text-primary' : 'w-0 focus-visible:w-6 group-hover:w-6')}
                           onClick={() => { if (only) setTempHide(null); else applyTempHide('isolate', [], [key]); }}>
                           <Focus size={13} aria-hidden />
                         </button>
