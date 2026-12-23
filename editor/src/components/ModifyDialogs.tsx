@@ -4,11 +4,8 @@
  * (name, number, elevation, move the levels above), selection filter, save
  * selection, and the keyboard shortcut cheat sheet.
  */
-import { holdsDraft } from '../utils/typing.ts';
-import { Label } from './ui/label';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createPortal } from 'react-dom';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { openDialog, showNotice, useModifyUi, type ModifyDialog } from '../state/modifyUi.ts';
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
@@ -18,55 +15,17 @@ import { formatElevation, getProjectUnits, shownUnitLabel, unitsPerMetreOf } fro
 import { WHEEL_DEVICES, setWheelDevice, useWheelDevice } from '../utils/wheelInput.ts';
 import { keyText } from '../utils/keyText.ts';
 import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
+import { Field, FormDialog } from './ui/dialog';
 import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
 import RenumberDialog from './RenumberDialog.tsx';
-import { focusFirst } from './focusFirst.ts';
 import { FLOOR_SLAB_TABLES, freeLevelId } from '../state/levelEdits.ts';
 import { idOnLevel } from '../model/ids.ts';
 import { cn } from '../lib/utils';
 import { levelLabel, typedLevelName } from '../model/displayNames.ts';
 
-const primary = 'cursor-pointer rounded border-none bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40';
-const secondary = 'cursor-pointer rounded border border-border bg-transparent px-3 py-1.5 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground';
-const label = 'mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground';
-
-function Modal({ title, onClose, children, wide, testId }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; testId?: string }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || holdsDraft(e.target)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
-  // The keyboard is in the dialog from the start: Enter confirms, Space ticks
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => { focusFirst(form.current); }, []);
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      {/* A form: Enter in a field presses the confirm button (Buttons) */}
-      <form ref={form} role="dialog" aria-modal="true" aria-label={title} data-testid={testId} onSubmit={e => e.preventDefault()}
-        className={cn('max-h-[80vh] overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-xl', wide ? 'w-[560px]' : 'w-72')}>
-        <div className="mb-3 text-[12px] font-semibold text-foreground">{title}</div>
-        {children}
-      </form>
-    </div>,
-    document.body,
-  );
-}
-
-function Buttons({ onClose, onOk, okLabel, disabled }: { onClose: () => void; onOk: () => void; okLabel: string; disabled?: boolean }) {
-  const { t } = useTranslation();
-  return (
-    <div className="mt-4 flex justify-end gap-2">
-      <button type="button" className={secondary} onClick={onClose}>{t('dialog.cancel')}</button>
-      <button type="submit" className={primary} disabled={disabled} data-testid="dialog-ok" onClick={() => { onOk(); onClose(); }}>{okLabel}</button>
-    </div>
-  );
-}
+const LINK = 'cursor-pointer rounded-md border-none bg-transparent p-0 text-2xs text-primary hover:underline';
+const ROW = 'flex items-center gap-2 rounded-md px-2 py-1.5 text-xs pointer-coarse:py-2.5';
 
 function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () => void }) {
   const { t } = useTranslation();
@@ -95,32 +54,32 @@ function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () =
     showNotice(err ?? 'notice.pastedToLevels', { count: ids.length });
   };
   return (
-    <Modal title={t(mode === 'copy' ? 'levels.copyTo' : 'levels.pasteTo')} onClose={onClose} testId="levels-dialog">
-      <div className="flex flex-col gap-1">
+    <FormDialog title={t(mode === 'copy' ? 'levels.copyTo' : 'levels.pasteTo')} onClose={onClose} testId="levels-dialog"
+      onSubmit={() => { void ok(); }} okLabel={t(mode === 'copy' ? 'levels.copy' : 'ctx.paste')} okDisabled={picked.size === 0}>
+      <div className="-mx-2 flex flex-col">
         {levels.map(l => {
           const disabled = mode === 'copy' && l.id === state.currentLevel;
           return (
-            <label key={l.id} className={cn('flex items-center gap-2 rounded px-2 py-1 text-[11px]', disabled ? 'opacity-40' : 'cursor-pointer hover:bg-accent')}>
+            <label key={l.id} className={cn(ROW, disabled ? 'opacity-40' : 'cursor-pointer hover:bg-accent')}>
               <input type="checkbox" disabled={disabled} checked={picked.has(l.id)} onChange={() => toggle(l.id)} data-level={l.id} />
               <span className="flex-1">{levelLabel(t, l)}</span>
-              <span className="text-[9px] tabular-nums text-muted-foreground">{formatElevation(l.elevation, unit)}</span>
+              <span className="text-2xs tabular-nums text-muted-foreground">{formatElevation(l.elevation, unit)}</span>
             </label>
           );
         })}
       </div>
-      <div className="mt-2 flex gap-2 text-[10px]">
-        <button type="button" className="cursor-pointer border-none bg-transparent p-0 text-[var(--color-accent)]"
+      <div className="mt-2 flex gap-2 text-2xs">
+        <button type="button" className={LINK}
           onClick={() => setPicked(new Set(levels.filter(l => mode !== 'copy' || l.id !== state.currentLevel).map(l => l.id)))}>{t('dialog.all')}</button>
-        <button type="button" className="cursor-pointer border-none bg-transparent p-0 text-[var(--color-accent)]" onClick={() => setPicked(new Set())}>{t('dialog.none')}</button>
+        <button type="button" className={LINK} onClick={() => setPicked(new Set())}>{t('dialog.none')}</button>
       </div>
       {hasFloorSlabs && topId && picked.has(topId) && (
-        <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px]">
+        <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs">
           <input type="checkbox" checked={roofOnTop} onChange={e => setRoofOnTop(e.target.checked)} data-testid="copy-roof-on-top" />
           <span>{t('levels.roofOnTop')}</span>
         </label>
       )}
-      <Buttons onClose={onClose} onOk={ok} okLabel={t(mode === 'copy' ? 'levels.copy' : 'ctx.paste')} disabled={picked.size === 0} />
-    </Modal>
+    </FormDialog>
   );
 }
 
@@ -143,20 +102,19 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   const [elevation, setElevation] = useState(String(Math.round(((top?.elevation ?? 0) + (storey > 0 ? storey : 3 * unitsPerMetreOf(unit))) * 1000) / 1000));
   const ok = () => {
     const e = parseFloat(elevation);
-    if (!Number.isFinite(e)) return;
+    if (!Number.isFinite(e)) return false;
     const { id, n } = freeLevelId(state);
     dispatch({ type: 'DUPLICATE_LEVEL', levelId, level: { id, number: String(n), name: name.trim() || id, elevation: e } });
     showNotice('notice.levelDuplicated', { name: name.trim() || id });
   };
   return (
-    <Modal title={t('levels.duplicate')} onClose={onClose} testId="duplicate-level-dialog">
-      <p className="mb-3 text-[11px] text-muted-foreground">{t('levels.duplicateHint', { name: srcName })}</p>
-      <Label className={label}>{t('dialog.name')}</Label>
-      <Input className="mb-3 h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)} autoFocus data-testid="dup-name" />
-      <Label className={label}>{t('dialog.elevation')} <span className="normal-case">({shownUnitLabel(unit, 'elevation')})</span></Label>
-      <LengthInput unit={unit} className="h-7 text-[12px]" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="dup-elevation" />
-      <Buttons onClose={onClose} onOk={ok} okLabel={t('levels.duplicate')} />
-    </Modal>
+    <FormDialog title={t('levels.duplicate')} onClose={onClose} testId="duplicate-level-dialog"
+      onSubmit={ok} okLabel={t('levels.duplicate')} bodyClassName="flex flex-col gap-3" hint={t('levels.duplicateHint', { name: srcName })}>
+      <Field label={t('dialog.name')}><Input value={name} onChange={e => setName(e.target.value)} data-testid="dup-name" /></Field>
+      <Field label={t('dialog.elevation')} unit={shownUnitLabel(unit, 'elevation')}>
+        <LengthInput unit={unit} className="h-8" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="dup-elevation" />
+      </Field>
+    </FormDialog>
   );
 }
 
@@ -174,25 +132,24 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
   const e = parseFloat(elevation);
   const changed = Number.isFinite(e) && e !== level.elevation;
   const ok = () => {
-    if (!Number.isFinite(e)) return;
+    if (!Number.isFinite(e)) return false;
     dispatch({ type: 'RENAME_LEVEL', levelId, name: typedLevelName(t, level, name), number: number.trim() || level.number, elevation: e, moveAbove: changed && moveAbove });
   };
   return (
-    <Modal title={t('levels.edit')} onClose={onClose} testId="edit-level-dialog">
-      <Label className={label}>{t('dialog.name')}</Label>
-      <Input className="mb-3 h-7 text-[12px]" value={name} onChange={ev => setName(ev.target.value)} autoFocus />
-      <Label className={label}>{t('levels.number')}</Label>
-      <Input className="mb-3 h-7 text-[12px]" value={number} onChange={ev => setNumber(ev.target.value)} />
-      <Label className={label}>{t('dialog.elevation')} <span className="normal-case">({shownUnitLabel(unit, 'elevation')})</span></Label>
-      <LengthInput unit={unit} className="mb-2 h-7 text-[12px]" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="level-elevation" />
+    <FormDialog title={t('levels.edit')} onClose={onClose} testId="edit-level-dialog"
+      onSubmit={ok} okLabel={t('dialog.save')} bodyClassName="flex flex-col gap-3">
+      <Field label={t('dialog.name')}><Input value={name} onChange={ev => setName(ev.target.value)} /></Field>
+      <Field label={t('levels.number')}><Input value={number} onChange={ev => setNumber(ev.target.value)} /></Field>
+      <Field label={t('dialog.elevation')} unit={shownUnitLabel(unit, 'elevation')}>
+        <LengthInput unit={unit} className="h-8" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="level-elevation" />
+      </Field>
       {/* Always takes its room: the box commits on blur, and a line appearing then would move Save away from under the click */}
-      <label className={`mb-1 flex cursor-pointer items-start gap-2 text-[11px] text-muted-foreground ${changed ? '' : 'invisible'}`}>
+      <label className={`flex cursor-pointer items-start gap-2 text-xs text-muted-foreground ${changed ? '' : 'invisible'}`}>
         <input type="checkbox" className="mt-0.5" checked={moveAbove} onChange={ev => setMoveAbove(ev.target.checked)} data-testid="move-above" />
         <span>{t('levels.moveAbove')}</span>
       </label>
-      <p className="text-[10px] leading-relaxed text-muted-foreground">{t('levels.elevationRule')}</p>
-      <Buttons onClose={onClose} onOk={ok} okLabel={t('dialog.save')} />
-    </Modal>
+      <p className="text-2xs leading-relaxed text-muted-foreground">{t('levels.elevationRule')}</p>
+    </FormDialog>
   );
 }
 
@@ -204,27 +161,27 @@ function FilterDialog({ onClose }: { onClose: () => void }) {
   const [keep, setKeep] = useState<Set<string>>(() => new Set(cats.map(c => c.table)));
   const total = cats.reduce((n, c) => n + (keep.has(c.table) ? c.count : 0), 0);
   return (
-    <Modal title={t('filter.title')} onClose={onClose} testId="filter-dialog">
-      <div className="flex flex-col gap-0.5">
+    <FormDialog title={t('filter.title')} onClose={onClose} testId="filter-dialog"
+      onSubmit={() => filterSelection(state, dispatch, keep)} okLabel={t('type.ok')} okDisabled={keep.size === 0}>
+      <div className="-mx-2 flex flex-col">
         {cats.map(c => {
           const style = LAYER_STYLES[c.table];
           return (
-            <label key={c.table} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-[11px] hover:bg-accent">
+            <label key={c.table} className={cn(ROW, 'cursor-pointer hover:bg-accent')}>
               <input type="checkbox" checked={keep.has(c.table)} data-table={c.table}
                 onChange={() => setKeep(k => { const n = new Set(k); if (n.has(c.table)) n.delete(c.table); else n.add(c.table); return n; })} />
               <span className="flex-1">{style ? t(`display.${style.displayName}`) : c.table}</span>
-              <span className="text-[10px] tabular-nums text-muted-foreground">{c.count}</span>
+              <span className="text-2xs tabular-nums text-muted-foreground">{c.count}</span>
             </label>
           );
         })}
       </div>
-      <div className="mt-2 flex items-center gap-2 text-[10px]">
-        <button type="button" className="cursor-pointer border-none bg-transparent p-0 text-[var(--color-accent)]" onClick={() => setKeep(new Set(cats.map(c => c.table)))}>{t('dialog.all')}</button>
-        <button type="button" className="cursor-pointer border-none bg-transparent p-0 text-[var(--color-accent)]" onClick={() => setKeep(new Set())}>{t('dialog.none')}</button>
+      <div className="mt-2 flex items-center gap-2 text-2xs">
+        <button type="button" className={LINK} onClick={() => setKeep(new Set(cats.map(c => c.table)))}>{t('dialog.all')}</button>
+        <button type="button" className={LINK} onClick={() => setKeep(new Set())}>{t('dialog.none')}</button>
         <span className="ml-auto text-muted-foreground">{t('filter.total', { count: total })}</span>
       </div>
-      <Buttons onClose={onClose} onOk={() => filterSelection(state, dispatch, keep)} okLabel={t('type.ok')} disabled={keep.size === 0} />
-    </Modal>
+    </FormDialog>
   );
 }
 
@@ -252,26 +209,26 @@ function VisibilityDialog({ onClose }: { onClose: () => void }) {
     dispatch({ type: 'SET_VISIBLE_LAYERS', keys: next });
   };
   return (
-    <Modal title={t('vv.title')} onClose={onClose} testId="visibility-dialog">
-      <div className="flex max-h-[50vh] flex-col gap-0.5 overflow-auto">
+    <FormDialog title={t('vv.title')} onClose={onClose} testId="visibility-dialog"
+      onSubmit={apply} okLabel={t('type.ok')}>
+      <div className="-mx-2 flex flex-col">
         {cats.map(c => {
           const style = LAYER_STYLES[c.table];
           return (
-            <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-[11px] hover:bg-accent">
+            <label key={c.key} className={cn(ROW, 'cursor-pointer hover:bg-accent')}>
               <input type="checkbox" checked={shown.has(c.key)} data-layer-key={c.key}
                 onChange={() => setShown(k => { const n = new Set(k); if (n.has(c.key)) n.delete(c.key); else n.add(c.key); return n; })} />
               <span className="flex-1">{style ? t(`display.${style.displayName}`) : c.table}</span>
-              <span className="text-[10px] text-muted-foreground">{t(`discipline.${c.key.split('/')[0]}`, { defaultValue: c.key.split('/')[0] })}</span>
+              <span className="text-2xs text-muted-foreground">{t(`discipline.${c.key.split('/')[0]}`, { defaultValue: c.key.split('/')[0] })}</span>
             </label>
           );
         })}
       </div>
-      <div className="mt-2 flex items-center gap-2 text-[10px]">
-        <button type="button" className="cursor-pointer border-none bg-transparent p-0 text-[var(--color-accent)]" onClick={() => setShown(new Set(cats.map(c => c.key)))}>{t('dialog.all')}</button>
-        <button type="button" className="cursor-pointer border-none bg-transparent p-0 text-[var(--color-accent)]" onClick={() => setShown(new Set())}>{t('dialog.none')}</button>
+      <div className="mt-2 flex items-center gap-2 text-2xs">
+        <button type="button" className={LINK} onClick={() => setShown(new Set(cats.map(c => c.key)))}>{t('dialog.all')}</button>
+        <button type="button" className={LINK} onClick={() => setShown(new Set())}>{t('dialog.none')}</button>
       </div>
-      <Buttons onClose={onClose} onOk={apply} okLabel={t('type.ok')} />
-    </Modal>
+    </FormDialog>
   );
 }
 
@@ -280,14 +237,11 @@ function SaveSetDialog({ onClose }: { onClose: () => void }) {
   const dispatch = useEditorDispatch();
   const state = useEditorState();
   const [name, setName] = useState(() => `${t('selectionSet.default')} ${(state.selectionSets?.length ?? 0) + 1}`);
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { setTimeout(() => ref.current?.select(), 0); }, []);
   return (
-    <Modal title={t('selectionSet.save')} onClose={onClose} testId="save-set-dialog">
-      <Label className={label}>{t('dialog.name')}</Label>
-      <Input ref={ref} className="h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)} />
-      <Buttons onClose={onClose} onOk={() => dispatch({ type: 'SAVE_SELECTION_SET', name })} okLabel={t('dialog.save')} disabled={!name.trim()} />
-    </Modal>
+    <FormDialog title={t('selectionSet.save')} onClose={onClose} testId="save-set-dialog"
+      onSubmit={() => dispatch({ type: 'SAVE_SELECTION_SET', name })} okLabel={t('dialog.save')} okDisabled={!name.trim()}>
+      <Field label={t('dialog.name')}><Input value={name} onChange={e => setName(e.target.value)} /></Field>
+    </FormDialog>
   );
 }
 
@@ -305,12 +259,12 @@ function WheelSetting() {
   const { t } = useTranslation();
   const device = useWheelDevice();
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-border py-2 text-[11px]" data-testid="wheel-setting">
+    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-border py-2 text-xs" data-testid="wheel-setting">
       <span className="text-foreground">{t('wheel.title')}</span>
       <div className="flex gap-1" role="radiogroup" aria-label={t('wheel.title')}>
         {WHEEL_DEVICES.map(d => (
           <button key={d} type="button" role="radio" aria-checked={device === d} data-testid={`wheel-${d}`} onClick={() => setWheelDevice(d)}
-            className={cn('cursor-pointer rounded border bg-transparent px-2 py-1', device === d ? 'border-[var(--color-accent)] text-foreground' : 'border-border text-muted-foreground hover:bg-accent')}>
+            className={cn('h-7 cursor-pointer rounded-md border bg-transparent px-2', device === d ? 'border-primary text-foreground' : 'border-border text-muted-foreground hover:bg-accent')}>
             {t(`wheel.${d}`)}
           </button>
         ))}
@@ -324,25 +278,25 @@ export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const rows = (list: Shortcut[], g: ShortcutGroup) => list.filter(s => s.group === g);
   return (
-    <Modal title={t('shortcut.title')} onClose={onClose} wide testId="shortcuts-panel">
-      <p className="mb-3 text-[11px] text-muted-foreground">{t('shortcut.intro')}</p>
+    <FormDialog title={t('shortcut.title')} onClose={onClose} className="w-[560px]" testId="shortcuts-panel">
+      <p className="mb-3 text-xs text-muted-foreground">{t('shortcut.intro')}</p>
       <WheelSetting />
-      <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+      <div className="grid grid-cols-2 gap-x-6 phone:grid-cols-1 gap-y-3">
         {GROUP_ORDER.map(g => (
           <div key={g}>
-            <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t(`shortcut.group.${g}`)}</div>
+            <div className="mb-1 text-2xs font-semibold text-muted-foreground">{t(`shortcut.group.${g}`)}</div>
             {merged([...rows(TWO_LETTER, g), ...rows(SINGLE_KEYS, g)]).map(([labelKey, keys]) => (
-              <div key={labelKey} className="flex items-center justify-between py-[2px] text-[11px]">
+              <div key={labelKey} className="flex items-center justify-between py-[2px] text-xs">
                 <span className="text-foreground">{t(labelKey)}</span>
                 <span className="flex gap-1">
-                  {keys.map(k => <kbd key={k} className="rounded border border-border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">{keyText(k)}</kbd>)}
+                  {keys.map(k => <kbd key={k} className="rounded-sm border border-border bg-muted px-1.5 font-mono text-2xs text-muted-foreground">{keyText(k)}</kbd>)}
                 </span>
               </div>
             ))}
           </div>
         ))}
       </div>
-    </Modal>
+    </FormDialog>
   );
 }
 
