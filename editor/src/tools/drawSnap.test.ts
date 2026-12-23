@@ -9,6 +9,7 @@ import { drawStairTool } from './drawStairTool.ts';
 import { splitTool, trimCornerTool } from './wallModifyTools.ts';
 import { offsetTool } from './modifyTools.ts';
 import { relocateTool } from './relocateTool.ts';
+import { resolveTypedPoint } from './typedInput.ts';
 import { escapeTool } from './drawingControl.ts';
 import { showNotice } from '../state/modifyUi.ts';
 import type { Tool } from '../state/editorTypes.ts';
@@ -113,7 +114,12 @@ describe('typed values (75)', () => {
         return of(h, table).map(w => w.end)[0];
       };
       expect([to('5'), to('5<90'), to('3000'), to('3.6'), to('5mm<90')]).toEqual([{ x: 5, y: 0 }, { x: 0, y: 5 }, { x: 3, y: 0 }, { x: 3.6, y: 0 }, { x: 0, y: 0.005 }]);
-      expect([to('@3000,2000'), to('@3.0,2.0'), to('@300,5')]).toEqual([{ x: 3, y: 2 }, { x: 3, y: 2 }, { x: 0.3, y: 0.005 }]);
+      expect([to('@3000,2000'), to('@3.0,2.0'), to('@300,5'), to('@5,300')]).toEqual([{ x: 3, y: 2 }, { x: 3, y: 2 }, { x: 0.3, y: 0.005 }, { x: 0.005, y: 0.3 }]);
+      // Two small whole numbers are metres, like 5 and 5<45
+      expect([to('@3,2'), to('@-3,2'), to('@3,'), to('@0,49'), to('@3mm,200')]).toEqual([{ x: 3, y: 2 }, { x: -3, y: 2 }, { x: 3, y: 0 }, { x: 0, y: 49 }, { x: 0.003, y: 0.2 }]);
+      expect([to('@3,2', 'beam'), to('@3,2', 'stair')]).toMatchObject([{ x: 3, y: 2 }, { x: 3, y: 2 }]);
+      const move = (typed: string) => resolveTypedPoint({ x: 0, y: 0 }, { x: 1, y: 0 }, { length: typed.split(',')[0], angle: typed.split(',')[1], field: 'angle', relative: true }, 'm');
+      expect([move('3,2'), move('-3,2')]).toEqual([{ x: 0.003, y: 0.002 }, { x: -0.003, y: 0.002 }]);
       expect(to('5<90', 'beam')).toEqual({ x: 0, y: 5 });
       for (const zero of ['0', '@0,0']) for (const table of ['wall', 'beam']) {
         vi.mocked(showNotice).mockClear();

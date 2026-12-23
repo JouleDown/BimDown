@@ -6,6 +6,7 @@ import type { EditorState } from '../state/editorTypes.ts';
 import type { ProjectUnit } from '../types.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { typedUnit } from '../utils/lengthText.ts';
+import { readsAsBuilt } from '../tools/typedInput.ts';
 import { cn } from '../lib/utils';
 import { getRouteSnapshot, subscribeRoute, typedSegment } from '../mep/routeTool.ts';
 import { useUnderlaySnapshot } from '../underlay/UnderlayContext.tsx';
@@ -71,9 +72,10 @@ function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) 
   const [first, second] = entry.kind === 'rect' ? ['touch.width', 'touch.height'] : entry.kind === 'angle' ? ['touch.angle', ''] : entry.kind === 'offset' ? ['ΔX', 'ΔY'] : ['touch.length', 'touch.angle'];
   // A length alone gets its direction from a tap; with the second value nothing is missing
   const complete = !!entry.length && (entry.kind === 'angle' || !!entry.angle || entry.kind === 'segment' && !!typedSegment(entry.length).angle);
+  const asBuilt = readsAsBuilt({ length: entry.length, angle: entry.angle ?? '', relative: entry.kind === 'offset' }, unit, entry.built);
   // The unit sits inside the box: the bar has no room to spare on a phone
   const unitOf = (name: TypedEntry['field'], value: string) => (name === 'length' ? entry.kind !== 'angle' : entry.kind !== 'length')
-    ? (/[@<]/.test(value) ? '' : typedUnit(value, unit, entry.built && entry.kind !== 'offset')) : '°';
+    ? (/[@<]/.test(value) ? '' : typedUnit(value, unit, asBuilt)) : '°';
   const secondBox = useRef<HTMLInputElement>(null);
   const field = (name: TypedEntry['field'], label: string, value: string) => (
     <span className="relative flex">

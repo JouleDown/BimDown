@@ -108,9 +108,19 @@ export function sayNotPlaced(typed: TypedInput, project: ProjectUnit, { rect = f
   if (isTypedZero(typed, project, rect)) showNotice(moving ? 'input.zeroDistance' : 'input.zeroLength');
 }
 
-/** @ΔX,ΔY from `anchor` (a value left out is 0). */
-export function offsetFrom(anchor: Point, typed: { length: string; angle: string }, unit: ProjectUnit): Point {
-  return { x: anchor.x + (parseTypedLength(typed.length, unit) ?? 0), y: anchor.y + (parseTypedLength(typed.angle, unit) ?? 0) };
+/** Whether the values typed are read as the size of what is drawn (readTypedLength). ΔX and ΔY are one
+ *  measure: small ones are metres (@3,2) only when neither can be mm (@3000,5). */
+export function readsAsBuilt(typed: Pick<TypedInput, 'length' | 'angle' | 'relative'>, unit: ProjectUnit, built = false): boolean {
+  return built && (!typed.relative || [typed.length, typed.angle].every(s => {
+    const read = readTypedLength(s, unit, true);
+    return !read || !read.bare || read.unit === 'm' || read.value === 0;
+  }));
+}
+
+/** @ΔX,ΔY from `anchor` (a value left out is 0). `built`: they span something being drawn. */
+export function offsetFrom(anchor: Point, typed: { length: string; angle: string }, unit: ProjectUnit, built = false): Point {
+  const asBuilt = readsAsBuilt({ ...typed, relative: true }, unit, built);
+  return { x: anchor.x + (parseTypedLength(typed.length, unit, asBuilt) ?? 0), y: anchor.y + (parseTypedLength(typed.angle, unit, asBuilt) ?? 0) };
 }
 
 /** The point the typed values describe from `anchor`: length along the typed
@@ -123,7 +133,7 @@ export function resolveTypedPoint(
   /** Something is drawn at this length (readTypedLength). */
   built = false,
 ): Point | null {
-  if (typed.relative) return offsetFrom(anchor, typed, unit);
+  if (typed.relative) return offsetFrom(anchor, typed, unit, built);
   const angle = readNumber(typed.angle);
   let dir: Point;
   if (angle !== null) {
@@ -150,7 +160,7 @@ export function resolveTypedRectCorner(
   typed: TypedInput,
   unit: ProjectUnit,
 ): Point | null {
-  if (typed.relative) return offsetFrom(anchor, typed, unit);
+  if (typed.relative) return offsetFrom(anchor, typed, unit, true);
   const sx = cursor && cursor.x < anchor.x ? -1 : 1;
   const sy = cursor && cursor.y < anchor.y ? -1 : 1;
   const w = parseTypedLength(typed.length, unit, true) ?? (cursor ? Math.abs(cursor.x - anchor.x) : null);

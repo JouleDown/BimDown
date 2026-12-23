@@ -86,7 +86,7 @@ export function readTypedLength(raw: string, project: ProjectUnit, built = false
   if (!read) return null;
   const unit = !read.bare ? read.unit
     : read.unit === 'm' && Math.abs(read.value) >= NOT_METRES ? 'mm'
-    : read.unit === 'mm' && (notMillimetres(read, 100) || (built && read.value > 0 && read.value < SHORTEST_BUILT)) ? 'm' : read.unit;
+    : read.unit === 'mm' && (notMillimetres(read, 100) || (built && read.value !== 0 && Math.abs(read.value) < SHORTEST_BUILT)) ? 'm' : read.unit;
   return { value: convertLength(read.value, unit, project), unit, bare: read.bare };
 }
 
