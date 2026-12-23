@@ -23,6 +23,8 @@ import PanelHead, { HEAD_BUTTON } from '../components/PanelHead.tsx';
 import MepSystemDialog from '../components/MepSystemDialog.tsx';
 import MepSystemPresetsDialog from '../components/MepSystemPresetsDialog.tsx';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, MenuAt } from '../components/ui/dropdown-menu';
+import { TAGS_PX_PER_M } from '../components/planDetail.ts';
+import { roundScale, screenScale } from '../utils/fitView.ts';
 import { useFolded } from '../hooks/useFolded.ts';
 import { drawingLang } from '../export/drawing/labels.ts';
 import { systemPreset, usedSystemCodes } from './systemPresets.ts';
@@ -123,7 +125,8 @@ export default function SystemsPanel() {
           <DropdownMenu>
             <DropdownMenuTrigger className={HEAD_BUTTON} title={t('panel.more')} aria-label={`${t('panel.mepSystems')}: ${t('panel.more')}`} data-testid="systems-more"><MoreHorizontal size={13} aria-hidden /></DropdownMenuTrigger>
             <DropdownMenuContent className="w-max">
-              <DropdownMenuCheckboxItem checked={view.showTags} onCheckedChange={v => setMepView({ showTags: v })}>{t('mep.tags')}</DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem checked={view.showTags} onCheckedChange={v => setMepView({ showTags: v })}
+                title={t('mep.tagsTip', { all: roundScale(screenScale(TAGS_PX_PER_M.all)), big: roundScale(screenScale(TAGS_PX_PER_M.big)) })}>{t('mep.tags')}</DropdownMenuCheckboxItem>
               {!readonly && <>
                 <DropdownMenuCheckboxItem checked={deadEnds} onCheckedChange={v => setDeadEnds(v)} title={t('mep.systems.deadEndsTip')} data-testid="mep-dead-ends">{t('mep.systems.deadEnds')}</DropdownMenuCheckboxItem>
                 <DropdownMenuSeparator />

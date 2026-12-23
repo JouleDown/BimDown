@@ -12,6 +12,8 @@ import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.ts
 import { toSelectionId } from '../model/ids.ts';
 import { NumberInput, type FieldReading } from '../components/NumberInput.tsx';
 import { convertLength, getProjectUnits, readLength, unitsPerMetreOf } from '../utils/units.ts';
+import { useDisplayUnit } from '../utils/displayUnit.ts';
+import { itemTitle, type Names } from './itemName.ts';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { FIELD_BUTTON, FIELD_INPUT, FIELD_LABEL, FIELD_UNIT } from '../components/fieldClasses.ts';
 import { cn } from '../lib/utils.ts';
@@ -77,7 +79,8 @@ export default function ClashTab() {
   const minorCount = clashes ? clashes.filter(c => c.minor).length : 0;
   const hard = clashes ? clashes.length - minorCount : 0;
   const mmOf = (v: number) => Math.round((v / upm) * 1000);
-  const label = (table: string, id: string, scope?: string) => `${t(`layer.${table}`)} ${id}${scope ? t('mep.clash.above') : ''}`;
+  const names: Names = { t, elements: elements ?? new Map(), project: state.project, unit: useDisplayUnit(getProjectUnits(state)) };
+  const label = (table: string, id: string, scope?: string) => `${itemTitle(names, table, id, scope)}${scope ? t('mep.clash.above') : ''}`;
 
   const row = (c: Clash, i: number) => (
     <button key={i} type="button" onClick={() => pick(c, i)} data-testid="clash-row"

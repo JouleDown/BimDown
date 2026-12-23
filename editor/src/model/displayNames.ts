@@ -29,8 +29,9 @@ export function builtInText(text: string, lang: DrawingLang = drawingLang()): st
 
 /** An MEP system's name; the library's own names in the UI language. */
 export function systemLabel(sys: { system_type: string; name?: string }, lang: DrawingLang = drawingLang()): string {
-  if (!sys.name) return sys.system_type;
   const preset = systemPreset(sys.system_type);
+  // One the project uses without a definition is read with its code for a name
+  if (!sys.name || sys.name === sys.system_type) return preset ? preset[lang === 'zh' ? 'zh' : 'en'] : sys.system_type;
   return preset && lang === 'zh' && preset.en === sys.name ? preset.zh : placeName(sys.name, lang);
 }
 

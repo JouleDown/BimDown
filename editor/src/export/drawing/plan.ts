@@ -726,7 +726,8 @@ function systemColor(env: DrawEnv, systemType: string, fallback: string): string
     const def = env.src.input.project.mepSystems.find(s => s.system_type === sys || s.id === sys);
     const color = resolveMepSystemColor(sys, def?.color);
     first ??= color;
-    if (!env.legend.has(sys)) env.legend.set(sys, { label: def?.name && def.name !== sys ? `${sys} ${systemLabel(def, env.src.lang)}` : sys, color });
+    const name = def?.name ? systemLabel(def, env.src.lang) : sys;
+    if (!env.legend.has(sys)) env.legend.set(sys, { label: name !== sys ? `${sys} ${name}` : sys, color });
   }
   return first!;
 }

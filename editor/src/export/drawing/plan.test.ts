@@ -69,7 +69,7 @@ describe('plan drawing', () => {
     const mep = buildPlanDrawing({ project, levelId: 'lv-1', grids, discipline: 'mep' }, 100)!;
     expect(mep.items.some(i => i.layer === 'M-DUCT-SA')).toBe(true);
     expect(on(mep.items, 'A-WALL').every(i => i.halftone)).toBe(true);
-    expect(mep.legend.map(l => l.label)).toEqual(['SA']);
+    expect(mep.legend.map(l => l.label)).toEqual(['SA Supply Air']);
   });
 
   it('cuts stairs at the plan height: lower treads solid, upper ones hidden, with UP', async () => {
@@ -197,7 +197,7 @@ describe('plan drawing', () => {
     files['lv-1/duct.geojson'] = fc([line('du-1', 2), line('du-2', 1)]);
     const { project, grids } = await open(files);
     const mep = buildPlanDrawing({ project, levelId: 'lv-1', grids, discipline: 'mep' }, 100)!;
-    expect(mep.legend.map(l => l.label).sort()).toEqual(['RA', 'SA']);
+    expect(mep.legend.map(l => l.label).sort()).toEqual(['RA Return Air', 'SA Supply Air']);
   });
 
   it('writes a PDF for systems whose colour is generated (hsl)', async () => {

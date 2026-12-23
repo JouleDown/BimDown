@@ -17,6 +17,9 @@ export const FINE_PX_PER_M = 55;
 /** Below this the plan is coarse (≈ 1:200 and smaller). */
 export const MEDIUM_PX_PER_M = 18;
 
+/** Pixels per metre at which the tags of runs show: texts of 0.15 m (0.2 m on ducts and trays), once they are 8 px high. */
+export const TAGS_PX_PER_M = { all: 8 / 0.15, big: 8 / 0.2 };
+
 /** Screen widths (px) of the pens per detail level: cut outlines, door leaves / window frames, swings / glass, layer joints. */
 const PENS_PX: Record<PlanDetail, { cut: number; med: number; thin: number; hair: number }> = {
   coarse: { cut: 1.1, med: 0.8, thin: 0.5, hair: 0.35 },
@@ -41,8 +44,7 @@ const applied = new WeakMap<SVGSVGElement, string>();
 export function applyPlanDetail(svg: SVGSVGElement, pxPerUnit: number, unitsPerMetre: number): void {
   const detail = planDetailFor(pxPerUnit * unitsPerMetre);
   const pens = planPens(pxPerUnit, detail, unitsPerMetre);
-  // Texts of a fixed size in the model, once they are 8 px high
-  const px = pxPerUnit * unitsPerMetre, tags = px * 0.15 >= 8 ? 'all' : px * 0.2 >= 8 ? 'big' : 'none';
+  const px = pxPerUnit * unitsPerMetre, tags = px >= TAGS_PX_PER_M.all ? 'all' : px >= TAGS_PX_PER_M.big ? 'big' : 'none';
   const key = `${detail}:${pens.bucket}:${tags}`;
   if (applied.get(svg) === key) return;
   applied.set(svg, key);

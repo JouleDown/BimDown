@@ -21,14 +21,13 @@ import { defaultAttrs } from '../model/defaults.ts';
 import { isMepLineTable } from '../model/mepTopology.ts';
 import { endZ } from '../model/mepSplit.ts';
 import { checkDocument, documentTrayFills, externalMep } from './mepModel.ts';
+import { itemName, itemTitle, problemText, type Names } from './itemName.ts';
 import { setMepView, useMepPage, useMepView, type MepPage } from './mepView.ts';
 import { zoomPlanTo } from './clashView.tsx';
 import { balancePhases, circuitsIn, isPanel, newCircuit, panelLoads, type PanelLoad } from './circuits.ts';
 import { loadScheduleSettings, saveScheduleSettings, SCHEDULE_TOGGLE_EVENT } from '../components/SchedulePanel.tsx';
-import { formatMepSize } from './sizes.ts';
 import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { getProjectUnits } from '../utils/units.ts';
-import type { ProjectUnit } from '../types.ts';
 import { PHASE_OPTIONS, type MepProblem, type TrayFill } from './mepCheck.ts';
 import { cn } from '../lib/utils.ts';
 import { takenIds } from '../model/takenIds.ts';
@@ -148,7 +147,9 @@ function CheckTab({ problems, fills, readonly, onSelect, onCap, onTransition, on
 }) {
   const { t } = useTranslation();
   const view = useMepView();
-  const unit = useDisplayUnit(getProjectUnits(useCoreEditorState()));
+  const state = useCoreEditorState();
+  const names: Names = { t, elements: state.document?.elements ?? new Map(), project: state.project, unit: useDisplayUnit(getProjectUnits(state)) };
+  const titleOf = (id: string, table = names.elements.get(id)?.tableName) => (table ? itemTitle(names, table, id) : id);
   const warnings = problems.filter(p => p.severity === 'warning');
   const infos = problems.filter(p => p.severity === 'info');
   return (
@@ -166,7 +167,7 @@ function CheckTab({ problems, fills, readonly, onSelect, onCap, onTransition, on
             <span className={cn('shrink-0 font-bold', p.severity === 'warning' ? 'text-destructive' : 'text-warning')}>!</span>
             <button type="button" className="min-w-0 flex-1 cursor-pointer truncate border-none bg-transparent p-0 text-left text-muted-foreground hover:text-foreground"
               onClick={() => onSelect(p.id, p.at)}>
-              <span className="font-semibold">{t(`mep.problem.${p.code}`)}</span> · {p.id}
+              <span className="font-semibold">{t(`mep.problem.${p.code}`)}</span> · {titleOf(p.id, p.table)}
             </button>
             {!readonly && p.code === 'open_end' && (
               <button type="button" className={btn} onClick={() => onCap(p)}>{t('mep.check.cap')}</button>
@@ -178,7 +179,7 @@ function CheckTab({ problems, fills, readonly, onSelect, onCap, onTransition, on
               <button type="button" className={btn} onClick={() => onDelete(p)} title={t('mep.check.deleteTip')}>{t('mep.check.delete')}</button>
             )}
           </div>
-          <div className="cursor-pointer pl-2 hover:text-foreground" onClick={() => onSelect(p.id, p.at)}>{problemText(t, p, unit)}</div>
+          <div className="cursor-pointer pl-2 hover:text-foreground" onClick={() => onSelect(p.id, p.at)}>{problemText(names, p)}</div>
         </div>
       ))}
       {fills.length > 0 && (
@@ -195,7 +196,7 @@ function CheckTab({ problems, fills, readonly, onSelect, onCap, onTransition, on
           {fills.map(f => (
             <button key={f.id} type="button" onClick={() => onSelect(f.id)}
               className="flex w-full cursor-pointer items-center gap-1.5 rounded-md border-none bg-transparent px-1.5 py-[2px] text-left text-2xs text-muted-foreground hover:bg-accent">
-              <span className="w-12 shrink-0 font-semibold text-foreground">{f.id}</span>
+              <span className="w-20 shrink-0 truncate font-semibold text-foreground">{itemName(names, f.id)}</span>
               <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-md bg-muted">
                 <span className={cn('block h-full', f.fill > f.limit ? 'bg-red-500' : 'bg-emerald-500')} style={{ width: `${Math.min(100, f.fill)}%` }} />
               </span>
@@ -334,18 +335,6 @@ function PhaseLoads({ load: pl, readonly, onPatch }: {
 }
 
 /** A problem's message in the UI language (the check writes English). */
-function problemText(t: (k: string, o?: Record<string, unknown>) => string, p: MepProblem, unit: ProjectUnit): string {
-  if (!p.key) return p.message;
-  const vars: Record<string, unknown> = { ...p.vars };
-  // Sizes come in project units ("0.45×0.3"): on screen as everywhere else
-  for (const k of ['size', 'portSize']) {
-    const n = String(vars[k] ?? '').match(/[\d.]+/g)?.map(v => Number(v) / metre());
-    if (n?.[0]) vars[k] = formatMepSize(String(vars.table), n[1] ? 'rect' : 'round', n[0], n[1] ?? n[0], { unit });
-  }
-  if (typeof vars.table === 'string') vars.table = t(`mep.table.${vars.table}`, { defaultValue: vars.table });
-  return t(`mep.msg.${p.key}`, { ...vars, defaultValue: p.message });
-}
-
 /** A cap node for the first open end of a run. */
 function capOpenEnd(el: CanonicalElement, ids: TakenIds, level: string): { node: PointElement; curveId: string; side: 'from' | 'to' } | null {
   if (!isMepLineTable(el.tableName) || (el.geometry !== 'line' && el.geometry !== 'spatial_line')) return null;
