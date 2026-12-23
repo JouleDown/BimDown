@@ -320,7 +320,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
             'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
             isActive
               ? 'text-[var(--tool-color)]'
-              : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+              : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
           )}
           style={{
             '--tool-color': disciplineColor,
@@ -331,10 +331,10 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
         >
           <span className="relative text-base leading-none">
             <EntryIcon entry={displayEntry} />
-            {shortcut && <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">{shortcut}</kbd>}
+            {shortcut && <kbd className="absolute -top-0.5 -right-1.5 text-2xs leading-none font-normal text-muted-foreground pointer-events-none">{shortcut}</kbd>}
           </span>
           {/* As wide as before, when the longest variant name had to fit (to a point) */}
-          <span className="grid text-[9px] leading-none">
+          <span className="grid text-2xs leading-none">
             <span className="col-start-1 row-start-1 whitespace-nowrap pb-px">{t(nameKey)}</span>
             {entries.map(e => <span key={e.key} aria-hidden className="invisible col-start-1 row-start-1 max-w-10 truncate pb-px">{t(entryLabelKey(e))}</span>)}
           </span>
@@ -352,7 +352,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
           'flex w-[11px] pointer-coarse:w-3.5 cursor-pointer items-center justify-center self-stretch rounded-r-lg border-none transition-all',
           open
             ? 'bg-accent text-foreground'
-            : 'bg-transparent text-muted-foreground/50 hover:bg-accent hover:text-foreground'
+            : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
         )}
         onClick={handleExpandClick}
         aria-label={t('toolbar.variants', { name: t(nameKey) })}
@@ -499,7 +499,7 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
                 tool.tool === 'pan' && 'pointer-coarse:hidden',
                 state.activeTool === tool.tool
                   ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
-                  : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+                  : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
               )}
               onClick={() => {
                 dispatch({ type: 'SET_TOOL', tool: tool.tool });
@@ -509,9 +509,9 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
             >
               <span className="relative text-base leading-none">
                 <Icon name={tool.icon} />
-                <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">{tool.shortcut}</kbd>
+                <kbd className="absolute -top-0.5 -right-1.5 text-2xs leading-none font-normal text-muted-foreground pointer-events-none">{tool.shortcut}</kbd>
               </span>
-              <span className="whitespace-nowrap text-[9px] leading-none">{t(tool.labelKey)}</span>
+              <span className="whitespace-nowrap text-2xs leading-none">{t(tool.labelKey)}</span>
             </TooltipTrigger>
             <TooltipContent side="top">{t(tool.labelKey)} ({tool.shortcut})</TooltipContent>
           </Tooltip>
@@ -532,7 +532,7 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
               'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
               state.activeTool === 'draw_grid'
                 ? 'bg-[color-mix(in_srgb,#ef476f_20%,transparent)] text-[#ef476f]'
-                : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+                : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
             )}
             onClick={() => {
               if (state.activeTool === 'draw_grid') {
@@ -547,9 +547,9 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
           >
             <span className="relative text-base leading-none">
               <Icon name="grid" />
-              <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">{TABLE_SHORTCUT.grid}</kbd>
+              <kbd className="absolute -top-0.5 -right-1.5 text-2xs leading-none font-normal text-muted-foreground pointer-events-none">{TABLE_SHORTCUT.grid}</kbd>
             </span>
-            <span className="whitespace-nowrap text-[9px] leading-none">{t('tool.grid')}</span>
+            <span className="whitespace-nowrap text-2xs leading-none">{t('tool.grid')}</span>
           </TooltipTrigger>
           <TooltipContent side="top">{t('draw.gridTooltip')}</TooltipContent>
         </Tooltip>
@@ -651,16 +651,16 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
           <TooltipTrigger
             className={cn(
               'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
-              'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
-              !canUndo && 'pointer-events-none opacity-50'
+              'bg-transparent text-foreground hover:bg-accent hover:text-foreground',
+              !canUndo && 'pointer-events-none opacity-40'
             )}
             onClick={() => { if (canUndo && !(touch && stepBack(state, dispatch))) dispatch({ type: 'UNDO' }); }}
           >
             <span className="relative text-base leading-none">
               <Icon name="undo" />
-              {isMac() && <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">⌘Z</kbd>}
+              {isMac() && <kbd className="absolute -top-0.5 -right-1.5 text-2xs leading-none font-normal text-muted-foreground pointer-events-none">⌘Z</kbd>}
             </span>
-            <span className="whitespace-nowrap text-[9px] leading-none">{t('tool.undo')}</span>
+            <span className="whitespace-nowrap text-2xs leading-none">{t('tool.undo')}</span>
           </TooltipTrigger>
           <TooltipContent side="top">{t('tool.undo')} ({keyText('⌘Z')})</TooltipContent>
         </Tooltip>
@@ -668,16 +668,16 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
           <TooltipTrigger
             className={cn(
               'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
-              'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
-              !canRedo && 'pointer-events-none opacity-50'
+              'bg-transparent text-foreground hover:bg-accent hover:text-foreground',
+              !canRedo && 'pointer-events-none opacity-40'
             )}
             onClick={() => canRedo && dispatch({ type: 'REDO' })}
           >
             <span className="relative text-base leading-none">
               <Icon name="redo" />
-              {isMac() && <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">⌘Y</kbd>}
+              {isMac() && <kbd className="absolute -top-0.5 -right-1.5 text-2xs leading-none font-normal text-muted-foreground pointer-events-none">⌘Y</kbd>}
             </span>
-            <span className="whitespace-nowrap text-[9px] leading-none">{t('tool.redo')}</span>
+            <span className="whitespace-nowrap text-2xs leading-none">{t('tool.redo')}</span>
           </TooltipTrigger>
           <TooltipContent side="top">{t('tool.redo')} ({keyText('⌘Y')})</TooltipContent>
         </Tooltip>
@@ -714,7 +714,7 @@ function SingleToolButton({ table, variant, discipline, disciplineColor, isActiv
           'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
           isActive
             ? 'text-[var(--tool-color)]'
-            : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+            : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
         )}
         style={{
           '--tool-color': disciplineColor,
@@ -728,9 +728,9 @@ function SingleToolButton({ table, variant, discipline, disciplineColor, isActiv
             : isVariant
               ? <span className="inline-flex items-center justify-center" style={{ width: 22, height: 22, fontSize: 18, lineHeight: 1 }}>{variant!.icon}</span>
               : <Icon name={iconForTable(table)} />}
-          {shortcut && <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">{shortcut}</kbd>}
+          {shortcut && <kbd className="absolute -top-0.5 -right-1.5 text-2xs leading-none font-normal text-muted-foreground pointer-events-none">{shortcut}</kbd>}
         </span>
-        <span className="whitespace-nowrap text-[9px] leading-none">{t(labelKey)}</span>
+        <span className="whitespace-nowrap text-2xs leading-none">{t(labelKey)}</span>
       </TooltipTrigger>
       <TooltipContent side="top">
         {isVariant

@@ -179,7 +179,7 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
         <TooltipTrigger
           className={cn(
             'flex h-auto w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
-            placing || open ? 'text-[var(--tool-color)]' : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
+            placing || open ? 'text-[var(--tool-color)]' : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground',
           )}
           style={{
             '--tool-color': disciplineColor,
@@ -188,7 +188,7 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
           onClick={() => setOpen(o => !o)}
         >
           <span className="relative text-base leading-none"><Icon name="furniture" /></span>
-          <span className="whitespace-nowrap text-[9px] leading-none">{t('library.button')}</span>
+          <span className="whitespace-nowrap text-2xs leading-none">{t('library.button')}</span>
         </TooltipTrigger>
         <TooltipContent side="top">{t('library.tooltip')}</TooltipContent>
       </Tooltip>
@@ -200,7 +200,7 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
         >
           <div className="flex items-center gap-2 border-b border-border/60 px-3 pb-2 pt-2.5">
             <span className="text-[12px] font-semibold">{t('library.title')}</span>
-            <span className="ml-auto text-[10px] text-muted-foreground">{t('library.count', { count: families.length + fixtures.length })}</span>
+            <span className="ml-auto text-2xs text-muted-foreground">{t('library.count', { count: families.length + fixtures.length })}</span>
           </div>
           <div className="px-3 pt-2">
             <input
@@ -229,7 +229,7 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 pt-2">
             {families.length + fixtures.length === 0 ? (
-              <div className="px-2 py-6 text-center text-[11px] text-muted-foreground">{t('library.empty')}</div>
+              <div className="px-2 py-6 text-center text-xs text-muted-foreground">{t('library.empty')}</div>
             ) : (
               <div className="grid grid-cols-4 gap-1">
                 {families.map(f => {
@@ -271,7 +271,7 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
               </div>
             )}
           </div>
-          <div className="border-t border-border/60 px-3 py-1.5 text-[10px] text-muted-foreground">{tt('library.hint')}</div>
+          <div className="border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">{tt('library.hint')}</div>
         </div>,
         document.body,
       )}
