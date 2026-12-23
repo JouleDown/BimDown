@@ -724,7 +724,7 @@ function HoverTooltip() {
   const kind = table ? t(`layer.${table}`, { defaultValue: getElementType(raw) }) : getElementType(raw);
   const mark = [el?.attrs.number, placeName(el?.attrs.name ?? '')].filter(Boolean).join(' ');
   return (
-    <div className="pointer-events-none absolute bottom-24 compact:bottom-[var(--bars-bottom)] mid-free z-20 flex -translate-x-1/2 items-center gap-1.5 glass-panel rounded-xl border border-border px-2.5 py-1 text-2xs font-medium tabular-nums animate-in fade-in slide-in-from-bottom-1 duration-150"
+    <div className="over-options pointer-events-none absolute bottom-24 compact:bottom-[var(--bars-bottom)] mid-free z-20 flex -translate-x-1/2 items-center gap-1.5 glass-panel rounded-xl border border-border px-2.5 py-1 text-2xs font-medium tabular-nums animate-in fade-in slide-in-from-bottom-1 duration-150"
       data-testid="hover-tooltip">
       <span className={mark ? 'text-2xs font-normal text-muted-foreground' : ''}>{kind}</span>
       {mark}
