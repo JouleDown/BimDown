@@ -34,7 +34,7 @@ import { pickStartDiscipline, pickStartLevel } from './startLevel.ts';
 import { hasModelContent, startViewMode, toolNeeds2D } from './startViewMode.ts';
 import { applyMoveJoins, applyReshapeJoins, findWallJoins, rehostChildren, wallLength } from '../geometry/wallJoins.ts';
 import { countTypeUsage, reresolveElements, reresolveProject, retypeElements } from './typeEdits.ts';
-import { EMPTY_CATALOG, reresolveTypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
+import { EMPTY_CATALOG, reresolveTypeAttrs, resolveTypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
 import { withDefaultDrawingType } from '../model/types/drawingType.ts';
 import { loadViewOptions, saveViewOptions } from './viewOptions.ts';
 import { followColumnMoves } from '../model/framingCascade.ts';
@@ -1334,6 +1334,13 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const rawId = toElementId(action.id);
       const el = state.document.elements.get(rawId);
       if (!el) return state;
+      // Emptied, a parameter of the type is the type's again, as it is when the file is read
+      const emptied = Object.keys(action.attrs).filter(k => action.attrs[k] === '');
+      if (emptied.length > 0) {
+        const own = resolveTypeAttrs(el.tableName, { ...el.attrs, ...action.attrs }, state.project?.types);
+        const back = emptied.filter(k => own[k]);
+        if (back.length > 0) return editorReducer(state, { ...action, attrs: { ...action.attrs, ...Object.fromEntries(back.map(k => [k, own[k]])) } });
+      }
       // Module rules may add dependent attrs (e.g. furniture sizes follow a new family).
       const ruled = getElementModule(el.tableName)?.attrChangeRules?.(el.attrs, action.attrs);
       if (ruled && Object.keys(ruled).some(k => !(k in action.attrs))) {
