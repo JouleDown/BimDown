@@ -11,7 +11,7 @@ import { roofSolution } from '../geometry/attach.ts';
 import { pointInPolygon, signedArea } from '../geometry/roofSolver.ts';
 import { DORMER_DEFAULTS, DORMER_MIN, fitDormer, type DormerKind, type DormerLayout } from '../geometry/dormer.ts';
 import { dormerElements } from '../model/dormerElements.ts';
-import { clearNotice, showNotice } from '../state/modifyUi.ts';
+import { clearNotice, saidAtCursor, showNotice } from '../state/modifyUi.ts';
 import { formatLength, getProjectUnits } from '../utils/units.ts';
 import { metre, lengthOr } from '../annotation/geometry.ts';
 
@@ -84,12 +84,12 @@ export function dormerHover(ctx: ToolContext, p: Point) {
 }
 
 /** Pick-tool click: place the dormer (one undo step). */
-export function dormerClick(ctx: ToolContext, p: Point) {
+export function dormerClick(ctx: ToolContext, p: Point, e: { pointerType?: string } = {}) {
   const state = ctx.getState();
   const r = dormerAt(state, p);
   if (!r) { showNotice('notice.dormerNoRoof'); return; }
   if (!('layout' in r)) {
-    showNotice(reasonKey(r.error));
+    if (!saidAtCursor(state.drawingState?.note, e)) showNotice(reasonKey(r.error));
     return;
   }
   const elements = buildDormer(state, r.host, r.layout);

@@ -175,7 +175,7 @@ export const drawPickTool: ToolHandler = {
     const p = cursorPoint(ctx, e);
     if (!p) return;
     const state = ctx.getState();
-    if (isDormerTarget(state)) { dormerClick(ctx, p); return; }
+    if (isDormerTarget(state)) { dormerClick(ctx, p, e); return; }
     const pick = pickAt(state, p);
     if (!pick) return;
     const patches = buildPick(state, pick);

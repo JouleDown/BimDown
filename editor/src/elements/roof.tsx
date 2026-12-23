@@ -14,6 +14,7 @@ import type { CanonicalElement, PolygonElement, Point } from '../model/elements.
 import { roofGeometryFromSolution } from '../three/utils/roofGeometry.ts';
 import { getBimMaterial, resolveBimMaterial } from '../three/utils/bimMaterials.ts';
 import { BASE_OFFSET_FIELD, MATERIAL_OPTIONS, ROOF_TYPE_OPTIONS, YES_NO_OPTIONS } from './_options.ts';
+import { parseNumberList } from '../geometry/roofSolver.ts';
 import { roofSolution } from '../geometry/attach.ts';
 import {
   centroid, signedArea, verticalThickness, roofInputFor, type RoofSolution, type RoofLine,
@@ -127,6 +128,17 @@ function lineStyle(l: RoofLine): { width: number; dash?: string } {
   return { width: 0.022 * metre(), dash: dash(0.15, 0.07) };
 }
 
+/** Slope a pitched form starts with, degrees (about 7:12). */
+const PITCHED_SLOPE = '30';
+const PITCHED = new Set(['gable', 'hip', 'shed', 'mansard']);
+
+/** A pitched form picked for a roof without a slope gets one; a slope that is there stays. */
+export function roofAttrRules(prev: Record<string, string>, changes: Record<string, string>): Record<string, string> {
+  if (!PITCHED.has(changes.roof_type ?? '') || 'slope' in changes || 'edge_slopes' in changes) return {};
+  if (parseFloat(prev.slope || '0') > 0 || parseNumberList(prev.edge_slopes).some(v => v > 0)) return {};
+  return { slope: PITCHED_SLOPE, ...(prev.edge_slopes ? { edge_slopes: '' } : {}) };
+}
+
 export const roofModule: ElementModule<RoofFacts> = {
   table: 'roof',
   discipline: 'architecture',
@@ -142,6 +154,7 @@ export const roofModule: ElementModule<RoofFacts> = {
     BASE_OFFSET_FIELD,
   ],
   propertyFields: [],
+  attrChangeRules: roofAttrRules,
   placementDefaults: ctx => ({ base_offset: String(defaultRoofBaseOffset(ctx)) }),
   layerStyle: { displayName: 'Roofs', color: '#8d6e63', icon: '△', order: 7.5 },
   renderZIndex: 19,
@@ -151,7 +164,7 @@ export const roofModule: ElementModule<RoofFacts> = {
     { id: 'sketch', label: 'layer.roof_sketch', icon: '△', iconName: 'roof', placementType: 'free_polygon' },
     {
       id: 'by_walls', label: 'layer.roof_by_walls', icon: '⌂', iconName: 'roof', placementType: 'pick',
-      defaults: { roof_type: 'hip', slope: '30', __overhang: '0.5', __attach: 'yes' },
+      defaults: { roof_type: 'hip', slope: PITCHED_SLOPE, __overhang: '0.5', __attach: 'yes' },
       fields: ['roof_type', 'slope', 'thickness', 'material'],
       extraFields: [
         { key: '__overhang', label: 'Overhang', type: 'number', unit: 'm', min: 0, step: 0.1 },
