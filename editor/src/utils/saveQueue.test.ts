@@ -290,3 +290,16 @@ describe('signed out (401)', () => {
     expect(files).toEqual({ 'a.csv': 'old', 'b.csv': 'b' });
   });
 });
+
+describe('settled', () => {
+  it('true once every edit is stored, those of the autosave included; false when one does not go through', async () => {
+    const ds = queuedDataSource(source()), q = saveQueue(ds);
+    q.flushEdits = () => { void ds.saveFile('a.csv', 'new'); };
+    expect(await q.settled()).toBe(true);
+    expect(files['a.csv']).toBe('new');
+    failure = 'offline';
+    q.flushEdits = () => { void ds.saveFile('a.csv', 'newer'); };
+    expect(await q.settled()).toBe(false);
+    q.discard();
+  });
+});

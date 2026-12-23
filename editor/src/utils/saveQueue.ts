@@ -224,6 +224,16 @@ export class SaveQueue {
     }
   }
 
+  /** Everything edited so far is with the data source: true. False when a write did not go through (it goes on waiting). */
+  async settled(): Promise<boolean> {
+    this.flushEdits();
+    while (this.waiting) {
+      if (this.held || [...this.entries.values()].some(e => e.stopped || e.tries > 0)) return false;
+      await new Promise<void>(resolve => { const off = this.subscribe(() => { off(); resolve(); }); });
+    }
+    return true;
+  }
+
   /** Try everything that waits now, refused writes included. */
   retry = (): void => {
     if (this.held) return;

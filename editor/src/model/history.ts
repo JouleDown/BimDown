@@ -43,6 +43,8 @@ export interface EditCommand {
   part?: import('../state/projectParts.ts').PartEdit;
   /** Other parts that went with it: the views on sheets of a deleted section or level, the notes of a section. */
   also?: import('../state/projectParts.ts').PartEdit[];
+  /** A step the host takes back and does again itself, by its id: an AI run (web, `hostReplay`). The element maps are empty. */
+  host?: string;
   /** Someone else changed the model since: undo / redo touch only what the step changed (model/rebase.ts). */
   external?: boolean;
 }

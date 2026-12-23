@@ -296,6 +296,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   if (action.type === 'SET_PROJECT_SELECTION') {
     return { ...state, projectSelection: action.levels && action.levels.size > 0 ? action.levels : undefined };
   }
+  if (state.hostBusy && !state.readonly && action.type !== 'HOST_STEP') {
+    const held = { ...state, readonly: true };
+    const next = editorReducer(held, action);
+    return next === held ? state : { ...next, readonly: false };
+  }
   if (!state.readonly) {
     const r = onOwnLevels(state, action);
     if (r) return r;
@@ -1724,6 +1729,25 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'REDO':
       return stepHistory(state, action.type === 'UNDO');
 
+    case 'HOST_BUSY':
+      return { ...state, hostBusy: true };
+
+    case 'HOST_STEP': {
+      const { undoStack, redoStack } = state.history;
+      const own = (c: EditCommand) => c.host === action.id;
+      const known = undoStack.some(own) || redoStack.some(own);
+      const next = state.hostBusy ? { ...state, hostBusy: false } : state;
+      if (state.readonly || !(known || action.add) || (action.undone === false && undoStack.some(own)) || (action.undone && redoStack.some(own))) return next;
+      const step: EditCommand = { ...createCommand('AI run', new Map(), new Map()), host: action.id, external: true };
+      const without = { undoStack: undoStack.filter(c => !own(c)), redoStack: redoStack.filter(c => !own(c)) };
+      return {
+        ...next,
+        history: action.undone === null ? without
+          : action.undone ? { ...without, redoStack: [...without.redoStack, step] }
+          : { ...without, undoStack: [...without.undoStack, step] },
+      };
+    }
+
     case 'SET_EDIT_MODE':
       return { ...state, editMode: action.active };
 
@@ -1987,6 +2011,7 @@ function dropLost(state: EditorState, history: EditorState['history']): EditorSt
 
 /** The state with `cmd` taken back or done again; `cmd` when the step changes on the way to the other stack. */
 function takeStep(state: EditorState, cmd: EditCommand, undo: boolean): { next: EditorState; cmd?: EditCommand } | null {
+  if (cmd.host) return { next: { ...state, hostBusy: true, hostReplay: { seq: (state.hostReplay?.seq ?? 0) + 1, id: cmd.host, undo } } };
   if (cmd.level) return stepLevel(state, cmd, undo);
   if (cmd.multi) {
     let next = settleRebased((undo ? undoMulti : redoMulti)(state, cmd, openLevel), cmd, state.project?.types);

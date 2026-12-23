@@ -11,6 +11,8 @@ export { createLocalDataSource } from './utils/dataSource.ts';
 export type { DataSource } from './utils/dataSource.ts';
 export { loadProject, loadGrids, loadLayer, loadProjectMetadata, loadMepSystems, loadSections, loadSheets, loadViewAnnotations, drawingFileReload } from './utils/loader.ts';
 export { useLiveProject } from './hooks/useLiveProject.ts';
+export { elementIndex, useShowElement } from './state/showElement.ts';
+export type { ElementEntry } from './state/showElement.ts';
 export { parseLayer } from './model/parse.ts';
 export { elementQuantities, sectionArea } from './model/quantities.ts';
 export type { ElementQuantities } from './model/quantities.ts';
