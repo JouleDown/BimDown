@@ -1062,7 +1062,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         partialMoved.add(id);
         changed = true;
       }
-      if (!changed) return state;
+      // (nor when what it is joined to holds it where it is)
+      if (!changed || [...allIds, ...partialMoved].every(id => next.get(id) === state.document!.elements.get(id))) return state;
       if (preview) {
         return { ...state, document: { ...state.document, elements: next } };
       }

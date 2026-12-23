@@ -370,9 +370,35 @@ export function applyMoveJoins(
   for (const id of changed) {
     const before = prev.get(id), after = next.get(id);
     if (!before || !after || (after.geometry !== 'line' && after.geometry !== 'spatial_line')) continue;
-    touched.push(id, ...rehostChildren(next, before as LineElement, after as LineElement));
+    const was = before as LineElement, now = after as LineElement;
+    if (Math.max(dist(was.start, now.start), dist(was.end, now.end)) < 1e-9 * metre()) {
+      // Its corners held it: nothing on it moved either
+      next.set(id, before);
+      if (movedIds.has(id)) for (const [c, el] of prev) if (el.hostId === id) next.set(c, el);
+      touched.push(id);
+      continue;
+    }
+    touched.push(id, ...rehostChildren(next, was, now, movedIds.has(id) ? carried(prev, was, now) : undefined));
   }
   return touched;
+}
+
+/**
+ * The doors, windows and openings of a moved wall, taken along its length only as
+ * far as all of it went that way: a wall its corners hold gets longer or shorter,
+ * or just stands elsewhere, and they keep their place on it.
+ */
+function carried(prev: ReadonlyMap<string, CanonicalElement>, was: LineElement, now: LineElement): Map<string, CanonicalElement> {
+  const out = new Map<string, CanonicalElement>();
+  const u = wallFrame(was)?.u ?? { x: 0, y: 0 };
+  const along = (a: Point, b: Point) => (b.x - a.x) * u.x + (b.y - a.y) * u.y;
+  const s = along(was.start, now.start), e = along(was.end, now.end);
+  const by = s * e <= 0 ? 0 : Math.abs(s) < Math.abs(e) ? s : e;
+  const shift = (p: Point) => ({ x: p.x + u.x * by, y: p.y + u.y * by });
+  for (const [id, el] of prev) {
+    if (el.hostId === was.id && (el.geometry === 'line' || el.geometry === 'spatial_line')) out.set(id, { ...el, start: shift(el.start), end: shift(el.end) });
+  }
+  return out;
 }
 
 /**
