@@ -84,8 +84,8 @@ const CSV_HEADERS = [
 const PANEL_KEYS = new Set(['v_grids', 'u_grids', 'panels', 'mullion_width', 'mullion_depth', 'mullion_profile', 'solid_material']);
 
 const DRAWING_FIELDS: ElementModule['drawingFields'] = [
-  { key: 'u_grid_count', label: 'U Grids', type: 'number', min: 0, step: 1 },
-  { key: 'v_grid_count', label: 'V Grids', type: 'number', min: 0, step: 1 },
+  { key: 'u_grid_count', label: 'U Grids', type: 'number', min: 1, step: 1 },
+  { key: 'v_grid_count', label: 'V Grids', type: 'number', min: 1, step: 1 },
   { key: 'material', label: 'Frame', type: 'select', options: MATERIAL_OPTIONS },
   { key: 'panel_material', label: 'Panel', type: 'select', options: MATERIAL_OPTIONS },
   BASE_OFFSET_FIELD,

@@ -9,6 +9,7 @@ import {
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
 import type { CanonicalElement, LineElement } from '../model/elements.ts';
 import type { Level } from '../types.ts';
+import { numericFieldError } from '../geometry/modelChecks.ts';
 import { loadProject } from '../utils/loader.ts';
 import { buildIfc } from '../export/exportIfc.ts';
 import { memoryDataSource, fc } from '../test/memoryDataSource.ts';
@@ -215,5 +216,13 @@ describe('what the panel says of the grid', () => {
     expect(curtainGridValues(wall({}), levels, 'lv-1')).toEqual({ v_grid_count: '11', u_grid_count: '2' });
     expect(curtainAttrRules({ v_grid_count: '3', v_grids: '2;9', u_grid_count: '3' }, { v_spacing: '1.2' })).toEqual({ v_grid_count: '', v_grids: '' });
     expect(curtainAttrRules({ v_grids: '2;9' }, { v_grid_count: '4' })).toEqual({ v_grids: '' });
+  });
+
+  it('a count is 1 or more, empty is for the spacing; a 0 in an old file goes on drawing 3 cells, and the panel says so', () => {
+    for (const key of ['u_grid_count', 'v_grid_count']) {
+      expect(['0', '-2', '1', ''].map(v => numericFieldError(key, v))).toEqual(['positive', 'positive', null, null]);
+      expect(curtainWallModule.propertyFields.find(f => f.key === key)!.min).toBe(1);
+    }
+    expect(curtainGridValues(wall({ u_grid_count: '0', v_grid_count: '0' }), levels, 'lv-1')).toMatchObject({ u_grid_count: '3', v_grid_count: '3' });
   });
 });
