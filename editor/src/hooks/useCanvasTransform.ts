@@ -22,6 +22,8 @@ interface UseCanvasTransformOptions {
   userEdited: boolean;
   /** The user has edited something in the project (going back to its level keeps the view) */
   projectEdited: boolean;
+  /** The canvas has another size: before the plan is placed in it and anything drawn to its scale. */
+  onSize: () => void;
   /** Where the view is kept while the canvas is away, and whose it is. */
   memory: React.RefObject<PlanView | null>;
   project: string;
@@ -32,7 +34,7 @@ interface UseCanvasTransformOptions {
  * Pan updates bypass React entirely — only scale changes trigger re-renders
  * for overlays that need scale-dependent stroke widths.
  */
-export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel, contentBounds, getUnderlayBounds, userEdited, projectEdited, memory, project }: UseCanvasTransformOptions) {
+export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel, contentBounds, getUnderlayBounds, userEdited, projectEdited, onSize, memory, project }: UseCanvasTransformOptions) {
   const transformRef = useRef<ViewTransform>({ x: 0, y: 0, scale: 1 });
   // Set by any user pan/zoom; auto-fit leaves the view alone after that
   const userMovedRef = useRef(false);
@@ -170,8 +172,8 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
 
   // The canvas got another size (the schedule under it, the window): a plan as it
   // was fitted is fitted again, one the user has zoomed stays where it is.
-  const fitRef = useRef(fitView);
-  useLayoutEffect(() => { fitRef.current = fitView; });
+  const fitRef = useRef(fitView), sizeRef = useRef(onSize);
+  useLayoutEffect(() => { fitRef.current = fitView; sizeRef.current = onSize; });
   useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -179,10 +181,13 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
     const ro = new ResizeObserver(() => {
       const now = { w: el.clientWidth, h: el.clientHeight }, box = prevViewBoxRef.current;
       if ((now.w === size.w && now.h === size.h) || !now.w || !now.h) return;
+      sizeRef.current();
       if (box && size.w && size.h) {
         if (userMovedRef.current) setTransform(t => keepInPlace(t, box, box, size, now));
         else fitRef.current(false);
       }
+      // The same zoom is another scale in a canvas of another size
+      setScaleTick(v => v + 1);
       size = now;
     });
     ro.observe(el);
