@@ -88,6 +88,8 @@ const EXAMPLE_ZH: Record<string, string> = {
   'IT / Electrical': '弱电 / 配电间', 'Training Room': '培训室', 'Print / Store': '打印 / 储藏', 'Meeting Room': '会议室',
   'Plant Room': '机房', 'Reception': '接待',
   'Supply Air': '送风', 'Return Air': '回风', 'Outdoor Air': '新风',
+  // Project names
+  'Duplex Apartment': '双拼住宅', 'DigitalHub (RWTH Aachen)': 'DigitalHub 办公楼（亚琛工业大学）',
   // Duplex
   'Roof': '屋顶', 'Foyer': '门厅', 'Stair': '楼梯间', 'Room': '房间', 'Living Room': '客厅', 'Kitchen': '厨房', 'Hallway': '过道', 'Utility': '设备间',
   'T/FDN': '基础顶', 'Domestic Cold Water System Separator': '生活给水隔断器', 'Hydronic System Separator': '水暖隔断器',

@@ -42,6 +42,9 @@ const fieldInputClass = 'h-7 rounded-md border-input bg-transparent px-2 text-2x
 const HEIGHT: DrawingField = { key: 'height', label: 'Height', type: 'number', unit: 'm', min: 0.1, step: 0.1 };
 const SPAN_FIELDS = new Set(['base_offset', 'top_level_id', 'height']);
 
+/** Left empty, a curtain wall takes them from its type's spacing. */
+const GRID_COUNT = new Set(['u_grid_count', 'v_grid_count']);
+
 export default function DrawingPropertiesBar() {
   const { t, i18n } = useTranslation();
   const state = useEditorState();
@@ -196,8 +199,8 @@ export default function DrawingPropertiesBar() {
                 testId={`draw-${f.key}`}
                 step={f.step}
                 // Left empty, a ramp ends as high as 1:12 takes it: the height shown there
-                allowEmpty={f.key === 'end_z' && target.tableName === 'ramp'}
-                placeholder={rampEnd !== null && f.key === 'end_z' ? String(rampEnd) : undefined}
+                allowEmpty={(f.key === 'end_z' && target.tableName === 'ramp') || GRID_COUNT.has(f.key)}
+                placeholder={rampEnd !== null && f.key === 'end_z' ? String(rampEnd) : GRID_COUNT.has(f.key) ? t('stair.calc.auto') : undefined}
                 min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min}
                 max={f.max}
               />
@@ -207,7 +210,6 @@ export default function DrawingPropertiesBar() {
             <TextInput
               className={`${fieldInputClass} w-20`}
               value={attrs[f.key] ?? ''}
-              placeholder={f.label}
               onCommit={v => handleChange(f.key, v)}
             />
           )}

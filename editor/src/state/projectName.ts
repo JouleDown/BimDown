@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import { placeName } from '../model/displayNames.ts';
 import { useEditorState } from './EditorContext.tsx';
 
 /** What the host app calls the project while its own metadata has no name. */
@@ -8,7 +9,7 @@ export const HostProjectName = createContext<string | undefined>(undefined);
 export function useProjectTitle(): string {
   const { project } = useEditorState();
   const host = useContext(HostProjectName);
-  return project?.metadata.project_name || host || '';
+  return placeName(project?.metadata.project_name ?? '') || host || '';
 }
 
 /** The project's name for file names: the one it was given, else the host app's. */

@@ -1291,7 +1291,7 @@
   "layer.shaft": "Shaft",
   "field.Boundary": "Boundary",
   "field.Overhang": "Overhang",
-  "field.Dormer": "Dormer",
+  "field.Dormer": "Shape",
   "field.Front Height": "Front Height",
   "field.Attach walls": "Attach walls",
   "option.Interior face": "Interior face",

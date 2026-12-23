@@ -16,7 +16,7 @@ import { BASE_OFFSET_FIELD, MATERIAL_OPTIONS } from './_options.ts';
 import { resolvePropertyFields } from './_propertyFields.ts';
 import { doorParts } from './_opening3D.tsx';
 import {
-  DEFAULT_SOLID_MATERIAL, curtainCorners, curtainGrid, curtainWallPieces, cwBand, cwPoint, cwTangent, doorSwings, moveGridLine,
+  DEFAULT_SOLID_MATERIAL, curtainAttrRules, curtainCorners, curtainGrid, curtainWallPieces, cwBand, cwPoint, cwTangent, doorSwings, moveGridLine,
   mullionSpec, planStripRuns,
   type CornerPost, type CornerWall, type CurtainGrid, type CwPiece, type EndMullion, type MullionSpec,
 } from './curtainWallLayout.ts';
@@ -87,7 +87,7 @@ const DRAWING_FIELDS: ElementModule['drawingFields'] = [
   { key: 'u_grid_count', label: 'U Grids', type: 'number', min: 0, step: 1 },
   { key: 'v_grid_count', label: 'V Grids', type: 'number', min: 0, step: 1 },
   { key: 'material', label: 'Frame', type: 'select', options: MATERIAL_OPTIONS },
-  { key: 'panel_material', label: 'Panel', type: 'text' },
+  { key: 'panel_material', label: 'Panel', type: 'select', options: MATERIAL_OPTIONS },
   BASE_OFFSET_FIELD,
 ];
 
@@ -154,7 +154,8 @@ export const curtainWallModule: ElementModule<CurtainWallFacts> = {
   csvHeaders: CSV_HEADERS,
   defaults: {
     base_offset: '0', top_level_id: '', top_offset: '0', material: 'glass',
-    u_grid_count: '3', v_grid_count: '3', u_spacing: '', v_spacing: '',
+    // Empty: the type's spacing, else 3 (a count would win over the spacing)
+    u_grid_count: '', v_grid_count: '', u_spacing: '', v_spacing: '',
     panel_material: 'glass',
   },
   drawingFields: DRAWING_FIELDS,
@@ -162,6 +163,7 @@ export const curtainWallModule: ElementModule<CurtainWallFacts> = {
   layerStyle: { displayName: 'Curtain Walls', color: '#7ec8e3', icon: '⊞', order: 1.5 },
   renderZIndex: 40,
   propertyPanel: CurtainWallPanel,
+  attrChangeRules: curtainAttrRules,
 
   geometry(el: CanonicalElement, ctx: GeometryContext): CurtainWallFacts | null {
     if (el.geometry !== 'line' && el.geometry !== 'spatial_line') return null;

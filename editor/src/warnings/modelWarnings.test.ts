@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import '../elements/registerAll.ts';
-import { levelWarnings, projectWarnings } from './modelWarnings.ts';
+import { levelWarnings, projectWarnings, warningParams } from './modelWarnings.ts';
 import { redundantRooms } from '../annotation/rooms.ts';
 import { elementQuantities } from '../schedule/quantities.ts';
 import { spaceModule } from '../elements/space.tsx';
@@ -70,6 +70,8 @@ describe('warnings panel checks (G5)', () => {
     expect(by('wall_overlap').map(x => x.ids)).toEqual([['w-1', 'w-2']]);
     // 12 risers over 3.6 m = 300 mm riser, 200 mm going: riser, going and 2R+G fail
     expect(by('stair').map(x => x.text)).toEqual(['stair.calc.riserWarn', 'stair.calc.goingWarn', 'stair.calc.blondelWarn']);
+    // Its lengths in the unit on screen (a file in metres), as in the calculator
+    expect(warningParams(by('stair')[0])).toEqual({ value: '0.300 m', min: '0.150 m', max: '0.190 m' });
     expect(w.every(x => x.levelId === 'lv-1')).toBe(true);
   });
 });

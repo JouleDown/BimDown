@@ -99,7 +99,10 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
     const above = sorted[i + 1];
     return above && src ? above.elevation - src.elevation : 0;
   })();
-  const [name, setName] = useState(`${srcName} ${t('levels.copySuffix')}`);
+  const [name, setName] = useState(() => {
+    const names = new Set(levels.map(l => levelLabel(t, l))), first = `${srcName} ${t('levels.copySuffix')}`;
+    for (let n = 1; ; n++) { const free = n === 1 ? first : `${first} ${n}`; if (!names.has(free)) return free; }
+  });
   const [elevation, setElevation] = useState(String(Math.round(((top?.elevation ?? 0) + (storey > 0 ? storey : 3 * unitsPerMetreOf(unit))) * 1000) / 1000));
   const ok = () => {
     const e = parseFloat(elevation);
