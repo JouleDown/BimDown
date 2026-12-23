@@ -3,13 +3,14 @@ import { showNotice } from '../state/modifyUi.ts';
 import type { EditorState } from '../state/editorTypes.ts';
 import type { MergeClash } from '../utils/dataSource.ts';
 
-const OTHER: Record<string, string> = { sheet: 'undo.sheet', sheet_viewport: 'undo.viewport', view: 'undo.section', mep_system: 'undo.system', type_layer: 'undo.type' };
+const OTHER: Record<string, string> = { sheet: 'undo.sheet', sheet_viewport: 'undo.viewport', view: 'undo.section', mep_system: 'undo.system', type_layer: 'undo.type', underlay: 'snap.underlay' };
 /** Tables of one step are saved one by one: what comes within this time is said together. */
 const TOGETHER_MS = 1500;
 let recent: Array<{ what: string; how: MergeClash['how'] }> = [];
 let last = 0;
 
 function nameOf({ project, document }: EditorState, table: string, id: string): string {
+  if (table === 'project_metadata') return i18next.t('undo.projectInfo');
   const [folder, name] = table.split('/') as [string, string];
   if (name === 'level') return project?.levels.find(l => l.id === id)?.name || id;
   if (name.endsWith('_type')) return project?.types?.types.find(t => t.id === id)?.name || id;

@@ -8,7 +8,7 @@ import { useEditorState, useEditorDispatch, unsavedMutationKeys } from '../state
 import { settledDocument } from '../state/editorReducer.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
 import { createDocument } from '../model/document.ts';
-import { persistDocument, persistLevels, persistGrids, persistGlobalLayer, persistTypes, stampSpatialZMarker, removeLevelFiles, restoreLevelFiles, persistSections, persistSheets, persistMetadataFields, persistMepSystems } from '../utils/persist.ts';
+import { persistDocument, persistLevels, persistGrids, persistGlobalLayer, persistTypes, stampSpatialZMarker, removeLevelFiles, restoreLevelFiles, persistSections, persistSheets, persistMetadata, persistMepSystems } from '../utils/persist.ts';
 import { csvHeadersForTable } from '../model/tableRegistry.ts';
 import { gridsToElements, elementsToGrids } from '../utils/gridBridge.ts';
 import { isLoadedLevels, loadTypeCatalog } from '../utils/loader.ts';
@@ -283,13 +283,16 @@ export function useProjectSaving(): void {
       save.catch(err => console.error('Persist view annotations failed:', err));
     }
   }, [viewAnnotationsSaveSeq, ds]);
+  // Only what the edit changed: another window or the AI may have written the rest
   const metadataSaveSeq = state.views.metadataSaveSeq;
+  const metadata = state.project?.metadata;
+  const metadataBefore = useRef({ metadata, seq: metadataSaveSeq });
   useEffect(() => {
-    const meta = stateRef.current.project?.metadata;
-    if (metadataSaveSeq === 0 || stateRef.current.readonly || !meta) return;
-    const { project_name = '', project_number = '', client = '', address = '' } = meta;
-    persistMetadataFields({ project_name, project_number, client, address }, ds, meta.numbering ?? {}).catch(err => console.error('Persist metadata failed:', err));
-  }, [metadataSaveSeq, ds]);
+    const { metadata: before, seq } = metadataBefore.current;
+    metadataBefore.current = { metadata, seq: metadataSaveSeq };
+    if (seq === metadataSaveSeq || stateRef.current.readonly || !metadata) return;
+    persistMetadata(before, metadata, ds).catch(err => console.error('Persist metadata failed:', err));
+  }, [metadata, metadataSaveSeq, ds]);
   const mepSystemsSaveSeq = state.views.mepSystemsSaveSeq;
   useEffect(() => {
     if (mepSystemsSaveSeq === 0 || stateRef.current.readonly) return;
