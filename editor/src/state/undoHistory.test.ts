@@ -233,7 +233,10 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
     case 8: { const w = some('wall') as LineElement; return w ? { type: 'RESIZE_ELEMENT', id: w.id, changes: { end: { x: w.end.x + d(), y: w.end.y + d() } } } : null; }
     case 9: { const c = some('column') ?? some('wall'); return c ? { type: 'DUPLICATE_ELEMENTS', ids: [c.id], offset: { dx: 1.5, dy: 0.5 } } : null; }
     case 10: return levels.length < 6 ? { type: 'ADD_LEVEL', level: { id: `lv-${20 + n}`, number: '', name: `N${n}`, elevation: 20 + n } } : null;
-    case 11: return levels.length > 2 ? { type: 'REMOVE_LEVEL', levelId: r.pick(levels)!.id } : null;
+    case 11: { // (a wall over several storeys whose base or top level goes ends at another one: its doors above are left without it)
+      const { id } = r.pick(levels)!, named = globalLines(p).some(w => w.attrs.base_level_id === id || w.attrs.top_level_id === id);
+      return levels.length > 2 && !named ? { type: 'REMOVE_LEVEL', levelId: id } : null;
+    }
     case 12: { const l = r.pick(levels)!; return { type: 'RENAME_LEVEL', levelId: l.id, name: `R${n}`, elevation: l.elevation + (r.int(2) ? 0.5 : 0), moveAbove: r.int(2) === 0 }; }
     case 13: return levels.length < 6 ? { type: 'DUPLICATE_LEVEL', levelId: r.pick(levels)!.id, level: { id: `lv-${20 + n}`, number: '', name: `D${n}`, elevation: 20 + n } } : null;
     case 14: { const w = some('wall') ?? some('column'); return w ? { type: 'COPY_TO_LEVELS', ids: [w.id], levelIds: [r.pick(levels)!.id, r.pick(levels)!.id] } : null; }
