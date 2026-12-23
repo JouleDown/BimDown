@@ -47,16 +47,18 @@ export interface FollowOpts {
  * `d`, in `elements`; returns the ids changed, made or taken out. The result
  * does not depend on the order the elements are in.
  */
-export function followDevices(elements: Map<string, CanonicalElement>, on: { id: string; end: End }[], d: Point, opts: FollowOpts): Set<string> {
+export function followDevices(elements: Map<string, CanonicalElement>, moved: { id: string; end: End }[], d: Point, opts: FollowOpts): Set<string> {
   const eps = 1e-6 * metre(), least = 0.02 * metre();
 
   /** Still to be taken along by their own device: nothing else may move or take them out before. */
-  const pending = new Set(on.map(o => o.id));
+  const pending = new Set(moved.map(o => o.id));
   const fixed = (id: string) => opts.fixed(id) || pending.has(id);
 
   // ── What is there, with the changes being tried on top (null: taken out) ──
   let tried = new Map<string, CanonicalElement | null>();
-  const get = (id: string) => (tried.has(id) ? tried.get(id) ?? undefined : elements.get(id));
+  /** Imported runs that name their two ends the wrong way round, read the right way. */
+  const turnedRound = new Map<string, Run>();
+  const get = (id: string) => (tried.has(id) ? tried.get(id) ?? undefined : turnedRound.get(id) ?? elements.get(id));
   const at = new Map<string, Set<string>>();
   const list = (r: Run) => {
     for (const e of ['start', 'end'] as const) {
@@ -64,7 +66,20 @@ export function followDevices(elements: Map<string, CanonicalElement>, on: { id:
       if (host) (at.get(host) ?? at.set(host, new Set()).get(host)!).add(r.id);
     }
   };
-  for (const el of elements.values()) if (isMepLineTable(el.tableName)) list(el as Run);
+  const hosts = new Set(moved.map(o => parsePortRef(refAt(elements.get(o.id) as Run, o.end))?.hostId));
+  /** Where an end would be by its reference, before the move. */
+  const placed = (ref: string): Point | null => {
+    const id = parsePortRef(ref)?.hostId, el = id ? elements.get(id) : undefined;
+    return el?.geometry !== 'point' ? null : hosts.has(id) ? minus(el.position, d) : el.position;
+  };
+  for (const el of elements.values()) {
+    if (!isMepLineTable(el.tableName)) continue;
+    const r = el as Run, from = placed(refAt(r, 'start')), to = placed(refAt(r, 'end')), l = size(minus(r.end, r.start));
+    const far = (a: Point, b: Point) => size(minus(r.start, a)) + size(minus(r.end, b));
+    if (l > least && from && to && far(from, to) - far(to, from) > l) turnedRound.set(r.id, { ...r, attrs: { ...r.attrs, from: refAt(r, 'end'), to: refAt(r, 'start') } } as Run);
+    list(r);
+  }
+  const on = moved.map(o => (turnedRound.has(o.id) ? { ...o, end: other(o.end) } : o));
   const put = (...els: CanonicalElement[]) => { for (const el of els) { tried.set(el.id, el); if (isMepLineTable(el.tableName)) list(el as Run); } };
   /** All of `change`, or nothing of it. */
   const attempt = (change: () => boolean): boolean => {
@@ -385,11 +400,11 @@ export function followDevices(elements: Map<string, CanonicalElement>, on: { id:
 
   const touched = new Set<string>();
   const commit = () => {
-    for (const [id, el] of tried) { touched.add(id); if (el) elements.set(id, el); else elements.delete(id); }
+    for (const [id, el] of tried) { touched.add(id); if (el) elements.set(id, el); else elements.delete(id); turnedRound.delete(id); }
     tried = new Map();
   };
   let waiting = on.map(o => ({ ...o })).sort(byId);
-  const run = (o: { id: string }) => elements.get(o.id) as Run | undefined;
+  const run = (o: { id: string }) => get(o.id) as Run | undefined;
   /** One of them, with the others left where they are; it waits on when that fails. */
   const take = (o: { id: string }, change: () => boolean): boolean => {
     pending.delete(o.id);

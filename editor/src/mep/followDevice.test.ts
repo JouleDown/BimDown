@@ -43,6 +43,18 @@ describe('runs of a moved device', () => {
     expect(own.end.x).toBeCloseTo(-4, 6);
   });
 
+  it('an imported run that names its two ends the wrong way round moves as any other', () => {
+    const fcu = branch(), long = ducts(h.state).find(d => Math.abs(d.start.x + 4) < 1e-6 && Math.abs(d.end.x + 4) < 1e-6)!;
+    h.dispatch({ type: 'UPDATE_ATTRS', id: long.id, attrs: { from: long.attrs.to, to: long.attrs.from } });
+    const n = ducts(h.state).length;
+    move(h, fcu.id, 0.5, -1.5);
+    expect(ducts(h.state)).toHaveLength(n);
+    expect(ducts(h.state).every(square)).toBe(true);
+    const now = ducts(h.state).find(d => d.id === long.id)!;
+    expect([now.start.y, now.end.y].sort((a, b) => a - b)).toEqual([-1.5, 6]);
+    expect(broken(h.state).filter(m => m.includes(long.id))).toEqual([]);
+  });
+
   it('a drag shows what letting go leaves, and one undo takes it back', () => {
     const fcu = branch(), was = h.state.document!.elements;
     move(h, fcu.id, 0, -1, 'total');
