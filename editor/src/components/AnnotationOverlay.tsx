@@ -11,10 +11,11 @@ import type { CanonicalElement, LineElement, Point } from '../model/elements.ts'
 import { toElementId, generateId } from '../model/ids.ts';
 import { ANNOTATION_DISCIPLINE, fmtCoord, TEXT_NOTE_PAPER_SIZE, textNoteSize } from '../annotation/model.ts';
 import { noteToTyped, TextNoteInput, typedToNote } from './TextNoteInput.tsx';
-import { annotationUnits, parseRef, textWidth, showDimension, editDimension, parseShownDimension, thicknessOf, sub, add, mul, len, mid, readableAngle,
+import { annotationUnits, parseRef, showDimension, editDimension, parseShownDimension, thicknessOf, sub, add, mul, len, mid, readableAngle,
   type Lookup, metre } from '../annotation/geometry.ts';
 import { chainDirection, chainRows, dimensionElements, type PickedRef, type DimMode, type DimRowDraft } from '../annotation/pick.ts';
 import { tempDimsFor, parallelTempDims, type TempDim } from '../annotation/tempDims.ts';
+import { CursorBubble } from './CursorBubble.tsx';
 import { isTouchInput } from '../hooks/useTouchInput.ts';
 import { annotationToolState, placeDimensions } from '../tools/annotationTools.ts';
 
@@ -49,9 +50,9 @@ function RefMark({ pick, lookup, color, px }: { pick: PickedRef; lookup: Lookup;
 }
 
 /** One dimension drawn in screen-constant overlay style. */
-function OverlayDim({ p1, p2, offset, label, color, px, onLabel, dashed }: {
-  p1: Point; p2: Point; offset: number; label: string; color: string; px: number;
-  onLabel?: (rect: DOMRect) => void; dashed?: boolean;
+export function OverlayDim({ p1, p2, offset, label, color = TEMP, px, onLabel, dashed, clearEnds = !!onLabel }: {
+  p1: Point; p2: Point; offset: number; label: string; color?: string; px: number;
+  onLabel?: (rect: DOMRect) => void; dashed?: boolean; /** Too short for its label: that goes past the far end. */ clearEnds?: boolean;
 }) {
   const d = sub(p2, p1);
   const l = len(d);
@@ -66,8 +67,8 @@ function OverlayDim({ p1, p2, offset, label, color, px, onLabel, dashed }: {
   const angle = readableAngle(u);
   const fs = 11 * px;
   const w = (label.length * 0.62 + 0.8) * fs;
-  // Too short for its label: that goes past the far end, off the selected element
-  const m = onLabel && offset === 0 && l < w + 12 * px ? add(d2, mul(u, w / 2 + 8 * px)) : mid(d1, d2);
+  // (off the selected element, or the cursor)
+  const m = clearEnds && offset === 0 && l < w + 12 * px ? add(d2, mul(u, w / 2 + 8 * px)) : mid(d1, d2);
   return (
     <g>
       {Math.abs(offset) > 1e-6 && (
@@ -166,8 +167,8 @@ export default function AnnotationOverlay({ scale, editNote, onNoteEdited }: Pro
     } else {
       if (hover) overlay.push(<RefMark key="hover" pick={hover} lookup={lookup} color={TEMP} px={px} />);
       if (hover && cursor) {
-        const more = annotationToolState.candidates.length > 1 && !isTouchInput() ? `  ·  ${t('annot.tabRef')}` : '';
-        overlay.push(<RefName key="name" at={cursor} text={refName(t, hover, elements.get(hover.elementId)) + more} px={px} />);
+        const more = annotationToolState.candidates.length > 1 && !isTouchInput() ? [t('annot.tabRef')] : [];
+        overlay.push(<g key="name" transform="scale(1,-1)"><CursorBubble at={cursor} parts={[refName(t, hover, elements.get(hover.elementId)), ...more]} separator="  ·  " scale={scale} testId="ref-name" /></g>);
       }
       picks.forEach((p, i) => overlay.push(<RefMark key={`p${i}`} pick={p} lookup={lookup} color={PICK} px={px} />));
       if (cursor && picks.length >= 2) {
@@ -262,17 +263,6 @@ function refName(t: (k: string) => string, pick: PickedRef, el: CanonicalElement
   const wall = WALL_TABLES.has(table);
   if (anchor === 'left' || anchor === 'right') return t(wall ? 'annot.ref.wallFace' : 'annot.ref.face');
   return t(wall ? 'annot.ref.wallCentre' : el?.geometry === 'point' ? 'annot.ref.centre' : 'annot.ref.centreLine');
-}
-
-function RefName({ at, text, px }: { at: Point; text: string; px: number }) {
-  const fs = 11 * px;
-  const w = textWidth(text, fs) * 0.92 + 12 * px;
-  return (
-    <g transform={`translate(${at.x + 14 * px},${at.y - 18 * px}) scale(1,-1)`} data-testid="ref-name" pointerEvents="none">
-      <rect x={0} y={-8 * px} width={w} height={16 * px} rx={4 * px} fill="#0b1724" fillOpacity={0.85} />
-      <text x={6 * px} y={0} dominantBaseline="central" fontSize={fs} fontFamily="Inter, sans-serif" fill="#fff">{text}</text>
-    </g>
-  );
 }
 
 function rowLine(r: DimRowDraft): { p1: Point; p2: Point; value: number } | null {

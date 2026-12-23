@@ -1,4 +1,5 @@
 import { showDimension, metre } from '../annotation/geometry.ts';
+import { OverlayDim } from './AnnotationOverlay.tsx';
 import { CursorBubble } from './CursorBubble.tsx';
 import { useTranslation } from 'react-i18next';
 import type { SnapResult, SnapType, GridDistanceInfo } from '../utils/snap.ts';
@@ -142,72 +143,9 @@ function SnapMarker({ x, y, snapType, s, sw, scale, emphasizeEndpoint }: {
   }
 }
 
-const DIM_COLOR = '#8cb4ff';
-
-const formatDim = (v: number) => showDimension(v);
-
-/** Render a dimension line from snap point to the nearest grid line */
-function GridDimension({ from, info, scale }: {
-  from: { x: number; y: number };
-  info: GridDistanceInfo;
-  scale: number;
-}) {
-  const sw = 0.04 / scale;
-  const fontSize = 0.7 / scale;
-  const tickLen = 0.2 / scale;
-  const { gridPoint, distance } = info;
-
-  if (distance < 1e-6) return null;
-
-  // Midpoint of dimension line for label
-  const mx = (from.x + gridPoint.x) / 2;
-  const my = (from.y + gridPoint.y) / 2;
-
-  // Direction from gridPoint to from (for tick orientation)
-  const dx = from.x - gridPoint.x;
-  const dy = from.y - gridPoint.y;
-  const len = Math.sqrt(dx * dx + dy * dy);
-  if (len < 1e-9) return null;
-  // Perpendicular for ticks
-  const px = -dy / len * tickLen;
-  const py = dx / len * tickLen;
-
-  return (
-    <g opacity={0.8}>
-      {/* Dimension line */}
-      <line
-        x1={from.x} y1={from.y}
-        x2={gridPoint.x} y2={gridPoint.y}
-        stroke={DIM_COLOR} strokeWidth={sw}
-      />
-      {/* Tick at snap point */}
-      <line
-        x1={from.x - px} y1={from.y - py}
-        x2={from.x + px} y2={from.y + py}
-        stroke={DIM_COLOR} strokeWidth={sw}
-      />
-      {/* Tick at grid point */}
-      <line
-        x1={gridPoint.x - px} y1={gridPoint.y - py}
-        x2={gridPoint.x + px} y2={gridPoint.y + py}
-        stroke={DIM_COLOR} strokeWidth={sw}
-      />
-      {/* Label */}
-      <text
-        x={mx + py * 2}
-        y={-(my + (-px) * 2)}
-        fill={DIM_COLOR}
-        fontSize={fontSize}
-        fontFamily="Inter, sans-serif"
-        textAnchor="middle"
-        dominantBaseline="middle"
-        transform="scale(1,-1)"
-      >
-        {formatDim(distance)}
-      </text>
-    </g>
-  );
-}
+/** How far the snap point is from the nearest grid line, over the guides that run through it. */
+const GridDimension = ({ from, info, scale }: { from: { x: number; y: number }; info: GridDistanceInfo; scale: number }) =>
+  (info.distance < 1e-6 ? null : <OverlayDim p1={from} p2={info.gridPoint} offset={0} label={showDimension(info.distance)} px={1 / (15 * scale)} clearEnds />);
 
 export default function SnapOverlay({ snap, scale, drawing }: SnapOverlayProps) {
   const { t } = useTranslation();

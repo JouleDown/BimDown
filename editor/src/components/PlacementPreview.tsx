@@ -3,19 +3,19 @@
  * door with its leaf and swing, a stair with its treads, a device at its size
  * and turn), plus the distances beside it and a line of text at the cursor.
  */
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CanonicalElement, Point } from '../model/elements.ts';
+import type { CanonicalElement } from '../model/elements.ts';
 import type { DrawingState } from '../state/editorTypes.ts';
 import type { ProjectUnit } from '../types.ts';
 import type { Draw2DContext, GeometryContext } from '../elements/archetypes.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { useGeometryContext } from '../adapters/svg/context.tsx';
-import { textWidth, metre } from '../annotation/geometry.ts';
+import { metre } from '../annotation/geometry.ts';
 import { formatLength } from '../utils/units.ts';
-import { badgeFit } from './badgeFit.ts';
+import { OverlayDim } from './AnnotationOverlay.tsx';
+import { CursorBubble } from './CursorBubble.tsx';
 
-const C = '#4fc3f7';
 
 /** The canvas's geometry context with `extra` elements in it, without rebuilding its indexes. */
 function withElements(base: GeometryContext, extra: readonly CanonicalElement[]): GeometryContext {
@@ -33,51 +33,6 @@ function withElements(base: GeometryContext, extra: readonly CanonicalElement[])
       return memo.get(key) as T;
     },
   };
-}
-
-function Dimension({ a, b, side, scale, unit }: { a: Point; b: Point; side: 1 | -1; scale: number; unit: ProjectUnit }) {
-  const l = Math.hypot(b.x - a.x, b.y - a.y);
-  if (l < 1e-3 * metre()) return null;
-  const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
-  const n = { x: -u.y * side, y: u.x * side };
-  const off = 1.6 / scale, tick = 0.3 / scale, fs = 0.8 / scale;
-  const at = (p: Point, d: number) => ({ x: p.x + n.x * d, y: p.y + n.y * d });
-  const A = at(a, off), B = at(b, off), M = at({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, off + 0.7 / scale);
-  const line = (p: Point, q: Point, k: string, o = 1) => <line key={k} x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke={C} strokeWidth={0.05 / scale} opacity={o} />;
-  return (
-    <g>
-      {line(A, B, 'l')}
-      {line(at(a, off - tick), at(a, off + tick), 'a')}
-      {line(at(b, off - tick), at(b, off + tick), 'b')}
-      <text x={M.x} y={-M.y} transform="scale(1,-1)" fill={C} fontSize={fs} fontFamily="monospace" textAnchor="middle" dominantBaseline="central">{formatLength(l, unit)}</text>
-    </g>
-  );
-}
-
-/** A line of text below-right of the cursor (same place and look as a typed value). */
-function Note({ at, text, warn, scale, row }: { at: Point; text: string; warn?: boolean; scale: number; row: number }) {
-  const fs = 0.85 / scale;
-  const x = at.x + 0.8 / scale, y = -at.y + (2.2 + row * 1.6) / scale;
-  // As wide as the font makes it, and kept inside the canvas like a typed value
-  const ref = useRef<SVGGElement>(null);
-  const [fit, setFit] = useState({ em: 0, left: 0, stacked: false });
-  const lines = fit.stacked ? text.split(' · ') : [text];
-  const em = fit.em || Math.max(...lines.map(l => textWidth(l, 1)));
-  const w = (em + 0.8) * fs;
-  useLayoutEffect(() => {
-    const widths = [...ref.current?.querySelectorAll('text') ?? []].map(el => el.getComputedTextLength() / fs);
-    const em = Math.max(0, ...widths);
-    const next = badgeFit(ref.current, x, (fit.stacked ? widths.reduce((a, b) => a + b, 0) + 1 : em) * fs + 0.8 * fs, (em + 0.8) * fs);
-    if (next && (Math.abs(em - fit.em) > 0.01 || Math.abs(next.left - fit.left) > fs * 0.01 || next.stacked !== fit.stacked)) setFit({ em, ...next });
-  });
-  const left = x - fit.left;
-  return (
-    <g data-testid="placement-note" ref={ref}>
-      <rect x={left} y={y - fs * 1.1} width={w} height={fs * (1.5 + 1.3 * (lines.length - 1))} rx={fs * 0.3}
-        fill={warn ? '#7a3e00' : '#0b1724'} fillOpacity={0.88} />
-      {lines.map((l, i) => <text key={i} x={left + fs * 0.4} y={y + i * fs * 1.3} fill="#fff" fontSize={fs} fontFamily="Inter, system-ui, sans-serif">{l}</text>)}
-    </g>
-  );
 }
 
 export default function PlacementPreview({ drawingState, scale, unit }: { drawingState: DrawingState; scale: number; unit: ProjectUnit }) {
@@ -107,9 +62,12 @@ export default function PlacementPreview({ drawingState, scale, unit }: { drawin
     <g className="placement-preview" pointerEvents="none" data-testid="placement-preview">
       <g transform="scale(1,-1)">
         <g opacity={0.8}>{body}</g>
-        {dims?.map((d, i) => <Dimension key={i} a={d.a} b={d.b} side={side} scale={scale} unit={unit} />)}
+        {dims?.map((d, i) => {
+          const l = Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y);
+          return l > 1e-3 * metre() && <OverlayDim key={i} p1={d.a} p2={d.b} offset={side * 1.6 / scale} label={formatLength(l, unit)} px={1 / (15 * scale)} />;
+        })}
       </g>
-      {note && cursor && <Note at={cursor} text={t(note.key, note.values)} warn={note.warn} scale={scale} row={typed ? 1 : 0} />}
+      {note && cursor && <CursorBubble at={cursor} parts={t(note.key, note.values).split(' · ')} separator=" · " warn={note.warn} scale={scale} row={typed ? 1 : 0} testId="placement-note" />}
     </g>
   );
 }

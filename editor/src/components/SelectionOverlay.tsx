@@ -28,6 +28,8 @@ export default React.memo(function SelectionOverlay({ document, project, selecte
     const grouped = new Set(groups.map(g => g.id));
     const solid: Point[][] = [], areas: Point[][] = [];
     for (const el of els) {
+      // (a room shows by its fill: a box round its point would lie on its name)
+      if (el.tableName === 'space' && el.geometry === 'point') continue;
       const o = el.tableName === GROUP_TABLE || grouped.has(el.attrs.group_id ?? '') ? null : outlineOf(el);
       if (o) (el.geometry === 'polygon' ? areas : solid).push(o);
     }
