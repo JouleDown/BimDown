@@ -1,3 +1,4 @@
+import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { metre } from '../annotation/geometry.ts';
 import type { EditorState, ProcessedLayer, LayerGroup } from './editorTypes.ts';
 import type { LayerData, CsvRow } from '../types.ts';
@@ -163,8 +164,11 @@ export function getContentBounds(state: EditorState): { x: number; y: number; w:
 }
 
 export function getComputedViewBox(state: EditorState): { x: number; y: number; w: number; h: number } | null {
-  // Empty project fallback
-  return getContentBounds(state) ?? (state.currentLevel ? { x: -15, y: -15, w: 30, h: 30 } : null);
+  const content = getContentBounds(state);
+  if (content || !state.currentLevel) return content;
+  // Nothing drawn yet: 30 m around the origin
+  const m = unitsPerMetreOf(getProjectUnits(state));
+  return { x: -15 * m, y: -15 * m, w: 30 * m, h: 30 * m };
 }
 
 export function getLayerGroups(state: EditorState): LayerGroup[] {

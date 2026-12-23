@@ -99,5 +99,8 @@ describe('getContentBounds', () => {
     const state = await stateFor('lv-3', 'lv-3');
     expect(getContentBounds(state)).toBeNull();
     expect(getComputedViewBox(state)).toEqual({ x: -15, y: -15, w: 30, h: 30 });
+    // 30 m in the project's own units
+    const inMm = { ...state, project: { ...state.project!, metadata: { ...state.project!.metadata, units: 'mm' as const } } };
+    expect(getComputedViewBox(inMm)).toEqual({ x: -15000, y: -15000, w: 30000, h: 30000 });
   });
 });
