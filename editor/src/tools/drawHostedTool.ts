@@ -9,7 +9,7 @@ import { resolveNextLevelId } from './levelUtil.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
 import { arcLength, nearestPointOnArc, pointOnArc } from '../geometry/arc.ts';
 import { metre, lengthOr } from '../annotation/geometry.ts';
-import { clearBeside, fitInsert, insertSill, markOf, occupiedSpans } from './insertFit.ts';
+import { besideWalls, clearBeside, CORNER_STUB, fitInsert, insertSill, markOf, occupiedSpans, type InsertFit, type InsertSpan } from './insertFit.ts';
 import { drawStep } from './drawSnap.ts';
 import { parseTypedLength, typedKey } from './typedInput.ts';
 import type { DrawingState, TypedInput } from '../state/editorTypes.ts';
@@ -114,7 +114,12 @@ function candidateOn(ctx: ToolContext, raw: { wall: LineElement; t: number; base
   const { wall } = raw;
   const len = wall.arc ? arcLength(wall.start, wall.end, wall.arc) : Math.hypot(wall.end.x - wall.start.x, wall.end.y - wall.start.y);
   const host = { id: wall.id, t: raw.t };
-  const fit = (at: number) => fitInsert(occupiedSpans(wall, elements), at, width, len, sill, height, 0.005 * metre());
+  const spans = occupiedSpans(wall, elements);
+  // Beside a wall that meets this one a little wall stays; a typed distance, or Alt, is taken as it is
+  const fit = (at: number, stub = opts.free ? 0 : CORNER_STUB * metre()): InsertFit => {
+    const one = (all: InsertSpan[]) => fitInsert(all, at, width, len, sill, height, 0.005 * metre());
+    return besideWalls(wall, elements, spans, stub, all => { const f = one(all); return f.ok ? f : null; }) ?? one(spans);
+  };
 
   let found = fit(raw.t);
   if (!found.ok) return { element: null, host, note: overlapNote(elements, found.blockedBy), blockedBy: found.blockedBy };
@@ -122,10 +127,10 @@ function candidateOn(ctx: ToolContext, raw: { wall: LineElement; t: number; base
   const nearStart = before <= after;
   const unit = getProjectUnits(state);
   const typed = opts.typed ? parseTypedLength(opts.typed.length, unit) : null;
-  const goTo = (gap: number) => found.ok && fit(nearStart ? found.position - before + gap : found.position + after - gap);
+  const goTo = (gap: number, stub?: number) => found.ok && fit(nearStart ? found.position - before + gap : found.position + after - gap, stub);
   if (typed !== null) {
     if (typed < 0 || typed > before + after + 1e-9) return { element: null, host, note: { key: 'notice.insertNoRoom', values: { length: formatLength(before + after, unit) }, warn: true } };
-    found = goTo(typed) || found;
+    found = goTo(typed, 0) || found;
   } else if (!opts.free && !found.moved && !state.disabledSnapTypes.has('length')) {
     if (Math.abs(before - after) / 2 <= CENTER_PX * opts.px) found = goTo((before + after) / 2) || found;
     else {

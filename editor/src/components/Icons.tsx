@@ -8,6 +8,7 @@ export type IconName =
   | 'duct' | 'pipe' | 'equipment' | 'terminal' | 'conduit' | 'cable_tray' | 'mep_node'
   | 'beam' | 'brace' | 'foundation' | 'isolated_foundation' | 'strip_foundation' | 'raft_foundation' | 'grid'
   | 'pile_foundation' | 'pile_cap_foundation' | 'beam_system' | 'grid_columns' | 'beams_between'
+  | 'roof_by_walls' | 'roof_dormer' | 'slab_by_walls' | 'ceiling_by_room' | 'opening_sketch' | 'shaft' | 'stair_sketch'
   | 'furniture';
 
 // Dynamically load all SVG files as raw strings

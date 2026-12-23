@@ -13,7 +13,7 @@
 import { placeName } from '../model/displayNames.ts';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
-import { convertLength, unitsPerMetreOf } from '../utils/units.ts';
+import { convertLength, feetInches, unitsPerMetreOf } from '../utils/units.ts';
 import { displayUnitOf, lengthDigits } from '../utils/displayUnit.ts';
 import { readTypedLength } from '../utils/lengthText.ts';
 import { setStairMetre } from '../geometry/stairCore.ts';
@@ -237,11 +237,7 @@ export function readableAngle(u: Point): number {
 export function formatDimension(value: number, unit: ProjectUnit): string {
   if (unit === 'm') return String(Math.round(value * 1000));
   if (unit === 'mm') return String(Math.round(value));
-  const totalIn = unit === 'ft' ? value * 12 : value;
-  let ft = Math.floor(totalIn / 12);
-  let inch = Math.round((totalIn - ft * 12) * 4) / 4;
-  if (inch >= 12) { ft += 1; inch -= 12; }
-  return ft > 0 ? `${ft}'-${inch}"` : `${inch}"`;
+  return feetInches(unit === 'ft' ? value * 12 : value);
 }
 
 /** An area in the unit people quote: m² for metric, ft² for imperial. */

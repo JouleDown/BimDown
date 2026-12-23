@@ -104,7 +104,7 @@ export default function WallDrawPreview({ drawingState, drawingAttrs, thickness,
       {typed && cursor && (
         <TypedBadge at={cursor} typed={typed} scale={scale} unit={projectUnit} built lengths={mode === 'rect'}
           labels={mode === 'rect'
-            ? [t('drawing.typedWidth', 'W'), t('drawing.typedHeight', 'H')]
+            ? [t('drawing.typedLength', 'L'), t('drawing.typedWidth', 'W')]
             : [t('drawing.typedLength', 'L'), t('drawing.typedAngle', '∠')]} />
       )}
     </g>

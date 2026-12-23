@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Search } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { openDialog, PROJECT_SETTINGS_EVENT, showNotice, useModifyUi, type ModifyDialog } from '../state/modifyUi.ts';
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
@@ -14,7 +15,7 @@ import { LAYER_STYLES, type Level } from '../types.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import { WHEEL_DEVICES, setWheelDevice, useWheelDevice } from '../utils/wheelInput.ts';
 import { keyText } from '../utils/keyText.ts';
-import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
+import { actsNow, SINGLE_KEYS, TWO_LETTER, whereActs, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
 import { Field, FormDialog } from './ui/dialog';
 import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
@@ -273,9 +274,9 @@ function SaveSetDialog({ onClose }: { onClose: () => void }) {
 const GROUP_ORDER: ShortcutGroup[] = ['draw', 'modify', 'annotate', 'select', 'view'];
 
 /** One row per command: its two-letter and single-key shortcuts together. */
-function merged(list: Shortcut[]): [string, string[]][] {
-  const byLabel = new Map<string, string[]>();
-  for (const s of list) byLabel.set(s.labelKey, [...(byLabel.get(s.labelKey) ?? []), s.keys]);
+function merged(list: Shortcut[]): [string, Shortcut[]][] {
+  const byLabel = new Map<string, Shortcut[]>();
+  for (const s of list) byLabel.set(s.labelKey, [...(byLabel.get(s.labelKey) ?? []), s]);
   return [...byLabel];
 }
 
@@ -301,23 +302,49 @@ function WheelSetting() {
 
 export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
-  const rows = (list: Shortcut[], g: ShortcutGroup) => list.filter(s => s.group === g);
+  const state = useEditorState();
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const matches = ([labelKey, keys]: [string, Shortcut[]]) => !q || t(labelKey).toLowerCase().includes(q)
+    || keys.some(s => s.keys.toLowerCase().startsWith(q) || keyText(s.keys).toLowerCase().startsWith(q));
+  const groups = GROUP_ORDER.map(g => ({ g, rows: merged([...TWO_LETTER, ...SINGLE_KEYS].filter(s => s.group === g)).filter(matches) })).filter(x => x.rows.length > 0);
   return (
     <FormDialog title={t('shortcut.title')} onClose={onClose} className="w-[560px]" testId="shortcuts-panel">
-      <p className="mb-3 text-xs text-muted-foreground">{t('shortcut.intro')}</p>
-      <WheelSetting />
+      <div className="sticky top-0 z-10 -mt-0.5 bg-card pb-3">
+        <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-2 text-muted-foreground pointer-coarse:top-3.5" />
+        <Input autoFocus={!window.matchMedia?.('(pointer: coarse)').matches} value={query} onChange={e => setQuery(e.target.value)} placeholder={t('shortcut.search')} aria-label={t('shortcut.search')} data-testid="shortcut-search"
+          className="h-7.5 pl-8 text-xs pointer-coarse:h-10" onKeyDown={e => {
+            // The first Esc empties the box, the next closes the list
+            if (e.key === 'Escape' && query && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); setQuery(''); }
+          }} />
+      </div>
+      {!q && <p className="mb-3 text-xs text-muted-foreground">{t('shortcut.intro')}</p>}
+      {!q && <WheelSetting />}
+      {groups.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{t('shortcut.none')}</p>}
       <div className="grid grid-cols-2 gap-x-6 phone:grid-cols-1 gap-y-3">
-        {GROUP_ORDER.map(g => (
+        {groups.map(({ g, rows }) => (
           <div key={g}>
             <div className="mb-1 text-2xs font-semibold text-muted-foreground">{t(`shortcut.group.${g}`)}</div>
-            {merged([...rows(TWO_LETTER, g), ...rows(SINGLE_KEYS, g)]).map(([labelKey, keys]) => (
-              <div key={labelKey} className="flex items-center justify-between py-[2px] text-xs">
-                <span className="text-foreground">{t(labelKey)}</span>
-                <span className="flex gap-1">
-                  {keys.map(k => <kbd key={k} className="rounded-sm border border-border bg-muted px-1.5 font-mono text-2xs text-muted-foreground">{keyText(k)}</kbd>)}
-                </span>
-              </div>
-            ))}
+            {rows.map(([labelKey, keys]) => {
+              const now = keys.some(s => actsNow(s, state)), where = whereActs(keys);
+              return (
+                <div key={labelKey} className="flex items-center justify-between gap-2 py-[2px] text-xs" data-testid={`shortcut-${labelKey}`} data-now={now}>
+                  <span className={now ? 'text-foreground' : 'text-muted-foreground'}>
+                    {t(labelKey)}
+                    {where && <span className="ml-1.5 whitespace-nowrap text-2xs text-muted-foreground">{t(where)}</span>}
+                  </span>
+                  <span className="flex shrink-0 gap-1">
+                    {keys.map(s => {
+                      const on = actsNow(s, state);
+                      return (
+                        <kbd key={s.keys} title={on ? undefined : t('shortcut.idle')}
+                          className={cn('rounded-sm border px-1.5 font-mono text-2xs', on ? 'border-border bg-muted text-foreground' : 'border-border/50 bg-transparent text-muted-foreground/60')}>{keyText(s.keys)}</kbd>
+                      );
+                    })}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         ))}
       </div>

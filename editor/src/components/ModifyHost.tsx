@@ -13,14 +13,13 @@ import type { EditorState } from '../state/editorTypes.ts';
 import { clearNotice, noticedSince, setLetter, showNotice, toggleShortcuts, useModifyUi } from '../state/modifyUi.ts';
 import { clipboardFromSelection, copySelection, pasteAtCursor } from '../state/clipboardCommands.ts';
 import { parseClipboard, rememberClipboard, rememberedClipboard, serializeClipboard } from '../model/clipboard.ts';
-import { createSequence, firstLetterWait, PLAN_ONLY, pressedAt, WINDOW_MS } from '../tools/shortcuts.ts';
+import { createSequence, DRAW_TOOL_SHORTCUTS, firstLetterWait, PLAN_ONLY, pressedAt, WINDOW_MS } from '../tools/shortcuts.ts';
 import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import type { Level } from '../types.ts';
 import { levelLabel, groupLabel } from '../model/displayNames.ts';
 import { notForPlan, topLayer } from '../utils/typing.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
-import { DRAW_TOOL_SHORTCUTS } from './FloatingToolbar.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
 import ModifyDialogs from './ModifyDialogs.tsx';
 

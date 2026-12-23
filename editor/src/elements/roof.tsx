@@ -163,7 +163,7 @@ export const roofModule: ElementModule<RoofFacts> = {
   toolbarVariants: [
     { id: 'sketch', label: 'layer.roof_sketch', icon: '△', iconName: 'roof', placementType: 'free_polygon' },
     {
-      id: 'by_walls', label: 'layer.roof_by_walls', icon: '⌂', iconName: 'roof', placementType: 'pick',
+      id: 'by_walls', label: 'layer.roof_by_walls', icon: '⌂', iconName: 'roof_by_walls', placementType: 'pick',
       defaults: { roof_type: 'hip', slope: PITCHED_SLOPE, __overhang: '0.5', __attach: 'yes' },
       fields: ['roof_type', 'slope', 'thickness', 'material'],
       extraFields: [
@@ -173,7 +173,7 @@ export const roofModule: ElementModule<RoofFacts> = {
     },
     // Dormer: click a sloped roof plane; opening + small roof + walls in one step (tools/dormerTool.ts).
     {
-      id: 'dormer', label: 'layer.roof_dormer', icon: '⌂', iconName: 'roof', placementType: 'pick',
+      id: 'dormer', label: 'layer.roof_dormer', icon: '⌂', iconName: 'roof_dormer', placementType: 'pick',
       defaults: { __dormer_kind: 'gable', __dormer_width: '1.6', __dormer_front: '1.3', slope: '35', __overhang: '0.2', material: 'wood' },
       fields: ['slope', 'thickness', 'material'],
       extraFields: [

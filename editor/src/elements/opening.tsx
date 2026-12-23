@@ -53,9 +53,9 @@ export const openingModule: ElementModule<OpeningFacts> = {
   // shaft cutting every floor and roof up to its top level.
   toolbarVariants: [
     { id: 'wall', label: 'layer.opening_wall', icon: '▢', iconName: 'opening', placementType: 'hosted', fields: ['width', 'height', 'shape'] },
-    { id: 'sketch', label: 'layer.opening_sketch', icon: '⬚', iconName: 'opening', placementType: 'free_polygon', fields: [] },
+    { id: 'sketch', label: 'layer.opening_sketch', icon: '⬚', iconName: 'opening_sketch', placementType: 'free_polygon', fields: [] },
     {
-      id: 'shaft', label: 'layer.shaft', icon: '⊠', iconName: 'opening', placementType: 'free_polygon',
+      id: 'shaft', label: 'layer.shaft', icon: '⊠', iconName: 'shaft', placementType: 'free_polygon',
       fields: ['base_offset', 'top_level_id', 'top_offset'],
     },
   ],

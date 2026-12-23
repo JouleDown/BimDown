@@ -19,7 +19,7 @@ import type { CanonicalElement, Point } from '../../model/elements.ts';
 import type { GridData, ProjectData, ProjectUnit } from '../../types.ts';
 import type { ElevationDir, OpenView, SectionDef } from '../../views/viewTypes.ts';
 import { viewFrame, gridMarks, levelLines, formatLevelElevation, type P2 } from '../../views/viewGeometry.ts';
-import { getProjectUnits } from '../../utils/units.ts';
+import { feetInches, getProjectUnits } from '../../utils/units.ts';
 import { parseLayer } from '../../model/parse.ts';
 import { collectViewParts, type PartClass, type ViewModelInput, type ViewPart } from './viewSolids.ts';
 import { LAYERS, type DrawingLayer } from './layers.ts';
@@ -696,7 +696,7 @@ export function renderView(src: ViewSource, ref: ViewRef, scale: number, opts: V
 
   const levelLayer = out.layer(VIEW_LAYERS.level), levelId = out.layer(VIEW_LAYERS.levelId);
   const x0 = ext.minX - over, xe = ext.maxX + 10 * pm;
-  const unitSuffix = src.unit === 'm' ? '' : ` ${src.unit}`;
+  const unitSuffix = src.unit === 'mm' ? ' mm' : '';
   for (const lv of levels) {
     const z = lv.elevation;
     out.anno.push({ kind: 'path', layer: levelLayer, pts: [{ x: x0, y: z }, { x: xe, y: z }], closed: false });
@@ -756,7 +756,7 @@ function frontDepth(src: ViewSource, b: Basis): number {
 function formatElevation(v: number, unit: ProjectUnit): string {
   if (unit === 'm') return formatLevelElevation(v);
   if (unit === 'mm') return (v > 0 ? '+' : '') + Math.round(v);
-  return (v > 0 ? '+' : '') + v.toFixed(2);
+  return (v > 0 ? '+' : '') + feetInches(unit === 'ft' ? v * 12 : v);
 }
 
 /** Convenience: collect + render one view. */

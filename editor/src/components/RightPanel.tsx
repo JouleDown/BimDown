@@ -9,7 +9,7 @@ import { getElementModule } from '../elements/registry.ts';
 import { PROPERTY_FIELD_DEFS, PROPERTY_GROUPS, type PropertyField } from '../elements/_propertyFields.ts';
 import { textNoteSize } from '../annotation/model.ts';
 import { paper } from '../annotation/geometry.ts';
-import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { formatLength, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import type { ProjectUnit } from '../types.ts';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from './ui/collapsible';
 import { Button } from './ui/button';
@@ -25,7 +25,7 @@ import { cn } from '../lib/utils';
 import LineLengthRow from './LineLengthRow.tsx';
 import { TypeSelect } from './TypeSelect.tsx';
 import EditTypeDialog from './EditTypeDialog.tsx';
-import { findType, isTypedTable, typeParamState, typeValues } from '../model/types/catalog.ts';
+import { findType, isTypedTable, typeParamState, typeValues, unusedParamsOf } from '../model/types/catalog.ts';
 import { rememberDrawingType } from '../model/types/drawingType.ts';
 import QuantitiesSection from './QuantitiesSection.tsx';
 import { GLOBAL_SPAN_FIELDS, globalBaseLevel } from '../state/globalElements.ts';
@@ -34,7 +34,8 @@ import { selectedElsewhere } from '../state/selectionOps.ts';
 import ModulePropertyPanel from './ModulePropertyPanel.tsx';
 import { levelLabel, placeName, typedText, groupLabel } from '../model/displayNames.ts';
 import { idOnLevel, toElementId } from '../model/ids.ts';
-import { FIELD_INPUT, FIELD_SELECT } from './fieldClasses.ts';
+import { FIELD_INPUT, FIELD_LABEL, FIELD_SELECT } from './fieldClasses.ts';
+import { DoorOpening, doorAngle, doorOpenings } from './DoorOpening.tsx';
 import { curtainGridValues } from '../elements/curtainWallLayout.ts';
 import { ElementWarnings } from './WarningsPanel.tsx';
 
@@ -159,6 +160,11 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
     const mepRun = [...tables].every(tb => MEP_RUN_TABLES.has(tb));
     const hideMep = (key: string) => mepRun && ((key === 'base_offset' && !(csv.base_offset ?? '').trim())
       || (key === 'size_y' && [...selectedData.values()].every(d => (d.csv.shape || (d.tableName === 'pipe' || d.tableName === 'conduit' ? 'round' : 'rect')) === 'round')));
+    // Only the sizes the section's shape has (a rectangle has no flange)
+    const unused = [...selectedData.values()].map(d => unusedParamsOf(d.tableName, d.csv));
+    const hidden = (key: string) => hideMep(key) || unused.every(u => u.includes(key))
+      // How a door opens is one row of pictures (none for a sliding door)
+      || (tables.has('door') && !mixedTables && (key === 'swing_side' || (key === 'hinge_position' && doorOpenings(csv.operation).length === 0)));
     const own = mod.propertyFields.flatMap(f => (f.key === 'top_level_id' && editable('base_level_id') && !editableSelection ? [PROPERTY_FIELD_DEFS.base_level_id, f] : [f]));
     if (spans) {
       const top = own.find(f => f.key === 'top_level_id');
@@ -169,7 +175,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
     }
     // The slopes of one roof are in its edge table (RoofEdgesPanel), a slab's arrow in SlabSlopePanel; their raw text is for the file
     const inTable = (key: string) => key === 'slope_arrow' || firstData.tableName === 'roof' && (key === 'edge_slopes' || (key === 'profile' && csv.roof_type !== 'extrusion') || (key === 'slope' && isSingleSelection));
-    return own.filter(f => !inTable(f.key)).filter(f => f.key === 'height' && spans || (!mixedTables || shared(f.key)) && !hideMep(f.key)).map(f => {
+    return own.filter(f => !inTable(f.key)).filter(f => f.key === 'height' && spans || (!mixedTables || shared(f.key)) && !hidden(f.key)).map(f => {
       return withOptions(f, { levels, mepSystems: state.project?.mepSystems, tables: [...tables], csv, language: i18n.language, t });
     });
   })();
@@ -304,7 +310,14 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                   <div className="px-3 pb-1.5 pt-1">
-                    {group.fields.map(f => (
+                    {group.fields.map(f => (f.key === 'hinge_position' && !mixedTables ? (
+                      <div key={f.key} className="-mx-1 flex items-center justify-between gap-2 px-1 py-[3px]">
+                        <span className={FIELD_LABEL}>{t('field.Swing')}</span>
+                        <DoorOpening attrs={csv} angle={doorAngle(isSingleSelection ? state.document?.elements.get(idOnLevel(firstId, state.document.levelId)) : undefined)}
+                          editable={!readonly && editable(f.key)}
+                          onChange={attrs => dispatch(isSingleSelection ? { type: 'UPDATE_ATTRS', id: firstId, attrs } : { type: 'UPDATE_ATTRS_MANY', ids: [...selectedData.keys()], attrs })} />
+                      </div>
+                    ) : (
                       <PropertyRow
                         key={f.key}
                         field={f}
@@ -319,8 +332,9 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
                         table={firstData.tableName}
                         rowAttrs={csv}
                         limit={limitOf(f)}
+                        clearable={!!(elementType && typeValues(elementType)[f.key])}
                       />
-                    ))}
+                    )))}
                   </div>
                 </CollapsibleContent>
               </Collapsible>
@@ -365,6 +379,7 @@ function PropertyRow({
   table,
   rowAttrs,
   limit,
+  clearable,
 }: {
   field: PropertyField;
   value: string;
@@ -382,12 +397,16 @@ function PropertyRow({
   rowAttrs?: Record<string, string>;
   /** What a number field takes. */
   limit?: LengthLimit;
+  /** Its type has the value: emptied, it is the type's again. */
+  clearable?: boolean;
 }) {
   const label = t(`field.${f.label}`, f.label);
   // Length fields are tagged with `unit: 'm'` in the registry; substitute the
   // display unit at render time (LengthInput converts; what is stored stays in
   // the project's unit). Non-length units (°, etc.) pass through unchanged.
   const renderedUnit = f.unit === 'm' ? shownUnitLabel(projectUnit, f.kind) : f.unit;
+  // Feet and inches to read carry their own marks
+  const imperial = f.unit === 'm' && /^(ft|in)$/.test(renderedUnit ?? '') && Number.isFinite(Number(value));
   const mixedLabel = t('prop.mixed', 'Mixed');
 
   return (
@@ -417,12 +436,12 @@ function PropertyRow({
           />
         ) : f.type === 'readonly' || !editable ? (
           <span className="truncate px-1.5 text-right text-2xs tabular-nums text-muted-foreground">
-            {value !== '' ? (f.unit === 'm' ? toShown(value, projectUnit, f.kind) : f.key === 'top_level_id' ? f.options?.find(o => o.value === value)?.label ?? value : value) : <span className="text-muted-foreground">{mixed ? mixedLabel : <>&mdash;</>}</span>}
-            {value !== '' && f.type === 'readonly' && f.unit === 'm' && <span className="ml-1 select-none text-2xs text-muted-foreground">{renderedUnit}</span>}
+            {value !== '' ? (f.unit === 'm' ? (imperial ? formatLength(Number(value), projectUnit) : toShown(value, projectUnit, f.kind)) : f.key === 'top_level_id' ? f.options?.find(o => o.value === value)?.label ?? value : value) : <span className="text-muted-foreground">{mixed ? mixedLabel : <>&mdash;</>}</span>}
+            {value !== '' && f.type === 'readonly' && f.unit === 'm' && !imperial && <span className="ml-1 select-none text-2xs text-muted-foreground">{renderedUnit}</span>}
           </span>
         ) : (
           <FieldControl field={f} label={label} value={value} mixed={mixed} onChange={v => onChange(f.key, v)} projectUnit={projectUnit}
-            table={table} rowAttrs={rowAttrs} limit={limit} />
+            table={table} rowAttrs={rowAttrs} limit={limit} clearable={clearable} />
         )}
       </div>
     </div>

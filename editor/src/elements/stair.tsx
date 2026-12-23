@@ -96,7 +96,7 @@ export const stairModule: ElementModule<StairFacts> = {
   toolbarVariants: [
     { id: 'component', label: 'layer.stair_component', icon: '⊞', iconName: 'stair', placementType: 'spatial_line' },
     {
-      id: 'sketch', label: 'layer.stair_sketch', icon: '⊞', iconName: 'stair', placementType: 'spatial_line',
+      id: 'sketch', label: 'layer.stair_sketch', icon: '⊞', iconName: 'stair_sketch', placementType: 'spatial_line',
       defaults: { [SKETCH_MODE_KEY]: 'boundary' },
       fields: ['material', STAIR_RAILINGS_KEY, 'base_offset'],
       hideFields: [STAIR_TURN_KEY],

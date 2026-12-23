@@ -72,7 +72,7 @@ const typedComplete = (entry: TypedEntry) => !!entry.length && (entry.kind === '
 
 function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) {
   const { t } = useTranslation();
-  const [first, second] = entry.kind === 'rect' ? ['touch.width', 'touch.height'] : entry.kind === 'angle' ? ['touch.angle', ''] : entry.kind === 'offset' ? ['ΔX', 'ΔY'] : ['touch.length', 'touch.angle'];
+  const [first, second] = entry.kind === 'rect' ? ['touch.length', 'touch.width'] : entry.kind === 'angle' ? ['touch.angle', ''] : entry.kind === 'offset' ? ['ΔX', 'ΔY'] : ['touch.length', 'touch.angle'];
   const complete = typedComplete(entry);
   const asBuilt = readsAsBuilt({ length: entry.length, angle: entry.angle ?? '', relative: entry.kind === 'offset' }, unit, entry.built);
   // The unit sits inside the box: the bar has no room to spare on a phone

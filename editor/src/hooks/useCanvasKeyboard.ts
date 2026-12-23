@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { EditorState, EditorAction, Tool } from '../state/editorTypes.ts';
 import { requestDelete, selectAllInView } from '../state/selectionOps.ts';
-import { drawnBy } from '../components/FloatingToolbar.tsx';
 import { placementTypeForTable } from '../model/elements.ts';
 import { finishPolygon, isDrawingPolygon } from '../tools/drawPolygonTool.ts';
 import { MODIFY_TOOL_SHORTCUTS, enterModifyTool } from '../tools/wallModifyTools.ts';
 import { escapeTool } from '../tools/drawingControl.ts';
 import { startDrawing } from '../tools/startDrawing.ts';
 import { isTyping, planCovered, sectionLinesCovered, usesKey } from '../utils/typing.ts';
-import { firstLetterWait, lastTwoLetter, pressedAt } from '../tools/shortcuts.ts';
+import { drawnBy, firstLetterWait, lastTwoLetter, pressedAt } from '../tools/shortcuts.ts';
 import { flipSelectedDoor, rotatePlacement } from '../tools/placementRotate.ts';
 import { createNudge, duplicateOffset } from '../tools/nudge.ts';
 

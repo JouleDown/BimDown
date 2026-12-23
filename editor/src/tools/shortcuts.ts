@@ -43,6 +43,29 @@ export function claimedKeys(state: Pick<EditorState, 'activeTool' | 'drawingTarg
 }
 const NONE: ReadonlySet<string> = new Set();
 
+/** Keyboard shortcuts for drawing tools (key → tableName). */
+export const DRAW_TOOL_SHORTCUTS: Record<string, string> = {
+  W: 'wall',
+  D: 'door',
+  N: 'window',
+  C: 'column',
+  R: 'space',
+  F: 'slab',
+  T: 'stair',
+  E: 'equipment',
+  P: 'pipe',
+  U: 'duct',
+};
+
+/** The same keys in structure, for its own walls, columns and slabs. */
+export const STRUCTURE_SHORTCUTS: Record<string, string> = { W: 'structure_wall', C: 'structure_column', F: 'structure_slab' };
+
+/** What a key draws in a discipline, if anything. */
+export function drawnBy(key: string, discipline: string | null): string | undefined {
+  const table = (discipline === 'structure' ? STRUCTURE_SHORTCUTS : DRAW_TOOL_SHORTCUTS)[key.toUpperCase()];
+  return table && getElementModule(table)?.discipline === discipline ? table : undefined;
+}
+
 const PLACEMENT_TO_TOOL: Record<string, Tool> = {
   hosted: 'draw_hosted', free_line: 'draw_line', spatial_line: 'draw_line',
   free_point: 'draw_point', free_polygon: 'draw_polygon', grid: 'draw_grid', region: 'draw_region',
@@ -190,6 +213,31 @@ export const SINGLE_KEYS: Shortcut[] = [
   { keys: '⇧2', labelKey: 'shortcut.zoomSelection', group: 'view' },
   { keys: '?', labelKey: 'shortcut.title', group: 'view' },
 ];
+
+/** Whether pressing it does something as the editor stands: in this discipline and view, while placing or not. */
+export function actsNow(s: Shortcut, state: Pick<EditorState, 'activeTool' | 'drawingTarget' | 'activeDiscipline' | 'viewMode' | 'readonly'>): boolean {
+  if (state.readonly && s.group !== 'view' && s.group !== 'select') return false;
+  const placing = state.activeTool === 'draw_point' || state.activeTool === 'draw_hosted';
+  if (s.keys.length === 2 && PLAN_ONLY.has(s.keys)) return state.viewMode === '2d';
+  switch (s.context) {
+    case 'placing': return s.keys === 'Space' ? placing : claimedKeys(state).has(s.keys);
+    case '3d': return state.viewMode === '3d';
+    // (J, E and K change walls on the plan; the rest draw what the discipline has)
+    case 'arch': case 'mep':
+      if (claimedKeys(state).has(s.keys)) return false;
+      return s.group === 'modify' ? state.viewMode === '2d' && (state.activeDiscipline === 'architecture' || state.activeDiscipline === 'structure')
+        : !!drawnBy(s.keys, state.activeDiscipline);
+    default: return !claimedKeys(state).has(s.keys);
+  }
+}
+
+/** Single keys that do different things in different places: their rows say where. */
+const SEVERAL = new Set(SINGLE_KEYS.map(s => s.keys).filter((k, i, all) => all.indexOf(k) !== i));
+/** Where a command's keys act (an i18n key), when that needs saying: they act nowhere else, or the letter does something else there. */
+export function whereActs(keys: readonly Shortcut[]): string | undefined {
+  const s = keys.find(k => k.context && (SEVERAL.has(k.keys) || (k.context !== 'arch' && keys.every(o => o.context))));
+  return s && (s.context === 'arch' && s.group === 'draw' ? 'discipline.architecture' : `shortcut.context.${s.context}`);
+}
 
 const FIRST = new Set(TWO_LETTER.map(s => s.keys[0]));
 const BY_KEYS = new Map(TWO_LETTER.map(s => [s.keys, s]));

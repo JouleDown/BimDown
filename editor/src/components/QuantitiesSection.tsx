@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState } from '../state/EditorContext.tsx';
 import { idOnLevel } from '../model/ids.ts';
-import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
+import { formatLength, getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { elementQuantities } from '../schedule/quantities.ts';
 import { cellInUnit, formatCell, unitSuffix, type ColumnKind } from '../schedule/schedules.ts';
 import { parseLayer } from '../model/parse.ts';
@@ -49,7 +49,7 @@ export default function QuantitiesSection({ selectionId }: { selectionId: string
           : r.label;
     return ROWS.filter(r => q[r.key] !== undefined).map(r => ({
       label: t(label(r)),
-      value: `${formatCell(cellInUnit(q[r.key], r.kind, unit, shown), r.kind, shown)} ${unitSuffix(r.kind, shown)}`,
+      value: r.kind === 'length' && /^(ft|in)$/.test(shown) ? formatLength(Number(q[r.key]), unit) : `${formatCell(cellInUnit(q[r.key], r.kind, unit, shown), r.kind, shown)} ${unitSuffix(r.kind, shown)}`,
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectionId, state.document, state.documentVersion, state.project, unit, shown, t]);

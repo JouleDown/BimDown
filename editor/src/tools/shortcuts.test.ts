@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import '../elements/registerAll.ts';
-import { TWO_LETTER, SINGLE_KEYS, createSequence, claimedKeys, firstLetterWait, type ShortcutContext } from './shortcuts.ts';
-import { DRAW_TOOL_SHORTCUTS, STRUCTURE_SHORTCUTS, drawnBy, entryKeys } from '../components/FloatingToolbar.tsx';
+import { actsNow, whereActs, DRAW_TOOL_SHORTCUTS, STRUCTURE_SHORTCUTS, drawnBy, TWO_LETTER, SINGLE_KEYS, createSequence, claimedKeys, firstLetterWait, type ShortcutContext } from './shortcuts.ts';
+import { entryKeys } from '../components/FloatingToolbar.tsx';
 import { MODIFY_TOOL_SHORTCUTS } from './wallModifyTools.ts';
 import { ANNOTATION_ENTRIES } from '../components/AnnotationTools.tsx';
 import { allElementModules, getElementModule } from '../elements/registry.ts';
@@ -90,5 +90,21 @@ describe('shortcuts on the toolbar', () => {
     expect(entryKeys({ table: 'roof', variantId: 'sketch' })).toBe(' (RF)');
     expect(entryKeys({ table: 'wall' })).toBe(' (W, WA)');
     expect(entryKeys({ table: 'railing' })).toBe('');
+  });
+
+  it('says which keys act now, and where the letters with two meanings do (168)', () => {
+    const key = (keys: string, context?: ShortcutContext) => SINGLE_KEYS.find(s => s.keys === keys && s.context === context)!;
+    const at = (over: Partial<EditorState>) => ({ ...initialState, viewMode: '2d', ...over }) as EditorState;
+    const arch = at({ activeDiscipline: 'architecture' }), mep = at({ activeDiscipline: 'mep' });
+    expect([actsNow(key('E', 'arch'), arch), actsNow(key('E', 'mep'), arch)]).toEqual([true, false]);
+    expect([actsNow(key('E', 'arch'), mep), actsNow(key('E', 'mep'), mep)]).toEqual([false, true]);
+    expect(actsNow(key('D', 'arch'), at({ activeDiscipline: 'structure' }))).toBe(false);
+    const placing = at({ activeDiscipline: 'architecture', activeTool: 'draw_point', drawingTarget: { tableName: 'furniture', discipline: 'architecture' } });
+    expect([actsNow(key('R', 'placing'), arch), actsNow(key('R', 'placing'), placing), actsNow(key('R', 'arch'), placing), actsNow(key('M'), placing)]).toEqual([false, true, false, false]);
+    expect(actsNow(key('O', '3d'), arch)).toBe(false);
+    expect([key('E', 'arch'), key('E', 'mep'), key('R', 'arch'), key('R', 'placing'), key('O', '3d'), key('W', 'arch'), key('M')].map(s => whereActs([s])))
+      .toEqual(['shortcut.context.arch', 'shortcut.context.mep', 'discipline.architecture', 'shortcut.context.placing', 'shortcut.context.3d', undefined, undefined]);
+    // DT draws ducts everywhere
+    expect(whereActs([TWO_LETTER.find(s => s.keys === 'DT')!, key('U', 'mep')])).toBeUndefined();
   });
 });

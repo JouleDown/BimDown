@@ -52,4 +52,33 @@ describe('door / window placement without overlaps (B4)', () => {
     expect(parseFloat(d[0].attrs.position)).toBeCloseTo(4.55, 6);
     h.done();
   });
+
+  it('keeps a stub of wall beside a wall that meets its own (171)', () => {
+    const h = createHarness();
+    h.pick('wall', { thickness: '0.2' }); h.click(0, 0); h.click(6, 0); h.done();
+    h.pick('wall', { thickness: '0.4' }); h.click(0, 0); h.click(0, 5); h.done();
+    h.pick('wall', { thickness: '0.2' }); h.click(4, 0); h.click(4, 5); h.done();
+    const wall = [...h.state.document!.elements.values()].find(e => e.geometry === 'line' && Math.abs(e.start.y - e.end.y) < 1e-6) as LineElement;
+    h.pick('door', { width: '0.9' });
+    h.click(0.1, 0);
+    const lo = (d: LineElement) => Math.min(d.start.x, d.end.x), hi = (d: LineElement) => Math.max(d.start.x, d.end.x);
+    const first = inserts(h, 'door')[0];
+    expect(first.hostId).toBe(wall.id);
+    expect(lo(first)).toBeCloseTo(0.3, 3); // half of 0.4 and 0.1 of wall
+    // On the T junction it goes to the side the pointer is on
+    h.click(3.8, 0);
+    expect(hi(inserts(h, 'door')[1])).toBeCloseTo(3.8, 3);
+    // Moved into the corner it stops at the face
+    h.dispatch({ type: 'MOVE_ELEMENTS', ids: [first.id], dx: -3, dy: 0 });
+    expect(lo(inserts(h, 'door').find(d => d.id === first.id)!)).toBeCloseTo(0.2, 3);
+  });
+
+  it('a wall shorter than the door and its stubs still takes it', () => {
+    const h = createHarness();
+    h.pick('wall', { thickness: '0.2' }); h.click(0, 0); h.click(1.2, 0); h.click(1.2, 3); h.done();
+    h.pick('wall', { thickness: '0.2' }); h.click(0, 0); h.click(0, 3); h.done();
+    h.pick('door', { width: '0.9' });
+    h.click(0.6, 0);
+    expect(inserts(h, 'door')).toHaveLength(1);
+  });
 });

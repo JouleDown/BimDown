@@ -97,7 +97,7 @@ export default function ScheduleCellEditor({ column, label, right, targets, onMo
       {field ? (
         <FieldControl field={withOptions(field, { levels, mepSystems: state.project?.mepSystems, tables, csv: first, language: i18n.language, t })} label={label}
           value={same(field.key) ? shown : ''} mixed={!same(field.key)} onChange={save} projectUnit={unit} table={table} rowAttrs={first}
-          limit={limitOfField(field, tables, found.map(f => f.el), state, unit)} inputClass={cn(BOX, right && 'text-right')} selectClass={BOX} bare defaultOpen onOpenChange={open => { if (!open) onClose(); }} />
+          limit={limitOfField(field, tables, found.map(f => f.el), state, unit)} clearable={all.every(a => typeParamState(table, a, field.key, state.project?.types) !== null)} inputClass={cn(BOX, right && 'text-right')} selectClass={BOX} bare defaultOpen onOpenChange={open => { if (!open) onClose(); }} />
       ) : (
         <TypeSelect instanceTable={table} value={same('type_id') ? first.type_id ?? '' : ''} mixed={!same('type_id')} triggerClassName={BOX}
           onChange={id => { change({ type: 'SET_ELEMENT_TYPE', ids, typeId: id }); rememberDrawingType(table, id); }}

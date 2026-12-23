@@ -52,6 +52,14 @@ function wrongRoof(instanceTable: string, attrs: Record<string, string>, t: { id
   return (attrs.roof_type === 'flat' ? PITCHED_ROOF : FLAT_ROOF).test(`${t.id} ${t.name}`);
 }
 
+/** The type to go on with when the one there is a flat build-up on a roof now pitched, or tiles on one now flat; undefined: it stays. */
+export function typeForShape(instanceTable: string, attrs: Record<string, string>, catalog: TypeCatalog | undefined): string | undefined {
+  const now = findType(catalog, attrs.type_id);
+  if (!now || !wrongRoof(instanceTable, attrs, now)) return undefined;
+  const suited = typesForInstanceTable(catalog, instanceTable).filter(t => !wrongRoof(instanceTable, attrs, t));
+  return (suited.find(t => t.id === store().get(instanceTable)) ?? suited[0])?.id;
+}
+
 export function withDefaultDrawingType(
   instanceTable: string,
   attrs: Record<string, string>,

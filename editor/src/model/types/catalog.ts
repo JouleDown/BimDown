@@ -262,6 +262,11 @@ export function unusedSectionParams(shape: string | undefined): string[] {
   return used ? SECTION.filter(k => k !== 'shape' && k !== 'designation' && !used.includes(k)) : [];
 }
 
+/** The same for a row of `table`; tables without a section: none. */
+export function unusedParamsOf(table: string, attrs: { shape?: string }): string[] {
+  return typeTableFor(table)?.columns.includes('flange') ? unusedSectionParams(attrs.shape || 'rect') : [];
+}
+
 /** 'type' when the field shows the type's value, 'override' when the instance differs, null when untyped/not a parameter. */
 export function typeParamState(
   instanceTable: string,

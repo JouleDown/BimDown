@@ -17,7 +17,7 @@ import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { useCompactLayout } from '../hooks/usePhoneLayout.ts';
 import { stepBack } from '../tools/drawingControl.ts';
 import { isMac, keyText } from '../utils/keyText.ts';
-import { TWO_LETTER } from '../tools/shortcuts.ts';
+import { DRAW_TOOL_SHORTCUTS, STRUCTURE_SHORTCUTS, TWO_LETTER } from '../tools/shortcuts.ts';
 import ToolScroller from './ToolScroller.tsx';
 import ModifyToolsGroup from './ModifyToolsGroup.tsx';
 import AnnotationTools from './AnnotationTools.tsx';
@@ -78,30 +78,6 @@ const TOOLS_3D: { tool: Tool; labelKey: string; icon: IconName; shortcut: string
   { tool: 'select', labelKey: 'tool.select', icon: 'select', shortcut: 'V' },
   { tool: 'orbit', labelKey: 'tool.orbit', icon: 'orbit', shortcut: 'O' },
 ];
-
-/** Keyboard shortcuts for drawing tools (key → tableName).
- *  Exported for use by useCanvasKeyboard. */
-export const DRAW_TOOL_SHORTCUTS: Record<string, string> = {
-  W: 'wall',
-  D: 'door',
-  N: 'window',
-  C: 'column',
-  R: 'space',
-  F: 'slab',
-  T: 'stair',
-  E: 'equipment',
-  P: 'pipe',
-  U: 'duct',
-};
-
-/** The same keys in structure, for its own walls, columns and slabs. */
-export const STRUCTURE_SHORTCUTS: Record<string, string> = { W: 'structure_wall', C: 'structure_column', F: 'structure_slab' };
-
-/** What a key draws in a discipline, if anything. */
-export function drawnBy(key: string, discipline: string | null): string | undefined {
-  const table = (discipline === 'structure' ? STRUCTURE_SHORTCUTS : DRAW_TOOL_SHORTCUTS)[key.toUpperCase()];
-  return table && getElementModule(table)?.discipline === discipline ? table : undefined;
-}
 
 /** Reverse lookup: tableName → shortcut key */
 const TABLE_SHORTCUT: Record<string, string> = Object.fromEntries(

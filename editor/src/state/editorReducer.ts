@@ -34,8 +34,8 @@ import { pickStartDiscipline, pickStartLevel } from './startLevel.ts';
 import { hasModelContent, startViewMode, toolNeeds2D } from './startViewMode.ts';
 import { applyMoveJoins, applyReshapeJoins, findWallJoins, rehostChildren, wallLength } from '../geometry/wallJoins.ts';
 import { countTypeUsage, reresolveElements, reresolveProject, retypeElements } from './typeEdits.ts';
-import { EMPTY_CATALOG, reresolveTypeAttrs, resolveTypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
-import { withDefaultDrawingType } from '../model/types/drawingType.ts';
+import { EMPTY_CATALOG, reresolveTypeAttrs, resolveTypeAttrs, retypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
+import { typeForShape, withDefaultDrawingType } from '../model/types/drawingType.ts';
 import { loadViewOptions, saveViewOptions } from './viewOptions.ts';
 import { followColumnMoves } from '../model/framingCascade.ts';
 import { followBoundaryWalls } from '../model/boundaryCascade.ts';
@@ -56,9 +56,10 @@ import {
 } from './levelEdits.ts';
 import { editGlobalSpan, GLOBAL_SPAN_FIELDS, inGlobal, moveGlobal, skipsLevels, stepGlobal, withoutLost } from './globalElements.ts';
 import { isNamed, keptWithout, undoKept, withKept } from './removeLevel.ts';
-import { insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
+import { besideWalls, insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
 import { metre, lengthOr } from '../annotation/geometry.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
+import { rememberedWallOptions } from '../tools/wallDrawTool.ts';
 import { comesOff, heldBy, isPinned, lockedOf } from '../model/pins.ts';
 
 export { settledDocument };
@@ -1006,7 +1007,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
             const { sill, height } = insertSill(ln.tableName, ln.attrs);
             // Past a neighbour it goes on where there is room again; with none left it stays
             const pos = isInsert(ln)
-              ? nearestFree(occupiedSpans(host as LineElement, next, waiting), want, width, wallLength(host as LineElement), sill, height, 0.005 * metre())
+              ? besideWalls(host as LineElement, next, occupiedSpans(host as LineElement, next, waiting), 0, all => nearestFree(all, want, width, wallLength(host as LineElement), sill, height, 0.005 * metre()))
               : want;
             waiting.delete(id);
             if (pos === null) continue;
@@ -1340,6 +1341,11 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         const own = resolveTypeAttrs(el.tableName, { ...el.attrs, ...action.attrs }, state.project?.types);
         const back = emptied.filter(k => own[k]);
         if (back.length > 0) return editorReducer(state, { ...action, attrs: { ...action.attrs, ...Object.fromEntries(back.map(k => [k, own[k]])) } });
+      }
+      // A flat roof's build-up is not for the pitched one it becomes, nor the other way round
+      if (action.attrs.roof_type && action.attrs.roof_type !== el.attrs.roof_type && !('type_id' in action.attrs)) {
+        const next = { ...el.attrs, ...action.attrs }, other = typeForShape(el.tableName, next, state.project?.types);
+        if (other) return editorReducer(state, { ...action, attrs: { ...retypeAttrs(el.tableName, action.attrs, other, state.project?.types) } });
       }
       // Module rules may add dependent attrs (e.g. furniture sizes follow a new family).
       const ruled = getElementModule(el.tableName)?.attrChangeRules?.(el.attrs, action.attrs);
@@ -2192,7 +2198,7 @@ function queueUnderlayReplay(state: EditorState, edit: UnderlayEdit): EditorStat
 /** What a drawing tool starts with: the defaults, what the open model suggests and the type used last. */
 export function startingAttrs(state: Pick<EditorState, 'currentLevel' | 'project' | 'document'>, { tableName, variantId }: { tableName: string; variantId?: string }): Record<string, string> {
   const levels = state.project?.levels;
-  const attrs = getDefaultDrawingAttrs(tableName, state.currentLevel, levels, variantId);
+  const attrs = { ...getDefaultDrawingAttrs(tableName, state.currentLevel, levels, variantId), ...rememberedWallOptions(tableName) };
   if (state.document) {
     const { elements } = state.document;
     // Modules opt in to sequential defaults: each placement bumps the next value

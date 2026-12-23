@@ -32,7 +32,7 @@ export const ceilingModule: ElementModule<SlabFacts> = {
   toolbarVariants: [
     { id: 'sketch', label: 'layer.ceiling_sketch', icon: '▤', iconName: 'ceiling', placementType: 'free_polygon' },
     {
-      id: 'by_room', label: 'layer.ceiling_by_room', icon: '⊡', iconName: 'ceiling', placementType: 'pick',
+      id: 'by_room', label: 'layer.ceiling_by_room', icon: '⊡', iconName: 'ceiling_by_room', placementType: 'pick',
       defaults: { base_offset: '2.7', height_offset: '0' },
       fields: ['base_offset', 'material'],
       fieldLabels: { base_offset: 'Height' },

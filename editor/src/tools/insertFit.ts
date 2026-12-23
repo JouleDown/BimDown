@@ -13,7 +13,14 @@ import { metre } from '../annotation/geometry.ts';
 
 const INSERT_TABLES = new Set(['door', 'window', 'opening']);
 
-export interface InsertSpan { id: string; lo: number; hi: number; sill: number; top: number }
+export interface InsertSpan {
+  id: string; lo: number; hi: number; sill: number; top: number;
+  /** A wall that meets this one: an insert goes beside it, it is never "already here". */
+  wall?: boolean;
+}
+
+/** Wall left between a door and the face of the wall it stands next to, metres: room for the frame. */
+export const CORNER_STUB = 0.1;
 
 /** Default sill / height of an insert row (as the wall's 3D voids, _lineWallShared.tsx). */
 export function insertSill(table: string, attrs: Record<string, string>): { sill: number; height: number } {
@@ -68,6 +75,43 @@ function clashes(spans: InsertSpan[], want: number, width: number, length: numbe
   return { clash, hits, p0: Math.max(margin, Math.min(length - margin, want)) };
 }
 
+/** The stretches of `wall` inside the walls that meet or cross it, `stub` wider on both sides. */
+export function meetingSpans(wall: LineElement, elements: ReadonlyMap<string, CanonicalElement>, stub = 0): InsertSpan[] {
+  const len = wallLength(wall), out: InsertSpan[] = [];
+  if (wall.arc || len <= 0) return out;
+  const ux = (wall.end.x - wall.start.x) / len, uy = (wall.end.y - wall.start.y) / len;
+  const near = wall.strokeWidth / 2 + 0.005 * metre();
+  for (const el of elements.values()) {
+    if (el.id === wall.id || !MEETING_TABLES.has(el.tableName) || el.geometry !== 'line' || el.arc) continue;
+    const o = el as LineElement;
+    const rel = (p: { x: number; y: number }) => ({ s: (p.x - wall.start.x) * ux + (p.y - wall.start.y) * uy, d: (p.y - wall.start.y) * ux - (p.x - wall.start.x) * uy });
+    const a = rel(o.start), b = rel(o.end);
+    const l = Math.hypot(b.s - a.s, b.d - a.d);
+    if (l < 1e-6 || Math.abs(b.d - a.d) < 0.1 * l) continue; // parallel
+    if (Math.min(a.d, b.d) > near || Math.max(a.d, b.d) < -near) continue; // doesn't reach this wall
+    const at = a.s + (b.s - a.s) * (-a.d / (b.d - a.d));
+    const half = o.strokeWidth / 2 * l / Math.abs(b.d - a.d);
+    if (at + half < 0 || at - half > len) continue;
+    out.push({ id: el.id, lo: at - half - stub, hi: at + half + stub, sill: -Infinity, top: Infinity, wall: true });
+  }
+  return out;
+}
+
+/**
+ * The first of these an insert fits with: `stub` clear of the walls that meet
+ * its own, else right at their faces, else (a wall shorter than the door)
+ * wherever it is wanted.
+ */
+export function besideWalls<T>(wall: LineElement, elements: ReadonlyMap<string, CanonicalElement>, spans: InsertSpan[], stub: number, fit: (spans: InsertSpan[]) => T | null): T | null {
+  for (const s of stub > 0 ? [stub, 0] : [0]) {
+    const met = meetingSpans(wall, elements, s);
+    if (met.length === 0) break;
+    const found = fit([...spans, ...met]);
+    if (found !== null) return found;
+  }
+  return fit(spans);
+}
+
 /** The free spot nearest to `want`, however far; null when the wall is full. */
 export function nearestFree(spans: InsertSpan[], want: number, width: number, length: number, sill: number, height: number, tol: number): number | null {
   const half = width / 2;
@@ -94,11 +138,12 @@ export function fitInsert(spans: InsertSpan[], want: number, width: number, leng
   const { clash, p0, hits } = clashes(spans, want, width, length, sill, height, tol);
   if (hits(p0).length === 0) return { ok: true, position: p0, moved: false };
   // Clicked on an existing insert: refuse rather than stack a second one there
-  const under = clash.find(s => want >= s.lo - tol && want <= s.hi + tol);
+  const under = clash.find(s => !s.wall && want >= s.lo - tol && want <= s.hi + tol);
   if (under) return { ok: false, blockedBy: under.id };
   // Partly overlapping: the nearest spot either side that is free, within one width
   const best = nearestFree(spans, want, width, length, sill, height, tol);
-  if (best !== null && Math.abs(best - want) <= width) return { ok: true, position: best, moved: true };
+  const reach = Math.max(width, ...hits(p0).filter(s => s.wall).map(s => (s.hi - s.lo + width) / 2 + tol));
+  if (best !== null && Math.abs(best - want) <= reach) return { ok: true, position: best, moved: true };
   return { ok: false, blockedBy: hits(p0)[0].id };
 }
 
@@ -111,23 +156,7 @@ export interface ClearSpan { before: number; after: number }
 export function clearBeside(wall: LineElement, elements: ReadonlyMap<string, CanonicalElement>, lo: number, hi: number, exceptId?: string): ClearSpan {
   const len = wallLength(wall);
   const spans: { lo: number; hi: number }[] = occupiedSpans(wall, elements, exceptId);
-  if (!wall.arc && len > 0) {
-    const ux = (wall.end.x - wall.start.x) / len, uy = (wall.end.y - wall.start.y) / len;
-    const near = wall.strokeWidth / 2 + 0.005 * metre();
-    for (const el of elements.values()) {
-      if (el.id === wall.id || !MEETING_TABLES.has(el.tableName) || el.geometry !== 'line' || el.arc) continue;
-      const o = el as LineElement;
-      const rel = (p: { x: number; y: number }) => ({ s: (p.x - wall.start.x) * ux + (p.y - wall.start.y) * uy, d: (p.y - wall.start.y) * ux - (p.x - wall.start.x) * uy });
-      const a = rel(o.start), b = rel(o.end);
-      const l = Math.hypot(b.s - a.s, b.d - a.d);
-      if (l < 1e-6 || Math.abs(b.d - a.d) < 0.1 * l) continue; // parallel
-      if (Math.min(a.d, b.d) > near || Math.max(a.d, b.d) < -near) continue; // doesn't reach this wall
-      const at = a.s + (b.s - a.s) * (-a.d / (b.d - a.d));
-      const half = o.strokeWidth / 2 * l / Math.abs(b.d - a.d);
-      if (at + half < 0 || at - half > len) continue;
-      spans.push({ lo: at - half, hi: at + half });
-    }
-  }
+  spans.push(...meetingSpans(wall, elements));
   const mid = (lo + hi) / 2;
   let from = 0, to = len;
   for (const s of spans) {
