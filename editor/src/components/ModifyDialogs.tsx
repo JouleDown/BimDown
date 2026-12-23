@@ -180,12 +180,11 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
       <Input className="mb-3 h-7 text-[12px]" value={number} onChange={ev => setNumber(ev.target.value)} />
       <Label className={label}>{t('dialog.elevation')} <span className="normal-case">({shownUnitLabel(unit, 'elevation')})</span></Label>
       <LengthInput unit={unit} className="mb-2 h-7 text-[12px]" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="level-elevation" />
-      {changed && (
-        <label className="mb-1 flex cursor-pointer items-start gap-2 text-[11px] text-muted-foreground">
-          <input type="checkbox" className="mt-0.5" checked={moveAbove} onChange={ev => setMoveAbove(ev.target.checked)} data-testid="move-above" />
-          <span>{t('levels.moveAbove')}</span>
-        </label>
-      )}
+      {/* Always takes its room: the box commits on blur, and a line appearing then would move Save away from under the click */}
+      <label className={`mb-1 flex cursor-pointer items-start gap-2 text-[11px] text-muted-foreground ${changed ? '' : 'invisible'}`}>
+        <input type="checkbox" className="mt-0.5" checked={moveAbove} onChange={ev => setMoveAbove(ev.target.checked)} data-testid="move-above" />
+        <span>{t('levels.moveAbove')}</span>
+      </label>
       <p className="text-[10px] leading-relaxed text-muted-foreground">{t('levels.elevationRule')}</p>
       <Buttons onClose={onClose} onOk={ok} okLabel={t('dialog.save')} />
     </Modal>
