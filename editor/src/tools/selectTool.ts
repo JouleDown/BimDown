@@ -340,6 +340,17 @@ export const selectTool: ToolHandler = {
         if (!ctx.resolveMarquee) ctx.containerRef.current?.setPointerCapture?.(e.pointerId);
         // An element that isn't selected is taken along by the same press
         const clickedId = (!e.shiftKey && gesture.selectedId) || gesture.clickedId;
+        // Grid lines run through everything and belong to every level: one is dragged
+        // only once selected, else this is a box selection that began on it
+        if (!ctx.resolveMarquee && !ctx.getState().selectedIds.has(clickedId) && ctx.getState().document?.elements.get(toElementId(clickedId))?.tableName === 'grid') {
+          const rect = ctx.containerRef.current?.getBoundingClientRect();
+          gesture.clickedId = null;
+          gesture.isMoving = false;
+          gesture.isMarquee = gesture.marqueeMoved = true;
+          gesture.startScreen = { x: gesture.startScreen.x - (rect?.left ?? 0), y: gesture.startScreen.y - (rect?.top ?? 0) };
+          this.onPointerMove?.(ctx, e);
+          return;
+        }
         if (!ctx.getState().selectedIds.has(clickedId)) {
           flushSync(() => ctx.dispatch({ type: 'SELECT', ids: [clickedId], additive: e.shiftKey }));
         }

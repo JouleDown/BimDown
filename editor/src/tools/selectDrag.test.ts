@@ -69,6 +69,20 @@ describe('dragging with the select tool', () => {
     expect(steps(h)).toBe(n);
   });
 
+  it('a grid line moves only once it is selected', () => {
+    const h = plan('w-1');
+    h.dispatch({ type: 'CREATE_ELEMENT', element: { ...line(h, 'w-1'), id: 'gr-1', tableName: 'grid', discipline: 'reference', start: { x: 0, y: 20 }, end: { x: 10, y: 20 }, attrs: { id: 'gr-1', number: 'A' } } });
+    h.dispatch({ type: 'CLEAR_SELECTION' });
+    h.use(selectTool, 'lv-1:gr-1');
+    h.drag([[5, 20], [5, 22], [5, 26]], {}, true);
+    expect(h.state.marquee).toMatchObject({ x1: 500, y1: 2000, x2: 500, y2: 2600 });
+    expect(line(h, 'gr-1').start.y).toBe(20);
+    h.dispatch({ type: 'SET_MARQUEE', marquee: null });
+    h.dispatch({ type: 'SELECT', ids: ['lv-1:gr-1'] });
+    h.drag([[5, 20], [5, 22], [5, 26]]);
+    expect(line(h, 'gr-1').start.y).toBeGreaterThan(25);
+  });
+
   it('a door dragged onto another ends beside it', () => {
     const h = createHarness();
     h.pick('wall'); h.click(0, 0); h.click(10, 0); h.done();
