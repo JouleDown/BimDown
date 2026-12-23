@@ -34,12 +34,16 @@ export const freeWidth = (room: Room): number => {
 /** Is this point (on screen) on the canvas, be it under a panel? */
 export const onCanvas = ({ box }: Room, { x, y }: Spot): boolean => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 
-const overlays = () => [...document.querySelectorAll<HTMLElement>(`[${CANVAS_OVERLAY_ATTR}]:not([aria-hidden])`)];
+/** `data-over-canvas`: a hint or an open list, to keep clear of though the view is not fitted beside it. */
+const overlays = () => [...document.querySelectorAll<HTMLElement>(`[${CANVAS_OVERLAY_ATTR}]:not([aria-hidden]), [data-over-canvas]`)];
 
 export function roomOf(canvas: Element): Room {
+  const box = canvas.getBoundingClientRect(), middle = (box.top + box.bottom) / 2;
+  // A hint is by the bars at the top, or by those at the bottom (by touch)
+  const sideOf = (el: HTMLElement, rect: DOMRectReadOnly) => el.getAttribute(CANVAS_OVERLAY_ATTR) ?? (rect.bottom < middle ? 'top' : 'bottom');
   return {
-    box: canvas.getBoundingClientRect(),
-    covers: overlays().map(el => ({ side: el.getAttribute(CANVAS_OVERLAY_ATTR) ?? '', rect: el.getBoundingClientRect() })).filter(c => c.rect.width > 0 && c.rect.height > 0),
+    box,
+    covers: overlays().map(el => { const rect = el.getBoundingClientRect(); return { side: sideOf(el, rect), rect }; }).filter(c => c.rect.width > 0 && c.rect.height > 0),
   };
 }
 

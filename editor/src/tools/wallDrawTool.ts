@@ -90,7 +90,10 @@ export function persistedAttrs(attrs: Record<string, string>): Record<string, st
 
 const FALLBACK_STROKE: Record<string, number> = { wall: 0.2, structure_wall: 0.2, curtain_wall: 0.05, room_separator: 0.1 };
 
-function thicknessOf(state: ToolStateSnapshot): number {
+/** What a wall needs of the editor, but for the picking of lines. */
+type Drawn = Omit<ToolStateSnapshot, 'transform'>;
+
+function thicknessOf(state: Drawn): number {
   const table = state.drawingTarget?.tableName ?? 'wall';
   return resolveLineStrokeWidth(table, state.drawingAttrs) ?? (FALLBACK_STROKE[table] ?? 0.1) * metre();
 }
@@ -227,7 +230,7 @@ interface Plan {
 }
 
 /** The walls a click at `pt` creates in line / arc mode. */
-function planChain(state: ToolStateSnapshot, anchor: Point, pt: Point, through: Point | null): Plan {
+function planChain(state: Drawn, anchor: Point, pt: Point, through: Point | null): Plan {
   const opts = wallDrawOptions(state.drawingAttrs);
   const s = centreShift(opts, thicknessOf(state));
   const ds = state.drawingState;
@@ -330,7 +333,7 @@ function snapAt(ctx: ToolContext, e: React.PointerEvent) {
 }
 
 /** Where a click goes: the typed size when there is one, toward the pointer. */
-function targetOf(state: ToolStateSnapshot, p: Point): Point {
+function targetOf(state: Drawn, p: Point): Point {
   const ds = state.drawingState;
   if (!ds?.typed || !ds.points[0] || ds.arcEnd) return p;
   const unit = getProjectUnits(state);
@@ -408,11 +411,29 @@ function ghostFor(ctx: ToolContext, state: ToolStateSnapshot, cursor: Point): Dr
     const span = line && pickSpan(state, line, cursor, opts);
     return span ? [span] : undefined;
   }
-  if (!anchor) return undefined;
+  return anchor && drawnSpans(state, anchor, cursor);
+}
+
+/** The walls between the placed point and `cursor`, as the options stand. */
+function drawnSpans(state: Drawn, anchor: Point, cursor: Point): WallSpan[] {
+  const opts = wallDrawOptions(state.drawingAttrs), ds = state.drawingState;
   const s = centreShift(opts, thicknessOf(state));
   if (opts.mode === 'rect') return rectSpans(anchor, cursor, s);
   if (ds?.arcEnd) return planChain(state, anchor, ds.arcEnd, cursor).spans;
   return planChain(state, anchor, cursor, null).spans;
+}
+
+/** The wall being drawn once a setting has changed; null when none is. Its start stays. */
+export function withNewOptions(state: Drawn): DrawingState | null {
+  const ds = state.drawingState, anchor = ds?.points[0];
+  if (!anchor || wallDrawOptions(state.drawingAttrs).mode === 'pick') return null;
+  return { ...ds, ghost: drawnSpans(state, anchor, targetOf(state, ds.cursor ?? anchor)) };
+}
+
+/** Another way of drawing goes on from the same point; picked lines have no start. */
+export function forMode(ds: DrawingState | null, mode: WallDrawMode): DrawingState {
+  const keep = ds && mode !== 'pick' && ds.points.length > 0;
+  return keep ? { points: ds.points.slice(0, 1), cursor: ds.cursor, chain: ds.chain } : { points: [], cursor: null };
 }
 
 export const wallDrawTool: ToolHandler = {

@@ -23,6 +23,8 @@ import { generateId } from '../model/ids.ts';
 import { formatLength, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { STAIR_GOING_KEY, drawGoing, stairSpan } from '../tools/drawStairTool.ts';
 
+import { BarSelect, boxClass, type BarItem } from '../components/OptionsBar.tsx';
+import { TriangleAlert } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { FIELD_GROUP, FIELD_INPUT, FIELD_LABEL, FIELD_SELECT, FIELD_UNIT } from '../components/fieldClasses.ts';
 
@@ -30,7 +32,6 @@ const ROW = 'flex min-h-7 items-center gap-2 px-3 text-2xs';
 const VALUE = 'min-w-0 flex-1 truncate px-1.5 text-right tabular-nums';
 /** The size of each, after how many */
 const AFTER = 'shrink-0 whitespace-nowrap text-2xs text-muted-foreground tabular-nums';
-const UNIT = 'text-2xs text-muted-foreground select-none';
 const NONE = '__none';
 const MAX_RISERS = 500;
 /** Treads and risers beyond these are typing slips (the calculator warns well before). */
@@ -233,18 +234,17 @@ function drawCalc(state: ReturnType<typeof useEditorState>) {
 
 const fmtProject = (v: number) => String(Math.round(v * 1e4) / 1e4);
 
-const BAR_INPUT = 'h-7 w-[52px] rounded-md border border-input bg-transparent px-1.5 text-right text-2xs';
-
 /**
- * Drawing-bar stair calculator (Revit's stair type parameters): riser height
- * (sets the riser count), going (typed or 2R + G = 630 mm; every run is locked to its treads),
- * a live riser / going / 2R+G check with a one-click fix, and the multi-storey
- * "repeat up to" level.
+ * Stair calculator among the drawing settings (Revit's stair type parameters):
+ * riser height (sets the riser count), going (typed or 2R + G = 630 mm; every
+ * run is locked to its treads), a live check with a one-click fix, and the
+ * multi-storey "repeat up to" level.
  */
-export function StairDrawHint() {
+export function useStairItems(): BarItem[] {
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
+  if (state.drawingTarget?.tableName !== 'stair') return [];
   const da = state.drawingAttrs;
   const c = drawCalc(state);
   const set = (patch: Record<string, string>) => dispatch({ type: 'SET_DRAWING_ATTRS', attrs: { ...da, ...patch } });
@@ -254,60 +254,45 @@ export function StairDrawHint() {
   const multistory = da.multistory_top_level_id ?? '';
   const ok = c.riserOk && c.goingOk && c.blondelOk;
   const L = STAIR_LIMITS;
-  const warn = 'text-warning';
   const fix = () => {
     const f = comfortableStair(c.rise);
     set({ step_count: String(f.risers), [STAIR_GOING_KEY]: String(Math.round(f.going * c.upm * 1e4) / 1e4) });
   };
   const fmtLen = (m: number) => fmtProject(m * c.upm);
-  const project = getProjectUnits(state);
-  return (
-    <div className="contents" data-testid="stair-draw-calc">
-      <div className="flex items-center gap-1.5">
-      <Label className="text-2xs text-muted-foreground" title={t('stair.calc.riserTip')}>{t('stair.calc.riserLabel')}</Label>
-      <LengthInput unit={project} className={cn(BAR_INPUT, !c.riserOk && 'border-amber-500')} value={fmtLen(c.riser)} testId="stair-draw-riser" limit={riserLimit(c.upm)}
-        title={c.riserOk ? undefined : t('stair.calc.riserWarn', { value: mm(c.riser), min: mm(L.riserMin), max: mm(L.riserMax) })}
+  const project = getProjectUnits(state), unit = shownUnitLabel(project);
+  const wrong = [
+    !c.riserOk && t('stair.calc.riserWarn', { value: mm(c.riser), min: mm(L.riserMin), max: mm(L.riserMax) }),
+    !c.goingOk && c.going !== null && t('stair.calc.goingWarn', { value: mm(c.going), min: mm(L.goingMin) }),
+    !c.blondelOk && c.blondel !== null && t('stair.calc.blondelWarn', { value: mm(c.blondel), min: mm(L.blondelMin), max: mm(L.blondelMax) }),
+  ].filter(Boolean).join('\n');
+  return [
+    { id: 'stair_check', label: t('stair.calc.riserLabel'), control: () => (
+      // One place for both: the bar is as wide when the stair is wrong
+      <button type="button" data-testid={ok ? 'stair-draw-hint' : 'stair-draw-fix'} data-ok={ok} disabled={ok} onClick={fix}
+        title={ok ? `${t('stair.calc.riserLabel')} ${mm(c.riser)}${c.blondel !== null ? ` · 2R+G ${mm(c.blondel)}` : ''}` : `${wrong}\n${t('stair.calc.fixTip')}`}
+        className={cn('flex h-7 w-[104px] items-center justify-center gap-1 rounded-md text-xs tabular-nums', ok ? 'text-muted-foreground' : 'cursor-pointer bg-warning/10 text-warning hover:bg-warning/20')}>
+        {ok ? `↕ ${mm(c.riser)}` : <><TriangleAlert className="size-3 shrink-0" />{mm(c.riser)} {t('stair.calc.fix')}</>}
+      </button>
+    ) },
+    { id: 'going', label: t('stair.calc.going'), short: t('stair.calc.going'), unit, changed: !!da[STAIR_GOING_KEY], control: place => (
+      <LengthInput unit={project} className={cn(boxClass(place), !c.goingOk && 'border-warning')} value={da[STAIR_GOING_KEY] ?? ''} allowEmpty
+        placeholder={c.going !== null && !(parseFloat(da[STAIR_GOING_KEY] ?? '') > 0) ? fmtLen(c.going) : t('stair.calc.auto')}
+        testId="stair-draw-going" title={t('stair.calc.goingTip')} limit={goingLimit(c.upm)} onCommit={v => set({ [STAIR_GOING_KEY]: v })} />
+    ) },
+    { id: 'riser', label: t('stair.calc.riserLabel'), short: t('stair.calc.riserLabel'), unit, control: place => (
+      <LengthInput unit={project} className={cn(boxClass(place), !c.riserOk && 'border-warning')} value={fmtLen(c.riser)} testId="stair-draw-riser" limit={riserLimit(c.upm)}
+        title={t('stair.calc.riserTip')}
         onCommit={v => {
           // Whole risers fill the height: the nearest that do, said when it isn't what was typed
           const n = Math.max(1, Math.round(c.rise / (parseFloat(v) / c.upm)));
           set({ step_count: String(n) });
           if (Math.abs(c.rise / n - parseFloat(v) / c.upm) > 5e-5) return { key: 'input.riserFits', values: { count: String(n), value: mm(c.rise / n) } };
         }} />
-      <span className={UNIT}>{shownUnitLabel(project)}</span>
-      </div>
-      <div className="flex items-center gap-1.5">
-      <Label className="text-2xs text-muted-foreground" title={t('stair.calc.goingTip')}>{t('stair.calc.going')}</Label>
-      <LengthInput unit={project} className={cn(BAR_INPUT, !c.goingOk && 'border-amber-500')} value={da[STAIR_GOING_KEY] ?? ''} allowEmpty
-        placeholder={c.going !== null && !(parseFloat(da[STAIR_GOING_KEY] ?? '') > 0) ? fmtLen(c.going) : t('stair.calc.auto')}
-        testId="stair-draw-going" title={t('stair.calc.goingTip')}
-        limit={goingLimit(c.upm)}
-        onCommit={v => set({ [STAIR_GOING_KEY]: v })} />
-      <span className={UNIT}>{shownUnitLabel(project)}</span>
-      </div>
-      <span className={cn('text-2xs tabular-nums', ok ? 'text-muted-foreground' : warn)} data-testid="stair-draw-hint" data-ok={ok ? 'true' : 'false'}
-        title={[
-          !c.riserOk && t('stair.calc.riserWarn', { value: mm(c.riser), min: mm(L.riserMin), max: mm(L.riserMax) }),
-          !c.goingOk && c.going !== null && t('stair.calc.goingWarn', { value: mm(c.going), min: mm(L.goingMin) }),
-          !c.blondelOk && c.blondel !== null && t('stair.calc.blondelWarn', { value: mm(c.blondel), min: mm(L.blondelMin), max: mm(L.blondelMax) }),
-        ].filter(Boolean).join('\n') || undefined}>
-        {c.steps} × {mm(c.riser)}{c.blondel !== null ? ` · 2R+G ${mm(c.blondel)}` : ''} {ok ? '✓' : '⚠'}
-      </span>
-      {!ok && (
-        <button type="button" className="h-7 rounded-md border border-amber-500/50 px-1.5 text-2xs text-warning hover:bg-amber-500/10 dark:text-warning"
-          onClick={fix} title={t('stair.calc.fixTip')} data-testid="stair-draw-fix">{t('stair.calc.fix')}</button>
-      )}
-      <div className="flex items-center gap-1.5">
-      <Label className="ml-1 text-2xs text-muted-foreground" title={t('stair.multistoryTip')}>{t('stair.repeatTo')}</Label>
-      <Select value={multistory || NONE} onValueChange={v => set({ multistory_top_level_id: v === NONE || !v ? '' : v })}>
-        <SelectTrigger size="sm" className="h-7 min-w-20 rounded-md border-input bg-transparent px-1.5 text-2xs" data-testid="stair-draw-multistory">
-          <span className="truncate">{multistory ? levelLabel(t, levels.find(l => l.id === multistory) ?? { id: multistory }) : t('stair.multistoryNone')}</span>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={NONE}>{t('stair.multistoryNone')}</SelectItem>
-          {above.map(l => <SelectItem key={l.id} value={l.id}>{levelLabel(t, l)}</SelectItem>)}
-        </SelectContent>
-      </Select>
-      </div>
-    </div>
-  );
+    ) },
+    { id: 'repeat', label: t('stair.repeatTo'), short: t('stair.repeatTo'), changed: !!multistory, control: place => (
+      <BarSelect place={place} value={multistory || NONE} title={t('stair.multistoryTip')} testId="stair-draw-multistory"
+        onChange={v => set({ multistory_top_level_id: v === NONE ? '' : v })}
+        options={[{ value: NONE, label: t('stair.multistoryNone') }, ...above.map(l => ({ value: l.id, label: levelLabel(t, l) }))]} />
+    ) },
+  ];
 }

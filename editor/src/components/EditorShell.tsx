@@ -101,6 +101,8 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   useEffect(() => { setLeftOver(false); }, [folded, state.views.open]);
   const free = {
     '--free-left': `${phone || (folded && !leftOver) ? 12 : 232}px`,
+    // The button of the folded levels lies in the corner of that room
+    '--fold': folded ? '44px' : '0px',
     '--free-right': `${phone ? 12 : columns.right + (paneOpen ? pane.width + COLUMN_GAP : 0)}px`,
     '--columns-right': `${phone ? 12 : columns.right}px`,
   } as CSSProperties;
@@ -364,8 +366,8 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
           {!state.readonly && <WhileSettled><FloatingToolbar activeDiscipline={activeDiscipline} /></WhileSettled>}
         </div>
         {!state.readonly && <SaveNotice />}
-        {/* Room zoom-to-fit keeps for a tool's options (two rows), so that starting one covers nothing */}
-        {!state.readonly && !docked && <div data-canvas-overlay="bottom" aria-hidden className="pointer-events-none invisible absolute bottom-[80px] left-1/2 h-18 w-px" />}
+        {/* Room zoom-to-fit keeps for a tool's options, so that starting one covers nothing */}
+        {!state.readonly && !docked && <div data-canvas-overlay="bottom" aria-hidden className="pointer-events-none invisible absolute bottom-[80px] left-1/2 h-10 w-px" />}
         {!state.readonly && <UnderlayFileInput />}
         {phone && drawer === 'right' && (
           <RightPanel selectedData={selectedData} levels={state.project?.levels ?? []} readonly={state.readonly} onClose={() => setDrawer(null)} />

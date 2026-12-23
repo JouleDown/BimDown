@@ -21,14 +21,14 @@ export interface GridDrawOptions {
 }
 
 const KEY = 'bimdown-grid-draw-options';
-const DEFAULTS: GridDrawOptions = { scheme: 'auto', numbersOn: 'vertical', next: '' };
+export const GRID_DEFAULTS: GridDrawOptions = { scheme: 'auto', numbersOn: 'vertical', next: '' };
 
 function load(): GridDrawOptions {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw), next: '' };
+    if (raw) return { ...GRID_DEFAULTS, ...JSON.parse(raw), next: '' };
   } catch { /* unavailable storage */ }
-  return { ...DEFAULTS };
+  return { ...GRID_DEFAULTS };
 }
 
 let gridOptions: GridDrawOptions = load();

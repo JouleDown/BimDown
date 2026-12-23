@@ -50,22 +50,17 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
-.dock > [data-dock] > * { flex-shrink: 0; }
+.dock > [data-dock]:not(.options-bar) > * { flex-shrink: 0; }
 .dock > [data-dock='text'] > * { flex-shrink: 1; }
 
-/* A tool's options wrap onto a second line instead of running off screen; they
-   stay between the side panels. A narrow window's dock scrolls sideways instead. */
-.options-bar:not(.dock > *) {
-  flex-wrap: wrap;
-  row-gap: 4px;
-}
-.options-bar:not(.dock > *) > * { flex-wrap: wrap; }
+/* The hints leave the button of the folded levels free */
+.beside-fold { max-width: calc(100% - var(--free-left, 12px) - var(--free-right, 12px) - 2 * var(--fold, 0px)); }
 
-/* With a mouse there is room for them to wrap in the dock too: nothing scrolls out of sight */
-@media (min-width: 768px) and (pointer: fine) {
-  .dock > [data-dock] { flex-wrap: wrap; row-gap: 4px; }
-  .dock > .options-bar > * { flex-wrap: wrap; }
-}
+/* A tool's settings: one row (OptionsBar.tsx). By touch it scrolls sideways in the
+   dock; otherwise its list opens over it. It fades while drawing goes on close by. */
+.options-bar { transition: opacity 0.15s 0.08s; }
+.options-bar[data-back] { opacity: 0.2; }
+.dock > .options-bar:not([data-touch]) { position: relative; inset: auto; overflow: visible; }
 
 /* ─── Glass Panel ────────────────────────────── */
 .glass-panel {

@@ -1731,22 +1731,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       return { ...state, drawingState: action.state };
 
     case 'SET_DRAWING_TARGET': {
-      let attrs: Record<string, string> = {};
-      if (action.target) {
-        attrs = getDefaultDrawingAttrs(action.target.tableName, state.currentLevel, state.project?.levels, action.target.variantId);
-        // Modules opt in to sequential defaults / other tool-activation
-        // auto-fills via `autoFillOnPlace`. Counts existing elements of this
-        // table so each placement bumps the next default value.
-        if (state.document) {
-          Object.assign(attrs, autoFillFor(action.target.tableName, state.document.elements));
-          const defaults = getElementModule(action.target.tableName)?.placementDefaults?.({
-            elements: state.document.elements, levels: state.project?.levels ?? [], levelId: state.currentLevel,
-            variantId: action.target.variantId,
-          });
-          if (defaults) Object.assign(attrs, defaults);
-        }
-        attrs = withDefaultDrawingType(action.target.tableName, attrs, state.project?.types);
-      }
+      const attrs = action.target ? startingAttrs(state, action.target) : {};
       return { ...state, drawingTarget: action.target, drawingAttrs: attrs };
     }
 
@@ -2195,6 +2180,19 @@ function stepLevel(state: EditorState, cmd: EditCommand, undo: boolean): { next:
 function queueUnderlayReplay(state: EditorState, edit: UnderlayEdit): EditorState['underlayReplay'] {
   const seq = (state.underlayReplay?.seq ?? 0) + 1;
   return { seq, edits: [...(state.underlayReplay?.edits ?? []).slice(-99), { ...edit, seq }] };
+}
+
+/** What a drawing tool starts with: the defaults, what the open model suggests and the type used last. */
+export function startingAttrs(state: Pick<EditorState, 'currentLevel' | 'project' | 'document'>, { tableName, variantId }: { tableName: string; variantId?: string }): Record<string, string> {
+  const levels = state.project?.levels;
+  const attrs = getDefaultDrawingAttrs(tableName, state.currentLevel, levels, variantId);
+  if (state.document) {
+    const { elements } = state.document;
+    // Modules opt in to sequential defaults: each placement bumps the next value
+    Object.assign(attrs, autoFillFor(tableName, elements),
+      getElementModule(tableName)?.placementDefaults?.({ elements, levels: levels ?? [], levelId: state.currentLevel, variantId }));
+  }
+  return withDefaultDrawingType(tableName, attrs, state.project?.types);
 }
 
 /** A module's `autoFillOnPlace` defaults for the next placement of `tableName`. */

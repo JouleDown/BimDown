@@ -224,7 +224,7 @@ function Notice() {
   useEffect(() => { if (!noticedSince(Date.now() - 300)) clearNotice(); }, [activeTool]);
   if (!n) return null;
   return (
-    <div ref={ref} data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute bottom-(--notice-bottom) mid-free z-50 -translate-x-1/2 rounded-xl border border-border bg-card/95 px-3 py-1.5 text-2xs text-foreground shadow-[var(--shadow-panel)]">
+    <div ref={ref} data-testid="modify-notice" data-dock="text" data-over-canvas className="pointer-events-none absolute bottom-(--notice-bottom) mid-free z-50 -translate-x-1/2 rounded-xl border border-border bg-card/95 px-3 py-1.5 text-2xs text-foreground shadow-[var(--shadow-panel)]">
       {t(n.key, n.values)}
     </div>
   );
