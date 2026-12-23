@@ -34,13 +34,13 @@ function resolve(ctx: ToolContext, e: React.PointerEvent): { el: LineElement; se
   const hit = ctx.screenToScenePoint?.(e.clientX, e.clientY);
   const wall = hit ? findHostById(hit.elementId, hosts, tables, state.currentLevel) : null;
   if (hit && wall) {
-    return { el, seat: seatOnWall(moving, wall, computeHostedPosition(wall, hit), hosts) };
+    return { el, seat: seatOnWall(moving, wall, computeHostedPosition(wall, hit), hosts, true) };
   }
 
   const p = ctx.screenToSvg(e.clientX, e.clientY);
   if (!p) return null;
   const near = nearestHost(p, hosts, tables, hostReach(ctx));
-  return { el, seat: near ? seatOnWall(moving, near.wall, near.t, hosts) : { missed: { key: 'notice.insertNoWall' } } };
+  return { el, seat: near ? seatOnWall(moving, near.wall, near.t, hosts, true) : { missed: { key: 'notice.insertNoWall' } } };
 }
 
 function commitCopy(ctx: ToolContext, el: LineElement, seated: LineElement) {

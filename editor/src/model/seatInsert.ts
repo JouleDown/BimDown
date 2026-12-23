@@ -9,7 +9,7 @@ import { nearestPointOnSegment } from '../utils/snap.ts';
 import { computeHostedPosition, resolveHostedGeometry } from '../geometry/hosted.ts';
 import { arcLength, nearestPointOnArc } from '../geometry/arc.ts';
 import { metre } from '../annotation/geometry.ts';
-import { besideWalls, fitInsert, insertSill, markOf, occupiedSpans, type InsertSpan } from '../tools/insertFit.ts';
+import { besideWalls, CORNER_STUB, fitInsert, insertSill, markOf, occupiedSpans, type InsertSpan } from '../tools/insertFit.ts';
 import { applyDir, applyXform, type Xform } from './transform.ts';
 
 /** Reach beyond a wall's face (metres) within which a point picks it as the host. */
@@ -56,13 +56,16 @@ function wallLength(w: LineElement): number {
 
 /** `el` on `wall`, centred `t` along it (or beside what is in the way), at its own sill height. */
 export function seatOnWall(
-  el: LineElement, wall: LineElement, t: number, elements: ReadonlyMap<string, CanonicalElement>,
+  el: LineElement, wall: LineElement, t: number, elements: ReadonlyMap<string, CanonicalElement>, pointed = false,
 ): Seat {
   const width = parseFloat(el.attrs[widthAttrFor(el.tableName)] ?? '') || Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) || 0.9 * metre();
   const { sill, height } = insertSill(el.tableName, el.attrs);
   const spans = occupiedSpans(wall, elements, el.id);
   const one = (all: InsertSpan[]) => fitInsert(all, t, width, wallLength(wall), sill, height, 0.005 * metre());
-  const fit = besideWalls(wall, elements, spans, 0, all => { const f = one(all); return f.ok ? f : null; }) ?? one(spans);
+  // Moved along its own wall: from where it stands
+  const was = el.hostId === wall.id && elements.has(el.id) ? computeHostedPosition(wall, insertCenter(el)) : undefined;
+  const from = was === undefined ? undefined : { lo: was - width / 2, hi: was + width / 2 };
+  const fit = (pointed ? besideWalls(wall, elements, spans, CORNER_STUB * metre(), all => { const f = one(all); return f.ok ? f : null; }, from) : null) ?? one(spans);
   if (!fit.ok) return { missed: { key: 'notice.insertOverlap', values: { id: markOf(elements.get(fit.blockedBy), fit.blockedBy) } } };
   const { start, end } = resolveHostedGeometry(wall, fit.position, width);
   return {
@@ -71,9 +74,9 @@ export function seatOnWall(
 }
 
 /** `el` on the wall at `at`. */
-export function seatInsert(el: LineElement, at: Point, elements: ReadonlyMap<string, CanonicalElement>, reach = HOST_REACH * metre()): Seat {
+export function seatInsert(el: LineElement, at: Point, elements: ReadonlyMap<string, CanonicalElement>, reach = HOST_REACH * metre(), pointed = false): Seat {
   const hit = nearestHost(at, elements, hostTablesFor(el.tableName), reach);
-  return hit ? seatOnWall(el, hit.wall, hit.t, elements) : { missed: NO_WALL };
+  return hit ? seatOnWall(el, hit.wall, hit.t, elements, pointed) : { missed: NO_WALL };
 }
 
 /**
@@ -100,7 +103,7 @@ export function seatTransformed(el: LineElement, T: Xform, elements: ReadonlyMap
  * left out together with its tags.
  */
 export function seatLoose(
-  list: readonly CanonicalElement[], elements: ReadonlyMap<string, CanonicalElement>, reach?: number,
+  list: readonly CanonicalElement[], elements: ReadonlyMap<string, CanonicalElement>, reach?: number, pointed = false,
 ): { elements: CanonicalElement[]; missed: Missed[]; dropped: Set<string> } {
   const ids = new Set(list.map(e => e.id));
   const loose = (e: CanonicalElement): e is LineElement => isInsert(e) && !(e.hostId && ids.has(e.hostId));
@@ -111,7 +114,7 @@ export function seatLoose(
   const seated = new Map<string, LineElement>();
   for (const e of list) {
     if (!loose(e)) continue;
-    const s = seatInsert(e, insertCenter(e), all, reach);
+    const s = seatInsert(e, insertCenter(e), all, reach, pointed);
     if ('el' in s) { seated.set(e.id, s.el); all.set(e.id, s.el); }
     else { missed.push(s.missed); dropped.add(e.id); }
   }

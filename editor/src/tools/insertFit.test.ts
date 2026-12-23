@@ -68,9 +68,9 @@ describe('door / window placement without overlaps (B4)', () => {
     // On the T junction it goes to the side the pointer is on
     h.click(3.8, 0);
     expect(hi(inserts(h, 'door')[1])).toBeCloseTo(3.8, 3);
-    // Moved into the corner it stops at the face
+    // Moved toward the corner it keeps the stub too
     h.dispatch({ type: 'MOVE_ELEMENTS', ids: [first.id], dx: -3, dy: 0 });
-    expect(lo(inserts(h, 'door').find(d => d.id === first.id)!)).toBeCloseTo(0.2, 3);
+    expect(lo(inserts(h, 'door').find(d => d.id === first.id)!)).toBeCloseTo(0.3, 3);
   });
 
   it('a wall shorter than the door and its stubs still takes it', () => {
@@ -80,5 +80,21 @@ describe('door / window placement without overlaps (B4)', () => {
     h.pick('door', { width: '0.9' });
     h.click(0.6, 0);
     expect(inserts(h, 'door')).toHaveLength(1);
+  });
+
+  it('one that already stands closer to a crossing wall, or in it, moves by what is asked', () => {
+    const h = createHarness();
+    h.pick('wall', { thickness: '0.2' }); h.click(0, 0); h.click(8, 0); h.done();
+    h.pick('wall', { thickness: '0.2' }); h.click(4, 0); h.click(4, 5); h.done();
+    h.pick('door', { width: '0.9' }); h.click(6, 0);
+    const door = inserts(h, 'door')[0];
+    const lo = () => { const d = inserts(h, 'door')[0]; return Math.min(d.start.x, d.end.x); };
+    // 50 mm beside the wall, 30 mm in it, right across it
+    for (const x of [4.15, 4.07, 3.5]) for (const dx of [0.01, -0.01]) {
+      const there = { ...door, start: { x, y: 0 }, end: { x: x + 0.9, y: 0 }, attrs: { ...door.attrs, position: String(x + 0.45) }, locationParam: x + 0.45 };
+      h.dispatch({ type: 'APPLY_PATCH', description: 'there', patches: new Map([[door.id, there]]) });
+      h.dispatch({ type: 'MOVE_ELEMENTS', ids: [door.id], dx, dy: 0 });
+      expect(lo(), `${x} ${dx}`).toBeCloseTo(x + dx, 6);
+    }
   });
 });
