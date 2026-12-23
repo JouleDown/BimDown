@@ -109,7 +109,7 @@ export class SaveQueue {
   private held = false;
   /** The files behind what is shown; undefined until a project was read (useLiveProject). */
   private shown: Map<string, Shown> | undefined;
-  /** Tables saved into a newer version that is not shown yet. */
+  /** Tables of which the server may hold more than is shown: saved into a newer version, or read as they waited. */
   private readonly unread = new Set<string>();
   /** Such a table can be read now: nothing of it waits any more. */
   onUnread: (path: string) => void = () => {};
@@ -166,10 +166,11 @@ export class SaveQueue {
   reading(ds: DataSource): { ds: DataSource; take: (all: boolean) => void } {
     const read = new Map<string, string | null>();
     const waiting = new Map([...this.entries].flatMap(([table, e]) => (e.parts ? [[table, new Map(e.parts)] as const] : [])));
+    const served = new Set<string>();
     const out: DataSource = Object.create(ds);
     out.fetchText = async path => {
-      const part = waiting.get(tableOf(path) ?? path)?.get(path);
-      if (part) return part.text;
+      const table = tableOf(path) ?? path, part = waiting.get(table)?.get(path);
+      if (part) { served.add(table); return part.text; }
       const text = await ds.fetchText(path);
       read.set(path, text);
       return text;
@@ -182,6 +183,7 @@ export class SaveQueue {
         const shown = new Map(all ? [...this.shown ?? []].filter(([path]) => waited(path) || path === UNDERLAYS) : this.shown);
         for (const [path, text] of read) if (!waited(path)) { shown.set(path, { text, sent: [] }); this.unread.delete(tableOf(path) ?? path); }
         this.shown = shown;
+        for (const table of served) { this.unread.add(table); if (!this.entries.has(table)) this.onUnread(table); }
       },
     };
   }
