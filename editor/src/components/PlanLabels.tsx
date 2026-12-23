@@ -1,3 +1,5 @@
+import { placeName } from '../model/displayNames.ts';
+import { useTranslation } from 'react-i18next';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import type { ProcessedLayer } from '../state/editorTypes.ts';
@@ -44,6 +46,7 @@ export default function PlanLabels({ layers, activeFilter, activeDiscipline, pxP
   const { selectedRawIds } = useSelectionState();
   const projectUnit = getProjectUnits(core);
   const unit = useDisplayUnit(projectUnit);
+  const lang = useTranslation().i18n.language;
   const { planScale } = core.views;
   const dragging = !!core.preview;
 
@@ -56,7 +59,7 @@ export default function PlanLabels({ layers, activeFilter, activeDiscipline, pxP
       for (const el of layer.elements) {
         if (el.tableName === 'space') {
           const f = factsOf(el) as SpaceFacts | null;
-          const lines = f && [f.name, f.number, f.area ? showArea(f.area) : ''].filter(Boolean);
+          const lines = f && [placeName(f.name), f.number, f.area ? showArea(f.area) : ''].filter(Boolean);
           if (f && !f.tagged && (f.name || f.number)) out.push({ id: el.id, table: 'space', at: f.anchor, lines: lines!, room: f.vertices ?? [] });
           continue;
         }
@@ -86,8 +89,8 @@ export default function PlanLabels({ layers, activeFilter, activeDiscipline, pxP
     // A room without walls round it has no edges to keep inside of
     for (const l of out) if (l.room?.length === 0) l.fixed = true;
     return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- unit: areas and sizes are written in it
-  }, [layers, ctx, unit]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unit, lang: areas, sizes and built-in names are written in them
+  }, [layers, ctx, unit, lang]);
 
   // The size on screen: one variable on the group, so a zoom step draws nothing again
   const group = useRef<SVGGElement>(null);
