@@ -12,6 +12,7 @@ import { pointInPolygon, signedArea } from '../geometry/roofSolver.ts';
 import { DORMER_DEFAULTS, layoutDormer, type DormerKind, type DormerLayout } from '../geometry/dormer.ts';
 import { dormerElements } from '../model/dormerElements.ts';
 import { showNotice } from '../state/modifyUi.ts';
+import { metre, lengthOr } from '../annotation/geometry.ts';
 
 export const DORMER_VARIANT = 'dormer';
 export const DORMER_KIND_KEY = '__dormer_kind';
@@ -39,16 +40,16 @@ export function dormerAt(state: ToolStateSnapshot, p: Point): { host: PolygonEle
   const da = state.drawingAttrs;
   const opts = {
     kind: (da[DORMER_KIND_KEY] === 'shed' ? 'shed' : 'gable') as DormerKind,
-    width: Math.max(0.6, num(da[DORMER_WIDTH_KEY], DORMER_DEFAULTS.width)),
-    frontHeight: Math.max(0.3, num(da[DORMER_FRONT_KEY], DORMER_DEFAULTS.frontHeight)),
+    width: Math.max(0.6 * metre(), num(da[DORMER_WIDTH_KEY], DORMER_DEFAULTS.width * metre())),
+    frontHeight: Math.max(0.3 * metre(), num(da[DORMER_FRONT_KEY], DORMER_DEFAULTS.frontHeight * metre())),
     slope: Math.min(60, Math.max(1, num(da.slope, DORMER_DEFAULTS.slope))),
-    overhang: Math.max(0, num(da[DORMER_OVERHANG_KEY], DORMER_DEFAULTS.overhang)),
+    overhang: Math.max(0, num(da[DORMER_OVERHANG_KEY], DORMER_DEFAULTS.overhang * metre())),
   };
   let error = 'outside';
   for (const host of roofs) {
     const layout = layoutDormer({
       vertices: host.vertices, baseOffset: num(host.attrs.base_offset, 0),
-      thickness: num(host.attrs.thickness, 0.2) || 0.2, solution: roofSolution(host),
+      thickness: lengthOr(host.attrs.thickness, 0.2), solution: roofSolution(host),
     }, p, opts);
     if (typeof layout !== 'string') return { host, layout };
     error = layout;
@@ -63,8 +64,8 @@ export function buildDormer(state: ToolStateSnapshot, host: PolygonElement, layo
     hostRoofId: host.id,
     levelId: state.document?.levelId ?? state.currentLevel,
     taken: takenIds(state),
-    wallThickness: 0.15,
-    roofThickness: num(da.thickness, num(host.attrs.thickness, 0.2)) || 0.2,
+    wallThickness: 0.15 * metre(),
+    roofThickness: lengthOr(da.thickness || host.attrs.thickness, 0.2),
     material: da.material || host.attrs.material || 'wood',
     wallMaterial: 'wood',
   });

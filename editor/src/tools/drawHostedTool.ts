@@ -8,7 +8,7 @@ import { computePixelSize } from '../utils/snap.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
 import { arcLength, nearestPointOnArc, pointOnArc } from '../geometry/arc.ts';
-import { metre } from '../annotation/geometry.ts';
+import { metre, lengthOr } from '../annotation/geometry.ts';
 import { clearBeside, fitInsert, insertSill, markOf, occupiedSpans } from './insertFit.ts';
 import { drawStep } from './drawSnap.ts';
 import { parseTypedLength, typedKey } from './typedInput.ts';
@@ -107,7 +107,7 @@ function candidateOn(ctx: ToolContext, raw: { wall: LineElement; t: number; base
   const elements = hostsOf(state);
   const da = state.drawingAttrs;
   const baseAttrs = defaultAttrs(target.tableName, resolveNextLevelId(state));
-  const width = parseFloat(da[widthAttrFor(target.tableName)] || '0.9');
+  const width = lengthOr(da[widthAttrFor(target.tableName)] || baseAttrs[widthAttrFor(target.tableName)], 0.9);
   // Toolbar input wins over the raycast-derived base offset (in 2D there is no Z to derive one from)
   const baseOffsetStr = da.base_offset != null && da.base_offset !== '' ? da.base_offset : String(raw.baseOffset);
   const { sill, height } = insertSill(target.tableName, { ...baseAttrs, ...da, base_offset: baseOffsetStr });
@@ -148,7 +148,7 @@ function candidateOn(ctx: ToolContext, raw: { wall: LineElement; t: number; base
     geometry: 'line',
     start,
     end,
-    strokeWidth: 0.1,
+    strokeWidth: 0.1 * metre(),
     attrs: { ...baseAttrs, ...da, ...swing, id, host_id: wall.id, position: found.position.toFixed(3), base_offset: baseOffsetStr },
     hostId: wall.id,
     locationParam: found.position,
@@ -175,7 +175,7 @@ function candidateAt(ctx: ToolContext, e: React.PointerEvent): Candidate | null 
   const target = state.drawingTarget;
   if (!target || !state.document || !isHostedTable(target.tableName)) return null;
   const da = state.drawingAttrs;
-  const elementHeight = parseFloat(da.height || defaultAttrs(target.tableName, resolveNextLevelId(state)).height || '2.1');
+  const elementHeight = lengthOr(da.height || defaultAttrs(target.tableName, resolveNextLevelId(state)).height, 2.1);
   const raw = hostUnder(ctx, e, state, hostTablesFor(target.tableName), target.tableName, elementHeight);
   return raw ? candidateOn(ctx, raw, { px: pxAt(ctx, e), free: e.altKey, typed: state.drawingState?.typed }) : { element: null };
 }

@@ -20,6 +20,8 @@ import { useMepView, isolateOpacity, inSystem } from './mepView.ts';
 import { ghostMaterial, insulationMaterial, flexMaterial } from './materials.ts';
 import { ProblemMarkers, PlanText, polygonsPath, segmentsPath } from './planSymbols.tsx';
 
+import { PICK_BAND, metre } from '../annotation/geometry.ts';
+
 type P = { x: number; y: number };
 
 export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
@@ -45,6 +47,7 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
     const sym = riserSymbol(facts);
     const riser = <>
       <polygon points={points} fill={fillColor} stroke={color} strokeWidth={strokeWidth} strokeLinejoin="miter" data-id={facts.id} />
+      <circle cx={facts.start.x} cy={facts.start.y} r={PICK_BAND * metre() / 2} fill="transparent" data-id={facts.id} />
       {sym.length > 0 && <path d={segmentsPath(sym)} stroke={color} strokeWidth={strokeWidth * 0.8} data-id={facts.id} />}
     </>;
     if (!highlighted && !markers && opacity === 1) return riser;
@@ -118,6 +121,9 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
   // continuous band (matches wallDraw2D).
   // One fill and one outline path per run (a large imported model has thousands of runs)
   const body = <>
+    {/* A conduit is a hair on screen: this is what a click has to hit */}
+    {facts.sizeX < PICK_BAND * metre() && <line x1={facts.start.x} y1={facts.start.y} x2={facts.end.x} y2={facts.end.y}
+      fill="none" stroke="transparent" strokeWidth={PICK_BAND * metre()} pointerEvents="stroke" data-id={facts.id} />}
     {fills.length > 0 && <path d={polygonsPath(fills)} fill={fillColor} stroke="none" data-id={facts.id} />}
     {edges.length > 0 && <path d={segmentsPath(edges)} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="butt" data-id={facts.id} />}
   </>;

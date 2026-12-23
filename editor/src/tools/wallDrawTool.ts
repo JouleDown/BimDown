@@ -33,6 +33,7 @@ import { resolveNextLevelId } from './levelUtil.ts';
 import { variantDefaults } from './variantDefaults.ts';
 import { needsPoint } from './typedPoint.ts';
 import { isTypedZero, sayNotPlaced, typedKey, resolveTypedPoint, resolveTypedRectCorner } from './typedInput.ts';
+import { metre } from '../annotation/geometry.ts';
 
 export const WALL_DRAW_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall', 'room_separator']);
 
@@ -91,7 +92,7 @@ const FALLBACK_STROKE: Record<string, number> = { wall: 0.2, structure_wall: 0.2
 
 function thicknessOf(state: ToolStateSnapshot): number {
   const table = state.drawingTarget?.tableName ?? 'wall';
-  return resolveLineStrokeWidth(table, state.drawingAttrs) ?? FALLBACK_STROKE[table] ?? 0.1;
+  return resolveLineStrokeWidth(table, state.drawingAttrs) ?? (FALLBACK_STROKE[table] ?? 0.1) * metre();
 }
 
 /** Signed shift of the centreline from the clicked path (+ = left of travel). */

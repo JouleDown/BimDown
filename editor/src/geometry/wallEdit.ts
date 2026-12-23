@@ -12,6 +12,7 @@ import { generateId, type TakenIds } from '../model/ids.ts';
 import { resolveHostedGeometry } from './hosted.ts';
 import { arcFromMidpoint, nearestPointOnArc, pointOnArc } from './arc.ts';
 import { intersectLines, isJoinable, projectOnWall, wallFrame, wallLength, type LineLike } from './wallJoins.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 export type Patch = Map<string, CanonicalElement | null>;
 
@@ -62,7 +63,7 @@ function seatAfterTrim(elements: ReadonlyMap<string, CanonicalElement>, patch: P
     const c = { x: (h.start.x + h.end.x) / 2, y: (h.start.y + h.end.y) / 2 };
     const along = projectOnWall(newWall, c)?.along ?? 0;
     if (along < 0 || along > len) { patch.set(h.id, null); continue; }
-    const width = parseFloat(h.attrs.width ?? '0.9') || 0.9;
+    const width = lengthOr(h.attrs.width, 0.9);
     const pos = Math.max(Math.min(width / 2, len / 2), Math.min(len - Math.min(width / 2, len / 2), along));
     const { start, end } = resolveHostedGeometry(newWall, pos, width);
     patch.set(h.id, { ...h, start, end, locationParam: pos, attrs: { ...h.attrs, position: String(Math.round(pos * 1e4) / 1e4) } });
@@ -139,7 +140,7 @@ export function splitWall(
     if (el.hostId === w.id && (el.geometry === 'line' || el.geometry === 'spatial_line')) children.push(el as LineElement);
   }
   const posOf = (h: LineElement) => h.locationParam ?? (parseFloat(h.attrs.position ?? '') || 0);
-  const widthOf = (h: LineElement) => parseFloat(h.attrs.width ?? '0.9') || 0.9;
+  const widthOf = (h: LineElement) => lengthOr(h.attrs.width, 0.9);
   for (const h of children) {
     const lo = posOf(h) - widthOf(h) / 2, hi = posOf(h) + widthOf(h) / 2;
     if (s > lo && s < hi) s = s - lo < hi - s ? lo : hi;

@@ -17,6 +17,7 @@
 import type { CanonicalElement, LineElement, PolygonElement, SpatialLineElement, Point } from '../model/elements.ts';
 import { LANDING_DEFAULT_THICKNESS, STAIR_DEFAULT_STEPS, arcFromEnds, STAIR_LIMITS, STAIR_RUN_DEFAULT_WIDTH, layoutStair, runPlan, stairRepetitions, winderGeometry } from './stairCore.ts';
 import type { StairAssembly, StairLanding, StairLayout, StairRepetition, StairRun } from './stairCore.ts';
+import { metre, lengthOr } from '../annotation/geometry.ts';
 
 export * from './stairCore.ts';
 
@@ -48,7 +49,7 @@ export function runOf(el: CanonicalElement): StairRun | null {
     endZ = (el as SpatialLineElement).endZ;
   } else {
     startZ = num(ln.attrs.start_z, 0);
-    endZ = num(ln.attrs.end_z, 3);
+    endZ = num(ln.attrs.end_z, 3 * metre());
   }
   return {
     id: el.id, table: el.tableName,
@@ -69,7 +70,7 @@ export function landingOf(el: CanonicalElement): StairLanding | null {
   return {
     id: el.id, vertices,
     top: num(p.attrs.base_offset, 0),
-    thickness: num(p.attrs.thickness, LANDING_DEFAULT_THICKNESS) || LANDING_DEFAULT_THICKNESS,
+    thickness: lengthOr(p.attrs.thickness, LANDING_DEFAULT_THICKNESS),
     ...(num(p.attrs.step_count, 0) > 0 ? { steps: Math.round(num(p.attrs.step_count, 0)) } : {}),
   };
 }
@@ -277,7 +278,7 @@ export function layoutPlan(layout: StairLayout, width: number): { runs: { outlin
   const runs = layout.runs.map((r, i) => runFromLayout(r, width, `r${i}`));
   const asm: StairAssembly = {
     stairId: '', runs, ownIsRun: true,
-    landings: layout.landings.map((l, i) => ({ id: `l${i}`, vertices: l.vertices, top: l.top, thickness: LANDING_DEFAULT_THICKNESS, steps: l.steps })),
+    landings: layout.landings.map((l, i) => ({ id: `l${i}`, vertices: l.vertices, top: l.top, thickness: LANDING_DEFAULT_THICKNESS * metre(), steps: l.steps })),
   };
   return {
     runs: runs.map(r => {

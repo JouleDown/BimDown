@@ -17,6 +17,7 @@
 import type { CanonicalElement, SpatialLineElement, PointElement, Point } from '../model/elements.ts';
 import { generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 const EPS = 1e-4;
 
@@ -164,7 +165,7 @@ export function materialiseRoute(
       end: { x: end.x, y: end.y },
       startZ: start.z,
       endZ: end.z,
-      strokeWidth: parseFloat(opts.sizeX) || 0.05,
+      strokeWidth: lengthOr(opts.sizeX, 0.05),
       attrs,
     };
     out.push(pipe);

@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { LayerData, CsvRow } from '../types.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, PolygonElement, Point, ArcParams } from './elements.ts';
 import { geometryTypeForTable, isHostedTable } from './elements.ts';
@@ -446,7 +447,7 @@ export function seatHosted(elements: CanonicalElement[], fallbackHosts?: Iterabl
     if (!hostWall) continue;
 
     const position = line.locationParam ?? 0.5;
-    const width = parseFloat(line.attrs.width ?? '0.9');
+    const width = parseFloat(line.attrs.width ?? String(0.9 * metre()));
     const resolved = resolveHostedGeometry(hostWall, position, width);
     line.start = resolved.start;
     line.end = resolved.end;

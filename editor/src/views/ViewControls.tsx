@@ -13,6 +13,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '../components/ui/toolti
 import { Separator } from '../components/ui/separator';
 import { cn } from '../lib/utils';
 import { DEFAULT_CUT_HEIGHT, PLAN_SCALES, storePlanScale, type ElevationDir } from './viewTypes.ts';
+import { metre } from '../annotation/geometry.ts';
 
 const ICON_BTN = 'flex size-8 cursor-pointer items-center justify-center rounded-lg border-none transition-all';
 const idle = 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground';
@@ -129,7 +130,7 @@ function ViewRangePopover() {
   const { t } = useTranslation();
   const { views, currentLevel, document: doc, project } = useEditorState();
   const dispatch = useEditorDispatch();
-  const cut = views.planCut[currentLevel] ?? DEFAULT_CUT_HEIGHT;
+  const cut = views.planCut[currentLevel] ?? DEFAULT_CUT_HEIGHT * metre();
   const unit = getProjectUnits({ project });
   const hasCeilings = !!doc && Array.from(doc.elements.values()).some(e => e.tableName === 'ceiling');
   return (

@@ -8,6 +8,7 @@
  */
 import type { CanonicalElement } from '../model/elements.ts';
 import type { AboveCutStyle } from './viewTypes.ts';
+import { metre } from '../annotation/geometry.ts';
 
 export type RangeClass = 'below' | 'cut' | 'above';
 
@@ -33,32 +34,32 @@ export function verticalSpan(el: CanonicalElement): [number, number] | null {
   const base = num(a.base_offset, 0);
   switch (el.tableName) {
     case 'window': {
-      const sill = num(a.base_offset, 0.9);
-      return [sill, sill + num(a.height, 1.5)];
+      const sill = num(a.base_offset, 0.9 * metre());
+      return [sill, sill + num(a.height, 1.5 * metre())];
     }
     case 'door':
-      return [base, base + num(a.height, 2.1)];
+      return [base, base + num(a.height, 2.1 * metre())];
     case 'opening':
-      return [base, base + num(a.height, 2.1)];
+      return [base, base + num(a.height, 2.1 * metre())];
     case 'slab': case 'structure_slab': case 'foundation':
       // level + base_offset is the top face
-      return [base - num(a.thickness, 0.2), base];
+      return [base - num(a.thickness, 0.2 * metre()), base];
     case 'roof':
-      return [base, base + num(a.thickness, 0.3)];
+      return [base, base + num(a.thickness, 0.3 * metre())];
     case 'railing':
-      return [base, base + num(a.height, 1.1)];
+      return [base, base + num(a.height, 1.1 * metre())];
     case 'beam': case 'brace': {
-      if (el.geometry !== 'spatial_line') return [base - 0.5, base];
+      if (el.geometry !== 'spatial_line') return [base - 0.5 * metre(), base];
       // Line is the member top; it hangs by the section depth.
-      const depth = num(a.size_y, num(a.height, 0.5));
+      const depth = num(a.size_y, num(a.height, 0.5 * metre()));
       return [Math.min(el.startZ, el.endZ) - depth, Math.max(el.startZ, el.endZ)];
     }
     case 'stair': case 'ramp':
-      if (el.geometry === 'spatial_line') return [Math.min(el.startZ, el.endZ), Math.max(el.startZ, el.endZ, 2)];
-      return [base, base + 3];
+      if (el.geometry === 'spatial_line') return [Math.min(el.startZ, el.endZ), Math.max(el.startZ, el.endZ, 2 * metre())];
+      return [base, base + 3 * metre()];
     default:
       // Walls, columns, curtain walls, stair parts: base → level above (≥ cut).
-      return [base, base + num(a.height, 3)];
+      return [base, base + num(a.height, 3 * metre())];
   }
 }
 

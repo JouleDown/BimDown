@@ -31,6 +31,10 @@ export function setAnnotationUnits(unit: ProjectUnit): void { currentUnit = unit
 export function annotationUnits(): ProjectUnit { return currentUnit; }
 /** One metre in project units. */
 export function metre(unit: ProjectUnit = currentUnit): number { return 1 / UNIT_TO_M[unit]; }
+/** Width in metres of the invisible band a thin line is picked by. */
+export const PICK_BAND = 0.2;
+/** A length attribute in project units; `metres` where it is empty, 0 or no number. */
+export const lengthOr = (raw: string | undefined, metres: number): number => parseFloat(raw ?? '') || metres * metre();
 
 // ─── Annotation scale (set by the shell from the plan's view scale) ─────────
 

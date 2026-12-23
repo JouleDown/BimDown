@@ -17,6 +17,7 @@ import PlacementPreview from './PlacementPreview.tsx';
 import { pointSizeAttrsForTable } from '../model/tableRegistry.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { mepDrawingPreview } from '../mep/MepDrawingPreview.tsx';
+import { lengthOr } from '../annotation/geometry.ts';
 
 /** The segment length being typed for a duct or pipe run (kept by the route tool). */
 function RouteTyped({ at, scale, unit }: { at: Point; scale: number; unit: ProjectUnit }) {
@@ -416,7 +417,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
       const cursor = at;
       // Plan size attrs: size_x/size_y, foundation width/length.
       const [sxKey, syKey] = tableName ? pointSizeAttrsForTable(tableName) : ['size_x', 'size_y'];
-      const w = parseFloat(drawingAttrs[sxKey] || '0.3') || 0.3;
+      const w = lengthOr(drawingAttrs[sxKey], 0.3);
       const h = parseFloat(drawingAttrs[syKey] || '') || w;
       const hw = w / 2;
       const hh = h / 2;

@@ -19,6 +19,7 @@ import {
   BASE_OFFSET_FIELD, FOUNDATION_KIND_OPTIONS, MATERIAL_GRADE_FIELD, MATERIAL_OPTIONS,
 } from './_options.ts';
 import { PlanTag, tagText } from './_planTag.tsx';
+import { metre } from '../annotation/geometry.ts';
 
 const DEFAULT_THICKNESS = 0.4;
 const DEFAULT_PAD_SIZE = 1.5;
@@ -127,7 +128,7 @@ export const foundationModule: ElementModule<FoundationFacts> = {
 
   geometry(el: CanonicalElement, ctx: GeometryContext): FoundationFacts | null {
     const baseOffset = parseFloat(el.attrs.base_offset || '0') || 0;
-    const thickness = num(el.attrs.thickness) || DEFAULT_THICKNESS;
+    const thickness = num(el.attrs.thickness) || DEFAULT_THICKNESS * metre();
     // Top face at level + base_offset; the body hangs down by thickness.
     const base = {
       id: el.id,

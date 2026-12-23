@@ -19,6 +19,7 @@ import { LengthInput } from './LengthInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
 import { lengthLimitOf } from '../utils/lengthText.ts';
 import { cn } from '../lib/utils';
+import { lengthOr } from '../annotation/geometry.ts';
 
 const LABEL = 'mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground';
 const CELL = 'h-7 w-full rounded-md border border-input bg-transparent px-1.5 text-[11px] tabular-nums';
@@ -64,7 +65,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
     const tv = typeValues(ty);
     setV(prev => {
       const next: Record<string, string> = { ...prev, width: tv.width ?? '', length: tv.length ?? '', thickness: tv.thickness ?? '', material_grade: tv.material_grade ?? '', material: tv.material ?? 'concrete' };
-      if (piled) next.spacing = String(Math.round(3 * (parseFloat(tv.width || '0.6') || 0.6) * 1000) / 1000);
+      if (piled) next.spacing = String(Math.round(3 * lengthOr(tv.width, 0.6) * 1000) / 1000);
       return next;
     });
   };

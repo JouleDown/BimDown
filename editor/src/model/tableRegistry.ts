@@ -21,6 +21,7 @@ import {
   geometryTypeOf,
   placementTypeOf,
 } from '../elements/registry.ts';
+import { defaultLengths } from './defaultLengths.ts';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -81,7 +82,7 @@ export function csvHeadersForTable(name: string): string[] {
 export function defaultAttrsForTable(name: string, levelId: string): Record<string, string> {
   const mod = getElementModule(name);
   if (!mod) return { base_offset: '0' };
-  const attrs = { ...mod.defaults };
+  const attrs = defaultLengths(mod.defaults);
   if (mod.hasVerticalSpan && attrs.top_level_id === '') {
     attrs.top_level_id = levelId;
   }

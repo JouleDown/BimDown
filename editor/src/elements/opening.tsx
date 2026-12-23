@@ -4,6 +4,7 @@ import { registerElement } from './registry.ts';
 import type { CanonicalElement, Point, PolygonElement } from '../model/elements.ts';
 import { isShaft } from '../model/crossLevel.ts';
 import { ShaftCross } from './_slabShared.tsx';
+import { metre } from '../annotation/geometry.ts';
 
 /**
  * Openings are dual-mode:
@@ -63,7 +64,7 @@ export const openingModule: ElementModule<OpeningFacts> = {
     if (variantId !== 'shaft') return { top_level_id: '', top_offset: '0' };
     const sorted = [...levels].sort((a, b) => a.elevation - b.elevation);
     const i = sorted.findIndex(l => l.id === levelId);
-    return { top_level_id: sorted[i + 1]?.id ?? levelId, top_offset: sorted[i + 1] ? '0' : '3', base_offset: '0' };
+    return { top_level_id: sorted[i + 1]?.id ?? levelId, top_offset: sorted[i + 1] ? '0' : String(3 * metre()), base_offset: '0' };
   },
   propertyFields: [],
   dualMode: true,

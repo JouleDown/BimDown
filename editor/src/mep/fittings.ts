@@ -16,6 +16,7 @@ import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, P
 import { parsePortRef } from '../utils/portRef.ts';
 import { MEP_LINE_TABLES } from '../model/mepTopology.ts';
 import { add, cross, dot, len, mul, norm, sub, type V3, type Section } from './geom3d.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 type MepCurve = LineElement | SpatialLineElement;
 
@@ -82,8 +83,8 @@ export function curveSection(ln: CanonicalElement): Section {
   const defaultShape = table === 'pipe' || table === 'conduit' ? 'round' : 'rect';
   const raw = ln.attrs.shape || defaultShape;
   const shape = raw === 'round' ? 'round' : raw === 'oval' && table === 'duct' ? 'oval' : 'rect';
-  const w = parseFloat(ln.attrs.size_x || '0.2') || 0.2;
-  const h = shape === 'round' ? w : (parseFloat(ln.attrs.size_y || '0.2') || 0.2);
+  const w = lengthOr(ln.attrs.size_x, 0.2);
+  const h = shape === 'round' ? w : lengthOr(ln.attrs.size_y, 0.2);
   return { shape, w, h };
 }
 

@@ -28,6 +28,7 @@ import { mepCrossingGaps } from '../mep/crossings.ts';
 import { parsePortRef } from '../utils/portRef.ts';
 import { MepLine2D, MepLine3D } from '../mep/MepLineView.tsx';
 import { systemPreset } from '../mep/systemPresets.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 export interface MepLineFacts {
   id: string;
@@ -193,8 +194,8 @@ export function mepLineGeometry(
   const dy = ln.end.y - ln.start.y;
   const horLen = Math.sqrt(dx * dx + dy * dy);
 
-  const sizeX = parseFloat(ln.attrs.size_x || '0.2') || 0.2;
-  const sizeY = parseFloat(ln.attrs.size_y || '0.2') || 0.2;
+  const sizeX = lengthOr(ln.attrs.size_x, 0.2);
+  const sizeY = lengthOr(ln.attrs.size_y, 0.2);
   const shape = ln.attrs.shape || defaultShape;
   const fittings = analyzeFittings(ctx);
 

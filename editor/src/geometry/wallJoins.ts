@@ -14,6 +14,7 @@
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import { resolveHostedGeometry } from './hosted.ts';
 import { arcLength } from './arc.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 /** Tables that join each other (and bound rooms). */
 export const JOIN_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall', 'room_separator']);
@@ -329,7 +330,7 @@ export function rehostChildren(
   for (const [id, el] of next) {
     if (el.hostId !== newWall.id || (el.geometry !== 'line' && el.geometry !== 'spatial_line')) continue;
     const h = el as LineElement;
-    const width = parseFloat(h.attrs.width ?? '0.9') || 0.9;
+    const width = lengthOr(h.attrs.width, 0.9);
     const oldPos = h.locationParam ?? (parseFloat(h.attrs.position ?? '') || 0);
     let pos: number;
     if (newWall.arc || oldWall.arc) {

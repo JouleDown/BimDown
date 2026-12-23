@@ -3,6 +3,7 @@
  * shown in ModifyOptionsBar. A small external store (kept across tool runs and
  * reloads) so tools read the current values without going through the reducer.
  */
+import { metre } from '../annotation/geometry.ts';
 import { useSyncExternalStore } from 'react';
 
 export interface ModifyOptions {
@@ -18,7 +19,8 @@ export interface ModifyOptions {
   arrayAngle: number;
   /** Make the original and every copy instances of one model group. */
   arrayGroup: boolean;
-  offsetDistance: number;
+  /** Null until one is given: 1 m (offsetDistanceOf). */
+  offsetDistance: number | null;
   offsetCopy: boolean;
   /** Copied rooms and doors take the next free numbers (copy / array / paste / duplicate). */
   renumberCopies: boolean;
@@ -35,7 +37,7 @@ const DEFAULTS: ModifyOptions = {
   arrayFit: false,
   arrayAngle: 360,
   arrayGroup: false,
-  offsetDistance: 1,
+  offsetDistance: null,
   offsetCopy: true,
   renumberCopies: true,
 };
@@ -50,6 +52,9 @@ function load(): ModifyOptions {
 
 let options: ModifyOptions = load();
 const listeners = new Set<() => void>();
+
+/** The offset distance in project units. */
+export const offsetDistanceOf = (o: ModifyOptions): number => o.offsetDistance ?? metre();
 
 export function getModifyOptions(): ModifyOptions {
   return options;

@@ -5,7 +5,7 @@
  */
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
-import { useModifyOptions, setModifyOptions } from '../tools/modifyOptions.ts';
+import { offsetDistanceOf, useModifyOptions, setModifyOptions } from '../tools/modifyOptions.ts';
 import { pickRotateCenter } from '../tools/modifyTools.ts';
 import { NumberInput } from './NumberInput.tsx';
 import { LengthInput } from './LengthInput.tsx';
@@ -110,7 +110,7 @@ export default function ModifyOptionsBar() {
       {tool === 'offset' && (
         <>
           <span className="text-[11px] text-muted-foreground">{t('modify.distance')}</span>
-          {typed ? <span className="rounded-md border border-border px-2 py-1 text-[11px] tabular-nums text-foreground">{typed}</span> : <LengthInput limit={lengthLimitOf('offset', 'distance', unit)} unit={unit} className={fieldClass} value={String(o.offsetDistance)} step={0.05} min={0.001}
+          {typed ? <span className="rounded-md border border-border px-2 py-1 text-[11px] tabular-nums text-foreground">{typed}</span> : <LengthInput limit={lengthLimitOf('offset', 'distance', unit)} unit={unit} className={fieldClass} value={String(offsetDistanceOf(o))} step={0.05} min={0.001}
             onCommit={v => setModifyOptions({ offsetDistance: Number(v) })} />}
           <span className="text-[9px] text-muted-foreground select-none">{typed ? typedUnit(typed, unit) : shownUnitLabel(unit)}</span>
           <Toggle checked={o.offsetCopy} onChange={v => setModifyOptions({ offsetCopy: v })} label={t('modify.copy')} testId="offset-copy" />

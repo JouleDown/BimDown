@@ -16,6 +16,7 @@ import { gatherConnectorSnapPoints, isMepLineTable } from '../utils/connectorSna
 import { wallDrawTool, isWallDrawTable } from './wallDrawTool.ts';
 import { routePointerDown, routePointerMove } from '../mep/routeTool.ts';
 import { railingSegmentHost } from './railingPlacement.ts';
+import { metre } from '../annotation/geometry.ts';
 
 /** Stairs (straight / L / U) use the stair placement tool: it lays down the
  *  stair with its runs, landings and railings in one step. */
@@ -108,7 +109,7 @@ function placeLinePoint(ctx: ToolContext, pt: Point, portRef?: string) {
     const da = state.drawingAttrs;
 
     // Resolve strokeWidth: walls use 'thickness', ducts/pipes use 'size_x'
-    const strokeWidth = resolveLineStrokeWidth(target.tableName, da) ?? FALLBACK_STROKE[target.tableName] ?? 0.1;
+    const strokeWidth = resolveLineStrokeWidth(target.tableName, da) ?? (FALLBACK_STROKE[target.tableName] ?? 0.1) * metre();
 
     // Merge drawingAttrs into element attrs
     const baseAttrs = defaultAttrs(target.tableName, resolveNextLevelId(state));
@@ -273,7 +274,7 @@ function createVerticalElement(
   const existingIds = takenIds(state);
   const id = generateId(target.tableName, existingIds);
   const da = state.drawingAttrs;
-  const strokeWidth = resolveLineStrokeWidth(target.tableName, da) ?? FALLBACK_STROKE[target.tableName] ?? 0.1;
+  const strokeWidth = resolveLineStrokeWidth(target.tableName, da) ?? (FALLBACK_STROKE[target.tableName] ?? 0.1) * metre();
   const baseAttrs = defaultAttrs(target.tableName, resolveNextLevelId(state));
   const vDefaults = variantDefaults(target.tableName, target.variantId);
   const mergedAttrs: Record<string, string> = { ...baseAttrs, ...vDefaults, ...da, id };

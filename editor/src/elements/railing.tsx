@@ -21,6 +21,7 @@ import {
   type RailSegment, type RailSide,
 } from '../geometry/stair.ts';
 import { railingMeshes, type RailStyle } from './_stair3D.tsx';
+import { PICK_BAND, metre } from '../annotation/geometry.ts';
 
 const DEFAULT_RAILING_HEIGHT = 1.0;
 const DEFAULT_BALUSTER_SPACING = 0.12;
@@ -62,11 +63,11 @@ const num = (s: string | undefined, fallback: number): number => {
 export function railingStyle(attrs: Record<string, string>, typeValues: Record<string, string> = {}): RailStyle {
   const infill = typeValues.infill === 'glass' || typeValues.infill === 'none' ? typeValues.infill : 'balusters';
   return {
-    height: num(attrs.height, num(typeValues.height, DEFAULT_RAILING_HEIGHT)),
+    height: num(attrs.height, num(typeValues.height, DEFAULT_RAILING_HEIGHT * metre())),
     railShape: typeValues.top_rail_shape === 'rect' ? 'rect' : 'round',
     railSize: num(typeValues.top_rail_size, 0.05),
     infill,
-    balusterSpacing: num(attrs.baluster_spacing, num(typeValues.baluster_spacing, DEFAULT_BALUSTER_SPACING)),
+    balusterSpacing: num(attrs.baluster_spacing, num(typeValues.baluster_spacing, DEFAULT_BALUSTER_SPACING * metre())),
     balusterSize: num(typeValues.baluster_size, 0.025),
   };
 }
@@ -174,7 +175,7 @@ export const railingModule: ElementModule<RailingFacts> = {
     return (
       <g data-id={facts.id}>
         <polyline points={facts.plan.map(p => `${p.x},${p.y}`).join(' ')} fill="none"
-          stroke="transparent" strokeWidth={0.2} pointerEvents="stroke" />
+          stroke="transparent" strokeWidth={PICK_BAND * metre()} pointerEvents="stroke" />
         <polyline points={facts.plan.map(p => `${p.x},${p.y}`).join(' ')} fill="none"
           stroke={stroke} strokeWidth={drawCtx.selected ? 0.04 : 0.03} strokeLinejoin="miter" />
         {ticks}

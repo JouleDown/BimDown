@@ -1,3 +1,4 @@
+import { setAnnotationUnits } from '../annotation/geometry.ts';
 import type { CsvRow, Level, FloorData, ProjectData, GridData, LayerData, ProjectMetadata, ProjectUnit, SystemDef } from '../types.ts';
 import { parseCsv } from './csv.ts';
 import { DISCIPLINE_TABLES, TABLE_TO_DISCIPLINE } from '../types.ts';
@@ -215,7 +216,8 @@ export function isLoadedLevels(levels: Level[] | undefined): boolean {
 }
 
 export async function loadProject(ds: DataSource): Promise<ProjectData> {
-  const metadataPromise = loadProjectMetadata(ds);
+  // Rows without a size get the default one, in this project's units
+  const metadataPromise = loadProjectMetadata(ds).then(m => { setAnnotationUnits(getProjectUnits({ project: { metadata: m } })); return m; });
   const manifest = await listManifest(ds);
   const fetchIfPresent = (p: string) => fetchListed(ds, manifest, p);
 

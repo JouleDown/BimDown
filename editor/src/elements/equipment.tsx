@@ -10,6 +10,7 @@ import { Device2D, Device3D, type DeviceFacts } from '../mep/DeviceView.tsx';
 import { resolveMepSystemColor } from './_mepLineShared.tsx';
 import { BASE_OFFSET_FIELD, EQUIPMENT_TYPE_OPTIONS, TERMINAL_TYPE_OPTIONS } from './_options.ts';
 import { equipmentStarters } from './equipment_starters.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 /** Reserved drawingAttrs key (double underscore = UI-only flag, stripped at
  *  commit time). When set, the placement tool materializes a starter
@@ -63,7 +64,7 @@ function makeEquipmentModule(opts: {
       if (el.geometry !== 'point') return null;
       const p = el as PointElement;
       const baseOffset = parseFloat(p.attrs.base_offset || '0') || 0;
-      const height = parseFloat(p.attrs.height || `${DEFAULT_POINT_HEIGHT}`) || DEFAULT_POINT_HEIGHT;
+      const height = lengthOr(p.attrs.height, DEFAULT_POINT_HEIGHT);
       const systemType = p.attrs.system_type || '';
       const first = systemType.split(',')[0].trim();
       const override = first ? ctx.projectSystems().find(s => s.system_type.trim() === first)?.color : undefined;

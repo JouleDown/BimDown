@@ -6,6 +6,7 @@ import { windowPlan2D } from './_openingPlan.tsx';
 import { hostThicknessOf } from './door.tsx';
 import { windowMesh3D } from './_opening3D.tsx';
 import { SILL_HEIGHT_FIELD, WINDOW_OPERATION_OPTIONS } from './_options.ts';
+import { metre, lengthOr } from '../annotation/geometry.ts';
 
 const BLOCK_MAP: Record<string, string> = {
   fixed: 'window_fixed',
@@ -71,8 +72,8 @@ export const windowModule: ElementModule<WindowFacts> = {
     const len = Math.sqrt(dx * dx + dy * dy);
     if (len < 0.001) return null;
 
-    const baseOffset = parseFloat(w.attrs.base_offset || `${DEFAULT_SILL}`);
-    const height = parseFloat(w.attrs.height || `${DEFAULT_HEIGHT}`) || DEFAULT_HEIGHT;
+    const baseOffset = parseFloat(w.attrs.base_offset || `${DEFAULT_SILL * metre()}`);
+    const height = lengthOr(w.attrs.height, DEFAULT_HEIGHT);
 
     const operation = w.attrs.operation || 'fixed';
     return {
@@ -85,7 +86,7 @@ export const windowModule: ElementModule<WindowFacts> = {
       hostThickness: hostThicknessOf(w, ctx, w.strokeWidth || 0.2),
       height,
       baseY: ctx.levelElevation + baseOffset,
-      width: parseFloat(w.attrs.width || '1.2') || 1.2,
+      width: lengthOr(w.attrs.width, 1.2),
       material: w.attrs.material || '',
       operation,
       blockName: BLOCK_MAP[operation] ?? 'window_fixed',

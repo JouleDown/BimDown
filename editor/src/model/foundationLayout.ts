@@ -12,6 +12,7 @@ import type { CanonicalElement, Point, PointElement, PolygonElement } from './el
 import { generateId, type TakenIds } from './ids.ts';
 import { columnFootprint, insideFootprint } from '../elements/_framing.ts';
 import { foundationKind } from '../elements/foundation.tsx';
+import { lengthOr } from '../annotation/geometry.ts';
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -19,7 +20,7 @@ const round3 = (v: number) => Math.round(v * 1000) / 1000;
 function pointFoundation(p: Point, attrs: Record<string, string>, ids: TakenIds): PointElement {
   const id = generateId('foundation', ids);
   ids.add(id);
-  const w = parseFloat(attrs.width || '1.5') || 1.5;
+  const w = lengthOr(attrs.width, 1.5);
   const l = parseFloat(attrs.length || '') || w;
   return {
     id, tableName: 'foundation', discipline: 'structure', geometry: 'point',
@@ -123,7 +124,7 @@ export function pilesInCap(
   existing: Iterable<CanonicalElement> = [],
 ): { piles: PointElement[]; replace: string[] } {
   const capTop = parseFloat(cap.attrs.base_offset || '0') || 0;
-  const capT = parseFloat(cap.attrs.thickness || '1') || 1;
+  const capT = lengthOr(cap.attrs.thickness, 1);
   const base = { kind: 'pile', ...attrs, base_offset: String(round3(capTop - capT)) };
   const piles = capPilePositions(cap.vertices, count, spacing).map(p => pointFoundation(p, base, ids));
   const replace = [...existing]

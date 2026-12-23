@@ -23,6 +23,7 @@ import { resolveNextLevelId } from './levelUtil.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { findPipeBodyHit, type PipeBodyHit } from '../utils/pipeBodyHit.ts';
+import { metre } from '../annotation/geometry.ts';
 
 interface PortDragState {
   /** True while the gesture is in flight. */
@@ -278,8 +279,8 @@ function routeAlong(ctx: ToolContext, polyline: Point[], toRef: string | undefin
     ...getDefaultDrawingAttrs(table, live.currentLevel, live.project?.levels),
     system_type: state.systemType,
     shape: state.shape || (table === 'pipe' || table === 'conduit' ? 'round' : 'rect'),
-    size_x: state.sizeX || '0.05',
-    size_y: state.sizeY || state.sizeX || '0.05',
+    size_x: state.sizeX || String(0.05 * metre()),
+    size_y: state.sizeY || state.sizeX || String(0.05 * metre()),
     start_z: String(state.z),
   };
   // Drainage keeps falling at the slope last used for pipes.

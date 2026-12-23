@@ -22,6 +22,7 @@ import {
   MIN_CELL,
 } from './curtainWallLayout.ts';
 import { doorNumberSource } from '../state/numbering.ts';
+import { metre } from '../annotation/geometry.ts';
 
 const DEFAULT_HEIGHT = 3.0;
 const DIAGRAM_W = 200;
@@ -52,7 +53,7 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
   const height = useMemo(() => {
     const base = levels.find(l => l.id === state.currentLevel)?.elevation ?? 0;
     const top = levels.find(l => l.id === attrs.top_level_id)?.elevation;
-    if (top === undefined) return DEFAULT_HEIGHT;
+    if (top === undefined) return DEFAULT_HEIGHT * metre();
     return Math.max(0.01, top + (parseFloat(attrs.top_offset || '0') || 0) - (base + (parseFloat(attrs.base_offset || '0') || 0)));
   }, [levels, state.currentLevel, attrs.top_level_id, attrs.top_offset, attrs.base_offset]);
   const grid = useMemo(() => curtainGrid(attrs, length, height), [attrs, length, height]);
@@ -183,10 +184,10 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
       <div className={SECTION}>{t('cw.mullions')}</div>
       <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
         <span>{t('cw.mullionWidth')} ({shownUnitLabel(unit)})</span>
-        <LengthInput unit={unit} className={INPUT} value={attrs.mullion_width ?? ''} placeholder={String(DEFAULT_MULLION)} allowEmpty disabled={!editable}
+        <LengthInput unit={unit} className={INPUT} value={attrs.mullion_width ?? ''} placeholder={String(DEFAULT_MULLION * metre())} allowEmpty disabled={!editable}
           limit={lengthLimitOf('curtain_wall', 'mullion_width', unit)} onCommit={v => apply({ mullion_width: v })} />
         <span>{t('cw.mullionDepth')} ({shownUnitLabel(unit)})</span>
-        <LengthInput unit={unit} className={INPUT} value={attrs.mullion_depth ?? ''} placeholder={String(DEFAULT_MULLION)} allowEmpty disabled={!editable}
+        <LengthInput unit={unit} className={INPUT} value={attrs.mullion_depth ?? ''} placeholder={String(DEFAULT_MULLION * metre())} allowEmpty disabled={!editable}
           limit={lengthLimitOf('curtain_wall', 'mullion_depth', unit)} onCommit={v => apply({ mullion_depth: v })} />
         <span>{t('cw.mullionProfile')}</span>
         <Select value={attrs.mullion_profile || 'rect'} onValueChange={v => { if (v) apply({ mullion_profile: v }); }} disabled={!editable}>

@@ -13,6 +13,7 @@ import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
 import { resolveNextLevelId } from '../tools/levelUtil.ts';
 import { endZ, zAt } from '../model/mepSplit.ts';
 import { accessoryLength } from './FittingView.tsx';
+import { lengthOr } from '../annotation/geometry.ts';
 
 type MepCurve = LineElement | SpatialLineElement;
 
@@ -41,7 +42,7 @@ export function insertAccessory(
   const len = Math.hypot(dx, dy, dz);
   const planLen = Math.hypot(dx, dy);
   if (len < 1e-3 || planLen < 1e-3) return null;
-  const w = parseFloat(curve.attrs.size_x || '0.05') || 0.05;
+  const w = lengthOr(curve.attrs.size_x, 0.05);
   const L = accessoryLength(kind, curve.tableName, w);
   if (len < L + 0.1) return null;
   // Centre along the run, kept clear of the ends.

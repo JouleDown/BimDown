@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -57,7 +58,7 @@ export const gridModule: ElementModule<GridFacts> = {
           strokeDasharray="0.6 0.12 0.04 0.12" opacity={0.85} />
         {/* Transparent fat hit line for selection. */}
         <line x1={facts.ex1} y1={facts.ey1} x2={facts.ex2} y2={facts.ey2}
-          stroke="transparent" strokeWidth={0.6} data-id={facts.id} />
+          stroke="transparent" strokeWidth={0.6 * metre()} data-id={facts.id} />
         {/* Bubble label at the start endpoint (both ends when the view option
             is on) — Revit-style filled circle so the grid id pops against
             the floor plan instead of blending in. */}

@@ -48,6 +48,7 @@ import { gatherConnectorSnapPoints, isMepLineTable } from '../utils/connectorSna
 import { findConnectorByPort, findHostElement, parsePortRef } from '../utils/portRef.ts';
 import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
 import { endZ as curveEndZ, zAt } from '../model/mepSplit.ts';
+import { metre, lengthOr } from '../annotation/geometry.ts';
 
 type MepCurve = SpatialLineElement;
 
@@ -313,7 +314,7 @@ class Builder {
     const el: MepCurve = {
       id, tableName: target.tableName, discipline: target.discipline, geometry: 'spatial_line',
       start: { x: a.x, y: a.y }, end: { x: b.x, y: b.y }, startZ: round(za), endZ: round(zb),
-      strokeWidth: resolveLineStrokeWidth(target.tableName, attrs) ?? 0.1,
+      strokeWidth: resolveLineStrokeWidth(target.tableName, attrs) ?? 0.1 * metre(),
       attrs,
     };
     this.out.push(el);
@@ -417,7 +418,7 @@ export function startRoute(api: RouteApi, pt: Point, portRef: string | undefined
   const table = state.drawingTarget?.tableName;
   if (!elements || !table) return;
   let da = { ...state.drawingAttrs };
-  let z = num(da.start_z, 3);
+  let z = num(da.start_z, 3 * metre());
   let at = pt;
   let startRef: string | undefined;
   resetChain(z);
@@ -481,7 +482,7 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
   if (!elements || !table || !from) return;
   const da = state.drawingAttrs;
   const b = new Builder(state);
-  const wanted = num(da.start_z, 3);
+  const wanted = num(da.start_z, 3 * metre());
   let z = Number.isFinite(chain.z) ? chain.z : wanted;
   let startRef = state.drawingState?.startPortRef;
   const startPort = startRef ? portInfo(startRef, elements) : null;
@@ -527,7 +528,7 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
       const vp = verticalPortNear(from, 0.35, table, elements);
       if (vp && Math.abs(vp.z - z) > EPS_Z) {
         const main = findPipeBodyHit(from, elements, { tolerance: 0.02, pickPadding: 0.02, excludeIds: exclude, endZoneRatio: 0 })!.pipe as MepCurve;
-        const halfW = (parseFloat(main.attrs.size_x || '0.2') || 0.2) / 2;
+        const halfW = lengthOr(main.attrs.size_x, 0.2) / 2;
         const onMain = nearestOnCurve(main, vp.at);
         const off = Math.hypot(vp.at.x - onMain.x, vp.at.y - onMain.y);
         let s: MepCurve | null;
@@ -707,7 +708,7 @@ function tapInto(seg: (a: Point, za: number, c: Point, zc: number, refs?: { from
   at: Point, z: number, main: MepCurve, onMain: Point, refs: { from?: string }): MepCurve | null {
   const centre = nearestOnCurve(main, onMain);
   const zMain = zAt(main, centre);
-  const halfW = (parseFloat(main.attrs.size_x || '0.2') || 0.2) / 2;
+  const halfW = lengthOr(main.attrs.size_x, 0.2) / 2;
   const off = Math.hypot(centre.x - at.x, centre.y - at.y);
   if (off <= JOIN_TOL) return seg(at, z, at, zMain, refs);
   if (off <= halfW) {
@@ -731,7 +732,7 @@ function nearestOnCurve(main: MepCurve, p: Point): Point {
 
 /** Height of the level jog between a port at `zPort` and `main` at `zMain`: halfway to the main's near face. */
 function jogHeight(zPort: number, zMain: number, main: MepCurve): number {
-  const half = (parseFloat(main.attrs.size_y || main.attrs.size_x || '0.2') || 0.2) / 2;
+  const half = lengthOr(main.attrs.size_y || main.attrs.size_x, 0.2) / 2;
   const face = zMain > zPort ? zMain - half : zMain + half;
   const zj = (zPort + face) / 2;
   // A port touching the main: jog just past it
@@ -773,7 +774,7 @@ export function wyeApproach(from: Point, hitPoint: Point, main: MepCurve): { cor
   // Flow: downhill along a sloped main, else along its drawing direction.
   const flow = main.endZ > main.startZ + EPS_Z ? { x: -m.x, y: -m.y } : m;
   const D = Math.hypot(hitPoint.x - from.x, hitPoint.y - from.y);
-  const e = Math.min(Math.max(0.2, 2 * (parseFloat(main.attrs.size_x || '0.1') || 0.1)), D * 0.5);
+  const e = Math.min(Math.max(0.2, 2 * lengthOr(main.attrs.size_x, 0.1)), D * 0.5);
   const join = { x: hitPoint.x + flow.x * e, y: hitPoint.y + flow.y * e };
   // The join must stay on the main.
   const t = ((join.x - main.start.x) * m.x + (join.y - main.start.y) * m.y) / Math.hypot(main.end.x - main.start.x, main.end.y - main.start.y);

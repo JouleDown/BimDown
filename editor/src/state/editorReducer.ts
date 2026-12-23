@@ -53,7 +53,7 @@ import {
   redoMulti, settledDocument, stepLevels, undoMulti, withGrids, type LevelPatches,
 } from './levelEdits.ts';
 import { insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
-import { metre } from '../annotation/geometry.ts';
+import { metre, lengthOr } from '../annotation/geometry.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
 import { comesOff, heldBy, isPinned, lockedOf } from '../model/pins.ts';
 
@@ -981,7 +981,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
           const host = next.get(el.hostId) ?? state.document.elements.get(el.hostId) ?? globalHostOf(state, el.hostId);
           if (host && (host.geometry === 'line' || host.geometry === 'spatial_line')) {
             const ln = el as LineElement;
-            const width = parseFloat(ln.attrs.width ?? '0.9') || 0.9;
+            const width = lengthOr(ln.attrs.width, 0.9);
             const center = {
               x: (ln.start.x + ln.end.x) / 2 + dx,
               y: (ln.start.y + ln.end.y) / 2 + dy,
@@ -1367,7 +1367,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         const hostWall = state.document.elements.get(action.attrs.host_id ?? updated.hostId ?? '') ?? globalHostOf(state, action.attrs.host_id ?? updated.hostId ?? '');
         if (hostWall && (hostWall.geometry === 'line' || hostWall.geometry === 'spatial_line')) {
           const pos = parseFloat(updated.attrs.position ?? '0.5');
-          const width = parseFloat(updated.attrs.width ?? '0.9');
+          const width = lengthOr(updated.attrs.width, 0.9);
           const { start, end } = resolveHostedGeometry(hostWall as LineElement, pos, width);
           (updated as LineElement).start = start;
           (updated as LineElement).end = end;

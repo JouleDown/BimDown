@@ -22,6 +22,7 @@ import type { Point } from '../model/elements.ts';
 import { inlinePorts, insertInlineEquipment } from '../mep/inlineEquipment.ts';
 import { wallMount } from '../mep/wallMount.ts';
 import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 /** A module's own place tool (e.g. library furniture), if it declares one. */
 function moduleTool(ctx: ToolContext): ToolHandler | undefined {
@@ -207,7 +208,7 @@ function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, click
 
   // Plan size attrs: size_x/size_y, or width/length for foundation pads.
   const [sxKey, syKey] = pointSizeAttrsForTable(target.tableName);
-  const w = parseFloat(mergedAttrs[sxKey] || '0.3') || 0.3;
+  const w = lengthOr(mergedAttrs[sxKey], 0.3);
   const h = parseFloat(mergedAttrs[syKey] || '') || w;
 
   const existingIds = takenIds(state);

@@ -18,6 +18,7 @@ import { systemPreset } from '../mep/systemPresets.ts';
 import type { CanonicalElement, PointElement } from '../model/elements.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { generateId, type TakenIds } from '../model/ids.ts';
+import { metre } from '../annotation/geometry.ts';
 
 export interface StarterPort {
   name: string;
@@ -392,10 +393,26 @@ export function isSanitaryFixture(el: { tableName: string; attrs: Record<string,
   return el.tableName === 'terminal' && SANITARY_TERMINAL_TYPES.has(el.attrs.terminal_type ?? '');
 }
 
-/** Quick lookup by starter key. */
+/** The library is in metres: a starter with its sizes and ports in project units. */
+function inProjectUnits(s: EquipmentStarter): EquipmentStarter {
+  const upm = metre();
+  if (upm === 1) return s;
+  const at = (v: number) => Number((v * upm).toPrecision(6));
+  const { w, d, h } = s.default_size;
+  return {
+    ...s, default_size: { w: at(w), d: at(d), h: h && at(h) },
+    ...(s.default_base_offset ? { default_base_offset: String(at(Number(s.default_base_offset))) } : {}),
+    ports: s.ports.map(p => ({
+      ...p, offset: [at(p.offset[0]), at(p.offset[1]), at(p.offset[2])] as typeof p.offset, size_w: at(p.size_w), ...(p.size_h !== undefined ? { size_h: at(p.size_h) } : {}),
+    })),
+  };
+}
+
+/** Quick lookup by starter key, in project units. */
 export function getStarter(key: string | undefined | null): EquipmentStarter | null {
   if (!key) return null;
-  return equipmentStarters.find((s) => s.key === key) ?? null;
+  const s = equipmentStarters.find((x) => x.key === key);
+  return s ? inProjectUnits(s) : null;
 }
 
 /** Resolve a starter's port `system_role` to an actual `system_type` tag:

@@ -23,6 +23,7 @@ import { pickLoop, boundaryAt, loopWallIds, type BoundaryFace, type PickedLoop }
 import { legacyEdgeSlopes, formatNumberList } from '../geometry/roofSolver.ts';
 import { resolveHeight } from '../three/utils/elementTo3D.ts';
 import { dormerClick, dormerHover, isDormerTarget } from './dormerTool.ts';
+import { metre } from '../annotation/geometry.ts';
 
 export const FACE_KEY = '__face';
 export const OVERHANG_KEY = '__overhang';
@@ -55,7 +56,7 @@ export function pickAt(state: ToolStateSnapshot, p: Point): Pick | null {
   const attrs = state.drawingAttrs;
   let boundary: Point[] | null;
   if (target.tableName === 'roof') {
-    const overhang = Math.max(0, parseFloat(attrs[OVERHANG_KEY] ?? '0.5') || 0);
+    const overhang = Math.max(0, parseFloat(attrs[OVERHANG_KEY] ?? String(0.5 * metre())) || 0);
     boundary = boundaryAt(loop, 'exterior', types, overhang);
   } else if (isCeiling) {
     boundary = boundaryAt(loop, 'interior', types);
@@ -102,7 +103,7 @@ export function buildPick(state: ToolStateSnapshot, pick: Pick): Map<string, Can
   if (wallIds.length >= 2) {
     attrs.boundary_walls = wallIds.join(';');
     attrs.boundary_face = target.tableName === 'roof' ? 'exterior' : target.tableName === 'ceiling' ? 'interior' : (state.drawingAttrs[FACE_KEY] || 'core');
-    if (target.tableName === 'roof') attrs.boundary_offset = String(Math.max(0, parseFloat(state.drawingAttrs[OVERHANG_KEY] ?? '0.5') || 0));
+    if (target.tableName === 'roof') attrs.boundary_offset = String(Math.max(0, parseFloat(state.drawingAttrs[OVERHANG_KEY] ?? String(0.5 * metre())) || 0));
   }
   const out = new Map<string, CanonicalElement>();
   if (target.tableName === 'roof') {
@@ -115,7 +116,7 @@ export function buildPick(state: ToolStateSnapshot, pick: Pick): Map<string, Can
     else delete attrs.edge_slopes;
     // Underside meets the wall tops at their outer face: drop by overhang × slope.
     const top = wallTop(state, pick.loop);
-    const overhang = Math.max(0, parseFloat(state.drawingAttrs[OVERHANG_KEY] ?? '0.5') || 0);
+    const overhang = Math.max(0, parseFloat(state.drawingAttrs[OVERHANG_KEY] ?? String(0.5 * metre())) || 0);
     if (top !== null) {
       const drop = slope > 0 && roofType !== 'flat' ? overhang * Math.tan((slope * Math.PI) / 180) : 0;
       attrs.base_offset = String(Math.round((top - drop) * 1000) / 1000);

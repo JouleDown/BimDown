@@ -16,6 +16,7 @@ import {
   retypeAttrs,
   type TypeCatalog,
 } from '../model/types/catalog.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 /**
  * `el` with new attrs and the geometry fields derived from them kept in sync:
@@ -41,7 +42,7 @@ export function withSyncedAttrs(
     const host = elements.get(next.hostId);
     if (host && (host.geometry === 'line' || host.geometry === 'spatial_line')) {
       const pos = parseFloat(attrs.position ?? '0.5');
-      const width = parseFloat(attrs.width ?? '0.9');
+      const width = lengthOr(attrs.width, 0.9);
       const { start, end } = resolveHostedGeometry(host as LineElement, pos, width);
       (next as LineElement).start = start;
       (next as LineElement).end = end;
@@ -147,7 +148,7 @@ export function flipWalls(elements: Map<string, CanonicalElement>, ids: string[]
         attrs.hinge_position = attrs.hinge_position === 'end' ? 'start' : 'end';
         attrs.swing_side = attrs.swing_side === 'right' ? 'left' : 'right';
       }
-      const { start, end } = resolveHostedGeometry(flipped, position, parseFloat(attrs.width ?? '0.9') || 0.9);
+      const { start, end } = resolveHostedGeometry(flipped, position, lengthOr(attrs.width, 0.9));
       patches.set(hid, { ...(h as LineElement), attrs, start, end, locationParam: position });
     }
   }

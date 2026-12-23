@@ -13,6 +13,7 @@ import { isShaft } from '../model/crossLevel.ts';
 import { shaftHolesFor } from './_shafts.ts';
 import { parseSlopeArrow, planeRange, slopePlane, type SlopeArrow, type SlopePlane } from '../geometry/slabSlope.ts';
 import { slabBodyGeometry } from '../three/utils/slabGeometry.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 const DEFAULT_THICKNESS = 0.2;
 
@@ -136,7 +137,7 @@ export function slabGeometryFor(
 ): SlabFacts | null {
   if (el.vertices.length < 3) return null;
   const baseOffset = parseFloat(el.attrs.base_offset || '0') || 0;
-  const thickness = parseFloat(el.attrs.thickness || `${DEFAULT_THICKNESS}`) || DEFAULT_THICKNESS;
+  const thickness = lengthOr(el.attrs.thickness, DEFAULT_THICKNESS);
   const baseY = ctx.levelElevation + baseOffset + extraOffset - (topAnchored ? thickness : 0);
   // Sloped floor: only slabs (not ceilings) carry a slope arrow.
   const slopeArrow = topAnchored ? parseSlopeArrow(el.attrs.slope_arrow) : null;

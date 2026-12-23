@@ -27,7 +27,7 @@ import { nearestPointOnArc } from '../geometry/arc.ts';
 import { getProjectUnits, readNumber } from '../utils/units.ts';
 import { toElementId, toSelectionId, idOnLevel } from '../model/ids.ts';
 import { parseTypedLength, typedKey, resolveTypedPoint, isTypedZero, sayNotPlaced } from './typedInput.ts';
-import { getModifyOptions, setModifyOptions } from './modifyOptions.ts';
+import { getModifyOptions, offsetDistanceOf, setModifyOptions } from './modifyOptions.ts';
 import { expandCopySet } from '../model/copySet.ts';
 import { projectNumbers } from '../state/levelEdits.ts';
 import { mirrorAcross, rotationAbout, transformElements, translation, type Xform } from '../model/transform.ts';
@@ -453,7 +453,7 @@ function offsetLineAt(ctx: ToolContext, e: React.PointerEvent, p: Point): LineEl
 /** The distance typed so far, else the one in the options bar. */
 function offsetBy(ctx: ToolContext, typed: TypedInput | undefined): number {
   const v = typed ? parseTypedLength(typed.length, getProjectUnits(ctx.getState())) : null;
-  return v !== null && v > 0 ? v : getModifyOptions().offsetDistance;
+  return v !== null && v > 0 ? v : offsetDistanceOf(getModifyOptions());
 }
 
 function showOffset(ctx: ToolContext, el: LineElement | SpatialLineElement | null, p: Point, typed: TypedInput | undefined) {

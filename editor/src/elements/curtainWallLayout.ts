@@ -11,6 +11,7 @@
  */
 import type { Point } from '../model/elements.ts';
 import type { EmbedCircle } from '../geometry/curtainEmbed.ts';
+import { metre } from '../annotation/geometry.ts';
 
 export const PANEL_KINDS = ['glass', 'solid', 'door', 'double_door', 'empty'] as const;
 export type PanelKind = (typeof PANEL_KINDS)[number];
@@ -209,7 +210,7 @@ export interface MullionSpec {
 }
 
 export function mullionSpec(attrs: Record<string, string>): MullionSpec {
-  const pos = (v: string | undefined) => { const n = parseFloat(v ?? ''); return n > 0 ? n : DEFAULT_MULLION; };
+  const pos = (v: string | undefined) => { const n = parseFloat(v ?? ''); return n > 0 ? n : DEFAULT_MULLION * metre(); };
   return { width: pos(attrs.mullion_width), depth: pos(attrs.mullion_depth), profile: attrs.mullion_profile === 'round' ? 'round' : 'rect' };
 }
 

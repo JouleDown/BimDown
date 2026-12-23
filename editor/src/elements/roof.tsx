@@ -22,6 +22,7 @@ import { isShaft } from '../model/crossLevel.ts';
 import { shaftHolesFor } from './_shafts.ts';
 import { ShaftCross } from './_slabShared.tsx';
 import RoofEdgesPanel from '../components/RoofEdgesPanel.tsx';
+import { metre, lengthOr } from '../annotation/geometry.ts';
 
 const DEFAULT_THICKNESS = 0.2;
 
@@ -57,12 +58,12 @@ export function defaultRoofBaseOffset({ elements, levels, levelId }: PlacementCo
   let top = -Infinity;
   for (const el of elements.values()) {
     if (!WALL_TABLES.has(el.tableName)) continue;
-    const { height, baseOffset } = resolveHeight(el.attrs, elevation, elevations, DEFAULT_STOREY);
+    const { height, baseOffset } = resolveHeight(el.attrs, elevation, elevations, DEFAULT_STOREY * metre());
     top = Math.max(top, baseOffset + height);
   }
   if (top === -Infinity) {
     const above = levels.filter(l => l.elevation > elevation).map(l => l.elevation);
-    top = above.length > 0 ? Math.min(...above) - elevation : DEFAULT_STOREY;
+    top = above.length > 0 ? Math.min(...above) - elevation : DEFAULT_STOREY * metre();
   }
   return Number(top.toFixed(3));
 }
@@ -176,7 +177,7 @@ export const roofModule: ElementModule<RoofFacts> = {
     const p = el as PolygonElement;
     if (p.vertices.length < 3) return null;
     const baseOffset = parseFloat(p.attrs.base_offset || '0') || 0;
-    const thickness = parseFloat(p.attrs.thickness || `${DEFAULT_THICKNESS}`) || DEFAULT_THICKNESS;
+    const thickness = lengthOr(p.attrs.thickness, DEFAULT_THICKNESS);
     const solution = roofSolution(p);
     const vThick = verticalThickness(thickness, solution.maxSlopeDeg);
     const baseY = ctx.levelElevation + baseOffset;

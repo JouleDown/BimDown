@@ -27,6 +27,7 @@ import { layerBands, wallFrame, clipToBand, chordAt, type LayerBand } from '../g
 import { fineJoins, cutBand, cutChord, type FinishCut, type JoinWall } from '../geometry/layerJoins.ts';
 import { layerColor, layerFill } from './_layerHatch.tsx';
 import { curtainEmbedSpan, embedLength, embedPointAt } from '../geometry/curtainEmbed.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 const HOSTED_TABLES = new Set(['door', 'window', 'opening']);
 const DEFAULT_HEIGHT = 3.0;
@@ -307,14 +308,14 @@ export function collectWallOpenings(el: LineElement, ctx: GeometryContext): Wall
     let position: number, width: number;
     if (el.arc) {
       position = parseFloat(hosted.attrs.position || '0');
-      width = parseFloat(hosted.attrs.width || '0.9') || 0.9;
+      width = lengthOr(hosted.attrs.width, 0.9);
     } else {
       const tStart = (hosted.start.x - el.start.x) * ux + (hosted.start.y - el.start.y) * uy;
       const tEnd   = (hosted.end.x   - el.start.x) * ux + (hosted.end.y   - el.start.y) * uy;
       const tLo = Math.min(tStart, tEnd);
       const tHi = Math.max(tStart, tEnd);
       const span = tHi - tLo;
-      width = span > 0.001 ? span : (parseFloat(hosted.attrs.width || '0.9') || 0.9);
+      width = span > 0.001 ? span : (lengthOr(hosted.attrs.width, 0.9));
       position = (tLo + tHi) / 2;
     }
     const defaultH = tbl === 'window' ? 1.2 : 2.1;
@@ -358,7 +359,7 @@ function foreignOpenings(el: LineElement, ctx: GeometryContext): WallOpening[] {
     out.push({
       hostedId: h.id, hostedTable: tbl, levelId,
       position,
-      width: parseFloat(h.attrs.width || '0.9') || 0.9,
+      width: lengthOr(h.attrs.width, 0.9),
       height: parseFloat(h.attrs.height || `${defaultH}`) || defaultH,
       sillHeight: elevation + hostedSill(h.attrs, tbl) - wallBase,
       shape: (h.attrs.shape || 'rect') as 'rect' | 'round' | 'arch',

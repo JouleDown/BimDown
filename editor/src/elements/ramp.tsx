@@ -9,6 +9,7 @@ import type { CanonicalElement, LineElement, SpatialLineElement, Point } from '.
 import { getBimMaterial, resolveBimMaterial } from '../three/utils/bimMaterials.ts';
 import { BASE_OFFSET_FIELD } from './_options.ts';
 import { drawingLabel, drawingLang } from '../export/drawing/labels.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 const RAMP_THICKNESS = 0.15;
 
@@ -52,7 +53,7 @@ export const rampModule: ElementModule<RampFacts> = {
     const dy = ln.end.y - ln.start.y;
     const len = Math.sqrt(dx * dx + dy * dy);
     if (len < 0.001) return null;
-    const width = parseFloat(ln.attrs.width || '1.2') || 1.2;
+    const width = lengthOr(ln.attrs.width, 1.2);
     const baseOffset = parseFloat(ln.attrs.base_offset || '0') || 0;
     let startZ = baseOffset, endZ = baseOffset;
     if (el.geometry === 'spatial_line') {

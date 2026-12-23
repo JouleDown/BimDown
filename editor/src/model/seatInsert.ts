@@ -58,7 +58,7 @@ function wallLength(w: LineElement): number {
 export function seatOnWall(
   el: LineElement, wall: LineElement, t: number, elements: ReadonlyMap<string, CanonicalElement>,
 ): Seat {
-  const width = parseFloat(el.attrs[widthAttrFor(el.tableName)] ?? '') || Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) || 0.9;
+  const width = parseFloat(el.attrs[widthAttrFor(el.tableName)] ?? '') || Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) || 0.9 * metre();
   const { sill, height } = insertSill(el.tableName, el.attrs);
   const fit = fitInsert(occupiedSpans(wall, elements, el.id), t, width, wallLength(wall), sill, height, 0.005 * metre());
   if (!fit.ok) return { missed: { key: 'notice.insertOverlap', values: { id: markOf(elements.get(fit.blockedBy), fit.blockedBy) } } };

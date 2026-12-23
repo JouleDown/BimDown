@@ -10,6 +10,7 @@ import { formatLength, getProjectUnits } from '../../utils/units.ts';
 import type { ProjectUnit } from '../../types.ts';
 import type { CanonicalElement, Point } from '../../model/elements.ts';
 import { toElementId } from '../../model/ids.ts';
+import { metre, lengthOr } from '../../annotation/geometry.ts';
 
 // ─── Shared geometries & materials ───────────────────────────────────────────
 const SPHERE_GEO_LG = new SphereGeometry(0.15, 8, 8);
@@ -35,14 +36,14 @@ const DEFAULT_SLAB_THICKNESS = 0.2;
 const DEFAULT_MEP_SIZE = 0.3;
 
 function resolveHeightFallback(tableName: string, attrs: Record<string, string>): number {
-  if (['wall', 'structure_wall', 'curtain_wall'].includes(tableName)) return DEFAULT_WALL_HEIGHT;
-  if (['column', 'structure_column'].includes(tableName)) return DEFAULT_COLUMN_HEIGHT;
-  if (tableName === 'door') return parseFloat(attrs.height) || 2.1;
-  if (tableName === 'window') return parseFloat(attrs.height) || 1.2;
-  if (['duct', 'pipe', 'conduit', 'cable_tray', 'beam', 'brace'].includes(tableName)) return DEFAULT_MEP_SIZE;
-  if (['slab', 'structure_slab'].includes(tableName)) return parseFloat(attrs.thickness) || DEFAULT_SLAB_THICKNESS;
-  if (['equipment', 'terminal'].includes(tableName)) return DEFAULT_POINT_HEIGHT;
-  return DEFAULT_WALL_HEIGHT;
+  if (['wall', 'structure_wall', 'curtain_wall'].includes(tableName)) return DEFAULT_WALL_HEIGHT * metre();
+  if (['column', 'structure_column'].includes(tableName)) return DEFAULT_COLUMN_HEIGHT * metre();
+  if (tableName === 'door') return parseFloat(attrs.height) || 2.1 * metre();
+  if (tableName === 'window') return parseFloat(attrs.height) || 1.2 * metre();
+  if (['duct', 'pipe', 'conduit', 'cable_tray', 'beam', 'brace'].includes(tableName)) return DEFAULT_MEP_SIZE * metre();
+  if (['slab', 'structure_slab'].includes(tableName)) return parseFloat(attrs.thickness) || DEFAULT_SLAB_THICKNESS * metre();
+  if (['equipment', 'terminal'].includes(tableName)) return DEFAULT_POINT_HEIGHT * metre();
+  return DEFAULT_WALL_HEIGHT * metre();
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -218,7 +219,7 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
       const dx = cursor.x - points[0].x;
       const dy = cursor.y - points[0].y;
       const length = Math.sqrt(dx * dx + dy * dy);
-      const fallbackH = hostedTable ? resolveHeightFallback(hostedTable, hostedAttrs) : DEFAULT_WALL_HEIGHT;
+      const fallbackH = hostedTable ? resolveHeightFallback(hostedTable, hostedAttrs) : DEFAULT_WALL_HEIGHT * metre();
       const height = parseFloat(hostedAttrs.height) || fallbackH;
       const hostedBaseOffset = drawingState.baseOffset ?? 0;
       const baseY = elevation + hostedBaseOffset;
@@ -264,7 +265,7 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
       const dx = cursor.x - points[0].x;
       const dy = cursor.y - points[0].y;
       const length = Math.sqrt(dx * dx + dy * dy);
-      const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_WALL_HEIGHT;
+      const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_WALL_HEIGHT * metre();
       const { height, baseOffset } = resolveHeight(drawingAttrs, elevation, levelElevations, fallbackH);
       const baseY = elevation + baseOffset;
       const cx = (points[0].x + cursor.x) / 2;
@@ -306,9 +307,9 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
   // ─── Point preview (draw_point) ────────────────────────────────────────────
   if (activeTool === 'draw_point') {
     if (cursor) {
-      const w = parseFloat(drawingAttrs.size_x || '0.3');
-      const d = parseFloat(drawingAttrs.size_y || '0.3');
-      const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_POINT_HEIGHT;
+      const w = lengthOr(drawingAttrs.size_x, 0.3);
+      const d = lengthOr(drawingAttrs.size_y, 0.3);
+      const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_POINT_HEIGHT * metre();
       const { height, baseOffset } = resolveHeight(drawingAttrs, elevation, levelElevations, fallbackH);
       const baseY = elevation + baseOffset;
       const cy = baseY + height / 2;
@@ -353,14 +354,14 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
     const allPts = cursor ? [...points, cursor] : points;
 
     // Compute extrusion parameters for 3D preview
-    const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_SLAB_THICKNESS;
+    const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_SLAB_THICKNESS * metre();
     const baseOffset = parseFloat(drawingAttrs.base_offset) || 0;
     let baseY = elevation + baseOffset;
     let extrudeHeight = fallbackH;
     if (['slab', 'structure_slab', 'foundation'].includes(tableName ?? '')) {
       // Top-anchored: level + base_offset is the top face, body hangs down.
       extrudeHeight = parseFloat(drawingAttrs.thickness)
-        || (tableName === 'foundation' ? 0.4 : DEFAULT_SLAB_THICKNESS);
+        || (tableName === 'foundation' ? 0.4 * metre() : DEFAULT_SLAB_THICKNESS * metre());
       baseY -= extrudeHeight;
     } else {
       const resolved = resolveHeight(drawingAttrs, elevation, levelElevations, fallbackH);
