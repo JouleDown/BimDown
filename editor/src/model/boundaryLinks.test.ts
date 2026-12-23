@@ -39,6 +39,13 @@ const box = (f: PolygonElement) => [Math.min(...f.vertices.map(v => v.x)), Math.
 describe('a copied floor', () => {
   const copies: Record<string, (h: Harness, ids: string[]) => ReadonlyMap<string, CanonicalElement>> = {
     'copied beside it': (h, ids) => { h.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: ids.map(i => `lv-1:${i}`), offset: { dx: 40, dy: 0 } }); return on(h); },
+    'dragged with Alt': (h, ids) => {
+      const copy = { type: 'DUPLICATE_ELEMENTS' as const, ids: ids.map(i => `lv-1:${i}`) };
+      for (const dx of [7, 25]) h.dispatch({ ...copy, offset: { dx, dy: 0 }, preview: 'total' });
+      h.dispatch({ type: 'CANCEL_PREVIEW' }); h.dispatch({ ...copy, offset: { dx: 40, dy: 0 } });
+      return on(h);
+    },
+    'copied in 3D with another level open': (h, ids) => { h.dispatch({ type: 'SET_LEVEL', levelId: 'lv-2' }); h.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: ids.map(i => `lv-1:${i}`), offset: { dx: 40, dy: 0 } }); return on(h); },
     'mirrored as a copy': (h, ids) => { h.dispatch({ type: 'APPLY_PATCH', description: 'x', patches: transformPatch(on(h), ids, mirrorAcross({ x: 30, y: 0 }, { x: 0, y: 1 }), true, takenIds(h.state, 'lv-1')).patch }); return on(h); },
     'in an array': (h, ids) => { h.dispatch({ type: 'APPLY_PATCH', description: 'x', patches: arrayPatch(on(h), ids, linearArrayTransforms({ x: 40, y: 0 }, 2, false), takenIds(h.state, 'lv-1')).patch }); return on(h); },
     'pasted on another level': (h, ids) => { h.dispatch({ type: 'SELECT', ids: ids.map(i => `lv-1:${i}`) }); pasteAligned(h.state, h.dispatch, clipboardFromSelection(h.state)!, { levels: ['lv-2'] }); return on(h, 'lv-2'); },

@@ -31,11 +31,11 @@ export function withFreeIds(state: EditorState, stack: EditCommand[], n: number,
   const free = (table: string, taken: TakenIds, levelId?: string) => {
     for (const c of [...state.history.undoStack, ...state.history.redoStack]) {
       for (const [lv, { before }] of sidesOf(c)) if (!levelId || lv === levelId) for (const id of before.keys()) taken.add(id);
-      for (const el of c.toGlobal ?? []) taken.add(el.id);
+      for (const el of [...c.toGlobal ?? [], ...c.fromGlobal ?? []]) taken.add(el.id);
     }
     return generateId(table, taken);
   };
-  const leaving = new Set(undo ? cmd.toGlobal?.map(el => el.id) : []);
+  const leaving = new Set((undo ? cmd.toGlobal : cmd.fromGlobal)?.map(el => el.id));
   const inGlobal = new Set(state.project.globalLayers.flatMap(l => parseLayer(l).map(el => el.id)).filter(id => !leaving.has(id)));
 
   // Back on a level
@@ -61,22 +61,26 @@ export function withFreeIds(state: EditorState, stack: EditCommand[], n: number,
   }
 
   // Back in global/
-  for (const el of (undo ? undefined : cmd.toGlobal) ?? []) {
-    const from = [...sidesOf(cmd)].find(([, s]) => s.before.get(el.id) && s.after.get(el.id) === null)?.[0];
+  const [was, is] = undo ? ['after', 'before'] as const : ['before', 'after'] as const;
+  for (const el of (undo ? cmd.fromGlobal : cmd.toGlobal) ?? []) {
+    if (leaving.has(el.id)) continue; // (edited there)
+    const from = [...sidesOf(cmd)].find(([, s]) => s[was].get(el.id) && !s[is].get(el.id))?.[0];
     if (!takenAnywhere(state, from).has(el.id)) continue;
     const renamed = new Map([[el.id, free(el.tableName, takenAnywhere(state))]]);
-    out[n] = { ...out[n]!, toGlobal: out[n]!.toGlobal!.map(g => withRenamed(g, renamed)) };
+    out[n] = undo ? { ...out[n]!, fromGlobal: out[n]!.fromGlobal!.map(g => withRenamed(g, renamed)) } : { ...out[n]!, toGlobal: out[n]!.toGlobal!.map(g => withRenamed(g, renamed)) };
     for (const [levelId, s] of sidesOf(out[n]!)) {
-      const before = new Map(s.before), after = new Map(s.after);
-      for (const [id, now] of new Map([...levelElements(state, levelId), ...s.after])) {
+      const sides = { before: new Map(s.before), after: new Map(s.after) };
+      for (const [id, now] of new Map([...levelElements(state, levelId), ...s[is]])) {
         const follows = now && id !== el.id && withRenamed(now, renamed);
         if (!follows || follows === now) continue;
-        if (!before.has(id)) before.set(id, now);
-        after.set(id, follows);
+        if (!sides[was].has(id)) sides[was].set(id, now);
+        sides[is].set(id, follows);
       }
-      out[n] = withSides(out[n]!, levelId, { before, after });
+      out[n] = withSides(out[n]!, levelId, sides);
     }
     for (let i = n - 1; i >= 0; i--) {
+      const { toGlobal, fromGlobal } = out[i]!;
+      if (toGlobal || fromGlobal) out[i] = { ...out[i]!, toGlobal: toGlobal?.map(g => withRenamed(g, renamed)), fromGlobal: fromGlobal?.map(g => withRenamed(g, renamed)) };
       for (const [levelId, s] of sidesOf(out[i]!)) out[i] = withSides(out[i]!, levelId, { before: renameSide(s.before, renamed), after: renameSide(s.after, renamed) });
     }
   }

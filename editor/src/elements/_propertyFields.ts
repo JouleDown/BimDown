@@ -93,6 +93,7 @@ export const PROPERTY_FIELD_DEFS: Record<string, PropertyField> = {
   slope_arrow:     { key: 'slope_arrow',     label: 'Slope Arrow',     type: 'text',   group: 'geometry' },
 
   // Relationships
+  base_level_id:   { key: 'base_level_id',   label: 'Base Level',      type: 'select', group: 'relationships' }, // (global/ only: RightPanel)
   top_level_id:    { key: 'top_level_id',    label: 'Top Level',       type: 'select', group: 'relationships' },
   host_id:         { key: 'host_id',         label: 'Host',            type: 'readonly', group: 'relationships' },
   top_attach_id:   { key: 'top_attach_id',   label: 'Attach Top',      type: 'readonly', group: 'relationships' },

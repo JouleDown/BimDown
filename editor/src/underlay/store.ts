@@ -608,12 +608,14 @@ export class UnderlayStore {
       else this.pruned.delete(kept.id);
       return;
     }
+    // Someone else's drawing has taken the id since: it stays
+    const now = this.snap.underlays.find(u => u.id === before?.id);
+    if (now && before && (now.file === before.file ? now.page !== before.page && now.levelId !== before.levelId : now.name !== before.name)) return;
     if (!after) {
       if (before) this.drop(before.id);
     } else if (!before) {
       this.restore(after);
     } else {
-      const now = this.snap.underlays.find(u => u.id === after.id);
       if (now) this.update(after.id, applyChange(now, before, after));
       if (after.scale !== before.scale && after.levelId === this.levelId) this.fitView?.();
     }

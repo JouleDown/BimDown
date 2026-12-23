@@ -6,7 +6,7 @@ import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, P
 import { isInsert, seatTransformed, type Missed } from '../model/seatInsert.ts';
 import { emptyHistory, pushCommand, pushedCommand, createCommand } from '../model/history.ts';
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
-import { generateId, toElementId, toLevelId, toSelectionId } from '../model/ids.ts';
+import { generateId, idOnLevel, toElementId, toLevelId, toSelectionId } from '../model/ids.ts';
 import { syncAnnotations } from '../annotation/sync.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
 import { globalHosts, parseLevelLayers, withGlobalHosts } from '../model/globalHosts.ts';
@@ -17,7 +17,7 @@ import { collectMepBranch, isMepLineTable } from '../model/mepTopology.ts';
 import { bondEndpoints } from '../model/bondEndpoints.ts';
 import { externalNodeRefs } from '../mep/externalRefs.ts';
 import { parsePortRef } from '../utils/portRef.ts';
-import { serializeToGeoJson, cleanNumber } from '../model/serialize.ts';
+import { cleanNumber } from '../model/serialize.ts';
 import { currentFloor } from './liveProject.ts';
 import { withFreeIds } from './stepIds.ts';
 import { applyChange, rebaseList } from '../model/rebase.ts';
@@ -26,7 +26,7 @@ import { parseLayer, seatHosted } from '../model/parse.ts';
 import { createDocument, type DocumentState } from '../model/document.ts';
 import { elementsToGrids, gridsToElements } from '../utils/gridBridge.ts';
 import { TABLE_TO_DISCIPLINE } from '../types.ts';
-import type { FloorData, LayerData, ProjectData } from '../types.ts';
+import type { FloorData } from '../types.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { portRefTargetsHost } from '../utils/portRef.ts';
 import { pickStartDiscipline, pickStartLevel } from './startLevel.ts';
@@ -52,6 +52,7 @@ import {
   applyLevelPatches, beforeOf, closeLevel, copyToLevelsPatches, leftOut, levelCopyIds, duplicateLevelPatches, levelElements, multiLevelCommand, projectNumbers,
   redoMulti, settledDocument, stepLevels, stepPatch, undoMulti, withGrids, type LevelPatches,
 } from './levelEdits.ts';
+import { editGlobalSpan, GLOBAL_SPAN_FIELDS, inGlobal, moveGlobal, skipsLevels, stepGlobal, withoutLost } from './globalElements.ts';
 import { insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
 import { metre } from '../annotation/geometry.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
@@ -490,6 +491,13 @@ function onOwnLevels(state: EditorState, action: EditorAction): EditorState | nu
   if (others.size === 0) return null;
   const global = others.get('global');
   others.delete('global');
+  if (global && action.type === 'UPDATE_ATTRS_MANY' && open.length + others.size === 0 && Object.keys(action.attrs).every(k => GLOBAL_SPAN_FIELDS.has(k))) {
+    const { next, refused } = editGlobalSpan(state, global, action.attrs);
+    const done = refused ? refuse(onLevel(state, next, action), refused.key, refused.values) : onLevel(state, next, action);
+    // Back on a level that is not open: the plan opens it, so that the wall stays in view
+    const to = state.viewMode === '2d' ? [...done.selectedIds].map(toLevelId).find(lv => lv && lv !== 'global') : null;
+    return to && to !== done.currentLevel ? { ...goToLevel(done, to), selectedIds: done.selectedIds } : done;
+  }
   const here = { ...action, ids: open } as IdsAction;
   if (others.size === 0 || ('preview' in action && action.preview)) {
     const next = open.length > 0 ? editorReducer(state, here) : state;
@@ -540,7 +548,7 @@ function editLevels(state: EditorState, action: IdsAction, others: ReadonlyMap<s
   for (const [levelId, ids] of others) run(levelId, withGrids(state, levelElements(state, levelId)), ids);
   let next = pushMultiLevel({ ...state, project: { ...state.project!, types: project.types } }, description, patches);
   if (toGlobal.length > 0 && next.history !== state.history) {
-    next = moveToGlobal(next, toGlobal, true);
+    next = moveGlobal(next, [], toGlobal);
     next = { ...next, history: { ...next.history, undoStack: [...next.history.undoStack.slice(0, -1), { ...next.history.undoStack.at(-1)!, toGlobal }] } };
   }
   next = { ...next, projectSelection: undefined, ...(action.type === 'DELETE_ELEMENTS' || action.type === 'DUPLICATE_ELEMENTS' ? { selectedIds: selected, editMode: false } : {}) };
@@ -1411,7 +1419,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
 
       // Auto-migrate to globalLayers when top_level_id skips levels
       if ('top_level_id' in action.attrs && isVerticalSpanTable(updated.tableName) && state.project) {
-        const moved = skipsLevels(updated, state) ? withRenamed(updated, globalIdFor(updated, state)) : null;
+        const moved = skipsLevels(updated, state.currentLevel, state.project.levels)
+          // (its base level was the one it stood on; global/ has to name it)
+          ? withRenamed({ ...updated, attrs: { ...updated.attrs, base_level_id: state.currentLevel } } as CanonicalElement, globalIdFor(updated, state)) : null;
         if (moved) {
           next.delete(rawId);
           after.set(rawId, null);
@@ -1430,7 +1440,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
             history: pushCommand(state.history, { ...createCommand('Migrate to global', before, after), toGlobal: [moved] }),
             documentVersion: state.documentVersion + 1,
             lastMutation: { version: state.documentVersion + 1, keys: [...collectMutationKeys(before, after), `__global__/${updated.tableName}`] },
-            selectedIds: new Set(),
+            // Still selected, so that its base and top can be set again
+            selectedIds: new Set([...state.selectedIds].map(id => (idOnLevel(id, state.document!.levelId) === rawId ? `global:${moved.id}` : id))),
           };
         }
       }
@@ -1897,7 +1908,7 @@ function stepHistory(state: EditorState, undo: boolean): EditorState {
   if (n < 0) return stack.length === 0 ? state : { ...state, history: { ...history, [undo ? 'undoStack' : 'redoStack']: [] } };
   const steps = withFreeIds(state, stack, n, undo);
   const cmd = steps[n];
-  const taken = takeStep(state, cmd, undo);
+  const taken = takeStep(state, withoutLost(state, cmd, undo), undo);
   if (!taken) return state;
   const done = [taken.cmd ?? cmd, ...stack.slice(n + 1)].reverse();
   const rest = steps.slice(0, n);
@@ -1921,7 +1932,7 @@ const isElementStep = (cmd: EditCommand) => !cmd.level && !cmd.multi && !cmd.und
 
 /** The levels a step acts on when they are all it acts on; none for a step that reaches further. */
 function onlyOnLevels(cmd: EditCommand): string[] {
-  if (cmd.types || cmd.toGlobal || isGridOnly(cmd)) return [];
+  if (cmd.types || cmd.toGlobal || cmd.fromGlobal || isGridOnly(cmd)) return [];
   if (cmd.multi && !cmd.level) return [...cmd.multi.floors.keys()];
   return isElementStep(cmd) && cmd.levelId ? [cmd.levelId] : [];
 }
@@ -1944,7 +1955,7 @@ function takeStep(state: EditorState, cmd: EditCommand, undo: boolean): { next: 
   if (cmd.level) return stepLevel(state, cmd, undo);
   if (cmd.multi) {
     let next = settleRebased((undo ? undoMulti : redoMulti)(state, cmd, openLevel), cmd, state.project?.types);
-    if (cmd.toGlobal) next = moveToGlobal(next, cmd.toGlobal, !undo);
+    next = stepGlobal(next, cmd, undo);
     // Seen from a level it touched, or the one it was made on
     const seen = [...cmd.multi.floors.keys()].filter(id => next.project?.levels.some(l => l.id === id));
     return { next: seen.length === 0 || seen.includes(next.currentLevel) ? next : goToLevel(next, cmd.levelId) };
@@ -1959,7 +1970,7 @@ function takeStep(state: EditorState, cmd: EditCommand, undo: boolean): { next: 
   const there = !cmd.levelId || state.document?.levelId === cmd.levelId || isGridOnly(cmd);
   if (there && !state.document) return null;
   let next = there ? stepHere(state, cmd, undo) : stepElsewhere(state, cmd, undo);
-  if (cmd.toGlobal) next = moveToGlobal(next, cmd.toGlobal, !undo);
+  next = stepGlobal(next, cmd, undo);
   return { next: everywhere ? next : goToLevel(next, cmd.levelId) };
 }
 
@@ -2211,41 +2222,10 @@ function moveElement(el: CanonicalElement, dx: number, dy: number): CanonicalEle
   }
 }
 
-/** An element whose top skips a level (not the same or the next one up) stands on several: it belongs in global/. */
-function skipsLevels(element: CanonicalElement, state: EditorState): boolean {
-  const sorted = [...state.project!.levels].sort((a, b) => a.elevation - b.elevation);
-  const currentIdx = sorted.findIndex(l => l.id === state.currentLevel);
-  const topIdx = sorted.findIndex(l => l.id === element.attrs.top_level_id);
-  return currentIdx >= 0 && topIdx > currentIdx + 1;
-}
-
 /** The id an element of the open level takes in global/, when its own is in use there or on another level it could stand on. */
 function globalIdFor(element: CanonicalElement, state: EditorState): Map<string, string> {
   if (!takenAnywhere(state, state.document!.levelId).has(element.id)) return new Map();
   return new Map([[element.id, generateId(element.tableName, takenAnywhere(state))]]);
-}
-
-/** Elements put into global/ (or back out), to be saved. */
-function moveToGlobal(state: EditorState, elements: readonly CanonicalElement[], there: boolean): EditorState {
-  if (!state.project) return state;
-  const version = state.documentVersion + 1;
-  const keys = new Set(state.lastMutation?.version === state.documentVersion ? state.lastMutation.keys : []);
-  let project = state.project;
-  for (const el of elements) { project = inGlobal(project, el, there); keys.add(`__global__/${el.tableName}`); }
-  return { ...state, project, documentVersion: version, lastMutation: { version, keys: [...keys] } };
-}
-
-/** The project with an element put among the multi-storey ones of global/, or taken out (a layer left empty stays, to be saved as such). */
-function inGlobal(project: ProjectData, element: CanonicalElement, there: boolean): ProjectData {
-  const globalLayers = [...project.globalLayers];
-  const i = globalLayers.findIndex(l => l.tableName === element.tableName && l.discipline === element.discipline);
-  const layer = globalLayers[i];
-  const elements = (layer ? parseLayer(layer) : []).filter(el => el.id !== element.id);
-  const csvRows = new Map(layer?.csvRows);
-  if (there) { elements.push(element); csvRows.set(element.id, element.attrs); } else csvRows.delete(element.id);
-  const next = { ...layer, tableName: element.tableName, discipline: element.discipline, geojsonContent: serializeToGeoJson(elements), csvRows } as LayerData;
-  if (layer) globalLayers[i] = next; else globalLayers.push(next);
-  return { ...project, globalLayers };
 }
 
 /** Round to mm so resized sizes don't persist float noise. */

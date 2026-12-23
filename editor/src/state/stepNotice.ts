@@ -42,6 +42,7 @@ export function stepLabel(t: T, cmd: EditCommand): string {
   };
   if (cmd.level) return levels(cmd.level.before.levels, cmd.level.after.levels);
   if (cmd.multi?.levels) return levels(cmd.multi.levels.before, cmd.multi.levels.after);
+  if (cmd.fromGlobal) { const els = new Map(cmd.fromGlobal.map(el => [el.id, el])); return elementsLabel(t, els, els); }
   if (cmd.multi) {
     const patches = [...cmd.multi.floors.values()];
     const merged = (side: 'before' | 'after') => new Map(patches.flatMap((p, i) => [...p[side]].map(([id, el]) => [`${i}:${id}`, el] as const)));

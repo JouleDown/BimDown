@@ -15,6 +15,8 @@ import { parseClipboard, rememberClipboard, rememberedClipboard, serializeClipbo
 import { createSequence, PLAN_ONLY } from '../tools/shortcuts.ts';
 import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
+import type { Level } from '../types.ts';
+import { levelLabel } from '../model/displayNames.ts';
 import { isTyping } from '../utils/typing.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
@@ -197,13 +199,15 @@ function useStepNotice(state: EditorState, covered: boolean) {
 
 /** Says why an edit did less than asked. */
 function useRefusalNotice(state: EditorState) {
+  const { t } = useTranslation();
   const refusal = state.refusal;
   const seen = useRef(refusal?.seq ?? 0);
   useEffect(() => {
     if (!refusal || refusal.seq === seen.current) return;
     seen.current = refusal.seq;
-    showNotice(refusal.key, refusal.values);
-  }, [refusal]);
+    const levels = refusal.values?.levels as Level[] | undefined;
+    showNotice(refusal.key, levels ? { ...refusal.values, levels: levels.map(l => levelLabel(t, l)).join(', ') } : refusal.values);
+  }, [refusal, t]);
 }
 
 /** `covered`: a panel lies over the canvas (the sheets). */

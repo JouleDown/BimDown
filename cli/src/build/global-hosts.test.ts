@@ -78,6 +78,10 @@ describe('standsOnLevel', () => {
     expect(standsOnLevel(wall, 7, elev)).toBe(false); // ends at lv-3's floor
     expect(standsOnLevel({ base_level_id: 'lv-2' }, 0, elev)).toBe(false);
   });
+  it('counts its own base level when it starts a little above the floor, not near the ceiling', () => {
+    const at = (base_offset: string) => [0, 3.5].map(z => standsOnLevel({ base_level_id: 'lv-1', top_level_id: 'lv-3', base_offset }, z, elev));
+    expect([at('0.2'), at('2.6')]).toEqual([[true, true], [false, true]]);
+  });
   it('measures a blank base from the lowest level', () => {
     expect(standsOnLevel({ top_level_id: 'lv-3' }, 0, elev)).toBe(true);
     expect(standsOnLevel({ top_level_id: 'lv-2', top_offset: 1 }, 3.5, elev)).toBe(true);

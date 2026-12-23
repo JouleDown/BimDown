@@ -278,3 +278,46 @@ describe('a project that already has such a clash', () => {
     expect((on(s, 'lv-1', 'door')[0] as LineElement).start.y).toBe(0);
   });
 });
+
+describe('sheets, sections and systems that others have changed', () => {
+  const sheet = (id: string, number: string) => ({ id, number, name: '', paper: 'A1' as const, revision: '', revisionDate: '', revisionNote: '', issueDate: '', drawnBy: '', checkedBy: '' });
+  const view = (id: string, sheetId: string, levelId = 'lv-1') => ({ id, sheetId, type: 'plan' as const, levelId, viewId: '', schedule: '', discipline: 'architecture' as const, scale: 100, x: 10, y: 10, title: '' });
+  const section = (id: string, y: number, name = 'A') => ({ id, name, start: { x: 0, y }, end: { x: 5, y } });
+  const system = (id: string, system_type: string) => ({ id, system_type, name: system_type, color: '', discipline: 'hvac' });
+  /** Someone else's version of a part, read again; the reload of the project marks the steps. */
+  const theirs = async (p: ProjectShell, action: EditorAction) => {
+    await p.dispatch({ type: 'EXTERNAL_LAYER_UPDATE', levelId: 'lv-2', tableName: 'wall', layer: await loadLayer(p.ds, 'lv-2', 'wall', 3) }, action);
+  };
+  const said = (s: EditorState) => s.refusal?.key;
+
+  it('undo leaves the section and the system that took the id, and takes back one others only renamed', async () => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'UPDATE_SECTIONS', persist: true, sections: [section('vw-1', 1)] }, { type: 'UPDATE_MEP_SYSTEMS', mepSystems: [system('sys-1', 'SA')] });
+    await theirs(p, { type: 'UPDATE_SECTIONS', sections: [section('vw-1', 9)] });
+    p.state.project!.mepSystems = [system('sys-1', 'RA')];
+    let s = await p.dispatch({ type: 'UNDO' });
+    expect([s.project!.mepSystems[0]?.system_type, said(s)]).toEqual(['RA', 'notice.othersKept']);
+    s = await p.dispatch({ type: 'UNDO' });
+    expect([s.project!.sections![0]?.start.y, said(s)]).toEqual([9, 'notice.othersKept']);
+
+    const q = await ProjectShell.open(files());
+    await q.dispatch({ type: 'UPDATE_SECTIONS', persist: true, sections: [section('vw-1', 1)] });
+    await theirs(q, { type: 'UPDATE_SECTIONS', sections: [section('vw-1', 1, 'Hall')] });
+    s = await q.dispatch({ type: 'UNDO' });
+    expect([s.project!.sections, said(s)]).toEqual([[], undefined]);
+  });
+
+  it('a sheet stays when it is another one now or holds someone else\'s view, and a view comes back only on its own sheet', async () => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'UPDATE_SHEETS', persist: true, sheets: { sheets: [sheet('sh-1', 'A-1')], viewports: [] } });
+    await theirs(p, { type: 'UPDATE_SHEETS', sheets: { sheets: [sheet('sh-1', 'A-1')], viewports: [view('vp-7', 'sh-1')] } });
+    let s = await p.dispatch({ type: 'UNDO' });
+    expect([s.project!.sheets!.sheets.length, s.project!.sheets!.viewports.length, said(s)]).toEqual([1, 1, 'notice.othersKept']);
+
+    const q = await ProjectShell.open(files());
+    await q.dispatch({ type: 'UPDATE_SHEETS', persist: true, sheets: { sheets: [sheet('sh-1', 'A-1')], viewports: [view('vp-1', 'sh-1')] } }, { type: 'UPDATE_SHEETS', persist: true, sheets: { sheets: [], viewports: [] } });
+    await theirs(q, { type: 'UPDATE_SHEETS', sheets: { sheets: [sheet('sh-1', 'B-9')], viewports: [] } });
+    s = await q.dispatch({ type: 'UNDO' });
+    expect([s.project!.sheets!.sheets.map(x => x.number), s.project!.sheets!.viewports, said(s)]).toEqual([['B-9'], [], 'notice.othersKept']);
+  });
+});

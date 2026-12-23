@@ -8,7 +8,7 @@ import type { CsvRow, LayerData, ProjectData, ProjectMetadata, SystemDef } from 
 import type { SheetSet } from '../sheets/sheetTypes.ts';
 import type { SectionDef, ViewsState } from '../views/viewTypes.ts';
 import { createCommand, pushCommand, type EditCommand } from '../model/history.ts';
-import { applyChange, rebaseList, rebaseStep } from '../model/rebase.ts';
+import { applyChange, near, rebaseList, rebaseStep } from '../model/rebase.ts';
 import type { EditorState } from './editorTypes.ts';
 
 export interface ProjectParts {
@@ -73,12 +73,41 @@ function stepValue(key: PartKey, now: unknown, from: unknown, to: unknown, exter
     case 'sheets': {
       if (!external) return to;
       const [n, a, b] = [now, from, to] as SheetSet[];
-      const sheets = rebaseList(n.sheets, a.sheets, b.sheets);
-      const ids = new Set(sheets.map(s => s.id));
-      return { sheets, viewports: rebaseList(n.viewports, a.viewports, b.viewports).filter(v => ids.has(v.sheetId)) };
+      const viewports = rebaseList(n.viewports, a.viewports, b.viewports, undefined, isSameRow);
+      // (a sheet that holds someone else's view stays with it)
+      const sheets = rebaseList(n.sheets, a.sheets, b.sheets, id => viewports.some(v => v.sheetId === id), isSameRow);
+      const ids = new Set(sheets.map(s => s.id)), had = new Set(n.viewports.map(v => v.id));
+      // A view comes back with its sheet, not on another one that has taken the id
+      const other = new Set(b.sheets.filter(s => sheets.some(x => x.id === s.id && !isSameRow(x, s)) && !a.sheets.some(x => x.id === s.id)).map(s => s.id));
+      return { sheets, viewports: viewports.filter(v => ids.has(v.sheetId) && (had.has(v.id) || !other.has(v.sheetId))) };
     }
-    default: return external ? rebaseList(now as { id: string }[], from as { id: string }[], to as { id: string }[]) : to;
+    default: return external ? rebaseList(now as { id: string }[], from as { id: string }[], to as { id: string }[], undefined, isSameRow) : to;
   }
+}
+
+/** Whether two rows with one id are the same sheet, view on a sheet, section or system, not another that has taken the id since. */
+function isSameRow(a: object, b: object): boolean {
+  const [x, y] = [a, b] as [Record<string, unknown>, Record<string, unknown>];
+  const same = (...keys: string[]) => near(keys.map(k => x[k]), keys.map(k => y[k]));
+  if ('sheetId' in x) return same('sheetId', 'type', 'levelId', 'viewId', 'schedule');
+  if ('paper' in x) return same('number') || (!!x.name && same('name'));
+  return 'start' in x ? same('start', 'end') : same('system_type');
+}
+
+const PLACE = ['view_id', 'x', 'y', 'start_x', 'start_y', 'end_x', 'end_y'];
+/** The same for a note, tag or dimension of a view: in the same place. */
+const isSameNote = (a: CsvRow, b: CsvRow) => near(PLACE.map(k => a[k] && (Number(a[k]) || a[k])), PLACE.map(k => b[k] && (Number(b[k]) || b[k])));
+
+/** How many rows a step has left as others have made them. */
+export function rowsLeft(state: EditorState, cmd: EditCommand, undo: boolean): number {
+  const p = cmd.part;
+  if (!p || !state.project || p.key === 'metadata' || p.key === 'viewAnnotations') return 0;
+  const lists = (v: unknown) => (Array.isArray(v) ? [v] : [(v as SheetSet).sheets, (v as SheetSet).viewports]) as { id: string }[][];
+  const [from, to] = [undo ? p.after : p.before, undo ? p.before : p.after].map(lists) as [{ id: string }[][], { id: string }[][]];
+  return lists(valueOf(state.project, p.key)).reduce((n, rows, i) => n + rows.filter(r => {
+    const a = from[i]!.find(x => x.id === r.id), b = to[i]!.find(x => x.id === r.id);
+    return (a && !b) || (!a && b && !isSameRow(r, b));
+  }).length, 0);
 }
 
 /** Row by row; a table left empty stays as an empty layer, so that its file is cleared too. */
@@ -88,7 +117,7 @@ function stepLayers(now: LayerData[], from: LayerData[], to: LayerData[]): Layer
   return tables.map(table => {
     const layer = now.find(l => l.tableName === table) ?? to.find(l => l.tableName === table)!;
     const csvRows = new Map(rows(now, table));
-    for (const [id, row] of rebaseStep(csvRows, rows(from, table), rows(to, table))) if (row) csvRows.set(id, row); else csvRows.delete(id);
+    for (const [id, row] of rebaseStep(csvRows, rows(from, table), rows(to, table), isSameNote)) if (row) csvRows.set(id, row); else csvRows.delete(id);
     return { ...layer, csvRows };
   });
 }

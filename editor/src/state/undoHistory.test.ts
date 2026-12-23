@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fc } from '../test/memoryDataSource.ts';
 import { modelOf, modelOnDisk, ProjectShell } from '../test/projectShell.ts';
 import type { CanonicalElement, LineElement } from '../model/elements.ts';
-import { withGlobalHosts } from '../model/globalHosts.ts';
+import { globalLines, globalLinesOnLevel, withGlobalHosts } from '../model/globalHosts.ts';
 import { generateId, toSelectionId } from '../model/ids.ts';
 import { rootReducer } from './EditorContext.tsx';
 import type { EditorAction, EditorState } from './editorTypes.ts';
@@ -223,7 +223,7 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
   const d = () => (r.int(41) - 20) / 10;
   const el = some();
   const levels = p.levels;
-  switch (r.int(28)) {
+  switch (r.int(31)) {
     case 0: case 1: return { type: 'CREATE_ELEMENT', element: wall(s, r.int(40)) };
     case 2: case 3: return el ? { type: 'MOVE_ELEMENTS', ids: [r.int(2) ? toSelectionId(doc.levelId, el.id) : el.id], dx: d(), dy: d() } : null;
     case 4: { const ids = els.filter(() => r.int(4) === 0).map(e => e.id); return ids.length ? { type: 'MOVE_ELEMENTS', ids, dx: d(), dy: d() } : null; }
@@ -269,6 +269,15 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
     case 25: case 26: { // a door on a wall of the level
       const w = some('wall') as LineElement | undefined;
       return w ? { type: 'CREATE_ELEMENT', element: { ...w, ...resolveHostedGeometry(w, 1, 0.9), id: generateId('door', takenIds(s)), tableName: 'door', strokeWidth: 0.08, hostId: w.id, locationParam: 1, attrs: { host_id: w.id, position: '1', width: '0.9', height: '2.1', number: '' } } } : null;
+    }
+    case 28: case 29: { // a wall of global/ gets another base or top, and maybe one level
+      const w = r.pick(globalLines(p)), to = r.pick(levels)!.id;
+      const attrs = r.pick<Record<string, string>>([{ top_level_id: to }, { base_level_id: to }, { base_offset: String((r.int(4) + 1) / 2) }, { top_offset: String((r.int(3) + 1) / 4) }])!;
+      return w ? { type: 'UPDATE_ATTRS', id: `global:${w.id}`, attrs } : null;
+    }
+    case 30: { // a door on one that stands here
+      const w = r.pick(globalLinesOnLevel(p, doc.levelId));
+      return w && !doc.elements.has(w.id) ? { type: 'CREATE_ELEMENT', element: { ...w, ...resolveHostedGeometry(w, 2, 0.9), id: generateId('door', takenIds(s)), tableName: 'door', strokeWidth: 0.08, hostId: w.id, locationParam: 2, attrs: { host_id: w.id, position: '2', width: '0.9', height: '2.1', number: '' } } as LineElement } : null;
     }
     default: return { type: 'UPDATE_METADATA', persist: true, fields: { project_name: `Name ${n}` } };
   }
@@ -417,10 +426,11 @@ describe('random edits while others rewrite walls and doors', () => {
     const shell = await ProjectShell.open({ ...f });
     await shell.dispatch({ type: 'SET_LEVEL', levelId });
     const of = (table: string) => [...shell.state.document!.elements.values()].filter(e => e.tableName === table) as LineElement[];
-    const w = r.pick(of('wall')), d = r.pick(of('door'));
+    const what = r.int(6);
+    // (5: a door on a wall over several storeys, on any level it stands on)
+    const w = r.pick(what === 5 ? globalLinesOnLevel(shell.state.project, levelId).filter(g => !shell.state.document!.elements.has(g.id)) : of('wall')), d = r.pick(of('door'));
     const patches = new Map<string, CanonicalElement | null>();
-    const what = r.int(5);
-    if (what === 0 && w) { const id = generateId('door', takenIds(shell.state)); patches.set(id, { ...w, ...resolveHostedGeometry(w, 1.5, 0.9), id, tableName: 'door', strokeWidth: 0.08, hostId: w.id, locationParam: 1.5, attrs: { host_id: w.id, position: '1.5', width: '0.9', height: '2.1' } }); }
+    if (what % 5 === 0 && w) { const id = generateId('door', takenIds(shell.state)); patches.set(id, { ...w, ...resolveHostedGeometry(w, 1.5, 0.9), id, tableName: 'door', strokeWidth: 0.08, hostId: w.id, locationParam: 1.5, attrs: { host_id: w.id, position: '1.5', width: '0.9', height: '2.1' } }); }
     else if (what === 1 && d) patches.set(d.id, { ...d, locationParam: 2, attrs: { ...d.attrs, position: '2' } });
     else if (what === 2 && w) { patches.set(w.id, null); for (const x of of('door')) if (x.hostId === w.id) patches.set(x.id, null); }
     else if (what === 3 && w) { const y = 60 + r.int(9); patches.set(w.id, { ...w, start: { x: 0, y }, end: { x: 7, y } }); }

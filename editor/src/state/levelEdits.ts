@@ -27,8 +27,10 @@ import { isSameElement, rebaseList, rebaseStep } from '../model/rebase.ts';
 import { withRenamed } from '../model/refs.ts';
 import { withoutStacked } from '../model/stacked.ts';
 import { parseLevelLayers, withGlobalHosts } from '../model/globalHosts.ts';
+import { rowsLeft } from './projectParts.ts';
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberPool } from '../model/copySet.ts';
+import { isVerticalSpanTable } from '../model/tableRegistry.ts';
 import type { ProjectData } from '../types.ts';
 import type { DocumentState } from '../model/document.ts';
 import { elementsToGrids } from '../utils/gridBridge.ts';
@@ -263,10 +265,11 @@ export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string,
   if (!cmd.external) return to;
   const now = withGrids(state, levelElements(state, levelId));
   const patch = rebaseStep(now, from, to, isSameElement);
-  if (cmd.toGlobal) {
+  const moved = [...cmd.toGlobal ?? [], ...cmd.fromGlobal ?? []];
+  if (moved.length > 0) {
     // A wall goes to global/ or comes back, maybe under another id: what others put on it since goes with it
     const renamed = new Map<string, string>();
-    for (const g of cmd.toGlobal) {
+    for (const g of moved) {
       for (const el of [...from.values(), ...to.values()]) {
         if (el && el.id !== g.id && !(from.get(el.id) && to.get(el.id)) && isSameElement(el, g)) renamed.set(...(to.get(el.id) ? [g.id, el.id] : [el.id, g.id]) as [string, string]);
       }
@@ -307,15 +310,23 @@ export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string,
 /** After a step on a model others have changed: why something of it was left, for the notice. */
 export function leftOut(state: EditorState, cmd: EditCommand, undo: boolean): Missed | null {
   if (!cmd.external) return null;
-  let kept = 0, missing = false;
+  let kept = rowsLeft(state, cmd, undo), missing = false;
   for (const [levelId, p] of cmd.multi?.floors ?? (cmd.levelId ? [[cmd.levelId, cmd] as const] : [])) {
     if (!state.project?.levels.some(l => l.id === levelId)) continue;
     const [from, to] = undo ? [p.after, p.before] : [p.before, p.after];
     const now = withGrids(state, levelElements(state, levelId));
     for (const id of new Set([...from.keys(), ...to.keys()])) {
       if (from.get(id) && !to.get(id) && now.has(id)) kept++;
-      if (to.get(id) && !from.get(id) && !now.has(id)) missing = true;
+      const back = to.get(id);
+      // (a wall that others changed in global/ stays there)
+      if (back && !from.get(id) && !now.has(id)) { if (isVerticalSpanTable(back.tableName) && (cmd.toGlobal || cmd.fromGlobal)) kept++; else missing = true; }
     }
+  }
+  // Edited in global/, but others have built on it there since
+  const [was, is] = undo ? [cmd.toGlobal, cmd.fromGlobal] : [cmd.fromGlobal, cmd.toGlobal];
+  for (const el of is ?? []) {
+    const old = was?.find(e => e.id === el.id), now = state.project?.globalLayers.find(l => l.tableName === el.tableName)?.csvRows.get(el.id);
+    if (old && now && kept === 0 && Object.keys(el.attrs).some(k => (el.attrs[k] ?? '') !== (old.attrs[k] ?? '') && (now[k] ?? '') === (old.attrs[k] ?? ''))) kept++;
   }
   return kept > 0 ? { key: 'notice.othersKept', values: { count: kept } } : missing ? { key: 'notice.insertsLeftOut' } : null;
 }

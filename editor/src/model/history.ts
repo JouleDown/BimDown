@@ -34,6 +34,8 @@ export interface EditCommand {
   multi?: import('../state/levelEdits.ts').MultiLevelEdit;
   /** Elements this edit moved from their level to global/ (their top skips a level). */
   toGlobal?: CanonicalElement[];
+  /** Those it took out of global/, as they were; one in both lists was edited there. */
+  fromGlobal?: CanonicalElement[];
   /** Set for underlay edits (element maps are then empty). Underlays live in
    *  their own store, which replays the edit from `EditorState.underlayReplay`. */
   underlay?: UnderlayEdit;

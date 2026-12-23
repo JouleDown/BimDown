@@ -5,7 +5,7 @@ import type { Level, CsvRow } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { getElementModule } from '../elements/registry.ts';
-import { PROPERTY_GROUPS, isCount, type PropertyField } from '../elements/_propertyFields.ts';
+import { PROPERTY_FIELD_DEFS, PROPERTY_GROUPS, isCount, type PropertyField } from '../elements/_propertyFields.ts';
 import { MepSizeInput, isMepSizeField } from '../mep/MepSizeInput.tsx';
 import { systemFitsTable } from '../model/mepTopology.ts';
 import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
@@ -29,10 +29,12 @@ import EditTypeDialog from './EditTypeDialog.tsx';
 import { findType, isTypedTable, typeParamState, typeValues } from '../model/types/catalog.ts';
 import { rememberDrawingType } from '../model/types/drawingType.ts';
 import QuantitiesSection from './QuantitiesSection.tsx';
+import { GLOBAL_SPAN_FIELDS, globalBaseLevel } from '../state/globalElements.ts';
+import { isGlobalId } from '../model/globalHosts.ts';
 import { selectedElsewhere } from '../state/selectionOps.ts';
 import ModulePropertyPanel from './ModulePropertyPanel.tsx';
 import { levelLabel } from '../model/displayNames.ts';
-import { idOnLevel, toElementId, toLevelId } from '../model/ids.ts';
+import { idOnLevel, toElementId } from '../model/ids.ts';
 import { ElementWarnings } from './WarningsPanel.tsx';
 import { NON_NEGATIVE_FIELDS, POSITIVE_FIELDS } from '../geometry/modelChecks.ts';
 
@@ -88,7 +90,10 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
   // otherwise blank ("Mixed"); editing sets it on all of them (one undo step).
   const csv: CsvRow = isSingleSelection ? firstData.csv : commonValues([...selectedData.values()].map(d => d.csv));
   // Each element is edited on its own level; those of global/ stand on several.
-  const editableSelection = [...selectedData.keys()].every(sid => toLevelId(sid) !== 'global');
+  const ofBuilding = [...selectedData.keys()].filter(isGlobalId).length;
+  const editableSelection = ofBuilding === 0;
+  // (of those only the base and the top)
+  const editable = (key: string) => editableSelection || (ofBuilding === selectedData.size && elsewhere === 0 && GLOBAL_SPAN_FIELDS.has(key));
 
   const handleChange = (key: string, value: string) => {
     if (isSingleSelection) dispatch({ type: 'UPDATE_ATTRS', id: firstId, attrs: { [key]: value } });
@@ -122,8 +127,9 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
     const mepRun = [...tables].every(tb => MEP_RUN_TABLES.has(tb));
     const hideMep = (key: string) => mepRun && ((key === 'base_offset' && !(csv.base_offset ?? '').trim())
       || (key === 'size_y' && [...selectedData.values()].every(d => (d.csv.shape || (d.tableName === 'pipe' || d.tableName === 'conduit' ? 'round' : 'rect')) === 'round')));
-    return mod.propertyFields.filter(f => (!mixedTables || shared(f.key)) && !hideMep(f.key)).map(f => {
-      if (f.key === 'top_level_id') return { ...f, options: levelOptions };
+    const own = mod.propertyFields.flatMap(f => (f.key === 'top_level_id' && editable('base_level_id') && !editableSelection ? [PROPERTY_FIELD_DEFS.base_level_id, f] : [f]));
+    return own.filter(f => (!mixedTables || shared(f.key)) && !hideMep(f.key)).map(f => {
+      if (f.key === 'top_level_id' || f.key === 'base_level_id') return { ...f, options: levelOptions };
       if (f.key === 'system_type' && systemOptions.length > 0) return { ...f, options: systemOptions };
       if (f.optionsFor) return { ...f, options: f.optionsFor(csv, i18n.language) };
       return f;
@@ -279,8 +285,8 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
                       <PropertyRow
                         key={f.key}
                         field={f}
-                        value={csv[f.key] ?? ''}
-                        editable={!readonly && editableSelection && f.type !== 'readonly'}
+                        value={csv[f.key] || (f.key === 'base_level_id' && isSingleSelection ? globalBaseLevel(csv, levels)?.id : '') || ''}
+                        editable={!readonly && editable(f.key) && f.type !== 'readonly'}
                         mixed={!isSingleSelection && csv[f.key] === undefined && [...selectedData.values()].some(d => (d.csv[f.key] ?? '') !== '')}
                         typeState={isSingleSelection ? typeParamState(firstData.tableName, csv, f.key, types) : null}
                         onResetToType={elementType ? () => handleChange(f.key, typeValues(elementType)[f.key] ?? '') : undefined}
@@ -377,7 +383,7 @@ function PropertyRow({
         )}
       </span>
       <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
-        {(f.key === 'top_level_id' || f.key === 'level_id') ? (
+        {editable && (f.key === 'top_level_id' || f.key === 'base_level_id' || f.key === 'level_id') ? (
           <LevelSelect
             value={value}
             onValueChange={(v) => onChange(f.key, v)}
@@ -385,7 +391,7 @@ function PropertyRow({
           />
         ) : f.type === 'readonly' || !editable ? (
           <span className="truncate px-1.5 text-right text-[11px] tabular-nums text-foreground/70">
-            {value !== '' ? (f.unit === 'm' ? toShown(value, projectUnit, f.kind) : value) : <span className="text-muted-foreground/40">{mixed ? mixedLabel : <>&mdash;</>}</span>}
+            {value !== '' ? (f.unit === 'm' ? toShown(value, projectUnit, f.kind) : f.key === 'top_level_id' ? f.options?.find(o => o.value === value)?.label ?? value : value) : <span className="text-muted-foreground/40">{mixed ? mixedLabel : <>&mdash;</>}</span>}
             {value !== '' && f.type === 'readonly' && f.unit === 'm' && <span className="ml-1 select-none text-[9px] text-muted-foreground/60">{renderedUnit}</span>}
           </span>
         ) : f.type === 'select' && f.options ? (

@@ -71,6 +71,21 @@ describe('underlay undo', () => {
     expect([s.row().x, s.row().opacity]).toEqual([25, s.u.opacity]);
   });
 
+  it('of an import leaves the drawing of someone else that took its id', async () => {
+    const s = await setup();
+    s.store.change(s.u.id, { opacity: 0.3 });
+    s.store.flush();
+    await tick();
+    const path = 'global/underlay.csv', csv = (await s.mem.dataSource.fetchText(path))!;
+    await s.mem.dataSource.saveFile(path, csv.replaceAll('plan', 'theirs'));
+    await s.store.load();
+    const theirs = s.row();
+    expect(theirs.file).toMatch(/theirs/);
+    s.dispatch({ type: 'UNDO' });
+    s.dispatch({ type: 'UNDO' });
+    expect(s.store.getSnapshot().underlays).toEqual([theirs]);
+  });
+
   it('an import is the step before what is done to it while it is still being written', async () => {
     const mem = createMemoryDataSource(new Map([['global/level.csv', 'id,number,name,elevation\nlv-1,1,L1,0\n']]));
     const steps: string[] = [];

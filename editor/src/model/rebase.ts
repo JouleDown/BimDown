@@ -25,7 +25,7 @@ export function applyChange<T extends object>(now: T, from: T, to: T): T {
 }
 
 /** Alike up to the millimetre files keep; nothing and an empty value are the same. */
-function near(a: unknown, b: unknown): boolean {
+export function near(a: unknown, b: unknown): boolean {
   if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) < 0.0025;
   if (a && b && typeof a === 'object' && typeof b === 'object') {
     return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => near((a as Obj)[k], (b as Obj)[k]));
@@ -87,10 +87,10 @@ export function rebaseStep<T extends object>(
   return patch;
 }
 
-/** rebaseStep for lists of rows with an id (a row that comes back goes after the one before it in `to`); `keep` names rows not to remove. */
-export function rebaseList<T extends { id: string }>(now: T[], from: T[], to: T[], keep: (id: string) => boolean = () => false): T[] {
+/** rebaseStep for lists of rows with an id (a row that comes back goes after the one before it in `to`); `keep` names rows not to remove, `isSame` as in rebaseStep. */
+export function rebaseList<T extends { id: string }>(now: T[], from: T[], to: T[], keep: (id: string) => boolean = () => false, isSame?: (a: T, b: T) => boolean): T[] {
   const map = (rows: T[]) => new Map(rows.map(r => [r.id, r]));
-  const patch = rebaseStep(map(now), map(from), map(to));
+  const patch = rebaseStep(map(now), map(from), map(to), isSame);
   const out = now.flatMap(row => {
     const next = patch.get(row.id);
     return next === undefined ? [row] : next ? [next] : keep(row.id) ? [row] : [];

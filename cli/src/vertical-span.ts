@@ -62,7 +62,8 @@ export function globalBaseElevation(attrs: SpanAttrs, levelElevations: Map<strin
 
 /**
  * Does a multi-storey (global/) element stand on the level at `levelElevation`:
- * bottom (base level + base_offset) at or below the level, top above it? A wall
+ * bottom (base level + base_offset) at or below the level, top above it; its base
+ * level also when it starts a little higher. A wall
  * ending at a level's floor doesn't divide that level's rooms or host its doors.
  * Without levels it counts everywhere. `tolerance` in project units.
  */
@@ -76,5 +77,8 @@ export function standsOnLevel(
   if (base === undefined) return true;
   const bottom = base + num(attrs.base_offset);
   const top = spanTop(attrs, base, levelElevations) ?? Infinity;
+  // (on its own base level also when it starts a little above the floor, in the lower half of the storey)
+  const above = levelAbove(base, levelElevations.values()) ?? Infinity;
+  if (Math.abs(base - levelElevation) <= tolerance && bottom < (base + above) / 2) return top > levelElevation + tolerance;
   return bottom <= levelElevation + tolerance && top > levelElevation + tolerance;
 }
