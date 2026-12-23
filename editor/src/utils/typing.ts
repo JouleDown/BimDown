@@ -38,10 +38,20 @@ export const sectionLinesCovered = (): boolean => covers('editor', 'plan', 'mark
 /** The key is not for the plan: somebody types, a layer is open, or what is picked cannot be seen. */
 export const notForPlan = (target: EventTarget | null): boolean => isTyping(target) || planCovered();
 
-/** The focused checkbox, radio or slider uses this key itself (Space ticks it, arrows move it). */
-export function usesKey(target: EventTarget | null, key: string): boolean {
+/**
+ * The focused control uses this key itself, not the canvas. A checkbox, radio or
+ * slider: Space and the arrows. Any control of a panel: Tab, to go to the next
+ * one. `tabbed`: the focus came here with Tab, so Space and the arrows are its
+ * own too, and Tab leaves a bar as well (after a click on a tool it still walks
+ * through the elements under the pointer).
+ */
+export function usesKey(target: EventTarget | null, key: string, tabbed = false): boolean {
   const el = target as HTMLInputElement | null;
-  return el?.tagName === 'INPUT' && !inTextBox(el) && (key === ' ' || key.startsWith('Arrow'));
+  const presses = key === ' ' || key.startsWith('Arrow');
+  if (!presses && key !== 'Tab') return false;
+  if (presses && el?.tagName === 'INPUT' && !inTextBox(el)) return true;
+  if (!el?.closest?.('button, a[href], input, select, textarea, [tabindex]')) return false;
+  return tabbed || (key === 'Tab' && !el.closest('[data-bar]'));
 }
 
 /** Esc belongs to the box: it holds typed text to take back before a dialog closes. */

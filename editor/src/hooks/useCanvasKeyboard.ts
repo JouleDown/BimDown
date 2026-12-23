@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { EditorState, EditorAction, Tool } from '../state/editorTypes.ts';
 import { requestDelete, selectAllInView } from '../state/selectionOps.ts';
 import { drawnBy } from '../components/FloatingToolbar.tsx';
@@ -51,12 +51,19 @@ export function useCanvasKeyboard({
       nudge.end();
     };
   }, [nudge]);
+  /** The focus is where Tab took it (until the next press). */
+  const tabbed = useRef(false);
   useEffect(() => {
     // Space: held = pan; a quick tap while placing turns the element (tools/placementRotate.ts)
     let spaceTap: { at: number; tool: Tool; panned: boolean } | null = null;
-    const onPointerDown = () => { clearTimeout(opening); if (spaceTap) spaceTap.panned = true; };
+    const onPointerDown = () => { tabbed.current = false; clearTimeout(opening); if (spaceTap) spaceTap.panned = true; };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || usesKey(e.target, e.key)) return;
+      // A length being typed at the cursor keeps its Tab, whatever was clicked before
+      const measuring = e.key === 'Tab' && !!stateRef.current.drawingState?.typed;
+      if (isTyping(e.target) || (!measuring && usesKey(e.target, e.key, tabbed.current))) {
+        if (e.key === 'Tab') tabbed.current = true;
+        return;
+      }
       if (!e.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) clearTimeout(opening);
       if (planCovered() && e.key !== 'Escape' && !((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key))) {
         // Only undo and redo reach a plan nobody sees (and Ctrl+D is still no bookmark)
@@ -64,6 +71,7 @@ export function useCanvasKeyboard({
         return;
       }
       if (!stateRef.current.readonly && onToolKeyDown?.(e)) return;
+      if (e.key === 'Tab') tabbed.current = true;
 
       if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Digit1' || e.code === 'Digit2')) {
         if (e.code === 'Digit1') applyZoomToFit(); else zoomToSelection();
