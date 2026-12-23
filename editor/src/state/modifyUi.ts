@@ -20,9 +20,11 @@ interface UiState {
   notice: { key: string; values?: Record<string, unknown>; at: number } | null;
   /** The wall (raw id) whose length is being typed: the plan shows which end moves. */
   lengthOf: string | null;
+  /** First letter of a two-letter shortcut, while the second is awaited. */
+  letter: string | null;
 }
 
-let ui: UiState = { dialog: null, notice: null, lengthOf: null };
+let ui: UiState = { dialog: null, notice: null, lengthOf: null, letter: null };
 const listeners = new Set<() => void>();
 const emit = () => { for (const l of listeners) l(); };
 
@@ -48,6 +50,12 @@ export const noticedSince = (at: number): boolean => !!ui.notice && ui.notice.at
 
 export function setLengthOf(lengthOf: string | null) {
   ui = { ...ui, lengthOf };
+  emit();
+}
+
+export function setLetter(letter: string | null) {
+  if (ui.letter === letter) return;
+  ui = { ...ui, letter };
   emit();
 }
 

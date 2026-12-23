@@ -231,5 +231,7 @@ export function createSequence() {
       return null;
     },
     reset() { first = null; },
+    /** The letter that waits for a second one, and until when. */
+    waiting: () => first && { key: first.key, until: first.at + WINDOW_MS },
   };
 }

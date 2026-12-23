@@ -4,21 +4,23 @@
  * modify options bar, dialogs, the large / hidden delete confirmation and
  * the notice line.
  */
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Check, X } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import type { EditorState } from '../state/editorTypes.ts';
-import { clearNotice, showNotice, toggleShortcuts, useModifyUi } from '../state/modifyUi.ts';
+import { clearNotice, setLetter, showNotice, toggleShortcuts, useModifyUi } from '../state/modifyUi.ts';
 import { clipboardFromSelection, copySelection, pasteAtCursor } from '../state/clipboardCommands.ts';
 import { parseClipboard, rememberClipboard, rememberedClipboard, serializeClipboard } from '../model/clipboard.ts';
-import { createSequence, PLAN_ONLY, pressedAt } from '../tools/shortcuts.ts';
+import { createSequence, firstLetterWait, PLAN_ONLY, pressedAt, WINDOW_MS } from '../tools/shortcuts.ts';
 import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import type { Level } from '../types.ts';
 import { levelLabel } from '../model/displayNames.ts';
 import { isTyping } from '../utils/typing.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
+import { DRAW_TOOL_SHORTCUTS } from './FloatingToolbar.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
 import ModifyDialogs from './ModifyDialogs.tsx';
 
@@ -105,13 +107,27 @@ function useClipboard(stateRef: React.MutableRefObject<EditorState>, dispatch: R
 function useShortcuts(stateRef: React.MutableRefObject<EditorState>, dispatch: ReturnType<typeof useEditorDispatch>) {
   useEffect(() => {
     const seq = createSequence();
+    let shows: ReturnType<typeof setTimeout> | undefined, hides: ReturnType<typeof setTimeout> | undefined;
+    const quiet = () => { clearTimeout(shows); clearTimeout(hides); setLetter(null); };
+    /** The first letter shows while it waits, unless it did something of its own (or is about to). */
+    const await2nd = () => {
+      const w = seq.waiting(), { activeTool, drawingTarget, viewMode } = stateRef.current;
+      if (!w || ACTS_AT_ONCE.has(w.key) || (viewMode === '3d' && w.key in DRAW_TOOL_SHORTCUTS && firstLetterWait(w.key, stateRef.current) < WINDOW_MS)) return;
+      shows = setTimeout(() => {
+        const s = stateRef.current;
+        if (s.activeTool !== activeTool || s.drawingTarget !== drawingTarget) return;
+        setLetter(w.key);
+        hides = setTimeout(quiet, w.until - performance.timeOrigin - performance.now());
+      }, 100);
+    };
     const onKey = (e: KeyboardEvent) => {
+      if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) quiet();
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const s = stateRef.current;
       if (e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); toggleShortcuts(); seq.reset(); return; }
       if (s.readonly) return;
       const hit = seq.onKey(e.key, s, pressedAt(e));
-      if (!hit) return;
+      if (!hit) { await2nd(); return; }
       // The second letter is ours: no single-key action for it
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -128,8 +144,40 @@ function useShortcuts(stateRef: React.MutableRefObject<EditorState>, dispatch: R
       else hit.shortcut.run?.({ state: restored, dispatch });
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', quiet, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', quiet, true);
+      quiet();
+    };
   }, [stateRef, dispatch]);
+}
+
+/** Letters whose own action may leave nothing to see (Select while it is on). */
+const ACTS_AT_ONCE = new Set(['V', 'H', 'O']);
+
+/** "C…" at the pointer while a two-letter shortcut waits for its second letter; looks like the typed-length badge. */
+function PendingLetter() {
+  const { letter } = useModifyUi();
+  const ref = useRef<HTMLDivElement>(null);
+  const at = useRef<{ x: number; y: number } | null>(null);
+  const place = () => {
+    const el = ref.current;
+    if (!el) return;
+    const p = at.current ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    el.style.transform = `translate(${Math.min(p.x + 14, window.innerWidth - el.offsetWidth - 8)}px, ${Math.min(p.y + 18, window.innerHeight - el.offsetHeight - 8)}px)`;
+  };
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => { at.current = { x: e.clientX, y: e.clientY }; place(); };
+    window.addEventListener('pointermove', onMove, true);
+    return () => window.removeEventListener('pointermove', onMove, true);
+  }, []);
+  useLayoutEffect(place, [letter]);
+  if (!letter) return null;
+  return createPortal(
+    <div ref={ref} data-testid="pending-letter" className="pointer-events-none fixed top-0 left-0 z-50 rounded border border-[#4fc3f7] bg-[#0b1724]/85 px-1.5 py-0.5 font-mono text-[13px] leading-none text-white">{letter}…</div>,
+    document.body,
+  );
 }
 
 function GroupEditBar() {
@@ -227,6 +275,7 @@ export default function ModifyHost({ covered = false }: { covered?: boolean }) {
       <ModifyDialogs />
       <DeleteConfirm />
       <Notice />
+      <PendingLetter />
     </>
   );
 }
