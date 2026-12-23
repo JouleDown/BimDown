@@ -30,9 +30,10 @@ import { rememberDrawingType } from '../model/types/drawingType.ts';
 import QuantitiesSection from './QuantitiesSection.tsx';
 import { GLOBAL_SPAN_FIELDS, globalBaseLevel } from '../state/globalElements.ts';
 import { isGlobalId } from '../model/globalHosts.ts';
+import { getLayerGroups, listedLayers } from '../state/selectors.ts';
 import { selectedElsewhere } from '../state/selectionOps.ts';
 import ModulePropertyPanel from './ModulePropertyPanel.tsx';
-import { levelLabel, placeName, typedText, groupLabel } from '../model/displayNames.ts';
+import { layerLabel, levelLabel, placeName, typedText, groupLabel } from '../model/displayNames.ts';
 import { idOnLevel, toElementId } from '../model/ids.ts';
 import { FIELD_INPUT, FIELD_LABEL, FIELD_SELECT } from './fieldClasses.ts';
 import { DoorOpening, doorAngle, doorOpenings } from './DoorOpening.tsx';
@@ -87,9 +88,10 @@ function NothingSelected({ onClose }: { onClose?: () => void }) {
   const level = state.project?.levels.find(l => l.id === state.currentLevel);
   const counts = useMemo(() => {
     const n = new Map<string, number>();
-    for (const el of state.document?.elements.values() ?? []) if (LAYER_STYLES[el.tableName]) n.set(el.tableName, (n.get(el.tableName) ?? 0) + 1);
+    // The same rows and names as the layers panel
+    for (const l of getLayerGroups(state).flatMap(g => listedLayers(g.layers))) if (LAYER_STYLES[l.tableName]) n.set(l.tableName, (n.get(l.tableName) ?? 0) + l.csvRows.size);
     return [...n].sort((a, b) => (LAYER_STYLES[a[0]]?.order ?? 99) - (LAYER_STYLES[b[0]]?.order ?? 99));
-  }, [state.document]);
+  }, [state]);
   return (
     <>
       <div className="relative flex h-[47px] shrink-0 items-center border-b border-border/50 px-3 pr-9">
@@ -99,7 +101,7 @@ function NothingSelected({ onClose }: { onClose?: () => void }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-xs">
         <p className="mb-2 text-muted-foreground">{t('panel.nothingSelected')}</p>
         {counts.map(([table, n]) => (
-          <div key={table} className="flex justify-between py-0.5"><span className="text-muted-foreground">{t(`display.${LAYER_STYLES[table]!.displayName}`)}</span><span className="tabular-nums">{n}</span></div>
+          <div key={table} data-testid="level-count" className="flex justify-between py-0.5"><span className="text-muted-foreground">{layerLabel(t, table)}</span><span className="tabular-nums">{n}</span></div>
         ))}
       </div>
     </>
