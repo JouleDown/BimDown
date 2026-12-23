@@ -1524,7 +1524,7 @@
   "notice.dormerNoRoof": "Click on a roof to place a dormer",
   "notice.dormerFlat": "A dormer needs a sloped roof plane",
   "notice.dormerShallow": "A shed dormer must be flatter than the roof",
-  "notice.dormerTall": "The dormer would run past this roof plane: click lower or reduce its height / width",
+  "notice.dormerTall": "No room for a dormer here: it would run past this roof plane",
   "notice.matchIncompatible": "Pick an element of the source's category",
   "notice.matchUntyped": "This element has no types to match",
   "tempHide.reset": "Show again (HR)",
@@ -1743,5 +1743,10 @@
   "schedule.col.slopedArea": "Sloped area",
   "schedule.col.planArea": "Plan area",
   "ramp.tooSteep": "Steeper than 1:12, the limit for a wheelchair ramp",
-  "ramp.slopeHint": "Rise to length. An accessible ramp is 1:12 or flatter"
+  "ramp.slopeHint": "Rise to length. An accessible ramp is 1:12 or flatter",
+  "notice.dormerShrunk": "Dormer {{width}} wide, made smaller to fit",
+  "room.area": "{{area}}",
+  "room.open": "Not closed: close the gap in red",
+  "room.taken": "Already room {{name}}",
+  "notice.roomNoWalls": "No walls around this point: a room needs walls or room separators"
 }

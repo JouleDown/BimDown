@@ -1524,7 +1524,7 @@
   "notice.dormerNoRoof": "请在屋顶上点击放置老虎窗",
   "notice.dormerFlat": "老虎窗需要放在坡屋面上",
   "notice.dormerShallow": "单坡老虎窗的坡度须小于屋面坡度",
-  "notice.dormerTall": "老虎窗会越过该屋面（屋脊或边缘）：请点得更低，或减小高度 / 宽度",
+  "notice.dormerTall": "这里放不下老虎窗：会越过这块屋面",
   "notice.matchIncompatible": "请选择与源同类别的图元",
   "notice.matchUntyped": "该图元没有可匹配的类型",
   "tempHide.reset": "恢复 (HR)",
@@ -1743,5 +1743,10 @@
   "schedule.col.slopedArea": "斜面积",
   "schedule.col.planArea": "投影面积",
   "ramp.tooSteep": "比 1:12 陡，超过无障碍坡道的上限",
-  "ramp.slopeHint": "升高与长度之比。无障碍坡道不陡于 1:12"
+  "ramp.slopeHint": "升高与长度之比。无障碍坡道不陡于 1:12",
+  "notice.dormerShrunk": "老虎窗宽 {{width}}，已缩小以便放下",
+  "room.area": "{{area}}",
+  "room.open": "墙没有围合：请补上标红的缺口",
+  "room.taken": "这里已有房间 {{name}}",
+  "notice.roomNoWalls": "这里没有围合的墙：房间要由墙或房间分隔线围成"
 }

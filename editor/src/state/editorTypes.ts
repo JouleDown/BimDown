@@ -149,6 +149,8 @@ export interface DrawingState {
   modify?: ModifyState;
   /** What the next click creates, drawn as it will look (components/PlacementPreview.tsx). */
   preview?: CanonicalElement[];
+  /** Room tool: the region the click takes, and the openings that keep it from closing. */
+  region?: { polygon: { x: number; y: number }[]; gaps: [{ x: number; y: number }, { x: number; y: number }][] };
   /** Distances drawn with the preview. */
   dims?: { a: { x: number; y: number }; b: { x: number; y: number } }[];
   /** Line under the cursor: what the click gives, or (`warn`) why it can't. Lengths are written out already. */

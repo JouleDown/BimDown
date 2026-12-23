@@ -61,6 +61,25 @@ function LengthLabel({ from, to, scale, projectUnit, note = '', color = '#4fc3f7
   );
 }
 
+/** The region a room would take; an open one along its walls, with its gaps in red. */
+function RegionPreview({ region, scale }: { region: NonNullable<DrawingState['region']>; scale: number }) {
+  const open = region.gaps.length > 0;
+  return (
+    <g className="drawing-overlay" transform="scale(1,-1)" pointerEvents="none" data-testid="room-region">
+      <polygon points={region.polygon.map(p => `${p.x},${p.y}`).join(' ')}
+        fill={open ? 'var(--destructive)' : '#4fc3f7'} fillOpacity={open ? 0.05 : 0.18}
+        stroke={open ? 'none' : '#4fc3f7'} strokeWidth={0.12 / scale} />
+      {region.gaps.map(([a, b], i) => (
+        <g key={i} data-testid="room-gap">
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--destructive)" strokeWidth={0.3 / scale} strokeLinecap="round" />
+          {/* A gap too small to see still shows */}
+          <circle cx={(a.x + b.x) / 2} cy={(a.y + b.y) / 2} r={0.9 / scale} fill="none" stroke="var(--destructive)" strokeWidth={0.12 / scale} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
 /** Stair by sketch in progress (tools/stairSketchTool.ts). */
 function StairSketchPreview({ drawingState, drawingAttrs, scale }: { drawingState: DrawingState; drawingAttrs: Record<string, string>; scale: number }) {
   const sk = drawingState.stairSketch ?? { boundary: [], risers: [] };
@@ -362,13 +381,15 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
 
   if (activeTool === 'draw_pick') {
     // Boundary the click would create (floor / roof / ceiling from walls or a room).
-    if (points.length < 3) return null;
+    const note = drawingState.note && <PlacementPreview drawingState={drawingState} scale={scale} unit={projectUnit ?? 'm'} />;
+    if (points.length < 3) return note ?? null;
+    const ink = drawingState.note?.warn ? 'var(--destructive)' : '#4fc3f7';
     return (
-      <g className="drawing-overlay" transform="scale(1,-1)" pointerEvents="none">
+      <><g className="drawing-overlay" transform="scale(1,-1)" pointerEvents="none" data-testid="pick-preview">
         <polygon points={points.map(p => `${p.x},${p.y}`).join(' ')}
-          fill="#4fc3f7" fillOpacity="0.1"
-          stroke="#4fc3f7" strokeWidth={0.1 / scale} strokeDasharray={`${0.5 / scale},${0.25 / scale}`} />
-      </g>
+          fill={ink} fillOpacity="0.1"
+          stroke={ink} strokeWidth={0.1 / scale} strokeDasharray={`${0.5 / scale},${0.25 / scale}`} />
+      </g>{note}</>
     );
   }
 
@@ -417,6 +438,16 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
     )) : null;
     if (at && Preview) {
       return <>{typedLayer}<Preview cursor={at} rotation={drawingState.rotation} attrs={drawingAttrs} scale={scale} /></>;
+    }
+    if (tableName === 'space') {
+      const { region, note } = drawingState;
+      return (
+        <>
+          {region && <RegionPreview region={region} scale={scale} />}
+          {typedLayer}
+          {note && !typed && <PlacementPreview drawingState={drawingState} scale={scale} unit={projectUnit ?? 'm'} />}
+        </>
+      );
     }
     if (devices) return <>{typedLayer}{devices}</>;
     if (at) {
