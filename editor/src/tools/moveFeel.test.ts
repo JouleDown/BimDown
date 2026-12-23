@@ -5,6 +5,7 @@ import { selectTool } from './selectTool.ts';
 import { relocateTool } from './relocateTool.ts';
 import { startRelocate } from './relocateHostedTool.ts';
 import { createNudge } from './nudge.ts';
+import { pointOnArc } from '../geometry/arc.ts';
 
 const el = (h: Harness, id: string) => h.state.document!.elements.get(id) as LineElement;
 const steps = (h: Harness) => h.state.history.undoStack.length;
@@ -168,6 +169,19 @@ describe('Move and Copy', () => {
     expect([shown(h), h.state.activeTool, steps(h)]).toEqual([[0, 0], 'relocate', n]);
     h.click(3, 4.02);
     expect(el(h, 'w-1').start).toEqual({ x: 0, y: 4 });
+  });
+
+  it('a curved wall is taken hold of on its curve, not on the line between its ends', () => {
+    const arc = { rx: 5, ry: 5, rotation: 0, largeArc: false, sweep: true };
+    const curved = () => { const h = start('move'); h.dispatch({ type: 'RESIZE_ELEMENT', id: 'w-1', changes: { start: { x: 0, y: 0 }, end: { x: 10, y: 0 }, arc } }); return h; };
+    let h = curved();
+    const on = pointOnArc({ x: 0, y: 0 }, { x: 10, y: 0 }, arc, 0.25).point;
+    h.move(3, 20); h.move(on.x, on.y); h.click(on.x, on.y);
+    expect([el(h, 'w-1').start, h.state.activeTool]).toEqual([{ x: 0, y: 0 }, 'relocate']);
+    h = curved();
+    h.move(3, 20); h.move(3, 0); h.click(3, 0);
+    expect(el(h, 'w-1').start).not.toEqual({ x: 0, y: 0 });
+    expect(h.state.activeTool).toBe('select');
   });
 
   it('put back where it was: no step, no copy on top of it', () => {

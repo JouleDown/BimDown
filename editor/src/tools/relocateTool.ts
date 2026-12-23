@@ -1,6 +1,7 @@
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import { ghosts } from './modifyTools.ts';
+import { nearestPointOnArc } from '../geometry/arc.ts';
 import { translation } from '../model/transform.ts';
 import { drawSnap } from './drawSnap.ts';
 import { typedFrom, typePoint } from './typedPoint.ts';
@@ -58,7 +59,9 @@ function onSelection(state: HoldState, p: Point, px: number): boolean {
     if (!el) return false;
     if (el.geometry === 'point') return Math.hypot(el.position.x - p.x, el.position.y - p.y) <= Math.max(Math.min(el.width, el.height) / 2 || 0, HOLD_PX * px);
     if (el.geometry === 'polygon') return el.vertices.some((v, i) => near(v, el.vertices[(i + 1) % el.vertices.length], 0));
-    return near(el.start, el.end, (el.strokeWidth || 0) / 2);
+    const reach = (el.strokeWidth || 0) / 2;
+    if (el.geometry === 'line' && el.arc) return nearestPointOnArc(p, el.start, el.end, el.arc).distance <= Math.max(reach, HOLD_PX * px);
+    return near(el.start, el.end, reach);
   });
 }
 
