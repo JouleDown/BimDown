@@ -16,3 +16,8 @@ export function useProjectName(): string {
   const { modelName } = useEditorState();
   return useProjectTitle() || modelName || 'project';
 }
+
+/** What the title block says about the project, with its labels. */
+export const PROJECT_FIELDS = [
+  ['project_name', 'sheets.projectName'], ['project_number', 'sheets.projectNumber'], ['client', 'sheets.client'], ['address', 'sheets.address'],
+] as const;

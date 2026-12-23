@@ -1,10 +1,6 @@
-import { holdsDraft } from '../utils/typing.ts';
 import { takenIds } from '../model/takenIds.ts';
-import { Label } from './ui/label';
 import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { idOnLevel } from '../model/ids.ts';
 import { autoNumberCreated } from '../state/numbering.ts';
@@ -13,6 +9,8 @@ import { typesOfTable, typeValues, type ElementType } from '../model/types/catal
 import { starterTypes } from '../model/types/starter.ts';
 import { capPilePositions, capSizeFor, capsUnderColumns, maxPileSpacing, padsUnderColumns, pileEdgeCheck, pilesInCap, PILE_COUNTS } from '../model/foundationLayout.ts';
 import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
+import { Button } from './ui/button';
+import { Field, FormDialog } from './ui/dialog';
 import { Input } from './ui/input';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { LengthInput } from './LengthInput.tsx';
@@ -21,9 +19,7 @@ import { lengthLimitOf } from '../utils/lengthText.ts';
 import { cn } from '../lib/utils';
 import { lengthOr } from '../annotation/geometry.ts';
 
-const LABEL = 'mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground';
-const CELL = 'h-7 w-full rounded-md border border-input bg-transparent px-1.5 text-[11px] tabular-nums';
-const BTN = 'rounded-md border border-border bg-transparent px-3 py-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground';
+const CELL = 'h-8 w-full tabular-nums';
 const CUSTOM = '__custom__';
 
 export type FoundationLayoutMode = 'pads' | 'piles' | 'caps';
@@ -69,14 +65,6 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
       return next;
     });
   };
-
-  // Esc closes (the canvas keeps focus while the dialog is open)
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !holdsDraft(e.target)) { e.preventDefault(); e.stopPropagation(); onClose(); } };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -127,86 +115,70 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
       for (const p of autoNumberCreated(state, piles)) patches.set(p.id, p);
       dispatch({ type: 'APPLY_PATCH', description: `Place ${piles.length} piles`, patches });
     }
-    onClose();
   };
 
   const num = (key: string, label: string, step = 0.001) => (
-    <div className="min-w-0" key={key} data-testid={`fdn-${key}`}>
-      <Label className={LABEL}>{label} <span className="normal-case">({unit})</span></Label>
-      <LengthInput unit={project} className={cn(CELL, 'text-right')} value={v[key] ?? ''} onCommit={val => set(key, val)} step={step} min={0}
-        limit={key === 'cap_thickness' ? lengthLimitOf('slab', 'thickness', project) : lengthLimitOf('foundation', key, project, kind)} />
-    </div>
+    <Field key={key} label={label} unit={unit}>
+      <span data-testid={`fdn-${key}`}>
+        <LengthInput unit={project} className={cn(CELL, 'text-right')} value={v[key] ?? ''} onCommit={val => set(key, val)} step={step} min={0}
+          limit={key === 'cap_thickness' ? lengthLimitOf('slab', 'thickness', project) : lengthLimitOf('foundation', key, project, kind)} />
+      </span>
+    </Field>
   );
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
-      <div className="w-[440px] max-w-[95vw] rounded-xl border border-border bg-card shadow-xl" onClick={e => e.stopPropagation()}
-        onKeyDown={e => { if (e.key === 'Escape') onClose(); }} role="dialog" data-testid="foundation-layout-dialog">
-        <div className="flex items-center gap-2 border-b border-border/60 px-4 py-3">
-          <div className="text-[13px] font-semibold">{t(mode === 'pads' ? 'fdn.padsTitle' : mode === 'caps' ? 'fdn.capsTitle' : 'fdn.pilesTitle')}</div>
-          <span className="text-[11px] text-muted-foreground">{t(mode === 'piles' ? 'fdn.capSelected' : 'fdn.columnsSelected', { count })}</span>
-          <button type="button" className="ml-auto inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent" onClick={onClose} aria-label={t('dialog.cancel')}><X className="size-4" /></button>
+  return (
+    <FormDialog
+      title={t(mode === 'pads' ? 'fdn.padsTitle' : mode === 'caps' ? 'fdn.capsTitle' : 'fdn.pilesTitle')}
+      hint={t(mode === 'piles' ? 'fdn.capSelected' : 'fdn.columnsSelected', { count })}
+      footer={t(mode === 'pads' ? 'fdn.padsHint' : mode === 'caps' ? 'fdn.capsHint' : 'fdn.pilesHint')}
+      okLabel={t('type.ok')} okTestId="fdn-ok" okDisabled={count === 0 || (!!edge && edge.outside > 0)}
+      onSubmit={ok} onClose={onClose} testId="foundation-layout-dialog" className="w-[440px]" bodyClassName="grid grid-cols-3 gap-3 phone:grid-cols-2"
+    >
+      <Field group label={t('type.label')} className="col-span-full">
+        <Select value={typeId} onValueChange={x => { if (x) { if (x === CUSTOM) setTypeId(CUSTOM); else applyType(x); } }}>
+          <SelectTrigger className={CELL} data-testid="fdn-type">
+            <span className="truncate">{types.find(x => x.id === typeId)?.name ?? t('fdn.custom')}</span>
+          </SelectTrigger>
+          <SelectContent>
+            {types.map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
+            <SelectItem value={CUSTOM}>{t('fdn.custom')}</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
+      {piled && (
+        <Field group label={t('fdn.count')}>
+          <Select value={v.count ?? '4'} onValueChange={x => { if (x) set('count', x); }}>
+            <SelectTrigger className={CELL} data-testid="fdn-count"><span>{v.count ?? '4'}</span></SelectTrigger>
+            <SelectContent>{PILE_COUNTS.map(n => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
+          </Select>
+        </Field>
+      )}
+      {piled && num('spacing', t('fdn.spacing'))}
+      {num('width', t(mode === 'pads' ? 'field.Width' : 'field.Diameter'))}
+      {mode === 'pads' && num('length', t('field.Length'))}
+      {num('thickness', t(mode === 'pads' ? 'field.Thickness' : 'field.Pile Length'))}
+      <Field label={t('field.Grade')}>
+        <Input className={CELL} value={v.material_grade ?? ''} onChange={e => setV(p => ({ ...p, material_grade: e.target.value }))} data-testid="fdn-grade" />
+      </Field>
+      {mode === 'caps' && num('cap_thickness', t('fdn.capThickness'))}
+      {capSize && (
+        <div className="col-span-full text-2xs text-muted-foreground" data-testid="fdn-cap-size">
+          {t('fdn.capSize', { x: toShown(fmt(capSize.x), project), y: toShown(fmt(capSize.y), project), unit })}
         </div>
-        <div className="grid grid-cols-3 gap-2 px-4 py-3">
-          <div className="col-span-3">
-            <Label className={LABEL}>{t('type.label')}</Label>
-            <Select value={typeId} onValueChange={x => { if (x) { if (x === CUSTOM) setTypeId(CUSTOM); else applyType(x); } }}>
-              <SelectTrigger size="sm" className={cn(CELL, 'justify-between')} data-testid="fdn-type">
-                <span className="truncate">{types.find(x => x.id === typeId)?.name ?? t('fdn.custom')}</span>
-              </SelectTrigger>
-              <SelectContent>
-                {types.map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
-                <SelectItem value={CUSTOM}>{t('fdn.custom')}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {piled && (
-            <div className="min-w-0">
-              <Label className={LABEL}>{t('fdn.count')}</Label>
-              <Select value={v.count ?? '4'} onValueChange={x => { if (x) set('count', x); }}>
-                <SelectTrigger size="sm" className={cn(CELL, 'justify-between')} data-testid="fdn-count"><span>{v.count ?? '4'}</span></SelectTrigger>
-                <SelectContent>{PILE_COUNTS.map(n => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
+      )}
+      {edge && !edge.ok && (
+        <div className="col-span-full flex items-center gap-2 rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-warning" data-testid="fdn-edge-warning">
+          <span className="flex-1">{edge.outside > 0
+            ? t('fdn.edgeOutside', { count: edge.outside })
+            : t('fdn.edgeTooClose', { least: toShown(fmt(edge.least), project), required: toShown(fmt(edge.required), project), unit })}</span>
+          {fitSpacing > 0 && (
+            <Button type="button" variant="outline" size="sm" className="text-foreground" data-testid="fdn-fit-spacing" onClick={() => set('spacing', fmt(fitSpacing))}>
+              {t('fdn.fitSpacing', { spacing: toShown(fmt(fitSpacing), project), unit })}
+            </Button>
           )}
-          {piled && num('spacing', t('fdn.spacing'))}
-          {num('width', t(mode === 'pads' ? 'field.Width' : 'field.Diameter'))}
-          {mode === 'pads' && num('length', t('field.Length'))}
-          {num('thickness', t(mode === 'pads' ? 'field.Thickness' : 'field.Pile Length'))}
-          <div className="min-w-0">
-            <Label className={LABEL}>{t('field.Grade')}</Label>
-            <Input className={CELL} value={v.material_grade ?? ''} onChange={e => setV(p => ({ ...p, material_grade: e.target.value }))} data-testid="fdn-grade" />
-          </div>
-          {mode === 'caps' && num('cap_thickness', t('fdn.capThickness'))}
-          {capSize && (
-            <div className="col-span-3 text-[11px] text-muted-foreground" data-testid="fdn-cap-size">
-              {t('fdn.capSize', { x: toShown(fmt(capSize.x), project), y: toShown(fmt(capSize.y), project), unit })}
-            </div>
-          )}
-          {edge && !edge.ok && (
-            <div className="col-span-3 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-700 dark:text-amber-300" data-testid="fdn-edge-warning">
-              <span className="flex-1">{edge.outside > 0
-                ? t('fdn.edgeOutside', { count: edge.outside })
-                : t('fdn.edgeTooClose', { least: toShown(fmt(edge.least), project), required: toShown(fmt(edge.required), project), unit })}</span>
-              {fitSpacing > 0 && (
-                <button type="button" className={BTN} data-testid="fdn-fit-spacing" onClick={() => set('spacing', fmt(fitSpacing))}>
-                  {t('fdn.fitSpacing', { spacing: toShown(fmt(fitSpacing), project), unit })}
-                </button>
-              )}
-              {fitSpacing === 0 && <span>{t('fdn.capTooSmall')}</span>}
-            </div>
-          )}
+          {fitSpacing === 0 && <span>{t('fdn.capTooSmall')}</span>}
         </div>
-        <div className="flex items-center gap-2 border-t border-border/60 px-4 py-2.5">
-          <span className="text-[11px] text-muted-foreground">{t(mode === 'pads' ? 'fdn.padsHint' : mode === 'caps' ? 'fdn.capsHint' : 'fdn.pilesHint')}</span>
-          <div className="ml-auto flex gap-2">
-            <button type="button" className={BTN} onClick={onClose}>{t('dialog.cancel')}</button>
-            <button type="button" disabled={count === 0 || (!!edge && edge.outside > 0)} onClick={ok} data-testid="fdn-ok"
-              className="rounded-md bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">{t('type.ok')}</button>
-          </div>
-        </div>
-      </div>
-    </div>,
-    document.body,
+      )}
+    </FormDialog>
   );
 }

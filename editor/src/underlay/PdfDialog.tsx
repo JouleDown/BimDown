@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createPortal } from 'react-dom';
 import { useCoreEditorState } from '../state/EditorContext.tsx';
+import { Button } from '../components/ui/button';
+import { Field, FormDialog } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
 import { levelLabel } from '../model/displayNames.ts';
 import { displayUnitOf } from '../utils/displayUnit.ts';
 import { getProjectUnits, readNumber } from '../utils/units.ts';
@@ -57,92 +59,65 @@ function PdfForm({ pdf }: { pdf: PendingPdf }) {
     store.choosePdf({ ratio: measure || of ? null : ratio, pages: list, measure });
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-3 pb-[var(--keyboard,0px)]" onClick={cancel}>
-      <form
-        className="flex max-h-[90%] w-96 max-w-full flex-col gap-3 overflow-hidden rounded-lg border border-border bg-card p-4 text-[12px] text-foreground shadow-xl"
-        onClick={e => e.stopPropagation()}
-        onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') cancel(); }}
-        onSubmit={e => { e.preventDefault(); go(false); }}
-        data-testid="underlay-pdf-dialog"
-      >
-        <div className="truncate font-semibold" title={pdf.name}>{pdf.name}</div>
-
-        {pages.length > 1 && (
-          <>
-            <div className="text-[11px] text-muted-foreground">{t(of ? 'underlay.pdf.addHint' : 'underlay.pdf.pagesHint')}</div>
-            <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-              {pages.map(p => {
-                const on = levelsOf(p.page);
-                return <label key={p.page} className="flex items-center gap-2.5 border-b border-border/50 py-1.5 last:border-none">
-                  <span className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-white">
-                    {thumbs[p.page] && <img src={thumbs[p.page]} alt="" className="max-h-full max-w-full" />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    {t('underlay.page')} {p.page}
-                    {p.ratio && <span className="block text-[11px] text-muted-foreground">1:{p.ratio}</span>}
-                    {on.length > 0 && <span className="block text-[11px] text-muted-foreground">{t('underlay.pdf.onLevels', { levels: on.map(l => levelLabel(t, l)).join(', ') })}</span>}
-                  </span>
-                  <select
-                    className="h-7 w-36 min-w-0 cursor-pointer rounded-lg border border-input bg-card px-1.5 text-[12px] text-foreground disabled:cursor-default disabled:opacity-50"
-                    value={chosen[p.page] ?? ''}
-                    disabled={on.length === levels.length}
-                    onChange={e => { const level = e.target.value; setChosen(was => ({ ...was, [p.page]: level })); }}
-                    data-testid={`underlay-pdf-level-${p.page}`}
-                  >
-                    <option value="">{t(on.length > 0 ? 'underlay.pdf.noMore' : 'underlay.pdf.notUsed')}</option>
-                    {levels.filter(l => !on.includes(l)).map(l => <option key={l.id} value={l.id}>{levelLabel(t, l)}</option>)}
-                  </select>
-                </label>;
-              })}
-            </div>
-          </>
-        )}
-
-        {!of && (
-          <div>
-            <label htmlFor="underlay-pdf-ratio" className="mb-1 block font-medium">{t('underlay.pdf.scale')}</label>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span>1 :</span>
-              <Input
-                id="underlay-pdf-ratio" className="h-7 w-20 text-[12px]" inputMode="decimal" autoComplete="off" autoFocus={pages.length === 1}
-                value={typed ?? (read ? String(read) : '')}
-                onChange={e => setTyped(e.target.value)}
-                data-testid="underlay-pdf-ratio"
-              />
-              {common.map(n => (
-                <button
-                  key={n} type="button" onClick={() => setTyped(String(n))}
-                  className={cn('h-7 cursor-pointer rounded-lg border px-2 text-[11px]', ratio === n
-                    ? 'border-[var(--color-accent)] bg-[var(--accent-dim)] text-[var(--color-accent)]' : 'border-border bg-transparent text-muted-foreground hover:bg-accent')}
-                >
-                  1:{n}
-                </button>
-              ))}
-            </div>
-            <div className="mt-1.5 text-[11px] text-muted-foreground" data-testid="underlay-pdf-note">
-              {t(typed === null && read ? 'underlay.pdf.read' : 'underlay.pdf.ask')}
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className="cursor-pointer rounded border border-border bg-transparent px-3 py-1.5 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground" onClick={cancel}>
-            {t('dialog.cancel')}
-          </button>
-          {!of && (
-            <button type="button" disabled={list.length === 0} onClick={() => go(true)} data-testid="underlay-pdf-measure"
-              className="cursor-pointer rounded border border-border bg-transparent px-3 py-1.5 text-[11px] font-medium text-foreground hover:bg-accent disabled:cursor-default disabled:opacity-40">
-              {t('underlay.pdf.measure')}
-            </button>
-          )}
-          <button type="submit" disabled={list.length === 0 || (!of && !valid)} data-testid="underlay-pdf-import"
-            className="cursor-pointer rounded border-none bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:cursor-default disabled:opacity-40">
-            {t(of ? 'underlay.pdf.add' : 'underlay.pdf.import')}
-          </button>
+  return (
+    <FormDialog
+      title={<span title={pdf.name}>{pdf.name}</span>}
+      hint={pages.length > 1 ? t(of ? 'underlay.pdf.addHint' : 'underlay.pdf.pagesHint') : undefined}
+      okLabel={t(of ? 'underlay.pdf.add' : 'underlay.pdf.import')} okTestId="underlay-pdf-import" okDisabled={list.length === 0 || (!of && !valid)}
+      actions={!of && (
+        <Button type="button" variant="outline" disabled={list.length === 0} onClick={() => go(true)} data-testid="underlay-pdf-measure">{t('underlay.pdf.measure')}</Button>
+      )}
+      // The store takes the dialog away
+      onSubmit={() => { go(false); return false; }} onClose={cancel} testId="underlay-pdf-dialog" className="w-[420px]" bodyClassName="flex flex-col gap-3"
+    >
+      {pages.length > 1 && (
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+          {pages.map(p => {
+            const on = levelsOf(p.page);
+            const none = t(on.length > 0 ? 'underlay.pdf.noMore' : 'underlay.pdf.notUsed');
+            const picked = levels.find(l => l.id === chosen[p.page]);
+            return <div key={p.page} className="flex items-center gap-3 border-b border-border py-1.5 last:border-none">
+              <span className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-white">
+                {thumbs[p.page] && <img src={thumbs[p.page]} alt="" className="max-h-full max-w-full" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                {t('underlay.page')} {p.page}
+                {p.ratio && <span className="block text-2xs text-muted-foreground">1:{p.ratio}</span>}
+                {on.length > 0 && <span className="block text-2xs text-muted-foreground">{t('underlay.pdf.onLevels', { levels: on.map(l => levelLabel(t, l)).join(', ') })}</span>}
+              </span>
+              <Select value={chosen[p.page] ?? ''} disabled={on.length === levels.length} onValueChange={level => setChosen(was => ({ ...was, [p.page]: level ?? '' }))}>
+                <SelectTrigger className="w-36 min-w-0" aria-label={`${t('underlay.page')} ${p.page}`} data-testid={`underlay-pdf-level-${p.page}`}>
+                  <span className={cn('truncate', !picked && 'text-muted-foreground')}>{picked ? levelLabel(t, picked) : none}</span>
+                </SelectTrigger>
+                <SelectContent align="end">
+                  <SelectItem value="">{none}</SelectItem>
+                  {levels.filter(l => !on.includes(l)).map(l => <SelectItem key={l.id} value={l.id}>{levelLabel(t, l)}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>;
+          })}
         </div>
-      </form>
-    </div>,
-    document.body,
+      )}
+
+      {!of && (
+        <Field group label={<label htmlFor="underlay-pdf-ratio">{t('underlay.pdf.scale')}</label>} className="shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span>1 :</span>
+            <Input id="underlay-pdf-ratio" className="w-20" inputMode="decimal" autoComplete="off"
+              value={typed ?? (read ? String(read) : '')} onChange={e => setTyped(e.target.value)} data-testid="underlay-pdf-ratio" />
+            {common.map(n => (
+              <button key={n} type="button" aria-pressed={ratio === n} onClick={() => setTyped(String(n))}
+                className={cn('h-7 cursor-pointer rounded-md border px-2 text-xs', ratio === n
+                  ? 'border-primary bg-[var(--accent-dim)] text-primary' : 'border-border bg-transparent text-muted-foreground hover:bg-accent')}>
+                1:{n}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 text-2xs text-muted-foreground" data-testid="underlay-pdf-note">
+            {t(typed === null && read ? 'underlay.pdf.read' : 'underlay.pdf.ask')}
+          </div>
+        </Field>
+      )}
+    </FormDialog>
   );
 }

@@ -18,6 +18,8 @@ import { elementBounds } from '../schedule/quantities.ts';
 import { toElementId } from '../model/ids.ts';
 import { parseLayer } from '../model/parse.ts';
 import ToolScroller from './ToolScroller.tsx';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
+import { useEscCloses } from '../hooks/useEscCloses.ts';
 import { Icon } from './Icons.tsx';
 import { cn } from '../lib/utils';
 
@@ -64,6 +66,7 @@ const showTab = (el: HTMLButtonElement | null) => el?.scrollIntoView({ block: 'n
 
 export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
+  useEscCloses(onClose);
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const project = getProjectUnits(state), unit = useDisplayUnit(project);
@@ -79,7 +82,6 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
     saveScheduleSettings(state.modelName, { catKey, configs: next });
     return next;
   });
-  const [showColumns, setShowColumns] = useState(false);
   const cat = SCHEDULES.find(c => c.key === catKey)!;
   const config = configs[catKey] ?? defaultConfig(cat);
   const setConfig = (patch: Partial<Config>) => setConfigs(prev => ({ ...prev, [catKey]: { ...config, ...patch } }));
@@ -173,7 +175,7 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
               ref={c.key === catKey ? showTab : undefined}
               className={cn('h-6 shrink-0 rounded-md px-2 text-[11px] transition-colors',
                 c.key === catKey ? 'bg-[var(--accent-dim)] font-medium text-[var(--color-accent)]' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}
-              onClick={() => { setCatKey(c.key); setShowColumns(false); }}>
+              onClick={() => setCatKey(c.key)}>
               {t(c.label)}
             </button>
           ))}
@@ -192,21 +194,20 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
             {t('schedule.itemize')}
           </label>
         )}
-        <div className="relative shrink-0 max-md:order-2">
-          <button className="h-6 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-            onClick={() => setShowColumns(v => !v)} data-testid="schedule-columns">{t('schedule.columnsBtn')}</button>
-          {showColumns && (
-            <div className="absolute right-0 top-7 z-50 min-w-40 rounded-lg border border-border bg-popover p-1 shadow-lg">
-              {cat.columns.map(c => (
-                <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-[11px] hover:bg-accent">
-                  <input type="checkbox" checked={config.columns.includes(c.key)}
-                    onChange={e => setConfig({ columns: e.target.checked ? cat.columns.map(x => x.key).filter(k => k === c.key || config.columns.includes(k)) : config.columns.filter(k => k !== c.key) })} />
-                  {t(c.label)}
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
+        <Popover>
+          <PopoverTrigger className="h-7 shrink-0 cursor-pointer rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground max-md:order-2" data-testid="schedule-columns">
+            {t('schedule.columnsBtn')}
+          </PopoverTrigger>
+          <PopoverContent side="bottom" align="end" className="max-h-(--available-height) min-w-40 overflow-y-auto p-1" data-testid="schedule-columns-list">
+            {cat.columns.map(c => (
+              <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent pointer-coarse:py-2.5">
+                <input type="checkbox" checked={config.columns.includes(c.key)}
+                  onChange={e => setConfig({ columns: e.target.checked ? cat.columns.map(x => x.key).filter(k => k === c.key || config.columns.includes(k)) : config.columns.filter(k => k !== c.key) })} />
+                {t(c.label)}
+              </label>
+            ))}
+          </PopoverContent>
+        </Popover>
         <button className="max-md:order-2 h-6 shrink-0 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={exportCsv} data-testid="schedule-csv">CSV</button>
         <button className="max-md:order-2 h-6 shrink-0 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { void exportXlsx(); }} data-testid="schedule-xlsx">XLSX</button>
         <button className="ml-1 max-md:ml-auto flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onClose} title={t('schedule.close')} data-testid="schedule-close">✕</button>
