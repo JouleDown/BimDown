@@ -15,7 +15,7 @@ import '../../elements/registerAll.ts';
 import { levelNameIn } from '../../model/displayNames.ts';
 import type { ProjectData, GridData, Level, ProjectUnit } from '../../types.ts';
 import type { CanonicalElement, LineElement, Point, PolygonElement } from '../../model/elements.ts';
-import { parseLevelLayers, globalLinesOnLevel } from '../../model/globalHosts.ts';
+import { parseLevelLayers, globalLinesOnLevel, isGlobalLineTable } from '../../model/globalHosts.ts';
 import { parseFloorLayers, parseLayer } from '../../model/parse.ts';
 import { getElementModule } from '../../elements/registry.ts';
 import type { GeometryContext } from '../../elements/archetypes.ts';
@@ -117,8 +117,11 @@ export function collectPlan(input: PlanInput): PlanSource | null {
   if (!level) return null;
   const floor = project.floors.get(level.id);
   const elements: CanonicalElement[] = floor ? parseLevelLayers(project, floor.layers) : [];
+  const onLevel = globalLinesOnLevel(project, level.id);
+  const standing = new Set(onLevel.map(el => el.id));
   for (const gl of project.globalLayers) {
-    for (const el of parseLayer(gl)) elements.push({ ...el, id: `global:${el.id}` });
+    // Walls and room separators only on the levels they stand on, as in the editor's plan
+    for (const el of parseLayer(gl)) if (el.geometry !== 'line' || !isGlobalLineTable(el.tableName) || standing.has(el.id)) elements.push({ ...el, id: `global:${el.id}` });
   }
   elements.push(...gridsToElements(input.grids ?? []));
 
@@ -128,7 +131,7 @@ export function collectPlan(input: PlanInput): PlanSource | null {
     level, allLevels: project.levels, allElements: byId, mepSystems: project.mepSystems, types: project.types,
     unitsPerMetre: unitsPerMetre(getProjectUnits({ project })),
     crossLevel: buildCrossLevelIndex(project),
-    levelGlobals: globalLinesOnLevel(project, level.id),
+    levelGlobals: onLevel,
   });
   const factsCache = new Map<string, unknown>();
   const entries: Entry[] = [];

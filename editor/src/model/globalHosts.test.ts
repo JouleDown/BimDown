@@ -4,6 +4,7 @@ import '../elements/registerAll.ts';
 import { loadProject } from '../utils/loader.ts';
 import { memoryDataSource, fc } from '../test/memoryDataSource.ts';
 import { bimdownKeys, countTypes, indexStep } from '../test/ifcStep.ts';
+import { collectPlan } from '../export/drawing/plan.ts';
 import { buildIfc } from '../export/exportIfc.ts';
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
 import { getElementModule } from '../elements/registry.ts';
@@ -54,6 +55,12 @@ const ctxFor = (project: ProjectData, levelId: string) => {
 };
 
 describe('doors / windows and rooms on a multi-storey wall of global/', () => {
+  it('a plan drawing shows each only on the levels it stands on', async () => {
+    const project = await load();
+    const walls = (levelId: string) => collectPlan({ project, levelId })!.entries.map(e => e.el.id).filter(id => id.startsWith('global:'));
+    expect([walls('lv-1'), walls('lv-2'), walls('lv-3')]).toEqual([['global:gw-1'], ['global:gw-1', 'global:gw-2'], []]);
+  });
+
   it('finds the global walls standing on each level', async () => {
     const project = await load();
     expect(globalLinesOnLevel(project, 'lv-1').map(w => w.id)).toEqual(['gw-1']);
