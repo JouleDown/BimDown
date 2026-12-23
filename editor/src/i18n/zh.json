@@ -1738,5 +1738,6 @@
   "starterType.fdt-strip-800": "条形基础 800 x 400",
   "starterType.fdt-pile-600": "灌注桩 600，长 15 m",
   "starterType.fdt-cap-1000": "承台 1000",
-  "type.editNone": "先选一个类型"
+  "type.editNone": "先选一个类型",
+  "notice.atWallEnd": "已移到墙端：再往外就没有墙了"
 }

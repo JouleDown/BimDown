@@ -58,7 +58,8 @@ export interface LevelElements {
   elements: CanonicalElement[];
 }
 
-const VERTICAL = new Set(['wall', 'structure_wall', 'curtain_wall', 'column', 'structure_column']);
+/** Elements whose height is given by a base and a top level with offsets. */
+export const VERTICAL = new Set(['wall', 'structure_wall', 'curtain_wall', 'column', 'structure_column']);
 const SLABS = new Set(['slab', 'structure_slab', 'ceiling', 'roof', 'foundation']);
 const STRUCTURAL = new Set(['structure_column', 'column', 'beam', 'brace', 'structure_wall', 'structure_slab', 'slab', 'foundation']);
 
@@ -90,12 +91,28 @@ export function lineLength(el: CanonicalElement): number {
 }
 
 /** Height of a vertical-span element (spec vertical_span, geometry/verticalSpan.ts), or undefined on the top level. */
-export function spanHeight(el: CanonicalElement, baseLevel: Level, levels: Level[]): number | undefined {
+export function spanHeight(el: { attrs: Record<string, string> }, baseLevel: Level, levels: Level[]): number | undefined {
   const base = levels.find(l => l.id === el.attrs.base_level_id) ?? baseLevel;
   const top = spanTop(el.attrs, base.elevation, new Map(levels.map(l => [l.id, l.elevation])));
   if (top === undefined) return undefined;
   const baseOffset = parseFloat(el.attrs.base_offset ?? '');
   return top - (base.elevation + (Number.isFinite(baseOffset) ? baseOffset : 0));
+}
+
+/**
+ * `attrs` with a `height` in them turned into the top offset that gives it: a height is no
+ * column of its own, the top level stays the one chosen. `el` stands on `baseLevel`.
+ */
+export function withHeight(el: { attrs: Record<string, string> }, attrs: Record<string, string>, baseLevel: Level, levels: Level[]): Record<string, string> {
+  if (!('height' in attrs)) return attrs;
+  const { height, ...rest } = attrs;
+  const all = { ...el.attrs, ...rest };
+  const base = levels.find(l => l.id === all.base_level_id) ?? baseLevel;
+  const top = spanTop({ ...all, top_offset: '' }, base.elevation, new Map(levels.map(l => [l.id, l.elevation])));
+  const h = parseFloat(height), bottom = base.elevation + (parseFloat(all.base_offset ?? '') || 0);
+  if (!Number.isFinite(h)) return rest;
+  const from = top ?? base.elevation;
+  return { ...rest, ...(top === undefined ? { top_level_id: base.id } : {}), top_offset: String(Number((bottom + h - from).toFixed(6))) };
 }
 
 function openingArea(wall: CanonicalElement, hosted: CanonicalElement[]): number {

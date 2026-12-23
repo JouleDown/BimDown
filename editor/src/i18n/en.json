@@ -1738,5 +1738,6 @@
   "starterType.fdt-strip-800": "Strip 800 x 400",
   "starterType.fdt-pile-600": "Bored pile 600 x 15 m",
   "starterType.fdt-cap-1000": "Pile cap 1000",
-  "type.editNone": "Choose a type first"
+  "type.editNone": "Choose a type first",
+  "notice.atWallEnd": "Moved to the end of its wall: there is no wall further on"
 }

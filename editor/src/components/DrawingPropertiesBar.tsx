@@ -2,7 +2,8 @@ import { systemLabel } from '../model/displayNames.ts';
 import { Label } from './ui/label';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
-import { getDrawingFields } from '../model/drawingSchema.ts';
+import { VERTICAL, spanHeight, withHeight } from '../schedule/quantities.ts';
+import { getDrawingFields, type DrawingField } from '../model/drawingSchema.ts';
 import { LAYER_STYLES, DISCIPLINE_COLORS } from '../types.ts';
 import { TextInput } from './TextInput.tsx';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
@@ -34,6 +35,9 @@ import { StairDrawHint } from '../elements/StairPropertyPanel.tsx';
 
 const fieldInputClass = 'h-7 rounded-lg border-input bg-transparent px-2 text-[11px] tabular-nums focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
+const HEIGHT: DrawingField = { key: 'height', label: 'Height', type: 'number', unit: 'm', min: 0.1, step: 0.1 };
+const SPAN_FIELDS = new Set(['base_offset', 'top_level_id', 'height']);
+
 export default function DrawingPropertiesBar() {
   const { t, i18n } = useTranslation();
   const state = useEditorState();
@@ -53,6 +57,8 @@ export default function DrawingPropertiesBar() {
     .map(s => ({ value: s.system_type, label: systemLabel(s) }));
   const typed = isTypedTable(target.tableName);
   const drawingTypeId = state.drawingAttrs.type_id ?? '';
+  // Walls and columns are drawn by their height: it becomes the offset from the top level
+  const base = VERTICAL.has(target.tableName) ? levels.find(l => l.id === state.currentLevel) : undefined;
   // With a type picked, its parameters come from the type (Edit Type changes them).
   const typeKeys = new Set(drawingTypeId ? typeParamKeys(target.tableName) : []);
   const fields = getDrawingFields(target.tableName, levels, target.variantId)
@@ -61,7 +67,7 @@ export default function DrawingPropertiesBar() {
     .map(f =>
       f.key === 'system_type' && systemOptions.length > 0
         ? { ...f, options: systemOptions }
-        : f.optionsFor ? { ...f, options: f.optionsFor(state.drawingAttrs, i18n.language) } : f,
+        : f.key === 'top_offset' && base ? HEIGHT : f.optionsFor ? { ...f, options: f.optionsFor(state.drawingAttrs, i18n.language) } : f,
     );
   if (fields.length === 0 && !typed) return null;
 
@@ -69,11 +75,22 @@ export default function DrawingPropertiesBar() {
 
   const style = LAYER_STYLES[target.tableName];
   const disciplineColor = DISCIPLINE_COLORS[target.discipline] || '#888';
-  const attrs = state.drawingAttrs;
+  const span = base && spanHeight({ attrs: state.drawingAttrs }, base, levels);
+  const attrs = span === undefined ? state.drawingAttrs : { ...state.drawingAttrs, height: String(Number(span.toFixed(6))) };
 
   const handleChange = (key: string, value: string) => {
+    if (base && SPAN_FIELDS.has(key)) {
+      const { height, ...rest } = attrs;
+      // A new top level: the wall ends there; back to its own level it keeps its height
+      const next = key === 'height' || (key === 'top_level_id' && value === base.id)
+        ? { ...rest, ...withHeight({ attrs: rest }, { ...(key === 'height' ? {} : { [key]: value }), height: key === 'height' ? value : height ?? '' }, base, levels) }
+        : { ...rest, [key]: value, ...(key === 'top_level_id' ? { top_offset: '0' } : {}) };
+      if (!((spanHeight({ attrs: next }, base, levels) ?? 1) > 1e-6)) return { key: 'notice.topBelowBase' };
+      dispatch({ type: 'SET_DRAWING_ATTRS', attrs: next });
+      return;
+    }
     const ruled = getElementModule(target.tableName)?.attrChangeRules?.(attrs, { [key]: value });
-    dispatch({ type: 'SET_DRAWING_ATTRS', attrs: { ...attrs, ...ruled, [key]: value } });
+    dispatch({ type: 'SET_DRAWING_ATTRS', attrs: { ...state.drawingAttrs, ...ruled, [key]: value } });
   };
 
   const types = state.project?.types;
@@ -81,7 +98,7 @@ export default function DrawingPropertiesBar() {
     rememberDrawingType(target.tableName, typeId);
     // First use of a starter type: write the catalog so the new elements' type_id resolves.
     if (typeId && catalog && !catalog.saved) dispatch({ type: 'SET_TYPES', types: { ...catalog, saved: true, fromDisk: false } });
-    dispatch({ type: 'SET_DRAWING_ATTRS', attrs: drawingAttrsForType(target.tableName, attrs, typeId, catalog) });
+    dispatch({ type: 'SET_DRAWING_ATTRS', attrs: drawingAttrsForType(target.tableName, state.drawingAttrs, typeId, catalog) });
   };
 
   // Vertical-pipe toggle: only for MEP topo-line tables (duct / pipe / conduit / cable_tray).
@@ -90,7 +107,7 @@ export default function DrawingPropertiesBar() {
   const supportsVertical = elMod?.archetype === 'topo-line';
   const verticalOn = attrs[VERTICAL_MODE_KEY] === 'true';
   const toggleVertical = () => {
-    const next = { ...attrs };
+    const next = { ...state.drawingAttrs };
     if (verticalOn) delete next[VERTICAL_MODE_KEY];
     else next[VERTICAL_MODE_KEY] = 'true';
     dispatch({ type: 'SET_DRAWING_ATTRS', attrs: next });

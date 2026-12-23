@@ -1,3 +1,4 @@
+import { VERTICAL, spanHeight } from '../schedule/quantities.ts';
 import { Label } from './ui/label';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -88,7 +89,13 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
   const style = mixedTables ? undefined : LAYER_STYLES[firstData.tableName];
   // Multi-selection: a field shows its value when every element agrees,
   // otherwise blank ("Mixed"); editing sets it on all of them (one undo step).
-  const csv: CsvRow = isSingleSelection ? firstData.csv : commonValues([...selectedData.values()].map(d => d.csv));
+  // A wall or column has a height, though its file names a top level and an offset
+  const spans = [...tables].every(tb => VERTICAL.has(tb));
+  const rows = [...selectedData].map(([sid, d]) => {
+    const base = spans ? (isGlobalId(sid) ? globalBaseLevel(d.csv, levels) : levels.find(l => l.id === state.document?.levelId)) : undefined;
+    return base ? withSpanHeight(d.csv, base, levels) : d.csv;
+  });
+  const csv: CsvRow = isSingleSelection ? rows[0] : commonValues(rows);
   // Each element is edited on its own level; those of global/ stand on several.
   const ofBuilding = [...selectedData.keys()].filter(isGlobalId).length;
   const editableSelection = ofBuilding === 0;
@@ -132,7 +139,14 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
     const hideMep = (key: string) => mepRun && ((key === 'base_offset' && !(csv.base_offset ?? '').trim())
       || (key === 'size_y' && [...selectedData.values()].every(d => (d.csv.shape || (d.tableName === 'pipe' || d.tableName === 'conduit' ? 'round' : 'rect')) === 'round')));
     const own = mod.propertyFields.flatMap(f => (f.key === 'top_level_id' && editable('base_level_id') && !editableSelection ? [PROPERTY_FIELD_DEFS.base_level_id, f] : [f]));
-    return own.filter(f => (!mixedTables || shared(f.key)) && !hideMep(f.key)).map(f => {
+    if (spans) {
+      const top = own.find(f => f.key === 'top_level_id');
+      const at = (f: PropertyField): PropertyField[] => (f.key === 'top_level_id' ? []
+        : f.key === 'base_offset' ? [f, PROPERTY_FIELD_DEFS.height]
+          : f.key === 'top_offset' && top ? [{ ...top, group: 'geometry' }, f] : [f]);
+      own.splice(0, own.length, ...own.flatMap(at));
+    }
+    return own.filter(f => f.key === 'height' && spans || (!mixedTables || shared(f.key)) && !hideMep(f.key)).map(f => {
       if (f.key === 'top_level_id' || f.key === 'base_level_id') return { ...f, options: levelOptions };
       if (f.key === 'system_type' && systemOptions.length > 0) return { ...f, options: systemOptions };
       if (f.optionsFor) return { ...f, options: f.optionsFor(csv, i18n.language) };
@@ -293,7 +307,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
                         field={f}
                         value={(f.key === 'name' && shownName(csv.name)) || csv[f.key] || (f.key === 'base_level_id' && isSingleSelection ? globalBaseLevel(csv, levels)?.id : '') || ''}
                         editable={!readonly && editable(f.key) && f.type !== 'readonly'}
-                        mixed={!isSingleSelection && csv[f.key] === undefined && [...selectedData.values()].some(d => (d.csv[f.key] ?? '') !== '')}
+                        mixed={!isSingleSelection && csv[f.key] === undefined && rows.some(r => (r[f.key] ?? '') !== '')}
                         typeState={isSingleSelection ? typeParamState(firstData.tableName, csv, f.key, types) : null}
                         onResetToType={elementType ? () => handleChange(f.key, typeValues(elementType)[f.key] ?? '') : undefined}
                         onChange={handleChange}
@@ -314,6 +328,12 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
       </ScrollArea>
     </>
   );
+}
+
+/** The row with the height its base and top give it. */
+function withSpanHeight(csv: CsvRow, base: Level, levels: Level[]): CsvRow {
+  const h = spanHeight({ attrs: csv }, base, levels);
+  return h === undefined ? csv : { ...csv, height: String(Number(h.toFixed(6))) };
 }
 
 /** Values shared by every row; keys where the rows differ are left out. */
