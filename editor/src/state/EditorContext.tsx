@@ -124,8 +124,8 @@ export function WhileSettled({ children }: { children: ReactNode }) {
   );
 }
 
-function onlyHoverChanged(a: EditorState, b: EditorState): boolean {
-  if (a.hoveredId === b.hoveredId) return false;
+/** Also when the pointer has left again: the state is then another object with the same in it. */
+export function onlyHoverChanged(a: EditorState, b: EditorState): boolean {
   for (const k of Object.keys(b) as (keyof EditorState)[]) if (k !== 'hoveredId' && a[k] !== b[k]) return false;
   return Object.keys(a).length === Object.keys(b).length;
 }
