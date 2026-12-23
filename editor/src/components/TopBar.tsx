@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { DISPLAY_UNITS, defaultUnitOf, setDisplayUnit, useDisplayUnit } from '../utils/displayUnit.ts';
 import type { ProjectUnit } from '../types.ts';
 import { SHEETS_TOGGLE_EVENT } from '../sheets/events.ts';
@@ -12,7 +13,7 @@ import { getProjectUnits } from '../utils/units.ts';
 import { Icon } from './Icons.tsx';
 import { WARNINGS_TOGGLE_EVENT, WarnIcon } from './WarningsPanel.tsx';
 
-export default function TopBar({ warningCount = 0 }: { warningCount?: number }) {
+function TopBar({ warningCount = 0 }: { warningCount?: number }) {
   const { t } = useTranslation();
   const state = useEditorState();
   const { viewMode, activeDiscipline, showArchContext } = state;
@@ -153,3 +154,5 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
     </div>
   );
 }
+
+export default memo(TopBar);

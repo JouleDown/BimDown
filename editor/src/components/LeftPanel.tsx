@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { memo, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { useTouchText } from '../hooks/useTouchText.ts';
@@ -248,7 +248,7 @@ function HiddenRow({ text, action, onClick }: { text: string; action: string; on
 
 // ─── Main LeftPanel ──────────────────────────────────────────────────────────
 
-export default function LeftPanel({
+function LeftPanel({
   levels,
   currentLevel,
   layerGroups,
@@ -578,3 +578,5 @@ export default function LeftPanel({
     </div>
   );
 }
+
+export default memo(LeftPanel);

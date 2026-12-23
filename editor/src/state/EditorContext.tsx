@@ -105,6 +105,21 @@ export function EditorProvider({ children, readonly, viewModeKey }: { children: 
   );
 }
 
+/**
+ * Its children see the state as it was before a drag in progress: the panels
+ * and toolbars beside the drawing have nothing to show of it until it ends.
+ */
+export function WhileSettled({ children }: { children: ReactNode }) {
+  const full = useContext(StateContext), core = useContext(CoreStateContext);
+  const held = useRef({ full, core });
+  if (!full.preview) held.current = { full, core };
+  return (
+    <StateContext.Provider value={held.current.full}>
+      <CoreStateContext.Provider value={held.current.core}>{children}</CoreStateContext.Provider>
+    </StateContext.Provider>
+  );
+}
+
 function onlyHoverChanged(a: EditorState, b: EditorState): boolean {
   if (a.hoveredId === b.hoveredId) return false;
   for (const k of Object.keys(b) as (keyof EditorState)[]) if (k !== 'hoveredId' && a[k] !== b[k]) return false;

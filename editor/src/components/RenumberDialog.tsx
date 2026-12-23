@@ -26,7 +26,7 @@ export default function RenumberDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
-  const [scope, setScope] = useState<RenumberScope>(state.selectedIds.size > 0 ? 'selection' : 'level');
+  const [scope, setScope] = useState<RenumberScope>(() => (renumberCategories(state, 'selection').size > 0 ? 'selection' : 'level'));
   const cats = useMemo(() => renumberCategories(state, scope), [state, scope]);
   const [prefixes, setPrefixes] = useState<Record<string, string>>({});
   const [on, setOn] = useState<Set<string>>(new Set());

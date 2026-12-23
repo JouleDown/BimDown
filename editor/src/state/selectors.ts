@@ -375,6 +375,15 @@ export function getProcessedLayersFromDocument(state: EditorState): ProcessedLay
   return result;
 }
 
+const parsedGlobals = new WeakMap<LayerData, CanonicalElement[]>();
+
+/** The same objects as long as the layer is the same: they are not drawn again for every edit. */
+function globalElements(layer: LayerData): CanonicalElement[] {
+  let els = parsedGlobals.get(layer);
+  if (!els) parsedGlobals.set(layer, els = parseLayer(layer).map(el => ({ ...el, id: `global:${el.id}` })));
+  return els;
+}
+
 /**
  * Append globalLayers (cross-level elements stored in global/ directory) to the result.
  * Elements get "global:" ID prefix for consistency with 3D FloorGroup.
@@ -396,7 +405,7 @@ function appendGlobalLayers(state: EditorState, result: ProcessedLayer[]): void 
     const key = `${gl.discipline}/${gl.tableName}`;
     if (!state.visibleLayers.has(key)) continue;
     if (!isLayerVisibleInView(gl.discipline, gl.tableName, state)) continue;
-    const elements = parseLayer(gl).map(el => ({ ...el, id: `global:${el.id}` }));
+    const elements = globalElements(gl);
     if (elements.length === 0) continue;
     const existing = byKey.get(key);
     if (existing) {

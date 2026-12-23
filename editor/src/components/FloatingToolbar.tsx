@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { memo, useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -383,7 +383,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
 
 // ─── FloatingToolbar ─────────────────────────────────────────────────────────
 
-export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
+function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
   const touch = useTouchInput();
   const compact = useCompactLayout();
   const { t } = useTranslation();
@@ -725,3 +725,5 @@ function SingleToolButton({ table, variant, discipline, disciplineColor, isActiv
     </Tooltip>
   );
 }
+
+export default memo(FloatingToolbar);

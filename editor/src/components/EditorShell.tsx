@@ -1,7 +1,7 @@
 import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useEditorState, useEditorDispatch, unsavedMutationKeys } from '../state/EditorContext.tsx';
+import { useEditorState, useEditorDispatch, unsavedMutationKeys, WhileSettled } from '../state/EditorContext.tsx';
 import { settledDocument } from '../state/editorReducer.ts';
 import { getProcessedLayers, getProcessedLayersFromDocument, getComputedViewBox, getLayerGroups, getSelectedElementData } from '../state/selectors.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
@@ -63,6 +63,8 @@ interface EditorShellProps {
   /** The host's name for the project, for file names while its metadata has none */
   projectName?: string;
 }
+
+const NO_LEVELS: import('../types.ts').Level[] = [];
 
 export default function EditorShell({ paddingRight = 0, emptyStart, projectName }: EditorShellProps) {
   const { t } = useTranslation();
@@ -421,13 +423,17 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
   // ensures elements beyond the viewBox are still rendered.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const viewBox = useMemo(() => getComputedViewBox(state), [state.project, state.currentLevel]);
+  // Counts and names in the layer list wait for a drag to end
+  const settledRef = useRef(state);
+  if (!state.preview) settledRef.current = state;
+  const settled = settledRef.current;
   const layerGroups = useMemo(
-    () => getLayerGroups(state),
+    () => getLayerGroups(settled),
     // documentVersion bumps on every CREATE / DELETE / UPDATE_ATTRS / MOVE /
     // RESIZE — needed so the panel's counts + element list track live edits
     // instead of waiting for a project reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.project, state.currentLevel, state.visibleLayers, state.activeDiscipline, state.document, state.documentVersion],
+    [settled.project, settled.currentLevel, settled.visibleLayers, settled.activeDiscipline, settled.document, settled.documentVersion],
   );
   const selectedData = useMemo(() => getSelectedElementData(state), [state.selectedIds, state.project, state.currentLevel, state.document, state.documentVersion]);
   const activeDiscipline = state.activeDiscipline;
@@ -485,12 +491,12 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
         )}
 
         {(!phone || drawer === 'left') && (
-          <LeftPanel
-            levels={state.project?.levels ?? []}
+          <WhileSettled><LeftPanel
+            levels={state.project?.levels ?? NO_LEVELS}
             currentLevel={state.currentLevel}
             layerGroups={layerGroups}
             visibleLayers={state.visibleLayers}
-          />
+          /></WhileSettled>
         )}
         {state.viewMode === '3d' ? (
           <Suspense fallback={<div className="flex h-full items-center justify-center"><div className="text-center"><div className="mx-auto mb-3 size-8 animate-spin rounded-full border-2 border-border border-t-[var(--color-accent)]" /><p className="text-xs text-muted-foreground">{t('view.loading3d')}</p></div></div>}>
@@ -512,7 +518,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
         {/* Elevation / section pane docked over the right of the canvas */}
         <ViewPane />
         {/* Hide the top discipline bar while the snap panel occupies the same slot. */}
-        {!(snapping && !docked) && <TopBar warningCount={warnings.length} />}
+        {!(snapping && !docked) && <WhileSettled><TopBar warningCount={warnings.length} /></WhileSettled>}
         {/* Selection actions dock under the view bar, away from the model, so
             they never cover the element next to the selection (a shift-click
             there used to hit Copy) */}
@@ -533,16 +539,16 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
         </div>
         <div className="contents short:absolute short:inset-x-3 short:bottom-[max(12px,calc(var(--keyboard,0px)+8px))] short:z-30 short:flex short:items-center short:gap-2">
           {!drawBar && (
-            <ViewToolbar
+            <WhileSettled><ViewToolbar
               onZoomToFit={handleZoomToFit}
               scale={state.viewMode === '2d' ? canvasScale : undefined}
-            />
+            /></WhileSettled>
           )}
           {tight && (
             <TouchDrawBar snapOpen={snapOpen} onToggleSnap={() => setSnapOpen(o => !o)}
               optionsOpen={optionsOpen} onToggleOptions={state.drawingTarget ? () => setOptionsOpen(o => !o) : undefined} />
           )}
-          {!state.readonly && <FloatingToolbar activeDiscipline={activeDiscipline} />}
+          {!state.readonly && <WhileSettled><FloatingToolbar activeDiscipline={activeDiscipline} /></WhileSettled>}
         </div>
         {!state.readonly && <SaveNotice />}
         {!state.readonly && <UnderlayFileInput />}
