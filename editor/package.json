@@ -16,6 +16,7 @@
     "./starter-types": "./src/model/types/starterFiles.mjs",
     "./ui/dialog": "./src/components/ui/dialog.tsx",
     "./ui/popover": "./src/components/ui/popover.tsx",
+    "./ui/select": "./src/components/ui/select.tsx",
     "./ui/dropdown-menu": "./src/components/ui/dropdown-menu.tsx",
     "./tokens.css": "./src/tokens.css",
     "./style.css": "./src/editor.css",
