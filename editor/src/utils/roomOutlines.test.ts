@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { fc } from '../test/memoryDataSource.ts';
 import { ProjectShell } from '../test/projectShell.ts';
+import type { CanonicalElement } from '../model/elements.ts';
 import type { EditorState } from '../state/editorTypes.ts';
 import { freeLevelId, levelElements } from '../state/levelEdits.ts';
 
@@ -29,6 +30,19 @@ describe('a deleted room', () => {
     expect(ids((await ProjectShell.open({ ...p.ds.files })).state)).toEqual(['sp-1', 'sp-2']);
     await p.dispatch({ type: 'DELETE_ELEMENTS', ids: ['lv-1:sp-1', 'lv-1:sp-2'] });
     expect(Object.keys(p.ds.files).filter(f => f.includes('space'))).toEqual([]);
+  });
+
+  it('gets its outline back with an undo; another room under its id does not get it', async () => {
+    const p = await ProjectShell.open(files()), was = JSON.parse(p.ds.files['lv-1/space.geojson']!);
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, { type: 'DELETE_ELEMENTS', ids: ['lv-1:sp-1', 'lv-1:sp-2'] });
+    expect(outlines(p)).toEqual([]);
+    await p.dispatch({ type: 'UNDO' });
+    expect(JSON.parse(p.ds.files['lv-1/space.geojson']!)).toEqual(was);
+    await p.dispatch({ type: 'REDO' });
+    expect(outlines(p)).toEqual([]);
+    const room = { id: 'sp-1', tableName: 'space', discipline: 'architecture', geometry: 'point', position: { x: 30, y: 1 }, width: 0, height: 0, attrs: { id: 'sp-1', name: 'Other' } } as unknown as CanonicalElement;
+    await p.dispatch({ type: 'CREATE_ELEMENT', element: room });
+    expect([ids(p.state), outlines(p)]).toEqual([['sp-1'], []]);
   });
 
   it('also from another level', async () => {

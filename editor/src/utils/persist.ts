@@ -2,7 +2,9 @@ import type { DocumentState } from '../model/document.ts';
 import type { Level, GridData, SystemDef } from '../types.ts';
 import { groupByLayer, serializeToGeoJson, serializeToCsv, isCsvOnlyTable } from '../model/serialize.ts';
 import type { DataSource } from './dataSource.ts';
-import { saveQueue } from './saveQueue.ts';
+import { saveQueue, type SaveQueue } from './saveQueue.ts';
+import type { CanonicalElement } from '../model/elements.ts';
+import { pointInLoop } from '../geometry/pickBoundary.ts';
 import { allTableNames } from '../model/tableRegistry.ts';
 import { serializeTypeFiles, type TypeCatalog } from '../model/types/catalog.ts';
 import { sectionsToCsv, VIEW_CSV_PATH } from '../views/sectionsIO.ts';
@@ -55,7 +57,7 @@ export async function persistDocument(
       saves.push(write(geomPath, geomContent));
     }
 
-    if (tableName === 'space') saves.push(dropOutlines(`${levelId}/space.geojson`, new Set(groupElements.map(e => e.id)), ds));
+    if (tableName === 'space') saves.push(syncOutlines(`${levelId}/space.geojson`, groupElements, ds));
 
     const csvPath = `${levelId}/${tableName}.csv`;
     const csvContent = serializeToCsv(groupElements, tableName, types);
@@ -65,16 +67,35 @@ export async function persistDocument(
   await Promise.all(saves);
 }
 
-/** Room outlines are written by `bimdown build`, not here: those of deleted rooms go with their rows. */
-function dropOutlines(path: string, rooms: ReadonlySet<string>, ds: DataSource): Promise<void> {
-  return saveQueue(ds).run(async () => {
+interface OutlineFile { features?: { properties?: { id?: string }; geometry?: { coordinates?: number[][][] } }[] }
+/** Outlines of rooms deleted here, by file, for the room an undo brings back; and the file they were in. */
+const droppedOutlines = new WeakMap<SaveQueue, Map<string, { file: OutlineFile; byId: Map<string, NonNullable<OutlineFile['features']>[number]> }>>();
+
+/** Room outlines are written by `bimdown build`, not here: those of deleted rooms go with their rows, and come back with them. */
+function syncOutlines(path: string, rooms: readonly CanonicalElement[], ds: DataSource): Promise<void> {
+  const queue = saveQueue(ds);
+  return queue.run(async () => {
+    const files = droppedOutlines.get(queue) ?? new Map();
+    droppedOutlines.set(queue, files);
     const text = await ds.fetchText(path);
-    let fc: { features?: { properties?: { id?: string } }[] };
-    try { fc = JSON.parse(text ?? '{}'); } catch { return; }
-    const left = fc.features?.filter(f => rooms.has(f.properties?.id ?? ''));
-    if (!left || left.length === fc.features!.length) return;
-    if (left.length === 0 && ds.deleteFile) await ds.deleteFile(path);
-    else await ds.saveFile(path, JSON.stringify({ ...fc, features: left }));
+    let fc: OutlineFile;
+    try { fc = JSON.parse(text || '{}'); } catch { return; }
+    const dropped = files.get(path) ?? { file: fc, byId: new Map() };
+    const now = fc.features ?? [], ids = new Set(rooms.map(r => r.id)), have = new Set(now.map(f => f.properties?.id));
+    const left = now.filter(f => ids.has(f.properties?.id ?? ''));
+    // (another room may have taken the id since: only an outline around the room is its own)
+    const back = rooms.flatMap(r => {
+      const f = have.has(r.id) ? undefined : dropped.byId.get(r.id);
+      const ring = f?.geometry?.coordinates?.[0]?.map(([x, y]: number[]) => ({ x: x!, y: y! }));
+      return ring && r.geometry === 'point' && pointInLoop(r.position, ring) ? [f!] : [];
+    });
+    if (left.length === now.length && back.length === 0) return;
+    if (fc.features) dropped.file = fc;
+    for (const f of now) if (!left.includes(f) && f.properties?.id) dropped.byId.set(f.properties.id, f);
+    files.set(path, dropped);
+    const features = [...left, ...back];
+    if (features.length === 0 && ds.deleteFile) await ds.deleteFile(path);
+    else await ds.saveFile(path, JSON.stringify({ ...dropped.file, features }));
   });
 }
 
