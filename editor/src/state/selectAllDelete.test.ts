@@ -28,6 +28,13 @@ function mixed() {
 const tables = (s: EditorState, ids: string[]) =>
   new Set(ids.map(id => s.document!.elements.get(id.slice(id.indexOf(':') + 1))!.tableName));
 
+it('another discipline view leaves nothing hovered from the last one', () => {
+  const h = mixed();
+  h.dispatch({ type: 'SET_HOVER', id: [...h.state.document!.elements.keys()][0] });
+  h.dispatch({ type: 'SET_DISCIPLINE', discipline: 'mep' });
+  expect(h.state.hoveredId).toBeNull();
+});
+
 describe('Select All respects the discipline view', () => {
   it('MEP selects only MEP; architecture adds the structure it shows', () => {
     const h = mixed();

@@ -15,6 +15,7 @@ import { arcLength } from '../geometry/arc.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
 import { isVerticalSpanTable, lineWidthAttrForTable, pointSizeAttrsForTable } from '../model/tableRegistry.ts';
 import { collectMepBranch, isMepLineTable } from '../model/mepTopology.ts';
+import { followDevice } from '../mep/followDevice.ts';
 import { bondEndpoints } from '../model/bondEndpoints.ts';
 import { externalNodeRefs } from '../mep/externalRefs.ts';
 import { parsePortRef } from '../utils/portRef.ts';
@@ -911,7 +912,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       };
 
     case 'SET_DISCIPLINE':
-      return { ...state, activeDiscipline: action.discipline };
+      // What was under the pointer may not be there in the other view
+      return { ...state, activeDiscipline: action.discipline, hoveredId: null };
 
     case 'TOGGLE_ARCH_CONTEXT':
       return { ...state, showArchContext: !state.showArchContext };
@@ -1020,37 +1022,36 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         }
         next.set(id, slideDimension(state.document.elements, id, movedSet, dx, dy) ?? moveElement(el, dx, dy));
       }
-      // Topology cascade: when an equipment / terminal / mep_node host moves,
-      // only the matching endpoint(s) of every pipe/duct/conduit/cable_tray
-      // whose `from` / `to` references the host (with or without :port_name
-      // suffix) should follow — the rest of the pipe stays where it is.
-      // Pipes already in `movedSet` (fully translated above) are skipped to
-      // avoid double-moving.
+      // Topology cascade: the runs on a moved device or fitting (`from` / `to`,
+      // with or without :port_name) follow it. A fitting pulls their ends; a
+      // device's runs stay straight and square (mep/followDevice.ts). Runs in
+      // `movedSet` are translated above already.
       const partialMoved = new Set<string>();
-      const HOST_TABLES = new Set(['mep_node', 'equipment', 'terminal']);
-      for (const movedId of allIds) {
-        const movedEl = next.get(movedId);
-        if (!movedEl || !HOST_TABLES.has(movedEl.tableName)) continue;
-        const colonIdx = movedId.indexOf(':');
-        const unprefixedNodeId = colonIdx >= 0 ? movedId.substring(colonIdx + 1) : movedId;
-        const targetsMoved = (ref: string | undefined): boolean =>
-          portRefTargetsHost(ref, movedId) || portRefTargetsHost(ref, unprefixedNodeId);
+      const movedHost = (ref: string | undefined): string | null => {
+        const host = parsePortRef(ref)?.hostId;
+        const table = host && movedSet.has(host) ? next.get(host)?.tableName : undefined;
+        return table === 'mep_node' || table === 'equipment' || table === 'terminal' ? table : null;
+      };
+      if (allIds.some(id => state.document!.elements.get(id)?.discipline === 'mep')) {
+        const met = externalNodeRefs(state.project, state.currentLevel);
+        const follow = {
+          levelId: state.document.levelId,
+          taken: () => takenIds({ ...state, document: { levelId: state.document!.levelId, elements: next } }),
+          fixed: (id: string) => movedSet.has(id) || met.has(id) || isPinned(next.get(id)),
+        };
         for (const el of state.document.elements.values()) {
-          if (
-            el.tableName !== 'duct' && el.tableName !== 'pipe'
-            && el.tableName !== 'conduit' && el.tableName !== 'cable_tray'
-          ) continue;
-          if (movedSet.has(el.id)) continue;
-          const startMatch = targetsMoved(el.attrs.from);
-          const endMatch   = targetsMoved(el.attrs.to);
-          if (!startMatch && !endMatch) continue;
-          const currentPipe = next.get(el.id) ?? el;
-          if (currentPipe.geometry !== 'line' && currentPipe.geometry !== 'spatial_line') continue;
-          const ln = currentPipe as LineElement;
-          const newStart = startMatch ? { x: ln.start.x + dx, y: ln.start.y + dy } : ln.start;
-          const newEnd   = endMatch   ? { x: ln.end.x   + dx, y: ln.end.y   + dy } : ln.end;
-          next.set(el.id, { ...ln, start: newStart, end: newEnd });
-          partialMoved.add(el.id);
+          if (!isMepLineTable(el.tableName) || movedSet.has(el.id)) continue;
+          const from = movedHost(el.attrs.from), to = movedHost(el.attrs.to);
+          if (!from && !to) continue;
+          // (as another run of the device may have left it)
+          const ln = (next.get(el.id) ?? el) as LineElement;
+          if (ln.geometry !== 'line' && (ln as CanonicalElement).geometry !== 'spatial_line') continue;
+          const on = from ?? to;
+          const d = { x: dx, y: dy };
+          const patch = (from && to) || on === 'mep_node'
+            ? new Map([[el.id, { ...ln, ...(from ? { start: { x: ln.start.x + dx, y: ln.start.y + dy } } : {}), ...(to ? { end: { x: ln.end.x + dx, y: ln.end.y + dy } } : {}) } as CanonicalElement]])
+            : followDevice(next, ln, from ? 'start' : 'end', d, follow);
+          for (const [id, moved] of patch) { next.set(id, moved); partialMoved.add(id); }
           changed = true;
         }
       }
