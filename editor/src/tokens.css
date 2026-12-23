@@ -81,7 +81,7 @@
   --plan-selected: #2563eb;
   --plan-bearing: #4a3728;
   --plan-fill: 100%;
-  --plan-ground: #8d99a8;
+  --plan-ground: #d3d8df;
 }
 
 .dark {
@@ -137,7 +137,7 @@
   --plan-selected: #6ea0ff;
   --plan-bearing: #e0cdbf;
   --plan-fill: 38%;
-  --plan-ground: #4a4f57;
+  --plan-ground: #34383e;
 }
 
 @theme inline {

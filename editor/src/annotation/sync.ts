@@ -20,7 +20,7 @@
 import type { EditorState, EditorAction } from '../state/editorTypes.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import { pushedCommand } from '../model/history.ts';
-import { shownAt } from './shownAt.ts';
+import { shownBeside } from './shownAt.ts';
 import { isAnnotationTable, isTagPinned, syncAnnotationAttrs, fmtCoord, type TagElement } from './model.ts';
 import { parseRef, resolveDimension, resolveRefPoint, tagDefaultPosition, sub, add, len, dot, type Lookup } from './geometry.ts';
 
@@ -113,6 +113,8 @@ export function annotationPatches(
           // x/y typed in the panel
           const x = parseFloat(cur.attrs.x), y = parseFloat(cur.attrs.y);
           if (Number.isFinite(x) && Number.isFinite(y)) cur = { ...cur, position: { x, y } };
+        } else if (self && prior?.geometry === 'point' && !near(sub(cur.position, prior.position), hostDelta)) {
+          cur = { ...cur, position: add(cur.position, shownBeside(cur.id, prior.position)) };
         } else if (!self && hostMoved && len(hostDelta) > EPS) {
           cur = { ...cur, position: add(cur.position, hostDelta) };
         }
@@ -121,7 +123,7 @@ export function annotationPatches(
         const moved = sub(cur.position, base);
         // Moved together with its host by the same amount → still follows it
         if (len(moved) > EPS && !near(moved, hostDelta)) {
-          const at = add(cur.position, shownAt.get(cur.id) ?? { x: 0, y: 0 });
+          const at = add(cur.position, shownBeside(cur.id, base));
           const pinned: TagElement = { ...cur, position: at, attrs: { ...cur.attrs, x: fmtCoord(at.x), y: fmtCoord(at.y) } };
           delete pinned.tagBase;
           cur = pinned;

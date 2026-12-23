@@ -120,7 +120,10 @@ export default function PlanLabels({ layers, activeFilter, activeDiscipline, pxP
         return [l.id, { lines: s.lines, dx: s.at.x - l.at.x, dy: s.at.y - l.at.y, crowded: s.crowded }];
       }));
       shownAt.clear();
-      for (const [id, p] of next) if (p.dx || p.dy) shownAt.set(id, { x: p.dx, y: p.dy });
+      for (const l of labels) {
+        const p = next.get(l.id)!;
+        if (p.dx || p.dy) shownAt.set(l.id, { of: l.at, by: { x: p.dx, y: p.dy } });
+      }
       setPlaced(next);
     });
     return () => { live = false; };

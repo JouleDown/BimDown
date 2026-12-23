@@ -127,6 +127,8 @@ export function placeScreenLabels(labels: ScreenLabel[], items: DrawItem[], px: 
   for (const l of labels) {
     if (l.room || l.fixed) continue;
     const o = l.opening;
+    // Seen from far: a number bigger than its door says nothing
+    if (o && 2 * Math.hypot(o.along.x, o.along.y) < LEAD_PX * px) { out.set(l.id, { lines: l.lines, at: l.at, crowded: true }); continue; }
     const size = labelSize(l.lines, false), far = 3 * (size.w + size.h) * px + (o ? Math.hypot(o.along.x, o.along.y) + Math.hypot(o.across.x, o.across.y) : 0);
     const c = o?.centre ?? l.at;
     place(l, [{ lines: l.lines, cost: 0 }], (w, h) => {
