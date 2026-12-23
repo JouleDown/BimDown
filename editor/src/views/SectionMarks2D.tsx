@@ -32,7 +32,7 @@ export function sectionAt(x: number, y: number): { id: string; head: boolean } |
 }
 
 /** One section mark: dash-dot cut line, a head at each end (bubble with the name, arrow in the view direction). */
-function SectionMark({ id = '', section, scale, active, selected, preview, touch, part }: {
+function SectionMark({ id = '', section, scale, active, selected, preview, touch, still, part }: {
   id?: string;
   section: Mark;
   scale: number;
@@ -41,6 +41,8 @@ function SectionMark({ id = '', section, scale, active, selected, preview, touch
   selected?: boolean;
   preview?: boolean;
   touch?: boolean;
+  /** Only looked at: the heads open the view, the line is no handle. */
+  still?: boolean;
   /** Handlers of a part that can be pressed. */
   part?: (p: Part) => React.SVGProps<SVGGElement>;
 }) {
@@ -61,10 +63,10 @@ function SectionMark({ id = '', section, scale, active, selected, preview, touch
   const wide = f.length / px > 60;
   return (
     <g opacity={preview ? 0.6 : 1} data-section-mark={id} data-selected={selected || undefined} pointerEvents={part ? undefined : 'none'}
-      onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}>
+      onPointerEnter={() => setHover(!!part)} onPointerLeave={() => setHover(false)}>
       <line x1={section.start.x} y1={section.start.y} x2={section.end.x} y2={section.end.y} pointerEvents="none"
         stroke={color} strokeWidth={(selected || hover ? 2.4 : 1.5) * px} strokeDasharray={[9, 2.5, 1.5, 2.5].map(v => v * px).join(',')} />
-      {part && (
+      {part && !still && (
         <g {...part('line')}>
           <line x1={section.start.x} y1={section.start.y} x2={section.end.x} y2={section.end.y} stroke="transparent" strokeWidth={2 * reach * px} />
         </g>
@@ -157,7 +159,6 @@ export default function SectionMarks2D({ scale, ctx }: { scale: number; ctx: Too
     onPointerDown: e => {
       // A finger on one that isn't selected pans; its tap comes through the canvas (sectionAt)
       if (e.button !== 0 || (e.pointerType === 'touch' && !selected)) return;
-      if (readonly && part === 'line') return;
       e.stopPropagation();
       const from = ctx.screenToSvg(e.clientX, e.clientY);
       if (!from) return;
@@ -196,7 +197,7 @@ export default function SectionMarks2D({ scale, ctx }: { scale: number; ctx: Too
         {sections.map(s => {
           const selected = views.section === s.id && !readonly;
           return (
-            <SectionMark key={s.id} id={s.id} section={draft?.id === s.id ? draft : s} scale={scale} active={s.id === openId} selected={selected} touch={touch}
+            <SectionMark key={s.id} id={s.id} section={draft?.id === s.id ? draft : s} scale={scale} active={s.id === openId} selected={selected} touch={touch} still={readonly}
               part={activeTool === 'select' || g?.id === s.id ? partOf(s, selected) : undefined} />
           );
         })}
