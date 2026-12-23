@@ -47,8 +47,10 @@ async function readChanges(ds: DataSource, paths: Set<string>, state: EditorStat
     if (needsFullReload(path)) { all = true; continue; }
     const [levelId, ...rest] = path.split('/');
     const tableName = changedTableName(rest.join('/'));
-    // A level not listed yet comes with its level.csv
-    if (TABLE_TO_DISCIPLINE[tableName] && state.project!.levels.some(l => l.id === levelId)) layers.set(`${levelId}/${tableName}`, [levelId!, tableName]);
+    if (!TABLE_TO_DISCIPLINE[tableName]) continue;
+    // (of a level that is not shown yet: with its level)
+    if (state.project!.levels.some(l => l.id === levelId)) layers.set(`${levelId}/${tableName}`, [levelId!, tableName]);
+    else all = true;
   }
   if (all) {
     const [project, grids] = await Promise.all([loadProject(ds), loadGrids(ds)]);
@@ -135,7 +137,10 @@ export function useLiveProject(model: string): () => Promise<void> {
       running = false;
     };
 
+    const underlay = (path: string) => path === UNDERLAY_CSV || path === UNDERLAY_CSV.replace('.csv', '');
     const changed = (path: string) => { waiting.add(path); if (!running) reading = run(); return reading; };
+    // Saved into what others wrote: that is to be shown as well
+    queue.onUnread = (table) => { if (underlay(table)) notifyUnderlayCsvChanged(); else void changed(`${table}.csv`); };
     // Everything, underlays too (they have their own store)
     const reload = () => { queue.retry(); notifyUnderlayCsvChanged(); return changed(RELOAD_ALL); };
     reloadRef.current = reload;
@@ -149,12 +154,13 @@ export function useLiveProject(model: string): () => Promise<void> {
     const disconnect = ds.watchChanges((path) => {
       // Ignore non-project files (e.g. .DS_Store)
       if (!path.endsWith('.csv') && !path.endsWith('.geojson') && !path.endsWith('.json')) return;
-      if (path === UNDERLAY_CSV) { notifyUnderlayCsvChanged(); return; }
+      if (underlay(path)) { notifyUnderlayCsvChanged(); return; }
       void (path === RELOAD_ALL ? reload() : changed(path));
     });
 
     return () => {
       active = false;
+      queue.onUnread = () => {};
       disconnect();
     };
   }, [dispatch, ds, model]);

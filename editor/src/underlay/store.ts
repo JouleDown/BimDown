@@ -6,7 +6,7 @@
 import type { Point } from '../model/elements.ts';
 import type { DataSource } from '../utils/dataSource.ts';
 import { fetchBinaryFile } from '../utils/dataSource.ts';
-import { saveQueue } from '../utils/saveQueue.ts';
+import { saveQueue, savingShown } from '../utils/saveQueue.ts';
 import type { ProjectUnit } from '../types.ts';
 import type { UnderlayEdit } from '../model/history.ts';
 import { applyChange } from '../model/rebase.ts';
@@ -230,11 +230,13 @@ export class UnderlayStore {
     const token = ++this.loadToken;
     this.flush(); // an edit not written yet is part of what is read
     const shown = this.snap.underlays;
+    const reading = saveQueue(this.ds).reading(this.ds);
     let text: string | null;
     // Unreadable is not empty: keep what is shown
-    try { text = await this.ds.fetchText(UNDERLAY_CSV); } catch { return; }
+    try { text = await reading.ds.fetchText(UNDERLAY_CSV); } catch { return; }
     if (token !== this.loadToken || this.disposed) return;
     if (this.snap.underlays !== shown) return this.load(); // edited meanwhile
+    reading.take(false);
     const underlays = parseUnderlayCsv(text);
     const selectedId = underlays.some(u => u.id === this.snap.selectedId) ? this.snap.selectedId : null;
     this.set({ underlays, selectedId });
@@ -343,7 +345,8 @@ export class UnderlayStore {
   /** Hands the rows to the save queue. Nobody waits for it: an import has to be recorded as a step before the next edit. */
   private writeCsv(): void {
     const list = this.snap.underlays;
-    const write = list.length === 0 && this.ds.deleteFile ? this.ds.deleteFile(UNDERLAY_CSV) : this.ds.saveFile(UNDERLAY_CSV, serializeUnderlayCsv(list));
+    const ds = savingShown(this.ds);
+    const write = list.length === 0 && ds.deleteFile ? ds.deleteFile(UNDERLAY_CSV) : ds.saveFile(UNDERLAY_CSV, serializeUnderlayCsv(list));
     write.catch(err => console.error('Persist underlays failed:', err));
   }
 

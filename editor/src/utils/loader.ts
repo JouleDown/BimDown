@@ -219,6 +219,7 @@ export function isLoadedLevels(levels: Level[] | undefined): boolean {
 export async function loadProject(ds: DataSource): Promise<ProjectData> {
   // Rows without a size get the default one, in this project's units
   const metadataPromise = loadProjectMetadata(ds).then(m => { setAnnotationUnits(getProjectUnits({ project: { metadata: m } })); setNamesSource(m.source); return m; });
+  metadataPromise.catch(() => {}); // (thrown below, unless the list fails first)
   const manifest = await listManifest(ds);
   const fetchIfPresent = (p: string) => fetchListed(ds, manifest, p);
 
