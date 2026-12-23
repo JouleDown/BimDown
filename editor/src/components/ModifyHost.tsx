@@ -8,9 +8,9 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Check, X } from 'lucide-react';
-import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
+import { useCoreEditorState, useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import type { EditorState } from '../state/editorTypes.ts';
-import { clearNotice, setLetter, showNotice, toggleShortcuts, useModifyUi } from '../state/modifyUi.ts';
+import { clearNotice, noticedSince, setLetter, showNotice, toggleShortcuts, useModifyUi } from '../state/modifyUi.ts';
 import { clipboardFromSelection, copySelection, pasteAtCursor } from '../state/clipboardCommands.ts';
 import { parseClipboard, rememberClipboard, rememberedClipboard, serializeClipboard } from '../model/clipboard.ts';
 import { createSequence, firstLetterWait, PLAN_ONLY, pressedAt, WINDOW_MS } from '../tools/shortcuts.ts';
@@ -211,9 +211,12 @@ function Notice() {
     const id = setTimeout(clearNotice, Math.max(3500, t(n.key, n.values).length * 90));
     return () => clearTimeout(id);
   }, [n, t]);
+  // Another tool: what was said about the last one goes, unless it is about the change itself
+  const { activeTool } = useCoreEditorState();
+  useEffect(() => { if (!noticedSince(Date.now() - 300)) clearNotice(); }, [activeTool]);
   if (!n) return null;
   return (
-    <div data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute bottom-[124px] mid-free z-50 -translate-x-1/2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-[11px] text-foreground shadow-[var(--shadow-panel)]">
+    <div data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute top-[calc(var(--bars-top)+56px)] mid-free z-50 -translate-x-1/2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-[11px] text-foreground shadow-[var(--shadow-panel)]">
       {t(n.key, n.values)}
     </div>
   );
