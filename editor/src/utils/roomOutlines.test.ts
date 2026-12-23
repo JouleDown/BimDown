@@ -45,6 +45,16 @@ describe('a deleted room', () => {
     expect([ids(p.state), outlines(p)]).toEqual([['sp-1'], []]);
   });
 
+  it('back with an undo, does not get an outline again that a build has dropped since', async () => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, { type: 'DELETE_ELEMENTS', ids: ['lv-1:sp-1'] });
+    await p.dispatch({ type: 'UNDO' });
+    expect(outlines(p).sort()).toEqual(['sp-1', 'sp-2']);
+    p.ds.files['lv-1/space.geojson'] = fc([square('sp-2', 4)]);
+    await p.dispatch({ type: 'UPDATE_ATTRS', id: 'sp-1', attrs: { name: 'Hall' } });
+    expect(outlines(p)).toEqual(['sp-2']);
+  });
+
   it('also from another level', async () => {
     const p = await ProjectShell.open(files());
     await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-2' }, { type: 'DELETE_ELEMENTS', ids: ['lv-1:sp-1'] });

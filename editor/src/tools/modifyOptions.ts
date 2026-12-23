@@ -19,8 +19,8 @@ export interface ModifyOptions {
   arrayAngle: number;
   /** Make the original and every copy instances of one model group. */
   arrayGroup: boolean;
-  /** Null until one is given: 1 m (offsetDistanceOf). */
-  offsetDistance: number | null;
+  /** In metres, as it outlives the project (read with offsetDistanceOf, set with setOffsetDistance). */
+  offsetMetres: number;
   offsetCopy: boolean;
   /** Copied rooms and doors take the next free numbers (copy / array / paste / duplicate). */
   renumberCopies: boolean;
@@ -37,7 +37,7 @@ const DEFAULTS: ModifyOptions = {
   arrayFit: false,
   arrayAngle: 360,
   arrayGroup: false,
-  offsetDistance: null,
+  offsetMetres: 1,
   offsetCopy: true,
   renumberCopies: true,
 };
@@ -54,7 +54,9 @@ let options: ModifyOptions = load();
 const listeners = new Set<() => void>();
 
 /** The offset distance in project units. */
-export const offsetDistanceOf = (o: ModifyOptions): number => o.offsetDistance ?? metre();
+export const offsetDistanceOf = (o: ModifyOptions): number => Number((o.offsetMetres * metre()).toFixed(6));
+/** @param distance in project units */
+export const setOffsetDistance = (distance: number): void => setModifyOptions({ offsetMetres: distance / metre() });
 
 export function getModifyOptions(): ModifyOptions {
   return options;

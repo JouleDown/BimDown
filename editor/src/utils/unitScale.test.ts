@@ -20,6 +20,9 @@ import { fc, memoryDataSource } from '../test/memoryDataSource.ts';
 import { loadProject } from './loader.ts';
 import { setDisplayUnit, shownStep } from './displayUnit.ts';
 import { roundSnapStep } from './snap.ts';
+import { createHarness } from '../test/authorHarness.ts';
+import { rememberedRouteAttrs } from '../mep/routeTool.ts';
+import { getModifyOptions, offsetDistanceOf, setOffsetDistance } from '../tools/modifyOptions.ts';
 
 // A length written as a plain number in the code is right in metre projects
 // only. The same model in another unit must draw and behave the same.
@@ -230,5 +233,35 @@ describe('exports in every unit', () => {
     const run = (k: number) => [{ id: 'du-1', table: 'duct', a: [0, 0, 0], b: [4 * k, 0, 0] }, { id: 'du-2', table: 'duct', a: [2 * k, 0.001 * k, 0], b: [6 * k, 0.001 * k, 0] }] as unknown as Parameters<typeof duplicateSegments>[0];
     expect(duplicateSegments(run(1))).toHaveLength(1);
     expect(duplicateSegments(run(1000), 1000)).toHaveLength(1);
+  });
+});
+
+describe('what a tool remembers, in the next project', () => {
+  it('the offset distance is the same length', () => {
+    setAnnotationUnits('mm');
+    setOffsetDistance(500);
+    expect(offsetDistanceOf(getModifyOptions())).toBe(500);
+    setAnnotationUnits('m');
+    expect(offsetDistanceOf(getModifyOptions())).toBe(0.5);
+    setAnnotationUnits('ft');
+    setOffsetDistance(1.5);
+    expect(offsetDistanceOf(getModifyOptions())).toBe(1.5);
+  });
+  it('duct and pipe sizes stay with the unit they were given in', () => {
+    // (a new harness forgets what tools remember: all are made first)
+    const projects = Array.from({ length: 6 }, () => createHarness());
+    const draw = (unit: ProjectUnit, table: string, length: number) => {
+      setAnnotationUnits(unit);
+      const h = projects.pop()!;
+      h.pick(table, {});
+      h.click(0, 0); h.click(length, 0); h.done();
+      return Number([...h.state.document!.elements.values()].find(e => e.tableName === table)!.attrs.size_x);
+    };
+    for (const table of ['duct', 'pipe']) {
+      const size = draw('m', table, 4);
+      expect(rememberedRouteAttrs(table).size_x).toBe(String(size));
+      expect(draw('mm', table, 4000)).toBeCloseTo(size * 1000, 6);
+      expect(draw('m', table, 4)).toBe(size);
+    }
   });
 });

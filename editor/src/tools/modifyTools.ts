@@ -27,7 +27,7 @@ import { nearestPointOnArc } from '../geometry/arc.ts';
 import { getProjectUnits, readNumber } from '../utils/units.ts';
 import { toElementId, toSelectionId, idOnLevel } from '../model/ids.ts';
 import { parseTypedLength, typedKey, resolveTypedPoint, isTypedZero, sayNotPlaced } from './typedInput.ts';
-import { getModifyOptions, offsetDistanceOf, setModifyOptions } from './modifyOptions.ts';
+import { getModifyOptions, offsetDistanceOf, setModifyOptions, setOffsetDistance } from './modifyOptions.ts';
 import { expandCopySet } from '../model/copySet.ts';
 import { projectNumbers } from '../state/levelEdits.ts';
 import { mirrorAcross, rotationAbout, transformElements, translation, type Xform } from '../model/transform.ts';
@@ -470,7 +470,7 @@ function applyOffset(ctx: ToolContext, el: LineElement | SpatialLineElement, p: 
   const r = s.document && offsetPatch(s.document.elements, el.id, distance, offsetSide(el, p), getModifyOptions().offsetCopy, takenIds(s));
   if (!r) return;
   // A typed distance stays for the next one
-  setModifyOptions({ offsetDistance: distance });
+  setOffsetDistance(distance);
   if ('move' in r) ctx.dispatch({ type: 'MOVE_ELEMENTS', ids: [el.id], dx: r.move.x, dy: r.move.y });
   else ctx.dispatch({ type: 'APPLY_PATCH', description: 'Offset', patches: r.patch });
   setModify(ctx, { preview: undefined }, undefined, { typed: undefined, host: undefined });
@@ -502,7 +502,7 @@ export const offsetTool: ToolHandler = {
       if (r.commit && el) applyOffset(ctx, el, ds.cursor!, r.typed);
       else if (r.commit && isTypedZero(r.typed!, getProjectUnits(s))) sayNotPlaced(r.typed!, getProjectUnits(s), { moving: true });
       else if (r.commit) {
-        setModifyOptions({ offsetDistance: offsetBy(ctx, r.typed) });
+        setOffsetDistance(offsetBy(ctx, r.typed));
         ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: undefined } });
       } else if (el) showOffset(ctx, el, ds.cursor!, r.typed);
       else ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: r.typed } });

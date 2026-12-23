@@ -89,13 +89,17 @@ function syncOutlines(path: string, rooms: readonly CanonicalElement[], ds: Data
       const ring = f?.geometry?.coordinates?.[0]?.map(([x, y]: number[]) => ({ x: x!, y: y! }));
       return ring && r.geometry === 'point' && pointInLoop(r.position, ring) ? [f!] : [];
     });
-    if (left.length === now.length && back.length === 0) return;
+    // (once back, an outline is the build's again: it may drop it)
+    const settled = rooms.filter(r => have.has(r.id) || back.some(f => f.properties?.id === r.id));
+    const forget = () => { for (const r of settled) dropped.byId.delete(r.id); };
+    if (left.length === now.length && back.length === 0) return forget();
     if (fc.features) dropped.file = fc;
     for (const f of now) if (!left.includes(f) && f.properties?.id) dropped.byId.set(f.properties.id, f);
     files.set(path, dropped);
     const features = [...left, ...back];
     if (features.length === 0 && ds.deleteFile) await ds.deleteFile(path);
     else await ds.saveFile(path, JSON.stringify({ ...dropped.file, features }));
+    forget();
   });
 }
 

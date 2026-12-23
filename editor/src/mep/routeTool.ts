@@ -136,11 +136,13 @@ export function orthoActive(da: Record<string, string>, e: { shiftKey?: boolean;
 // ── Remembered settings per table (re-picking the tool keeps them) ──
 
 const REMEMBER = ['system_type', 'shape', 'size_x', 'size_y', SLOPE_KEY, ORTHO_KEY, 'start_z', 'flexible', 'material', 'insulation_thickness'];
+/** By unit too: the sizes are in the project's, and another project may be open next. */
 const memory = new Map<string, Record<string, string>>();
+const inUnit = (key: string) => `${metre()}|${key}`;
 
 /** Drawing attrs last used for `table` / toolbar variant (placement defaults of the MEP line tools). */
 export function rememberedRouteAttrs(table: string, variantId?: string): Record<string, string> {
-  return { ...(memory.get(variantId ? `${table}:${variantId}` : table) ?? {}) };
+  return { ...(memory.get(inUnit(variantId ? `${table}:${variantId}` : table)) ?? {}) };
 }
 
 /** Memory key: rigid, flex and oval tools of one table keep their own settings. */
@@ -152,7 +154,7 @@ function memKey(api: RouteApi): string {
 function remember(table: string, da: Record<string, string>): void {
   const m: Record<string, string> = {};
   for (const k of REMEMBER) if (da[k] !== undefined && da[k] !== '') m[k] = da[k];
-  memory.set(table, m);
+  memory.set(inUnit(table), m);
 }
 
 /** Tests: forget remembered settings and run state. */
