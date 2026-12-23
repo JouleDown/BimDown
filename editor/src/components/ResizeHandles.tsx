@@ -21,6 +21,8 @@ import { snapshotReshape, type WallJoin } from '../geometry/wallJoins.ts';
 import { insertVertexChanges, removeVertexChanges } from '../geometry/polygonEdit.ts';
 import type { PolygonElement } from '../model/elements.ts';
 import { LengthBubble, lengthBubbleSize } from './CursorBubble.tsx';
+import { freeSpot, onCanvas, roomOf, useRoomChange } from '../utils/freeSpot.ts';
+import { labelTop, useLabelsPlaced } from '../annotation/shownAt.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { LIFT_PX, SLOP_PX } from '../tools/touchGesture.ts';
 
@@ -28,44 +30,40 @@ import { LIFT_PX, SLOP_PX } from '../tools/touchGesture.ts';
 type ViewListener = (cb: () => void) => () => void;
 
 /** `side`: 1 = left of the line, -1 = right of it. */
-function LengthLabel({ from, to, scale, length, projectUnit, side, onView }: { side: 1 | -1; onView?: ViewListener; from: Point; to: Point; scale: number; length?: number; projectUnit: ProjectUnit }) {
+function LengthLabel({ from, to, scale, length, projectUnit, side, handle = 0, onView }: { side: 1 | -1; /** A round handle stands across the line, this big (px): past it along the line there. */ handle?: number; onView?: ViewListener; from: Point; to: Point; scale: number; length?: number; projectUnit: ProjectUnit }) {
   const ref = useRef<SVGGElement>(null);
-  /** `across`: on the other side of the line, past the handles there; `down`: moved down the screen (px). */
-  const [move, setMove] = useState({ across: false, down: 0 });
+  /** From the middle of the line, on screen; null: in its usual place. */
+  const [moved, setMoved] = useState<Point | null>(null);
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const chordLen = Math.sqrt(dx * dx + dy * dy);
-  const nx = -dy / (chordLen || 1);
-  const ny = dx / (chordLen || 1);
+  // (y down, as on screen)
+  const n = { x: -dy / (chordLen || 1), y: -dx / (chordLen || 1) };
   const text = formatLength(length ?? chordLen, projectUnit);
   const px = 1 / (15 * scale), { w, h } = lengthBubbleSize(text);
   // Clear of the element whichever way it runs
-  const reach = (Math.abs(nx) * w + Math.abs(ny) * h) / 2;
-  const place = (across: boolean) => {
-    const offset = (across ? -side * (38 + reach) : side * (8 + reach)) * px;
-    return { x: (from.x + to.x) / 2 + nx * offset, y: (from.y + to.y) / 2 + ny * offset };
-  };
-  // The selection's own action bar lies over the plan: keep out from under it
+  const reach = (Math.abs(n.x) * w + Math.abs(n.y) * h) / 2;
+  const usual = side * (8 + reach), across = -side * ((handle ? 8 : 38) + reach);
+  const past = handle && handle + 8 + (Math.abs(n.y) * w + Math.abs(n.x) * h) / 2;
+  const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
   const keepClear = () => {
-    const m = ref.current?.getScreenCTM();
-    if (!m) return;
-    const bar = document.querySelector('[data-testid="selection-bar"]')?.getBoundingClientRect();
-    const covered = (p: Point) => {
-      const x = m.a * p.x + m.e, y = m.d * p.y + m.f;
-      return !!bar && x + w / 2 > bar.left && x - w / 2 < bar.right && y + h / 2 > bar.top && y - h / 2 < bar.bottom;
-    };
-    const usual = place(false);
-    const across = covered(usual) && !covered(place(true));
-    const down = covered(usual) && !across ? Math.round(bar!.bottom + 6 + h / 2 - (m.d * usual.y + m.f)) : 0;
-    if (across !== move.across || down !== move.down) setMove({ across, down });
+    const m = ref.current?.getScreenCTM(), canvas = ref.current?.closest('.canvas');
+    if (!m || !canvas) return;
+    const room = roomOf(canvas), at = { x: m.a * middle.x + m.e, y: m.d * middle.y + m.f };
+    const spots = [[usual, 0], [across, past], [across, -past]].map(([o, a]) => ({ x: at.x + n.x * o - n.y * a - w / 2, y: at.y + n.y * o + n.x * a - h / 2 }));
+    // (a line whose middle is off the canvas keeps its length there)
+    const spot = onCanvas(room, at) ? freeSpot(room, w, h, spots) : spots[0];
+    const next = spot === spots[0] ? null : { x: spot.x + w / 2 - at.x, y: spot.y + h / 2 - at.y };
+    if (next && moved ? Math.abs(next.x - moved.x) > 0.5 || Math.abs(next.y - moved.y) > 0.5 : next !== moved) setMoved(next);
   };
   const latest = useRef(keepClear);
   useLayoutEffect(() => { latest.current = keepClear; keepClear(); });
   useEffect(() => onView?.(() => latest.current()), [onView]);
+  useRoomChange(keepClear);
   // Shorter than its own label: the label would lie over the element and its neighbours
   if (chordLen < w * px) return null;
-  const at = place(move.across);
-  return <g ref={ref}><g transform="scale(1,-1)"><LengthBubble at={{ x: at.x, y: -at.y + move.down * px }} text={text} scale={scale} /></g></g>;
+  const off = moved ?? { x: n.x * usual, y: n.y * usual };
+  return <g ref={ref}><g transform="scale(1,-1)"><LengthBubble at={{ x: middle.x + off.x * px, y: -middle.y + off.y * px }} text={text} scale={scale} /></g></g>;
 }
 
 interface ResizeHandlesProps {
@@ -105,6 +103,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap, onView }
   const r = HANDLE_RADIUS / scale;
   const sw = 0.09 / scale;
 
+  useLabelsPlaced();
   const px = 1 / (15 * scale);
   const touch = useTouchInput();
   /** Grab radius for handles at `pts`: neighbours keep their own, and room is left to grab the element between them. */
@@ -360,13 +359,15 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap, onView }
       const customHandles = mod.selectionHandles(facts, element);
       if (customHandles !== undefined) {
         const grab = grabFor(customHandles.map(h => h.position));
+        // A room's handle stands on top of its name, not on it
+        const lift = element.tableName === 'space' && element.geometry === 'point' ? labelTop(element.id, element.position) : null;
         return (
           <g className="resize-handles" transform="scale(1,-1)">
             {customHandles.map(h => (
               <Handle
                 key={h.id}
                 grab={grab}
-                cx={h.position.x} cy={h.position.y}
+                cx={lift?.x ?? h.position.x} cy={lift ? lift.y + (lift.px + 12) * px : h.position.y}
                 r={r * (h.id === 'move' || h.id === 'center' ? 1.3 : 1)}
                 fill={h.color ?? '#06b6d4'} stroke="white" strokeWidth={sw}
                 cursor={h.cursor ?? 'move'}
@@ -461,7 +462,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap, onView }
               d="M-5,-2.5 Q0,6.5 5,-2.5" />
           </g>
         )}
-        <LengthLabel from={element.start} to={element.end} scale={scale} length={displayLen} projectUnit={projectUnit} side={bend ? -1 : 1} onView={onView} />
+        <LengthLabel from={element.start} to={element.end} scale={scale} length={displayLen} projectUnit={projectUnit} side={bend && !touch ? -1 : 1} handle={touch && bend ? 16 : 0} onView={onView} />
       </g>
     );
   }

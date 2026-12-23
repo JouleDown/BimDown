@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
+import { freeSpot, onCanvas, onRoomChange, roomOf, type Room } from '../../utils/freeSpot.ts';
 
 const world = new Vector3();
 
@@ -15,6 +16,8 @@ export function Bubble3D({ position: [x, y, z], text }: { position: [number, num
   const invalidate = useThree(s => s.invalidate);
   const ref = useRef<HTMLDivElement | null>(null);
   const placed = useRef('');
+  /** Measured when it changes, not each frame. */
+  const room = useRef<Room | null>(null), size = useRef({ w: 0, h: 0 });
 
   useLayoutEffect(() => {
     const el = document.createElement('div');
@@ -24,20 +27,31 @@ export function Bubble3D({ position: [x, y, z], text }: { position: [number, num
     canvas.parentElement?.appendChild(el);
     ref.current = el;
     placed.current = '';
-    return () => { el.remove(); ref.current = null; };
-  }, [canvas]);
+    const measure = () => { room.current = roomOf(canvas); placed.current = ''; invalidate(); };
+    measure();
+    const stop = onRoomChange(measure);
+    return () => { stop(); el.remove(); ref.current = null; };
+  }, [canvas, invalidate]);
 
   useLayoutEffect(() => {
-    if (ref.current) ref.current.textContent = text;
+    const el = ref.current;
+    if (el && el.textContent !== text) {
+      el.textContent = text;
+      size.current = { w: el.offsetWidth, h: el.offsetHeight };
+      placed.current = '';
+    }
     invalidate();
   }, [canvas, text, x, y, z, invalidate]);
 
-  useFrame(({ camera, size }) => {
-    const el = ref.current;
-    if (!el) return;
+  useFrame(({ camera }) => {
+    const el = ref.current, { box } = room.current ?? {};
+    if (!el || !box) return;
     world.set(x, y, z).project(camera);
-    const next = world.z > 1 ? 'behind'
-      : `translate(${((world.x + 1) / 2 * size.width).toFixed(1)}px,${((1 - world.y) / 2 * size.height).toFixed(1)}px) translate(-50%,-50%)`;
+    const { w, h } = size.current, at = { x: box.left + (world.x + 1) / 2 * box.width, y: box.top + (1 - world.y) / 2 * box.height };
+    const usual = { x: at.x - w / 2, y: at.y - h / 2 };
+    // Out from under the panels; one that is off the view stays there
+    const spot = onCanvas(room.current!, at) ? freeSpot(room.current!, w, h, [usual]) : usual;
+    const next = world.z > 1 ? 'behind' : `translate(${(spot.x - box.left).toFixed(1)}px,${(spot.y - box.top).toFixed(1)}px)`;
     if (next === placed.current) return;
     placed.current = next;
     el.style.visibility = next === 'behind' ? 'hidden' : 'visible';

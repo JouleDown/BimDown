@@ -10,7 +10,7 @@ import type { SpaceFacts } from '../elements/space.tsx';
 import type { TagFacts } from '../elements/tag.tsx';
 import { isTagPinned } from '../annotation/model.ts';
 import { isHostedOpening, metre, showArea, thicknessOf } from '../annotation/geometry.ts';
-import { shownAt } from '../annotation/shownAt.ts';
+import { labelsPlaced, shownAt } from '../annotation/shownAt.ts';
 import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { inside } from '../export/drawing/roomLabels.ts';
@@ -125,8 +125,9 @@ export default function PlanLabels({ layers, activeFilter, activeDiscipline, pxP
       shownAt.clear();
       for (const l of labels) {
         const p = next.get(l.id)!;
-        if (p.dx || p.dy) shownAt.set(l.id, { of: l.at, by: { x: p.dx, y: p.dy } });
+        shownAt.set(l.id, { of: l.at, by: { x: p.dx, y: p.dy }, height: p.lines.length * LEAD_PX });
       }
+      labelsPlaced();
       setPlaced(next);
     });
     return () => { live = false; };
