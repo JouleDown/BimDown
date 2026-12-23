@@ -47,7 +47,7 @@ export default function ViewPane({ width, onResize }: { width: number; onResize:
       className={cn(
         'absolute top-[var(--bars-top)] z-30 flex flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] bg-[var(--bg-canvas)] shadow-[var(--shadow-panel)]',
         // Stay clear of the bottom tool bar (bottom-3, ~57 px tall) when editing; the view bar alone when read-only
-        readonly ? 'bottom-[52px]' : 'bottom-[80px]',
+        readonly ? 'bottom-[52px]' : 'bottom-[80px] compact:bottom-[var(--bars-bottom)] phone:bottom-[80px]',
         phone || views.paneMaximized ? phone ? 'left-3 right-3' : 'left-3 right-[var(--columns-right)]' : 'right-[var(--columns-right)]',
         // Over the view bar and the panel buttons; held sideways it needs the whole height
         'phone:z-[41] short:top-3',
@@ -63,7 +63,7 @@ export default function ViewPane({ width, onResize }: { width: number; onResize:
           onPointerUp={() => { resize.current = null; }}
         />
       )}
-      <div className="glass-panel flex shrink-0 items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1 phone:flex-wrap">
+      <div className="glass-panel flex shrink-0 items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1 flex-wrap">
         <span className="phone:flex-1 truncate px-1 text-sm font-semibold" data-testid="view-pane-title">{title}</span>
         {open.kind === 'elevation' && (
           <div className="ml-1 flex items-center gap-0.5 phone:order-2">

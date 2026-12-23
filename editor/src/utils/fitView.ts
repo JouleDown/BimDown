@@ -30,8 +30,8 @@ function viewBoxMapping(viewBox: Box, size: Size) {
 /** Insets that leave next to nothing on an axis (a sheet over a phone's canvas) do not count on it. */
 export function usableInsets(insets: Insets, size: Size): Insets {
   let { left, right, top, bottom } = insets;
-  if (size.w - left - right < Math.min(size.w * 0.35, 200)) left = right = 0;
-  if (size.h - top - bottom < Math.min(size.h * 0.35, 200)) top = bottom = 0;
+  if (size.w - left - right < Math.min(size.w * 0.35, 140)) left = right = 0;
+  if (size.h - top - bottom < Math.min(size.h * 0.35, 140)) top = bottom = 0;
   return { left, right, top, bottom };
 }
 
