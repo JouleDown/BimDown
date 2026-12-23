@@ -39,15 +39,15 @@ export default function LineLengthRow({ id, editable, inputClass }: { id: string
   return (
     <div className="px-3 pt-1" data-length-row onFocus={() => { if (canEdit) setLengthOf(el.id); }} onBlur={() => setLengthOf(null)}>
       <div className="-mx-1 flex items-center gap-2 rounded-md px-1 py-[3px] transition-colors hover:bg-foreground/[0.03]">
-        <Label className="w-[72px] shrink-0 truncate text-[10px] text-muted-foreground" title={t('prop.lengthHint')}>{label}</Label>
+        <Label className="w-[72px] shrink-0 truncate text-2xs text-muted-foreground" title={t('prop.lengthHint')}>{label}</Label>
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
           {canEdit ? (
             <>
               <LengthInput unit={unit} className={inputClass} value={String(Number(len.toFixed(6)))} onCommit={onCommit} step={0.01} limit={WALL_LENGTH_LIMIT(unitsPerMetreOf(unit))} min={0.05 * unitsPerMetreOf(unit)} />
-              <span className="w-4 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{shownUnitLabel(unit)}</span>
+              <span className="w-4 shrink-0 select-none text-left text-2xs text-muted-foreground">{shownUnitLabel(unit)}</span>
             </>
           ) : (
-            <span className="truncate px-1.5 text-right text-[11px] tabular-nums text-foreground/70">{formatLength(len, unit)}</span>
+            <span className="truncate px-1.5 text-right text-2xs tabular-nums text-muted-foreground">{formatLength(len, unit)}</span>
           )}
         </div>
       </div>

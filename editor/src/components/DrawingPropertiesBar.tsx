@@ -31,7 +31,7 @@ import { drawingAttrsForType, rememberDrawingType } from '../model/types/drawing
 import { TagAllButton } from './AnnotationTools.tsx';
 import { StairDrawHint } from '../elements/StairPropertyPanel.tsx';
 
-const fieldInputClass = 'h-7 rounded-lg border-input bg-transparent px-2 text-[11px] tabular-nums focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
+const fieldInputClass = 'h-7 rounded-md border-input bg-transparent px-2 text-2xs tabular-nums focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
 export default function DrawingPropertiesBar() {
   const { t, i18n } = useTranslation();
@@ -103,13 +103,13 @@ export default function DrawingPropertiesBar() {
       data-canvas-overlay="bottom" className="options-bar absolute bottom-[80px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap glass-panel rounded-[10px] border border-border px-3 py-[5px] shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-1.5 duration-200"
       style={{ '--dp-color': disciplineColor } as React.CSSProperties}
     >
-      <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold select-none" style={{ color: disciplineColor }}>
+      <span className="flex shrink-0 items-center gap-1.5 text-2xs font-semibold select-none" style={{ color: disciplineColor }}>
         <Icon name={variant?.iconName ?? target.tableName} width={20} height={20} /> {variant ? t(variant.label) : style ? t(`display.${style.displayName}`) : target.tableName}
       </span>
       <Separator orientation="vertical" className="h-4" />
       {typed && (
         <div className="flex items-center gap-1" data-testid="drawing-type">
-          <Label className="text-[10px] text-muted-foreground">{t('type.label')}</Label>
+          <Label className="text-2xs text-muted-foreground">{t('type.label')}</Label>
           <TypeSelect
             instanceTable={target.tableName}
             value={drawingTypeId}
@@ -132,7 +132,7 @@ export default function DrawingPropertiesBar() {
       )}
       {fields.map(f => (
         <div key={f.key} className="flex items-center gap-1.5">
-          <Label className="text-[10px] text-muted-foreground">{t(`field.${f.label}`, f.label)}</Label>
+          <Label className="text-2xs text-muted-foreground">{t(`field.${f.label}`, f.label)}</Label>
           {f.key === 'top_level_id' ? (
             <LevelSelect
               value={attrs[f.key] ?? ''}
@@ -176,7 +176,7 @@ export default function DrawingPropertiesBar() {
                 min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min}
                 max={f.max}
               />
-              {f.unit && <span className="text-[9px] text-muted-foreground select-none">{f.unit === 'm' ? shownUnitLabel(projectUnit, f.kind) : f.unit}</span>}
+              {f.unit && <span className="text-2xs text-muted-foreground select-none">{f.unit === 'm' ? shownUnitLabel(projectUnit, f.kind) : f.unit}</span>}
             </div>
           ) : (
             <TextInput
@@ -198,7 +198,7 @@ export default function DrawingPropertiesBar() {
             variant="ghost"
             size="sm"
             className={cn(
-              'h-7 rounded-md px-2 text-[10px] font-medium uppercase tracking-wide',
+              'h-7 rounded-md px-2 text-2xs font-medium uppercase tracking-wide',
               verticalOn
                 ? 'bg-[var(--dp-color)]/20 text-[var(--dp-color)] hover:bg-[var(--dp-color)]/30 hover:text-[var(--dp-color)]'
                 : 'text-muted-foreground',

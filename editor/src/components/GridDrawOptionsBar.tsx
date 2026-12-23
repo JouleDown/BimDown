@@ -10,7 +10,7 @@ import {
   getGridDrawOptions, nextGridLabel, setGridDrawOptions, subscribeGridDrawOptions, type GridLabelScheme,
 } from '../tools/drawGridTool.ts';
 
-const fieldClass = 'h-7 rounded-lg border-input bg-transparent px-2 text-[11px] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
+const fieldClass = 'h-7 rounded-md border-input bg-transparent px-2 text-2xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
 /** Options bar of the grid tool: label sequence (by direction, numbers, letters) and the next label. */
 export default function GridDrawOptionsBar() {
@@ -34,11 +34,11 @@ export default function GridDrawOptionsBar() {
     <div data-testid="grid-options"
       data-dock
       data-canvas-overlay="bottom" className="options-bar absolute bottom-[80px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap glass-panel rounded-[10px] border border-border px-3 py-[5px] shadow-[var(--shadow-panel)]">
-      <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-[#ef476f] select-none">
+      <span className="flex shrink-0 items-center gap-1.5 text-2xs font-semibold text-[#ef476f] select-none">
         <Icon name="grid" width={20} height={20} /> {t('display.Grids')}
       </span>
       <Separator orientation="vertical" className="h-4" />
-      <Label className="text-[10px] text-muted-foreground">{t('gridTool.labels')}</Label>
+      <Label className="text-2xs text-muted-foreground">{t('gridTool.labels')}</Label>
       <Select value={o.scheme} onValueChange={v => { if (v) setGridDrawOptions({ scheme: v as GridLabelScheme }); }}>
         <SelectTrigger size="sm" className={`${fieldClass} min-w-28 gap-1`} data-testid="grid-scheme">
           <span>{schemes.find(s => s.value === o.scheme)?.label}</span>
@@ -47,7 +47,7 @@ export default function GridDrawOptionsBar() {
       </Select>
       {o.scheme === 'auto' && (
         <>
-          <Label className="text-[10px] text-muted-foreground">{t('gridTool.numbersOn')}</Label>
+          <Label className="text-2xs text-muted-foreground">{t('gridTool.numbersOn')}</Label>
           <Select value={o.numbersOn} onValueChange={v => { if (v) setGridDrawOptions({ numbersOn: v as 'vertical' | 'horizontal' }); }}>
             <SelectTrigger size="sm" className={`${fieldClass} min-w-20 gap-1`} data-testid="grid-numbers-on">
               <span>{directions.find(d => d.value === o.numbersOn)?.label}</span>
@@ -56,7 +56,7 @@ export default function GridDrawOptionsBar() {
           </Select>
         </>
       )}
-      <Label className="text-[10px] text-muted-foreground">{t('gridTool.next')}</Label>
+      <Label className="text-2xs text-muted-foreground">{t('gridTool.next')}</Label>
       <TextInput className={`${fieldClass} w-20`} value={o.next} placeholder={preview} data-testid="grid-next"
         onCommit={next => setGridDrawOptions({ next })} />
     </div>

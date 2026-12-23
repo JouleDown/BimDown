@@ -66,10 +66,10 @@ export default function SnapSettingsPanel() {
         aria-pressed={on}
         onClick={() => dispatch({ type: 'TOGGLE_SNAP_CATEGORY', types })}
         className={cn(
-          'cursor-pointer whitespace-nowrap rounded-lg border-none px-2 py-1 text-[11px] transition-all',
+          'cursor-pointer whitespace-nowrap rounded-md border-none h-7 px-2 text-2xs transition-all',
           on
-            ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
-            : 'bg-transparent text-muted-foreground opacity-50 hover:bg-accent hover:text-foreground hover:opacity-100'
+            ? 'bg-[var(--accent-dim)] text-primary'
+            : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
         )}
       >
         {t(labelKey)}
@@ -81,7 +81,7 @@ export default function SnapSettingsPanel() {
     return (
       <div ref={ref} data-dock data-testid="snap-bar" className="absolute left-1/2 top-3 z-30 -translate-x-1/2 select-none">
         <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} data-testid="snap-toggle"
-          className="glass-panel flex h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border border-border px-3 text-[11px] text-muted-foreground shadow-[var(--shadow-panel)] hover:text-foreground">
+          className="glass-panel flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-border px-3 text-2xs text-muted-foreground shadow-[var(--shadow-panel)] hover:text-foreground">
           <Magnet size={14} />{t('snap.title')}<ChevronDown size={12} className={cn('transition-transform', open && 'rotate-180')} />
         </button>
         {open && (
@@ -93,7 +93,7 @@ export default function SnapSettingsPanel() {
 
   return (
     <div data-dock data-testid="snap-bar" className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-1 glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] select-none">
-      <span className="px-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+      <span className="px-1 text-2xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
         {t('snap.title')}
       </span>
       {toggles}

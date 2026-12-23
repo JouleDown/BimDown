@@ -40,7 +40,7 @@ function getDisplayName(tableName: string): string {
 
 /** Small heading inside the menu */
 function Heading({ label }: { label: string }) {
-  return <div className="px-3 pb-0.5 pt-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>;
+  return <div className="px-3 pb-0.5 pt-1 text-2xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>;
 }
 
 /** Separator line between menu groups */
@@ -56,11 +56,11 @@ function Item({
 }) {
   return (
     <button
-      className={`flex w-full cursor-pointer items-center gap-2 border-none bg-transparent px-3 py-1.5 text-left text-[11px] transition-colors hover:bg-accent ${danger ? 'text-red-400' : 'text-foreground'}`}
+      className={`flex w-full cursor-pointer items-center gap-2 border-none bg-transparent px-3 py-1.5 text-left text-2xs transition-colors hover:bg-accent ${danger ? 'text-destructive' : 'text-foreground'}`}
       onClick={onClick}
     >
       <span className="flex-1">{label}</span>
-      {shortcut && <span className="text-[10px] text-muted-foreground pointer-coarse:hidden">{shortcut}</span>}
+      {shortcut && <span className="text-2xs text-muted-foreground pointer-coarse:hidden">{shortcut}</span>}
     </button>
   );
 }
@@ -192,13 +192,13 @@ export default function CanvasContextMenu({
     return (
       <div
         ref={ref}
-        className="glass-panel fixed z-50 max-h-[85vh] min-w-[180px] overflow-y-auto rounded-md border border-border py-1 shadow-xl animate-in fade-in duration-100"
+        className="glass-panel fixed z-50 max-h-[85vh] min-w-[180px] overflow-y-auto rounded-xl border border-border py-1 shadow-xl animate-in fade-in duration-100"
         style={{ left: x, top: y }}
         onPointerDown={e => e.stopPropagation()}
       >
         {!isMulti && typeName && (
           <>
-            <div className="px-3 py-1 text-[10px] font-medium text-muted-foreground">
+            <div className="px-3 py-1 text-2xs font-medium text-muted-foreground">
               {typeName}
             </div>
             <Sep />
@@ -264,7 +264,7 @@ export default function CanvasContextMenu({
   return (
     <div
       ref={ref}
-      className="glass-panel fixed z-50 max-h-[85vh] min-w-[180px] overflow-y-auto rounded-md border border-border py-1 shadow-xl animate-in fade-in duration-100"
+      className="glass-panel fixed z-50 max-h-[85vh] min-w-[180px] overflow-y-auto rounded-xl border border-border py-1 shadow-xl animate-in fade-in duration-100"
       style={{ left: x, top: y }}
       onPointerDown={e => e.stopPropagation()}
     >

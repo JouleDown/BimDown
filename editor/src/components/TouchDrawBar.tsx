@@ -80,7 +80,7 @@ function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) 
   const field = (name: TypedEntry['field'], label: string, value: string) => (
     <span className="relative flex">
     <input
-      className="w-[80px] rounded-md border border-input bg-[var(--bg-input)] pl-1 pr-5 text-center tabular-nums text-foreground outline-none placeholder:text-[13px] focus:border-[var(--color-accent)]"
+      className="w-[80px] rounded-md border border-input bg-[var(--bg-input)] pl-1 pr-5 text-center tabular-nums text-foreground outline-none placeholder:text-sm focus:border-primary"
       inputMode="decimal" autoComplete="off" enterKeyHint="done" value={value} data-testid={`touch-${name}`}
       placeholder={label} aria-label={label}
       ref={name === 'angle' ? secondBox : undefined}
@@ -93,7 +93,7 @@ function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) 
         if (complete) pressKey('Enter');
       }}
     />
-    <span className="pointer-events-none absolute inset-y-0 right-1 flex items-center text-[10px] text-muted-foreground">{unitOf(name, value)}</span>
+    <span className="pointer-events-none absolute inset-y-0 right-1 flex items-center text-2xs text-muted-foreground">{unitOf(name, value)}</span>
     </span>
   );
   return (
@@ -110,8 +110,8 @@ function BarButton({ label, testId, primary, on, onClick, children }: {
 }) {
   return (
     <button type="button" data-testid={testId} aria-pressed={on} onClick={onClick}
-      className={cn('flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none px-1.5 text-[10px] leading-none whitespace-nowrap',
-        primary ? 'bg-primary text-primary-foreground' : on ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]' : 'bg-transparent text-foreground')}>
+      className={cn('flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none px-1.5 text-2xs leading-none whitespace-nowrap',
+        primary ? 'bg-primary text-primary-foreground' : on ? 'bg-[var(--accent-dim)] text-primary' : 'bg-transparent text-foreground')}>
       {children}
       {label}
     </button>
