@@ -12,9 +12,9 @@ import { idOnLevel } from '../model/ids.ts';
 import { placeReader } from '../annotation/elementPlace.ts';
 import { findType } from '../model/types/catalog.ts';
 import { groupLabel, placeName, typeLabel } from '../model/displayNames.ts';
-import { elementBounds } from '../schedule/quantities.ts';
+import { elementBounds, lineLength } from '../schedule/quantities.ts';
 import { materialLabel, sizeLabel } from '../schedule/schedules.ts';
-import { getProjectUnits } from '../utils/units.ts';
+import { formatLength, getProjectUnits } from '../utils/units.ts';
 import { REVEAL_EVENT } from '../utils/fitView.ts';
 import { cn } from '../lib/utils';
 import { ZOOM_TO_EVENT } from './SchedulePanel.tsx';
@@ -23,6 +23,7 @@ export default function LayerElementList({ tableName, csvRows }: { tableName: st
   const { t, i18n } = useTranslation();
   const dispatch = useEditorDispatch();
   const state = useEditorState();
+  const unit = getProjectUnits(state);
   const { document: doc, project, selectedIds, viewMode, grids } = state;
   const elements = useMemo(() => snapElements({ project, currentLevel: state.currentLevel, document: doc }), [project, state.currentLevel, doc]);
   const elementOf = (id: string) => elements?.get(id) ?? doc?.elements.get(idOnLevel(id, doc.levelId));
@@ -42,19 +43,30 @@ export default function LayerElementList({ tableName, csvRows }: { tableName: st
     const type = findType(project?.types, row.type_id);
     if (type) return typeLabel(t, type);
     const el = elementOf(id);
-    return (el && sizeLabel(el, getProjectUnits(state))) || materialLabel(row.material);
+    return (el && sizeLabel(el, unit)) || materialLabel(row.material);
   };
   const show = (id: string, event: string) => {
     const el = elementOf(id);
     if (el) requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(event, { detail: elementBounds(el) })));
   };
 
+  const rows = [...csvRows].map(([id, row]) => ({ id, row, text: [what(id, row), places.get(id)].filter(Boolean).join(' · ') }));
+  const times = new Map<string, number>();
+  for (const r of rows) times.set(r.text, (times.get(r.text) ?? 0) + 1);
+  /** The length first, where the rest is the same as another's: walls of one type round one room. */
+  const textOf = ({ id, text }: typeof rows[number]): string => {
+    const el = times.get(text)! > 1 ? elementOf(id) : undefined;
+    const length = el && (el.geometry === 'line' || el.geometry === 'spatial_line') ? lineLength(el) : 0;
+    return length ? [formatLength(length, unit), text].filter(Boolean).join(' · ') : text;
+  };
+
   return (
     <div className="mb-0.5 py-0.5 pl-7" data-testid="layer-elements" onPointerLeave={() => dispatch({ type: 'SET_HOVER', id: null })}>
-      {[...csvRows].map(([id, row]) => {
+      {rows.map(r => {
+        const { id, row } = r;
         const colon = id.indexOf(':');
         const mark = row.number || (colon >= 0 ? id.slice(colon + 1) : id);
-        const text = [what(id, row), places.get(id)].filter(Boolean).join(' · ');
+        const text = textOf(r);
         return (
           <button
             key={id}

@@ -3,7 +3,7 @@ import '../elements/registerAll.ts';
 import { loadProject } from '../utils/loader.ts';
 import { parseFloorLayers } from '../model/parse.ts';
 import { createDocument } from '../model/document.ts';
-import { getContentBounds, getComputedViewBox } from './selectors.ts';
+import { getContentBounds, getComputedViewBox, listedLayers } from './selectors.ts';
 import type { EditorState } from './editorTypes.ts';
 import type { GridData } from '../types.ts';
 import { gridsToElements } from '../utils/gridBridge.ts';
@@ -102,5 +102,14 @@ describe('getContentBounds', () => {
     // 30 m in the project's own units
     const inMm = { ...state, project: { ...state.project!, metadata: { ...state.project!.metadata, units: 'mm' as const } } };
     expect(getComputedViewBox(inMm)).toEqual({ x: -15000, y: -15000, w: 30000, h: 30000 });
+  });
+});
+
+describe('listedLayers', () => {
+  it('leaves out empty layers, connectors and plain joints; accessories stay', () => {
+    const layer = (tableName: string, rows: Record<string, string>[]) => ({ tableName, discipline: 'mep', geojsonContent: '', csvRows: new Map(rows.map((r, i) => [`n-${i}`, r])) });
+    const got = listedLayers([layer('duct', [{}]), layer('pipe', []), layer('connector', [{}]), layer('mep_node', [{ kind: '' }, { kind: 'valve' }])]);
+    expect(got.map(l => [l.tableName, l.csvRows.size])).toEqual([['duct', 1], ['mep_node', 1]]);
+    expect(listedLayers([layer('mep_node', [{ kind: '' }])])).toEqual([]);
   });
 });
