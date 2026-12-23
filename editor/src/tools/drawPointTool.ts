@@ -169,11 +169,15 @@ function placePoint(ctx: ToolContext, pt: Point, clicked: Point = pt) {
 /** Shown under the pointer before the click: the element, or the region a room would take. */
 function previewAt(ctx: ToolContext, pt: Point, clicked: Point = pt): Pick<DrawingState, 'preview' | 'region' | 'note'> {
   const state = ctx.getState();
-  return state.drawingTarget?.tableName === 'space' ? roomRegionAt(state, pt, clicked) : { preview: elementsAt(state, pt, clicked)?.elements };
+  if (state.drawingTarget?.tableName === 'space') return roomRegionAt(state, pt, clicked);
+  const r = elementsAt(state, pt, clicked);
+  // R was pressed, but a wall-mounted device keeps its back to the wall
+  const held = r?.mounted && parseFloat(state.drawingAttrs.rotation || '0');
+  return { preview: r?.elements, ...(held ? { note: { key: 'library.onWall' } } : {}) };
 }
 
 /** What a click at `pt` creates (`inline`: put into the run under it, which is cut). */
-function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, clicked: Point): { elements: CanonicalElement[]; inline?: boolean; description?: string } | null {
+function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, clicked: Point): { elements: CanonicalElement[]; inline?: boolean; description?: string; mounted?: boolean } | null {
   const target = state.drawingTarget;
   if (!target) return null;
 
@@ -207,7 +211,7 @@ function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, click
     const mount = starter.wall_mounted && doc ? wallMount(clicked, doc, starter.default_size.d) : null;
     if (mount) { at = mount.point; rotationOverride = mount.rotation; }
     const elements = materializeStarter(starter, at, levelId, existing, rotationOverride, da.base_offset, state.project?.mepSystems.map(s => s.system_type));
-    return { elements, description: `Place ${starter.label_en}` };
+    return { elements, description: `Place ${starter.label_en}`, mounted: !!mount };
   }
 
   const baseDefaults = defaultAttrs(target.tableName, resolveNextLevelId(state));

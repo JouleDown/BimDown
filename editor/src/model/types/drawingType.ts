@@ -46,7 +46,9 @@ const FLAT_ROOF = /flat|平/i, PITCHED_ROOF = /pitch|坡/i;
 
 /** A flat build-up on a pitched roof, or tiles on a flat one. */
 function wrongRoof(instanceTable: string, attrs: Record<string, string>, t: { id: string; name: string }): boolean {
-  if (instanceTable !== 'roof' || !attrs.roof_type) return false;
+  if (instanceTable !== 'roof') return false;
+  // (a dormer names no roof type, but has a slope)
+  if (!attrs.roof_type && !(parseFloat(attrs.slope ?? '') > 0)) return false;
   return (attrs.roof_type === 'flat' ? PITCHED_ROOF : FLAT_ROOF).test(`${t.id} ${t.name}`);
 }
 

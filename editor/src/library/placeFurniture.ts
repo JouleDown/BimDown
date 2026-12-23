@@ -2,7 +2,7 @@
  * Placement of library components: a live ghost of the plan symbol follows
  * the cursor; components whose family is `wallBacked` turn their back to the
  * nearest wall face and slide along it (flush into corners and against
- * neighbours). Alt held = free placement. R / Shift+R rotate by 90°, M mirrors
+ * neighbours); R turns them from there. Alt held = free placement. R / Shift+R rotate by 90°, M mirrors
  * (keys: LibraryPanel usePlacementKeys).
  */
 import { takenIds } from '../model/takenIds.ts';
@@ -28,7 +28,7 @@ function poseAt(ctx: ToolContext, e: React.PointerEvent): { pose: Pose; snap: Re
   const r = resolveFurniture(attrs, metre());
   const userRot = parseFloat(attrs.rotation || '0') || 0;
   if (r.family.wallBacked && !e.altKey && state.document) {
-    const wall = snapBackToWall(svgPt, r.size.w, r.size.d, snapElements(state)!);
+    const wall = snapBackToWall(svgPt, r.size.w, r.size.d, snapElements(state)!, undefined, userRot);
     if (wall) return { pose: { position: wall.position, rotationDeg: wall.rotationDeg, wallSnapped: true }, snap: null };
   }
   const snap = snapPoint(svgPt, ctx.screenToSvg, snapElements(state), undefined, undefined, undefined,

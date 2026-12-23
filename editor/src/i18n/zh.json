@@ -1748,5 +1748,6 @@
   "room.area": "{{area}}",
   "room.open": "墙没有围合：请补上标红的缺口",
   "room.taken": "这里已有房间 {{name}}",
-  "notice.roomNoWalls": "这里没有围合的墙：房间要由墙或房间分隔线围成"
+  "notice.roomNoWalls": "这里没有围合的墙：房间要由墙或房间分隔线围成",
+  "library.onWall": "背面贴在墙上：离开墙才能转向"
 }

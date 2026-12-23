@@ -1748,5 +1748,6 @@
   "room.area": "{{area}}",
   "room.open": "Not closed: close the gap in red",
   "room.taken": "Already room {{name}}",
-  "notice.roomNoWalls": "No walls around this point: a room needs walls or room separators"
+  "notice.roomNoWalls": "No walls around this point: a room needs walls or room separators",
+  "library.onWall": "On the wall with its back: move away from the wall to turn it"
 }

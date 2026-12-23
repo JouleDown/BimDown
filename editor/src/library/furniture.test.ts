@@ -59,6 +59,16 @@ describe('wall snapping', () => {
     expect(snapBackToWall({ x: 3, y: 2 }, 0.6, 0.6, els)).toBeNull();
   });
 
+  it('R turns it at the wall too: the side it then shows stands against the wall', () => {
+    const h = room();
+    const a = place(h, 'base_cabinet', 3, 3.6);
+    near(a.position.y, 3.9 - 0.3);
+    const wide = snapBackToWall({ x: 3, y: 3.3 }, 1.4, 0.7, h.state.document!.elements, undefined, 90)!;
+    near(wide.rotationDeg, 90);
+    near(wide.position.y, 3.9 - 0.7);
+    expect(place(h, 'base_cabinet', 4.5, 3.6, { rotation: '180' }).attrs.rotation).toBe('180');
+  });
+
   it('slides flush into a corner and against a neighbour on the same wall', () => {
     const h = room();
     // Base cabinet near the north-west corner → its left side meets the west wall face (x = 0.1).

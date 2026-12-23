@@ -196,7 +196,7 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
       {open && anchor && createPortal(
         <div ref={panelRef} data-testid="library-panel"
           className="fixed z-50 flex w-[380px] max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-col glass-panel rounded-xl border border-border shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-1 duration-150"
-          style={{ left, bottom: anchor.bottom, maxHeight: `min(520px, calc(100vh - ${anchor.bottom + 16}px))` }}
+          style={{ left, bottom: anchor.bottom, height: `min(520px, calc(100vh - ${anchor.bottom + 16}px))` }}
         >
           <div className="flex items-center gap-2 border-b border-border/60 px-3 pb-2 pt-2.5">
             <span className="text-[12px] font-semibold">{t('library.title')}</span>
