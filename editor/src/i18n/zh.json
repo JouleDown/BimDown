@@ -1248,6 +1248,7 @@
   "levels.aboveMove": "上方楼层（{{names}}）上移 {{by}}。",
   "levels.aboveRenamed": "名称顺延：{{from}} 改为 {{to}}。",
   "levels.editElevation": "点按修改标高",
+  "notice.roofType": "屋顶类型已换成「{{type}}」",
   "notice.levelMoved": "{{name}} 的标高改为 {{at}}",
   "notice.levelMovedAbove": "{{name}} 的标高改为 {{at}}，上方 {{count}} 层同样移动",
   "levels.empty": "这一层还没有内容",

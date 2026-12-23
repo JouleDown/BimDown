@@ -45,10 +45,26 @@ describe('the build-up follows the form', () => {
     h.dispatch({ type: 'UPDATE_ATTRS', id: 'ro-1', attrs: { roof_type: 'hip' } });
     expect(of(h)).toMatchObject({ roof_type: 'hip', slope: '30', type_id: 'rot-pitched-tile' });
     expect(of(h).thickness).not.toBe(flat.thickness);
+    expect(h.state.refusal).toMatchObject({ key: 'notice.roofType', values: { type: { id: 'rot-pitched-tile' } } });
     expect(h.state.history.undoStack.length).toBe(steps + 1);
     h.dispatch({ type: 'UPDATE_ATTRS', id: 'ro-1', attrs: { roof_type: 'gable' } });
     expect(of(h).type_id).toBe('rot-pitched-tile');
     expect(typeForShape('roof', { roof_type: 'hip' }, types)).toBeUndefined();
+  });
+});
+
+describe('a roof with a thickness set by hand', () => {
+  it('keeps it and its type, flat to pitched and back, alone or with others', () => {
+    const types = { ...starterCatalog(), saved: true };
+    for (const [typeId, from, to] of [['rot-flat-insulated', 'flat', 'hip'], ['rot-pitched-tile', 'hip', 'flat']]) for (const many of [false, true]) {
+      const h = createHarness();
+      h.dispatch({ type: 'SET_TYPES', types });
+      h.dispatch({ type: 'CREATE_ELEMENT', element: roof(drawingAttrsForType('roof', { roof_type: from, slope: from === 'hip' ? '30' : '0' }, typeId, types)) });
+      h.dispatch({ type: 'UPDATE_ATTRS', id: 'ro-1', attrs: { thickness: '0.42' } });
+      h.dispatch(many ? { type: 'UPDATE_ATTRS_MANY', ids: ['ro-1'], attrs: { roof_type: to } } : { type: 'UPDATE_ATTRS', id: 'ro-1', attrs: { roof_type: to } });
+      expect(of(h)).toMatchObject({ roof_type: to, thickness: '0.42', type_id: typeId });
+      expect(h.state.refusal).toBeUndefined();
+    }
   });
 });
 

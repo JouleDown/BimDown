@@ -17,7 +17,8 @@ import { createSequence, DRAW_TOOL_SHORTCUTS, firstLetterWait, PLAN_ONLY, presse
 import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import type { Level } from '../types.ts';
-import { levelLabel, groupLabel } from '../model/displayNames.ts';
+import { levelLabel, groupLabel, typeLabel } from '../model/displayNames.ts';
+import type { ElementType } from '../model/types/catalog.ts';
 import { notForPlan, topLayer } from '../utils/typing.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
@@ -264,7 +265,8 @@ function useRefusalNotice(state: EditorState) {
     if (!refusal || refusal.seq === seen.current) return;
     seen.current = refusal.seq;
     const levels = refusal.values?.levels as Level[] | undefined;
-    showNotice(refusal.key, levels ? { ...refusal.values, levels: levels.map(l => levelLabel(t, l)).join(', ') } : refusal.values);
+    const type = refusal.values?.type as ElementType | undefined;
+    showNotice(refusal.key, { ...refusal.values, ...(levels ? { levels: levels.map(l => levelLabel(t, l)).join(', ') } : {}), ...(type ? { type: typeLabel(t, type) } : {}) });
   }, [refusal, t]);
 }
 

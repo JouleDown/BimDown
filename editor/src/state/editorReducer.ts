@@ -34,7 +34,7 @@ import { pickStartDiscipline, pickStartLevel } from './startLevel.ts';
 import { hasModelContent, startViewMode, toolNeeds2D } from './startViewMode.ts';
 import { applyMoveJoins, applyReshapeJoins, findWallJoins, rehostChildren, wallLength } from '../geometry/wallJoins.ts';
 import { countTypeUsage, reresolveElements, reresolveProject, retypeElements } from './typeEdits.ts';
-import { EMPTY_CATALOG, reresolveTypeAttrs, resolveTypeAttrs, retypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
+import { EMPTY_CATALOG, findType, reresolveTypeAttrs, resolveTypeAttrs, retypeAttrs, typeParamKeys, typeParamState, type TypeCatalog } from '../model/types/catalog.ts';
 import { typeForShape, withDefaultDrawingType } from '../model/types/drawingType.ts';
 import { loadViewOptions, saveViewOptions } from './viewOptions.ts';
 import { followColumnMoves } from '../model/framingCascade.ts';
@@ -522,7 +522,7 @@ function isSelection(state: EditorState, ids: string[]): boolean {
   return ids.length === sel.size && ids.every(id => sel.has(toElementId(id)));
 }
 
-/** Why an edit was not made, or not all of it: shown as a notice. */
+/** Why an edit was not made, or not all of it, or what else it changed: shown as a notice. */
 function refuse(state: EditorState, key: string, values?: Record<string, unknown>): EditorState {
   return { ...state, refusal: { seq: (state.refusal?.seq ?? 0) + 1, key, values } };
 }
@@ -1342,10 +1342,15 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         const back = emptied.filter(k => own[k]);
         if (back.length > 0) return editorReducer(state, { ...action, attrs: { ...action.attrs, ...Object.fromEntries(back.map(k => [k, own[k]])) } });
       }
-      // A flat roof's build-up is not for the pitched one it becomes, nor the other way round
+      // A flat roof's build-up is not for the pitched one it becomes, nor the other way round.
+      // With a thickness (or material) set by hand the roof keeps both that and its type.
       if (action.attrs.roof_type && action.attrs.roof_type !== el.attrs.roof_type && !('type_id' in action.attrs)) {
-        const next = { ...el.attrs, ...action.attrs }, other = typeForShape(el.tableName, next, state.project?.types);
-        if (other) return editorReducer(state, { ...action, attrs: { ...retypeAttrs(el.tableName, action.attrs, other, state.project?.types) } });
+        const types = state.project?.types, next = { ...el.attrs, ...action.attrs }, other = typeForShape(el.tableName, next, types);
+        const byHand = typeParamKeys(el.tableName).some(k => typeParamState(el.tableName, next, k, types) === 'override');
+        if (other && !byHand) {
+          const done = editorReducer(state, { ...action, attrs: retypeAttrs(el.tableName, action.attrs, other, types) });
+          return refuse(done, 'notice.roofType', { type: findType(types, other) });
+        }
       }
       // Module rules may add dependent attrs (e.g. furniture sizes follow a new family).
       const ruled = getElementModule(el.tableName)?.attrChangeRules?.(el.attrs, action.attrs);

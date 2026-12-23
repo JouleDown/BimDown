@@ -1248,6 +1248,7 @@
   "levels.aboveMove": "Levels above ({{names}}) move up by {{by}}.",
   "levels.aboveRenamed": "Names count on: {{from}} becomes {{to}}.",
   "levels.editElevation": "Click to change the elevation",
+  "notice.roofType": "The roof type is now {{type}}",
   "notice.levelMoved": "{{name}} is now at {{at}}",
   "notice.levelMovedAbove": "{{name}} is now at {{at}}. Levels above that moved along: {{count}}",
   "levels.empty": "Nothing on this level yet",
