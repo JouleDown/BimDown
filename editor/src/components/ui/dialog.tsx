@@ -8,6 +8,7 @@ import { isTouchInput } from "../../hooks/useTouchInput"
 import { cn } from "../../lib/utils"
 import { holdsDraft, topLayer } from "../../utils/typing"
 import { Button } from "./button"
+import { SelectSide } from "./select"
 
 /* The one dialog of the editor and the web app: nothing behind it can be
    clicked or reached with Tab, Esc closes the top one, the keyboard is in it
@@ -82,7 +83,7 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <SelectSide.Provider value="bottom">{children}</SelectSide.Provider>
         {/* Last, so that Tab and the first focus start with the content */}
         {showCloseButton && (
           <DialogPrimitive.Close

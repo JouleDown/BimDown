@@ -19,6 +19,7 @@ import TopBar from './TopBar.tsx';
 import DrawingPropertiesBar from './DrawingPropertiesBar.tsx';
 import RightPanel from './RightPanel.tsx';
 import { toElementId } from '../model/ids.ts';
+import { SelectSide } from './ui/select';
 import SideColumn from './SideColumn.tsx';
 import { COLUMN_GAP, layoutPane, paneShareOf } from '../utils/sideColumns.ts';
 import { ROOM_3D_EVENT } from '../utils/fitView.ts';
@@ -338,6 +339,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
             'max-w-full overflow-x-auto rounded-md [scrollbar-width:none] phone:absolute phone:z-30 phone:top-[var(--bars-top)] phone:left-[calc(var(--bars-left)+52px)] phone:max-w-[calc(100%-var(--bars-left)-64px)]')}>{selectionContent}</div>
           </div>
         )}
+        <SelectSide.Provider value="top">
         <div className={docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents'}>
           {!(tight && hasStarted(state)) && <DrawingHints />}
           <UnderlayHint />
@@ -347,6 +349,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
           {!state.readonly && (!tight || optionsOpen) && <DrawingPropertiesBar />}
           {drawBar && !short && <TouchDrawBar snapOpen={snapOpen} onToggleSnap={() => setSnapOpen(o => !o)} />}
         </div>
+        </SelectSide.Provider>
         <div className="contents short:absolute short:inset-x-3 short:bottom-[max(12px,calc(var(--keyboard,0px)+8px))] short:z-30 short:flex short:items-center short:gap-2">
           {!drawBar && (
             <WhileSettled><ViewToolbar

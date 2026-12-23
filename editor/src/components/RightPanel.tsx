@@ -61,7 +61,7 @@ export default function RightPanel({ selectedData, levels, readonly, onClose }: 
         ? <PropertiesContent selectedData={selectedData} levels={levels} readonly={readonly} onClose={onClose} />
         : <NothingSelected onClose={onClose} />}
       {/* A phone's sheet: where the thumb is */}
-      {onClose && <Button data-testid="properties-done" className="absolute bottom-3 right-3 z-10 hidden h-10 px-5 shadow-md phone:flex" onClick={onClose}>{t('panel.done')}</Button>}
+      {onClose && <Button data-testid="properties-done" className="m-1.5 hidden h-10 shrink-0 self-end px-5 phone:flex" onClick={onClose}>{t('panel.done')}</Button>}
     </div>
   );
 }
@@ -86,9 +86,9 @@ function NothingSelected({ onClose }: { onClose?: () => void }) {
   }, [state.document]);
   return (
     <>
-      <div className="relative flex h-[43px] shrink-0 items-center border-b border-border/50 px-3 pr-9">
+      <div className="relative flex h-[47px] shrink-0 items-center border-b border-border/50 px-3 pr-9">
         <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{level ? levelLabel(t, level) : t('panel.properties')}</span>
-        {onClose && <PanelClose className="absolute right-1.5 top-1.5 pointer-coarse:right-0 pointer-coarse:top-0" onClick={onClose} />}
+        {onClose && <PanelClose className="absolute right-1.5 top-2.5 pointer-coarse:right-0 pointer-coarse:top-0.5" onClick={onClose} />}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-xs">
         <p className="mb-2 text-muted-foreground">{t('panel.nothingSelected')}</p>
@@ -241,7 +241,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
             </span>
           )}
         </div>
-        <PanelClose className="absolute right-1.5 top-1.5 pointer-coarse:right-0 pointer-coarse:top-0" onClick={onClose ?? (() => dispatch({ type: 'CLEAR_SELECTION' }))} />
+        <PanelClose className="absolute right-1.5 top-2.5 pointer-coarse:right-0 pointer-coarse:top-0.5" onClick={onClose ?? (() => dispatch({ type: 'CLEAR_SELECTION' }))} />
         {!editableSelection && !readonly && (
           <div className="mt-1 text-2xs text-muted-foreground" data-testid="prop-global">{t('notice.globalElement')}</div>
         )}
@@ -304,11 +304,12 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
       )}
 
       {/* Property groups */}
-      <ScrollArea className="min-h-0 flex-1">
+      {/* (a flex box: the sheet of a phone has only a largest height, and a percentage of that is no height) */}
+      <ScrollArea className="flex min-h-0 flex-1 flex-col [&>[data-slot=scroll-area-viewport]]:min-h-0">
         {isSingleSelection && <ElementWarnings id={firstId} />}
         {isSingleSelection && <LineLengthRow id={firstId} editable={!readonly} inputClass={FIELD_INPUT} />}
         {isSingleSelection && <ModulePropertyPanel id={firstId} table={firstData.tableName} editable={!readonly && editableSelection} />}
-        <div className="py-0.5 phone:pb-16">
+        <div className="py-0.5">
           {grouped.map((group, gi) => {
             const isCollapsed = collapsed.has(group.labelKey);
             return (

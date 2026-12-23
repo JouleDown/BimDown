@@ -44,7 +44,7 @@ export default function LineLengthRow({ id, editable, inputClass }: { id: string
           {canEdit ? (
             <>
               <LengthInput unit={unit} className={inputClass} value={String(Number(len.toFixed(6)))} onCommit={onCommit} step={0.01} limit={WALL_LENGTH_LIMIT(unitsPerMetreOf(unit))} min={0.05 * unitsPerMetreOf(unit)} />
-              <span className="w-4 shrink-0 select-none text-left text-2xs text-muted-foreground">{shownUnitLabel(unit)}</span>
+              <span className="w-6 shrink-0 select-none text-left text-2xs text-muted-foreground">{shownUnitLabel(unit)}</span>
             </>
           ) : (
             <span className="truncate px-1.5 text-right text-2xs tabular-nums text-muted-foreground">{formatLength(len, unit)}</span>

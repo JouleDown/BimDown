@@ -42,23 +42,23 @@ export default function TouchDrawBar({ snapOpen, onToggleSnap, optionsOpen = fal
   // The 3D view takes no typed values
   const entry = state.viewMode === '2d' ? typedEntry(state) : null;
   const finish = canFinish(state);
+  // One button for what comes next, always there: set a typed length, finish the shape, end the tool
+  const next = entry && typedComplete(entry) ? { id: 'apply', on: true, run: () => { pressKey('Enter'); } }
+    : started ? { id: 'finish', on: finish, run: () => finishDrawing(state) }
+    : { id: 'done', on: true, run: () => leaveTool(dispatch) };
 
   return (
     <div data-testid="touch-draw-bar" data-bar data-dock
-      className="glass-panel flex items-center gap-1 rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] select-none">
+      className="glass-panel flex w-[min(100%,26rem)] items-center gap-1 phone:gap-0.5 short:w-auto rounded-xl border border-border px-1.5 phone:px-1 py-1 shadow-[var(--shadow-panel)] select-none">
+      {/* The buttons keep their places at the right, whatever the step */}
+      {!entry && <span className="flex-1 short:hidden" />}
       {entry && <TypedFields entry={entry} unit={getProjectUnits(state)} />}
       {canTurn(state) && (
         <BarButton label={t(state.activeTool === 'draw_hosted' ? 'touch.hinge' : 'touch.rotate')} testId="touch-rotate" onClick={() => rotatePlacement(state, dispatch)}><RotateCw size={18} /></BarButton>
       )}
-      {started && (
-        <BarButton label={t('touch.back')} testId="touch-back" onClick={() => { if (!stepBack(state, dispatch)) cancelDrawing(state); }}><Undo2 size={18} /></BarButton>
-      )}
-      {started && (
-        <BarButton label={t('touch.cancel')} testId="touch-cancel" onClick={() => cancelDrawing(state)}><X size={18} /></BarButton>
-      )}
-      {finish
-        ? <BarButton label={t('touch.finish')} testId="touch-finish" primary onClick={() => finishDrawing(state)}><Check size={18} /></BarButton>
-        : !started && <BarButton label={t('touch.done')} testId="touch-done" primary onClick={() => leaveTool(dispatch)}><Check size={18} /></BarButton>}
+      <BarButton label={t('touch.back')} testId="touch-back" disabled={!started} onClick={() => { if (!stepBack(state, dispatch)) cancelDrawing(state); }}><Undo2 size={18} /></BarButton>
+      <BarButton label={t('touch.cancel')} testId="touch-cancel" disabled={!started} onClick={() => cancelDrawing(state)}><X size={18} /></BarButton>
+      <BarButton label={t(`touch.${next.id}`)} testId={`touch-${next.id}`} primary disabled={!next.on} onClick={next.run}><Check size={18} /></BarButton>
       {onToggleOptions && (
         <BarButton label={t('touch.options')} testId="touch-options" on={optionsOpen} onClick={onToggleOptions}><SlidersHorizontal size={18} /></BarButton>
       )}
@@ -67,20 +67,22 @@ export default function TouchDrawBar({ snapOpen, onToggleSnap, optionsOpen = fal
   );
 }
 
+/** A length alone gets its direction from a tap; with the second value nothing is missing. */
+const typedComplete = (entry: TypedEntry) => !!entry.length && (entry.kind === 'angle' || !!entry.angle || entry.kind === 'segment' && !!typedSegment(entry.length).angle);
+
 function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) {
   const { t } = useTranslation();
   const [first, second] = entry.kind === 'rect' ? ['touch.width', 'touch.height'] : entry.kind === 'angle' ? ['touch.angle', ''] : entry.kind === 'offset' ? ['ΔX', 'ΔY'] : ['touch.length', 'touch.angle'];
-  // A length alone gets its direction from a tap; with the second value nothing is missing
-  const complete = !!entry.length && (entry.kind === 'angle' || !!entry.angle || entry.kind === 'segment' && !!typedSegment(entry.length).angle);
+  const complete = typedComplete(entry);
   const asBuilt = readsAsBuilt({ length: entry.length, angle: entry.angle ?? '', relative: entry.kind === 'offset' }, unit, entry.built);
   // The unit sits inside the box: the bar has no room to spare on a phone
   const unitOf = (name: TypedEntry['field'], value: string) => (name === 'length' ? entry.kind !== 'angle' : entry.kind !== 'length')
     ? (/[@<]/.test(value) ? '' : typedUnit(value, unit, asBuilt)) : '°';
   const secondBox = useRef<HTMLInputElement>(null);
   const field = (name: TypedEntry['field'], label: string, value: string) => (
-    <span className="relative flex">
+    <span className="relative flex min-w-0 flex-1">
     <input
-      className="w-[80px] rounded-md border border-input bg-[var(--bg-input)] pl-1 pr-5 text-center tabular-nums text-foreground outline-none placeholder:text-sm focus:border-primary"
+      className="w-full rounded-md border border-input bg-[var(--bg-input)] pl-1 pr-5 text-center tabular-nums text-foreground outline-none placeholder:text-sm focus:border-primary"
       inputMode="decimal" autoComplete="off" enterKeyHint="done" value={value} data-testid={`touch-${name}`}
       placeholder={label} aria-label={label}
       ref={name === 'angle' ? secondBox : undefined}
@@ -97,20 +99,20 @@ function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) 
     </span>
   );
   return (
-    <>
+    <div className="flex min-w-[132px] flex-1 gap-1 short:order-last">
       {field('length', t(first, first), entry.length)}
       {entry.angle !== undefined && field('angle', t(second, second), entry.angle)}
-      {complete && <BarButton label={t('touch.apply')} testId="touch-apply" primary onClick={() => pressKey('Enter')}><Check size={18} /></BarButton>}
-    </>
+    </div>
   );
 }
 
-function BarButton({ label, testId, primary, on, onClick, children }: {
-  label: string; testId: string; primary?: boolean; on?: boolean; onClick: () => void; children: ReactNode;
+function BarButton({ label, testId, primary, on, disabled, onClick, children }: {
+  label: string; testId: string; primary?: boolean; on?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode;
 }) {
   return (
-    <button type="button" data-testid={testId} aria-pressed={on} onClick={onClick}
-      className={cn('flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none px-1.5 text-2xs leading-none whitespace-nowrap',
+    <button type="button" data-testid={testId} aria-pressed={on} disabled={disabled} onClick={onClick}
+      className={cn('flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none px-1.5 text-2xs leading-none whitespace-nowrap disabled:opacity-40',
+        primary && 'min-w-12',
         primary ? 'bg-primary text-primary-foreground' : on ? 'bg-[var(--accent-dim)] text-primary' : 'bg-transparent text-foreground')}>
       {children}
       {label}
