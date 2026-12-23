@@ -42,7 +42,7 @@ const ROWS: Record<string, string[]> = {
   pipe: RUN,
   conduit: RUN,
   cable_tray: RUN,
-  mep_node: ['kind'],
+  mep_node: ['kind', '__kind_duct'],
   equipment: ['__starter_key', 'rotation', 'equipment_type'],
   terminal: ['__starter_key', 'rotation', 'terminal_type'],
   'terminal:array': ['__starter_key', 'array_spacing', 'array_pipe', 'array_count'],
@@ -55,7 +55,7 @@ const ROWS: Record<string, string[]> = {
 export const rowOf = (table: string, variantId?: string): string[] => ROWS[`${table}:${variantId}`] ?? ROWS[table] ?? [];
 
 /** Their value says what they are: no name before them in the row. */
-export const SPEAKS = new Set(['roof_type', 'stair_type', 'shape', 'operation', 'kind', 'system_type', 'function', 'equipment_type', 'terminal_type', '__starter_key', '__face', '__dormer_kind', '__sketch_mode', 'dim_mode', 'content', 'family', 'variant']);
+export const SPEAKS = new Set(['roof_type', 'stair_type', 'shape', 'operation', 'system_type', 'function', 'equipment_type', 'terminal_type', '__starter_key', '__face', '__dormer_kind', '__sketch_mode', 'dim_mode', 'content', 'family', 'variant']);
 
 /** Two texts of a setting mean the same ("0" and "0.0"; empty and missing). */
 export function sameValue(a = '', b = ''): boolean {

@@ -35,14 +35,14 @@ export function polygonsPath(polys: readonly (readonly Pt[])[]): string {
   return d;
 }
 
-export function PlanText({ x, y, dir, size, color, text, weight = 500 }: {
-  x: number; y: number; dir?: P; size: number; color: string; text: string; weight?: number;
+export function PlanText({ x, y, dir, size, color, text, weight = 500, className }: {
+  x: number; y: number; dir?: P; size: number; color: string; text: string; weight?: number; className?: string;
 }) {
   let ang = dir ? (Math.atan2(dir.y, dir.x) * 180) / Math.PI : 0;
   if (ang > 90.01) ang -= 180;
   if (ang < -89.99) ang += 180;
   return (
-    <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontSize={size}
+    <text x={0} y={0} className={className} textAnchor="middle" dominantBaseline="central" fontSize={size}
       fontFamily="Inter, sans-serif" fontWeight={weight} fill={color} pointerEvents="none"
       transform={`translate(${x},${y}) rotate(${ang}) scale(1,-1)`}>
       {text}

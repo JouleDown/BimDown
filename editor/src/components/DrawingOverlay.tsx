@@ -16,6 +16,7 @@ import { typedFrom } from '../tools/typedPoint.ts';
 import PlacementPreview from './PlacementPreview.tsx';
 import { pointSizeAttrsForTable } from '../model/tableRegistry.ts';
 import { getElementModule } from '../elements/registry.ts';
+import { useRouteNote } from '../mep/MepOverlay.tsx';
 import { mepDrawingPreview } from '../mep/MepDrawingPreview.tsx';
 import { rampSpan, slopeText, tooSteep } from '../geometry/rampSlope.ts';
 import { lengthOr, metre } from '../annotation/geometry.ts';
@@ -125,6 +126,7 @@ const TYPES_POINTS = new Set<Tool>(['draw_line', 'draw_polygon', 'draw_grid', 'd
 export default function DrawingOverlay({ drawingState, activeTool, scale, drawingAttrs, tableName, elements, projectUnit, regionPreview, snapName }: DrawingOverlayProps) {
   const { t } = useTranslation();
   const { points } = drawingState;
+  const routeNote = useRouteNote();
   const { typed: routeTyped } = useSyncExternalStore(subscribeRoute, getRouteSnapshot, getRouteSnapshot);
   const last = points[points.length - 1];
   const routed = routeTyped && last && tableName && isRouteTool({ drawingTarget: { tableName, discipline: '' }, drawingAttrs })
@@ -227,7 +229,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
           />
           <circle cx={points[0].x} cy={points[0].y} r={0.45 / scale} fill={ink} />
           <circle cx={cursor.x} cy={cursor.y} r={0.3 / scale} fill={ink} opacity="0.6" />
-          {bubble(points[0], ramp ? slopeText(ramp.end - ramp.start, run) : undefined)}
+          {bubble(points[0], ramp ? slopeText(ramp.end - ramp.start, run) : routeNote)}
           <RouteTyped at={cursor} scale={scale} unit={projectUnit ?? 'm'} />
           {drawingState.typed && <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} built labels={['L', '∠']} /></g>}
         </g>

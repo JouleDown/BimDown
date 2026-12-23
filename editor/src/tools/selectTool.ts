@@ -194,6 +194,14 @@ function cycleUnderPointer(ctx: ToolContext, back: boolean): boolean {
   return true;
 }
 
+/** The port on top under the pointer, when a drag from it draws a run (as a press there does). */
+function openPortAt(ctx: ToolContext, x: number, y: number): string | null {
+  const sid = ctx.findElementId(document.elementsFromPoint(x, y)[0]);
+  const elements = ctx.getState().document?.elements;
+  const port = sid ? elements?.get(toElementId(sid)) : undefined;
+  return sid && port?.tableName === 'connector' && isPortOpen(port, elements) && !inMiddle(port, resolveConnectorHost(port, elements)) ? sid : null;
+}
+
 /** How many elements lie under the pointer (the hover tooltip's "Tab" hint). */
 export const hoverStack = { count: 0 };
 let hoverFrame = 0;
@@ -205,9 +213,10 @@ function scheduleHover(ctx: ToolContext) {
   hoverFrame = requestAnimationFrame(() => {
     hoverFrame = 0;
     if (gesture.isDragging || !Number.isFinite(lastPointer.x)) return;
-    const picks = picksAt(ctx, lastPointer.x, lastPointer.y);
+    const port = openPortAt(ctx, lastPointer.x, lastPointer.y);
+    const picks = port ? [] : picksAt(ctx, lastPointer.x, lastPointer.y);
     hoverStack.count = picks.length;
-    const id = picks[0]?.sid ?? null;
+    const id = port ?? picks[0]?.sid ?? null;
     // (the tool snapshot's hoveredId can lag: the canvas reads the hover-free core state)
     if (id !== lastHover) { lastHover = id; ctx.dispatch({ type: 'SET_HOVER', id }); }
   });
@@ -335,6 +344,8 @@ export const selectTool: ToolHandler = {
       if (!gesture.isMoving && (Math.abs(dx) > MOVE_THRESHOLD || Math.abs(dy) > MOVE_THRESHOLD)) {
         gesture.isMoving = true;
         if (gesture.port && tryStartPortDrag(ctx, e, gesture.port)) {
+          lastHover = null;
+          ctx.dispatch({ type: 'SET_HOVER', id: null });
           gesture.reset();
           updatePortDrag(ctx, e);
           return;

@@ -34,8 +34,10 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
   const sysColor = !selected && facts.systemType.trim()
     ? resolveMepSystemColor(facts.systemType, facts.projectSystemColor)
     : null;
-  const color = sysColor ?? stroke;
+  const color = onPlan(sysColor ?? stroke);
   const fillColor = sysColor ? sysColor + '22' : fill;
+  // A conduit or tray is thin: on screen its lines keep a width of their own
+  const thin = facts.table === 'conduit' || facts.table === 'cable_tray' ? 'pen-run' : undefined;
   const opacity = isolateOpacity(view, facts.systemType);
   const highlighted = !!view.highlight && inSystem(facts.systemType, view.highlight);
   const markers = view.showProblems ? view.problemMarkers.get(facts.id) : undefined;
@@ -46,7 +48,7 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
     const points = pts.map(p => `${p.x},${p.y}`).join(' ');
     const sym = riserSymbol(facts);
     const riser = <>
-      <polygon points={points} fill={fillColor} stroke={color} strokeWidth={strokeWidth} strokeLinejoin="miter" data-id={facts.id} />
+      <polygon points={points} fill={fillColor} stroke={color} strokeWidth={strokeWidth} strokeLinejoin="miter" className={thin} data-id={facts.id} />
       <circle cx={facts.start.x} cy={facts.start.y} r={PICK_BAND * metre() / 2} fill="transparent" data-id={facts.id} />
       {sym.length > 0 && <path d={segmentsPath(sym)} stroke={color} strokeWidth={strokeWidth * 0.8} data-id={facts.id} />}
     </>;
@@ -95,7 +97,7 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
     const need = text.length * font * 0.62 + 0.3 * metre();
     if (facts.horLen >= Math.max(1.0 * metre(), need)) {
       const mid = along(facts.horLen / 2, facts.sizeX / 2 + facts.insulation + font * 0.9);
-      extras.push(<PlanText key="tag" x={mid.x} y={mid.y} dir={u} size={font} color={color} text={text} />);
+      extras.push(<PlanText key="tag" x={mid.x} y={mid.y} dir={u} size={font} color={color} text={text} className={font < 0.18 * metre() ? 'mep-tag-small' : 'mep-tag'} />);
     }
   }
   if (facts.table === 'pipe' && Math.abs(facts.slope) >= 0.001 && facts.horLen > 0.6 * metre()) {
@@ -125,7 +127,7 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
     {facts.sizeX < PICK_BAND * metre() && <line x1={facts.start.x} y1={facts.start.y} x2={facts.end.x} y2={facts.end.y}
       fill="none" stroke="transparent" strokeWidth={PICK_BAND * metre()} pointerEvents="stroke" data-id={facts.id} />}
     {fills.length > 0 && <path d={polygonsPath(fills)} fill={fillColor} stroke="none" data-id={facts.id} />}
-    {edges.length > 0 && <path d={segmentsPath(edges)} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="butt" data-id={facts.id} />}
+    {edges.length > 0 && <path d={segmentsPath(edges)} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="butt" className={thin} data-id={facts.id} />}
   </>;
   // A bare run needs no group: both paths carry the id
   if (!highlighted && extras.length === 0 && !markers && opacity === 1) return body;
@@ -140,6 +142,14 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
       {markers && <ProblemMarkers points={markers} />}
     </g>
   );
+}
+
+/** A yellow or orange line is lost on a light plan: there it is drawn darker (`--mep-pale`, editor.css). */
+function onPlan(color: string): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
+  if (!m) return color;
+  const [r, g, b] = m.slice(1).map(h => (parseInt(h, 16) / 255) ** 2.2);
+  return 0.21 * r + 0.72 * g + 0.07 * b > 0.42 ? `color-mix(in srgb, ${color} var(--mep-pale, 100%), #000)` : color;
 }
 
 /** Rise: X across the section; drop: a single diagonal. */

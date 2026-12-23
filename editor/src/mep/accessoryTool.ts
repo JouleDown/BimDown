@@ -13,17 +13,14 @@ import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
 import { resolveNextLevelId } from '../tools/levelUtil.ts';
 import { endZ, zAt } from '../model/mepSplit.ts';
 import { accessoryLength } from './FittingView.tsx';
+import { accessoryFor } from './accessoryKinds.ts';
+import { ACCESSORY_KIND_OPTIONS } from '../elements/_options.ts';
+import { saidAtCursor, showNotice } from '../state/modifyUi.ts';
 import { lengthOr, metre } from '../annotation/geometry.ts';
 
 type MepCurve = LineElement | SpatialLineElement;
 
 const DOMAIN_BY_TABLE: Record<string, string> = { duct: 'hvac', pipe: 'piping', conduit: 'electrical', cable_tray: 'cable_tray_conduit' };
-
-/** Which accessory kinds go on which runs. */
-export function accessoryFits(kind: string, table: string): boolean {
-  if (kind.includes('damper')) return table === 'duct';
-  return table === 'pipe';
-}
 
 /**
  * Elements to insert accessory `kind` into `curve` at plan point `at`:
@@ -98,30 +95,38 @@ export function insertAccessory(
 }
 
 /** The rows a click makes there: the two halves of the run, the accessory and its ports. */
-function accessoryAt(ctx: ToolContext, e: React.PointerEvent): CanonicalElement[] | null {
+function accessoryAt(ctx: ToolContext, e: React.PointerEvent): { elements: CanonicalElement[]; kind: string } | { missed: string } {
   const pt = ctx.screenToSvg(e.clientX, e.clientY);
   const state = ctx.getState();
   const elements = state.document?.elements;
-  if (!pt || !elements) return null;
-  const kind = state.drawingAttrs.kind || 'gate_valve';
+  if (!pt || !elements) return { missed: 'notice.accessoryNoRun' };
   const hit = findPipeBodyHit(pt, elements, { tolerance: 0.2 * metre(), pickPadding: 0.15 * metre(), endZoneRatio: 0.02 });
-  if (!hit || !accessoryFits(kind, hit.pipe.tableName)) return null;
-  return insertAccessory(hit.pipe, hit.point, kind, takenIds(state), resolveNextLevelId(state));
+  if (!hit) return { missed: 'notice.accessoryNoRun' };
+  const kind = accessoryFor(hit.pipe.tableName, state.drawingAttrs);
+  if (!kind) return { missed: 'notice.accessoryOnlyFluid' };
+  const els = insertAccessory(hit.pipe, hit.point, kind, takenIds(state), resolveNextLevelId(state));
+  return els ? { elements: els, kind } : { missed: 'notice.accessoryNoRoom' };
 }
 
-/** The accessory on the run under the pointer; nothing off a run, where a click does nothing. */
+/** The accessory on the run under the pointer, and its name; on a run that takes none, why. */
 export function accessoryPointerMove(ctx: ToolContext, e: React.PointerEvent): void {
-  const preview = accessoryAt(ctx, e)?.filter(el => el.tableName === 'mep_node');
-  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: ctx.screenToSvg(e.clientX, e.clientY), preview: preview ?? [] } });
+  const r = accessoryAt(ctx, e);
+  const note = 'kind' in r ? { key: `option.${ACCESSORY_KIND_OPTIONS!.find(o => o.value === r.kind)?.label ?? r.kind}` }
+    : r.missed === 'notice.accessoryNoRun' ? undefined : { key: r.missed, warn: true };
+  ctx.dispatch({ type: 'SET_DRAWING_STATE', state: {
+    points: [], cursor: ctx.screenToSvg(e.clientX, e.clientY), preview: 'kind' in r ? r.elements.filter(el => el.tableName === 'mep_node') : [], note,
+  } });
 }
 
 export function accessoryPointerDown(ctx: ToolContext, e: React.PointerEvent): void {
   if (e.button !== 0) return;
-  const els = accessoryAt(ctx, e);
-  if (!els) return;
-  const kind = ctx.getState().drawingAttrs.kind || 'gate_valve';
-  const patches = new Map<string, CanonicalElement | null>(els.map(el => [el.id, el]));
-  ctx.dispatch({ type: 'APPLY_PATCH', patches, description: `Insert ${kind}` });
+  const r = accessoryAt(ctx, e);
+  if ('missed' in r) {
+    if (!saidAtCursor(ctx.getState().drawingState?.note, e)) showNotice(r.missed);
+    return;
+  }
+  const patches = new Map<string, CanonicalElement | null>(r.elements.map(el => [el.id, el]));
+  ctx.dispatch({ type: 'APPLY_PATCH', patches, description: `Insert ${r.kind}` });
 }
 
 /** Height of the run under the cursor (for the hint). */

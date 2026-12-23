@@ -71,11 +71,12 @@ export function FieldControl({ field: f, label, value, mixed, onChange, projectU
   const labelOf = (s: string) => (f.key === 'system_type' ? s : t(`option.${s}`, { defaultValue: s }));
 
   if (f.type === 'select' && f.options) {
-    const picked = f.options.find(o => o.value === value);
+    // A yes or no nobody set is a no
+    const picked = f.options.find(o => o.value === (value || (mixed ? '' : 'false'))) ?? f.options.find(o => o.value === value);
     return (
       <Select value={value} defaultOpen={defaultOpen} onOpenChange={onOpenChange} onValueChange={v => { if (v) onChange(v); }}>
         <SelectTrigger className={selectClass} aria-label={label}>
-          <span className="truncate">{mixed ? <span className="text-muted-foreground">{mixedLabel}</span> : picked ? labelOf(picked.label) : value}</span>
+          <span className="truncate">{mixed ? <span className="text-muted-foreground">{mixedLabel}</span> : picked ? labelOf(picked.label) : value || <span className="text-muted-foreground">{t('option.None')}</span>}</span>
         </SelectTrigger>
         <SelectContent>
           {!picked && value && <SelectItem value={value}>{value}</SelectItem>}

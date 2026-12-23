@@ -21,6 +21,9 @@ import { TypeSelect } from './TypeSelect.tsx';
 import { getDrawingFields, type DrawingField } from '../model/drawingSchema.ts';
 import { isWallDrawTable, withNewOptions } from '../tools/wallDrawTool.ts';
 import { useLayoutEffect, useMemo, useState } from 'react';
+import { withNewPoint } from '../tools/drawPointTool.ts';
+import { STARTER_KEY_ATTR } from '../elements/equipment.tsx';
+import { getStarter, rememberStarter } from '../elements/equipment_starters.ts';
 import { startingAttrs } from '../state/editorReducer.ts';
 import { useWallItems } from './WallDrawOptionsBar.tsx';
 import { SnapOnlyBar, useSnapItem } from './SnapSettingsPanel.tsx';
@@ -36,6 +39,7 @@ import { rampSpan } from '../geometry/rampSlope.ts';
 import { RampDrawSlope, drawnRun } from './RampSlopePanel.tsx';
 
 const HEIGHT: DrawingField = { key: 'height', label: 'Height', type: 'number', unit: 'm', min: 0.1, step: 0.1 };
+const DEVICE_FIELDS = new Set(['equipment_type', 'terminal_type', 'system_type']);
 const SPAN_FIELDS = new Set(['base_offset', 'top_level_id', 'height']);
 
 /** Left empty, a curtain wall takes them from its type's spacing. */
@@ -53,9 +57,10 @@ export default function DrawingPropertiesBar() {
   const started = useMemo(() => (target ? startingAttrs(state, target) : {}), [target, state.currentLevel]);
   const wallItems = useWallItems(), stairItems = useStairItems(), mepItems = useMepItems(), snap = useSnapItem();
 
-  // A setting changed in the middle of a wall shows at once, not when the pointer moves next
+  // A setting changed in the middle of a wall, or of a device under the pointer, shows at once, not when the pointer moves next
   useLayoutEffect(() => {
-    const next = state.activeTool === 'draw_line' && isWallDrawTable(state.drawingTarget?.tableName) && withNewOptions(state);
+    const next = state.activeTool === 'draw_point' ? withNewPoint(state)
+      : state.activeTool === 'draw_line' && isWallDrawTable(state.drawingTarget?.tableName) && withNewOptions(state);
     if (next) dispatch({ type: 'SET_DRAWING_STATE', state: next });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.drawingAttrs]);
@@ -78,10 +83,14 @@ export default function DrawingPropertiesBar() {
   const run = target.tableName === 'ramp' ? drawnRun(state.drawingState, getProjectUnits(state)) : 0;
   const rampEnd = run > 0 ? Number(rampSpan({ start_z: state.drawingAttrs.start_z ?? '0' }, run).end.toFixed(3)) : null;
   const typeKeys = new Set(drawingTypeId ? typeParamKeys(target.tableName) : []);
+  const template = getStarter(state.drawingAttrs[STARTER_KEY_ATTR]);
   const fields = getDrawingFields(target.tableName, levels, target.variantId)
     // A new door opens to the side the pointer is on
+    // A template says what the device is and which systems it is on
+    .filter(f => !(template && DEVICE_FIELDS.has(f.key)))
     .filter(f => !typeKeys.has(f.key) && !(target.tableName === 'door' && f.key === 'swing_side'))
     .map(f =>
+      f.key === STARTER_KEY_ATTR && target.variantId === 'array' ? { ...f, options: f.options?.filter(o => o.value) } :
       f.key === 'system_type' && systemOptions.length > 0
         ? { ...f, options: systemOptions }
         : f.key === 'top_offset' && base ? HEIGHT : f.optionsFor ? { ...f, options: f.optionsFor(state.drawingAttrs, i18n.language) } : f,
@@ -105,6 +114,7 @@ export default function DrawingPropertiesBar() {
       dispatch({ type: 'SET_DRAWING_ATTRS', attrs: next });
       return;
     }
+    if (key === STARTER_KEY_ATTR) rememberStarter(target.tableName, target.variantId, value);
     const ruled = getElementModule(target.tableName)?.attrChangeRules?.(attrs, { [key]: value });
     dispatch({ type: 'SET_DRAWING_ATTRS', attrs: { ...state.drawingAttrs, ...ruled, [key]: value } });
   };

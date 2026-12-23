@@ -9,7 +9,7 @@ import type { CanonicalElement, PointElement } from '../model/elements.ts';
 import { Device2D, Device3D, type DeviceFacts } from '../mep/DeviceView.tsx';
 import { resolveMepSystemColor } from './_mepLineShared.tsx';
 import { BASE_OFFSET_FIELD, EQUIPMENT_TYPE_OPTIONS, TERMINAL_TYPE_OPTIONS } from './_options.ts';
-import { equipmentStarters } from './equipment_starters.ts';
+import { equipmentStarters, lastStarter } from './equipment_starters.ts';
 import { lengthOr } from '../annotation/geometry.ts';
 
 /** Reserved drawingAttrs key (double underscore = UI-only flag, stripped at
@@ -55,6 +55,7 @@ function makeEquipmentModule(opts: {
     csvHeaders: opts.csvHeaders,
     defaults: opts.defaults,
     drawingFields: opts.drawingFields,
+    placementDefaults: ctx => ({ [STARTER_KEY_ATTR]: lastStarter(opts.table, ctx.variantId) }),
     propertyFields: [],
     layerStyle: opts.layerStyle,
     renderZIndex: opts.renderZIndex,

@@ -2,6 +2,7 @@ import { useCoreEditorState, useEditorState } from '../state/EditorContext.tsx';
 import type { Tool } from '../state/editorTypes.ts';
 import { VERTICAL_MODE_KEY } from '../tools/drawLineTool.ts';
 import { isWallDrawTable, wallDrawOptions } from '../tools/wallDrawTool.ts';
+import { isRouteTool } from '../mep/routeTool.ts';
 import { useModifyOptions } from '../tools/modifyOptions.ts';
 import { useTouchText } from '../hooks/useTouchText.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
@@ -99,12 +100,13 @@ export default function DrawingHints() {
   const placedPoints = drawingState?.points.length ?? 0;
   const stairHint = drawingTarget?.tableName === 'stair' && activeTool === 'draw_line'
     ? (STAIR_STEPS[drawingAttrs.stair_type] ?? ['hint.stair1', 'hint.stairTop'])[placedPoints] : undefined;
+  const routeHint = isRouteTool({ drawingTarget, drawingAttrs }) ? (placedPoints ? 'hint.route2' : 'hint.route1') : undefined;
   const text = modifyHint
     ? t(modifyHint)
     : variantHint
     ? t(variantHint)
-    : stairHint
-    ? t(stairHint)
+    : stairHint ?? routeHint
+    ? t((stairHint ?? routeHint)!)
     : activeTool === 'draw_hosted' && drawingTarget?.tableName === 'door'
     ? t('hint.door')
     : isWallRun

@@ -742,7 +742,7 @@ function jogHeight(zPort: number, zMain: number, main: MepCurve): number {
 }
 
 /** Where the line from `a` through `b` crosses `main` (plan), if it does inside it. */
-function axisMeetsRun(a: Point, b: Point, main: MepCurve): Point | null {
+export function axisMeetsRun(a: Point, b: Point, main: MepCurve): Point | null {
   const d = { x: b.x - a.x, y: b.y - a.y }, m = { x: main.end.x - main.start.x, y: main.end.y - main.start.y };
   const den = d.x * m.y - d.y * m.x;
   if (Math.abs(den) < 1e-9) return null;

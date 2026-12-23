@@ -12,17 +12,18 @@
  * down lands on a connector. It is intentionally NOT a top-level `Tool` —
  * users don't pick "port drag" from the toolbar; they just grab a port.
  */
-import type { CanonicalElement, PointElement, Point } from '../model/elements.ts';
+import type { CanonicalElement, PointElement, Point, SpatialLineElement } from '../model/elements.ts';
 import type { ToolContext } from './types.ts';
 import { gatherConnectorSnapPoints } from '../utils/connectorSnap.ts';
 import { orthoRoute } from '../utils/orthoRoute.ts';
-import { continueRoute, endRoute, isGravitySystem, rememberedRouteAttrs, startRoute, DEFAULT_DRAIN_SLOPE, SLOPE_KEY, type RouteApi } from '../mep/routeTool.ts';
+import { axisMeetsRun, continueRoute, endRoute, isGravitySystem, rememberedRouteAttrs, startRoute, DEFAULT_DRAIN_SLOPE, SLOPE_KEY, type RouteApi } from '../mep/routeTool.ts';
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
 import type { DrawingState } from '../state/editorTypes.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { findPipeBodyHit, type PipeBodyHit } from '../utils/pipeBodyHit.ts';
+import { portTable } from '../mep/portTable.ts';
 import { metre } from '../annotation/geometry.ts';
 
 interface PortDragState {
@@ -36,6 +37,8 @@ interface PortDragState {
   outwardDir: { x: number; y: number };
   /** Current cursor in world coords. */
   cursor: Point;
+  /** From the port to the cursor. */
+  path: Point[];
   /** Snapped target port-ref (set when cursor lands on a matching connector). */
   targetRef: string | null;
   /** Snapped target pipe body (set when cursor lands on a matching pipe). A
@@ -61,6 +64,7 @@ const state: PortDragState = {
   origin: { x: 0, y: 0 },
   outwardDir: { x: 1, y: 0 },
   cursor: { x: 0, y: 0 },
+  path: [],
   targetRef: null,
   pipeHit: null,
   systemType: '',
@@ -91,22 +95,19 @@ export function isPortDragActive(): boolean {
 }
 
 /** Read-only snapshot for overlay rendering. Returns null when inactive. */
-export function getPortDragSnapshot(): {
-  origin: Point;
-  cursor: Point;
-  targetRef: string | null;
-  pipeHitPoint: Point | null;
-  outwardDir: { x: number; y: number };
-} | null {
+export function getPortDragSnapshot() {
   if (!state.active) return null;
   return {
-    origin: { ...state.origin },
-    cursor: { ...state.cursor },
-    targetRef: state.targetRef,
-    pipeHitPoint: state.pipeHit ? { ...state.pipeHit.point } : null,
-    outwardDir: { ...state.outwardDir },
+    /** The run as letting go here lays it. */
+    path: state.path,
+    /** It joins something there. */
+    joins: state.targetRef !== null || state.pipeHit !== null,
+    table: state.pipeTable, systemType: state.systemType,
+    shape: runShape(), sizeX: parseFloat(state.sizeX) || 0, sizeY: parseFloat(state.sizeY) || 0,
   };
 }
+
+const runShape = () => state.shape || (state.pipeTable === 'pipe' || state.pipeTable === 'conduit' ? 'round' : 'rect');
 
 // ── Helpers ──
 
@@ -125,16 +126,6 @@ function findHostById(id: string, elements: ReadonlyMap<string, CanonicalElement
     if (colon >= 0 && el.id.substring(colon + 1) === id) return el;
   }
   return null;
-}
-
-function pipeTableForDomain(domain: string): string {
-  switch (domain) {
-    case 'hvac': return 'duct';
-    case 'electrical': return 'conduit';
-    case 'cable_tray_conduit': return 'cable_tray';
-    case 'piping':
-    default: return 'pipe';
-  }
 }
 
 // ── Public state-machine ──
@@ -178,13 +169,14 @@ export function tryStartPortDrag(ctx: ToolContext, e: React.PointerEvent, connec
   state.origin = origin;
   state.outwardDir = outwardDir;
   state.cursor = origin;
+  state.path = [];
   state.targetRef = null;
   state.pipeHit = null;
   state.systemType = (p.attrs.system_type || '').trim();
   state.shape = (p.attrs.shape || '').trim();
   state.sizeX = (p.attrs.size_w || '').trim();
   state.sizeY = (p.attrs.size_h || '').trim();
-  state.pipeTable = pipeTableForDomain((p.attrs.domain || '').trim());
+  state.pipeTable = portTable((p.attrs.domain || '').trim());
   // Z = level elevation isn't on the connector directly; we use host
   // base_offset + connector offset_z. The reducer's level resolution treats
   // start_z / end_z as host-local + base_offset, matching how other MEP
@@ -236,7 +228,24 @@ export function updatePortDrag(ctx: ToolContext, e: React.PointerEvent): void {
   } else {
     state.pipeHit = null;
   }
+  if (!state.targetRef) straighten();
+  const target = state.targetRef ? connectorPoints.find(cp => cp.portRef === state.targetRef) : undefined;
+  state.path = orthoRoute(state.origin, target ? target.pos : state.cursor, { sourceDir: state.outwardDir, ...(target ? { targetDir: { x: target.dir.x, y: target.dir.y } } : {}) });
   notify();
+}
+
+/** Off the port's axis by less than the run is wide there is no room for two bends: it goes straight on. */
+function straighten(): void {
+  const { origin: o, outwardDir: d, cursor: c } = state;
+  const along = (c.x - o.x) * d.x + (c.y - o.y) * d.y, off = (c.y - o.y) * d.x - (c.x - o.x) * d.y;
+  const width = Math.max(parseFloat(state.sizeX) || 0, 0.05 * metre());
+  if (along <= 0 || Math.abs(off) < 1e-9 || Math.abs(off) >= width) return;
+  const at = { x: o.x + d.x * along, y: o.y + d.y * along };
+  // Onto a run: where the axis meets it
+  const on = state.pipeHit && axisMeetsRun(o, at, state.pipeHit.pipe as SpatialLineElement);
+  if (state.pipeHit && !on) return;
+  state.cursor = on || at;
+  if (state.pipeHit && on) state.pipeHit = { ...state.pipeHit, point: on };
 }
 
 /** Resolve the gesture on pointer-up. Materialises a run through the MEP
@@ -244,26 +253,8 @@ export function updatePortDrag(ctx: ToolContext, e: React.PointerEvent): void {
  *  routing tool) along an orthogonal polyline; otherwise quietly cancels. */
 export function finishPortDrag(ctx: ToolContext): void {
   if (!state.active) return;
-  const elements = ctx.getState().document?.elements;
-  let polyline: Point[] | null = null;
-  let toRef: string | undefined;
-
-  if (state.targetRef && elements) {
-    const targetCp = gatherConnectorSnapPoints(elements).find((cp) => cp.portRef === state.targetRef);
-    polyline = orthoRoute(state.origin, targetCp ? targetCp.pos : state.cursor, {
-      sourceDir: state.outwardDir,
-      targetDir: targetCp ? { x: targetCp.dir.x, y: targetCp.dir.y } : undefined,
-    });
-    toRef = state.targetRef;
-  } else if (state.pipeHit && elements) {
-    // T-junction: the router tees into the run's body (with a rise / drop to its height).
-    polyline = orthoRoute(state.origin, state.pipeHit.point, { sourceDir: state.outwardDir });
-  } else {
-    // Cursor on empty space: an open-ended run to where the user released.
-    if (Math.hypot(state.cursor.x - state.origin.x, state.cursor.y - state.origin.y) < 0.001 * metre()) { reset(); return; }
-    polyline = orthoRoute(state.origin, state.cursor, { sourceDir: state.outwardDir });
-  }
-  if (polyline && polyline.length >= 2) routeAlong(ctx, polyline, toRef);
+  // Onto a run's body the router tees in (with a rise / drop to its height); on empty space the end stays open
+  if (state.path.length >= 2 && Math.hypot(state.cursor.x - state.origin.x, state.cursor.y - state.origin.y) >= 0.001 * metre()) routeAlong(ctx, state.path, state.targetRef ?? undefined);
   reset();
 }
 
@@ -278,7 +269,7 @@ function routeAlong(ctx: ToolContext, polyline: Point[], toRef: string | undefin
   const attrs: Record<string, string> = {
     ...getDefaultDrawingAttrs(table, live.currentLevel, live.project?.levels),
     system_type: state.systemType,
-    shape: state.shape || (table === 'pipe' || table === 'conduit' ? 'round' : 'rect'),
+    shape: runShape(),
     size_x: state.sizeX || String(0.05 * metre()),
     size_y: state.sizeY || state.sizeX || String(0.05 * metre()),
     start_z: String(state.z),

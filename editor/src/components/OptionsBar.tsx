@@ -49,8 +49,10 @@ export function BarSelect({ place, value, options, onChange, testId, title, icon
   /** Only the icons in the row. */
   icon?: boolean;
 }) {
-  const now = options.find(o => o.value === value);
-  const text = icon && place === 'row' && now?.icon ? now.icon : (now?.label ?? value) || '—';
+  const { t } = useTranslation();
+  // A yes or no nobody set is a no
+  const now = options.find(o => o.value === value) ?? (value ? undefined : options.find(o => o.value === 'false'));
+  const text = icon && place === 'row' && now?.icon ? now.icon : (now?.label ?? value) || t('option.None');
   return (
     <Select value={value} onValueChange={v => { if (v) onChange(String(v)); }}>
       <SelectTrigger size="sm" data-testid={testId} title={place === 'row' ? [title, now?.label].filter(Boolean).join(': ') : now?.label} aria-label={title}

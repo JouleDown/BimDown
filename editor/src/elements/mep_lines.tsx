@@ -23,6 +23,7 @@ const RISER_TOP_FIELD = { key: 'end_z', label: 'Riser Top', type: 'number', unit
 import {
   mepLineGeometry, mepLineDraw2D, mepLineDraw3D, type MepLineFacts,
 } from './_mepLineShared.tsx';
+import RunPanel from '../mep/RunPanel.tsx';
 
 interface MepModuleOpts {
   table: string;
@@ -40,6 +41,7 @@ interface MepModuleOpts {
   renderZIndex: number;
   /** Toolbar tools (rigid / flexible / oval); each remembers its own settings. */
   toolbarVariants?: ToolbarVariant[];
+  propertyPanel?: ElementModule['propertyPanel'];
 }
 
 function makeMepLineModule(opts: MepModuleOpts): ElementModule<MepLineFacts> {
@@ -62,6 +64,7 @@ function makeMepLineModule(opts: MepModuleOpts): ElementModule<MepLineFacts> {
     // The toolbar's Offset / Riser Top relabel start_z / end_z for routing;
     // the property panel keeps the plain Start Z / End Z.
     propertyFields: resolvePropertyFields(csvHeaders, opts.drawingFields.filter(f => f.key !== 'start_z' && f.key !== 'end_z')),
+    propertyPanel: opts.propertyPanel,
     layerStyle: opts.layerStyle,
     renderZIndex: opts.renderZIndex,
 
@@ -92,6 +95,7 @@ function makeMepLineModule(opts: MepModuleOpts): ElementModule<MepLineFacts> {
 }
 
 export const ductModule = makeMepLineModule({
+  propertyPanel: RunPanel,
   table: 'duct', prefix: 'du',
   extraHeaders: ['insulation_thickness', 'flexible'],
   defaults: { base_offset: '0', start_z: '3', end_z: '3', shape: 'rect', size_x: '0.4', size_y: '0.3', system_type: '' },
@@ -120,6 +124,7 @@ export const ductModule = makeMepLineModule({
 });
 
 export const pipeModule = makeMepLineModule({
+  propertyPanel: RunPanel,
   table: 'pipe', prefix: 'pi',
   extraHeaders: ['insulation_thickness', 'material', 'flexible'],
   defaults: { base_offset: '0', start_z: '3', end_z: '3', shape: 'round', size_x: '0.05', size_y: '0.05', system_type: '' },

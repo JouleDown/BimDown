@@ -21,7 +21,8 @@ import { analyzeFittings, type FittingInfo } from '../mep/fittings.ts';
 import { Accessory2D, Accessory3D, Fitting2D, Fitting3D, accessoryLength, type AccessoryLook } from '../mep/FittingView.tsx';
 import { resolveMepSystemColor } from './_mepLineShared.tsx';
 import type { V3 } from '../mep/geom3d.ts';
-import { ACCESSORY_KIND_OPTIONS, FITTING_OPTIONS } from './_options.ts';
+import { DUCT_KIND_KEY } from '../mep/accessoryKinds.ts';
+import { ACCESSORY_KIND_OPTIONS, DUCT_ACCESSORY_OPTIONS, FITTING_OPTIONS, PIPE_ACCESSORY_OPTIONS } from './_options.ts';
 import { lengthOr, metre } from '../annotation/geometry.ts';
 
 export type EffectiveKind =
@@ -156,7 +157,10 @@ export const mepNodeModule: ElementModule<MepNodeFacts> = {
   csvHeaders: ['number', 'base_offset', 'system_type', 'kind', 'fitting', 'family', 'type', 'shape', 'size_w', 'size_h', 'rotation'],
   defaults: { base_offset: '0', system_type: '', kind: '', fitting: '', family: '', type: '', shape: '', size_w: '', size_h: '', rotation: '0' },
   drawingFields: [
-    { key: 'kind', label: 'Accessory', type: 'select', options: ACCESSORY_KIND_OPTIONS },
+    { key: 'kind', label: 'Accessory', type: 'select', options: ACCESSORY_KIND_OPTIONS,
+      // One in a pipe stays one for pipes
+      optionsFor: a => (DUCT_ACCESSORY_OPTIONS.some(o => o.value === a.kind) ? DUCT_ACCESSORY_OPTIONS : PIPE_ACCESSORY_OPTIONS) },
+    { key: DUCT_KIND_KEY, label: 'In Ducts', type: 'select', options: DUCT_ACCESSORY_OPTIONS },
     { key: 'fitting', label: 'Fitting', type: 'select', options: FITTING_OPTIONS },
   ],
   propertyFields: [],
@@ -166,7 +170,8 @@ export const mepNodeModule: ElementModule<MepNodeFacts> = {
   // dampers) are placed, with the Accessory tool: a click on a run splits it
   // and drops the accessory inline (mep/accessoryTool.ts).
   toolbarVariants: [
-    { id: 'accessory', label: 'mep.tool.accessory', icon: '⋈', iconName: 'mep_node', placementType: 'free_point', defaults: { kind: 'gate_valve' } },
+    { id: 'accessory', label: 'mep.tool.accessory', icon: '⋈', iconName: 'mep_node', placementType: 'free_point', defaults: { kind: 'gate_valve', [DUCT_KIND_KEY]: 'damper' },
+      fields: ['kind'], fieldLabels: { kind: 'In Pipes' } },
   ],
 
   geometry(el: CanonicalElement, ctx: GeometryContext): MepNodeFacts | null {

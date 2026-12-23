@@ -100,6 +100,11 @@
 .canvas-svg .pen-med { stroke-width: calc(var(--pen-med, 0.02) * 1px); }
 .canvas-svg .pen-thin { stroke-width: calc(var(--pen-thin, 0.012) * 1px); }
 .canvas-svg .pen-hair { stroke-width: calc(var(--pen-hair, 0.008) * 1px); }
+.canvas-svg .pen-run { stroke-width: calc(var(--pen-run, 0.03) * 1px); }
+/* Sizes on ducts and pipes, only where they can be read */
+.canvas-svg:not([data-tags="all"]) .mep-tag-small, .canvas-svg[data-tags="none"] .mep-tag { display: none; }
+.canvas-svg { --mep-pale: 62%; }
+.dark .canvas-svg { --mep-pale: 100%; }
 .canvas-svg .plan-fine { display: none; }
 .canvas-svg[data-detail="fine"] .plan-fine { display: inline; }
 .canvas-svg[data-detail="fine"] .plan-not-fine { display: none; }

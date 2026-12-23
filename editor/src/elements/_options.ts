@@ -213,6 +213,8 @@ export const TERMINAL_TYPE_OPTIONS: DrawingField['options'] = [
   { value: 'other', label: 'Other' },
 ];
 
+/** Those that go into ducts; the rest go into pipes. */
+const inDucts = (o: { value: string }) => o.value.includes('damper');
 /** Inline MEP accessories (mep_node.kind). */
 export const ACCESSORY_KIND_OPTIONS: DrawingField['options'] = [
   { value: 'gate_valve', label: 'Gate Valve' },
@@ -229,6 +231,9 @@ export const ACCESSORY_KIND_OPTIONS: DrawingField['options'] = [
   { value: 'pump', label: 'Pump' },
   { value: 'sensor', label: 'Sensor' },
 ];
+
+export const DUCT_ACCESSORY_OPTIONS = ACCESSORY_KIND_OPTIONS!.filter(inDucts);
+export const PIPE_ACCESSORY_OPTIONS = ACCESSORY_KIND_OPTIONS!.filter(o => !inDucts(o));
 
 /** Passive fitting style hint (mep_node.fitting); empty = derived from the runs. */
 export const FITTING_OPTIONS: DrawingField['options'] = [

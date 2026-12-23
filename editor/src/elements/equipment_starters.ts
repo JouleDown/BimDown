@@ -373,6 +373,24 @@ export const equipmentStarters: EquipmentStarter[] = [
   },
 ];
 
+const LAST_KEY = 'bimdown:lastDevices';
+/** What a device tool starts with the first time. */
+const FIRST: Record<string, string> = { equipment: 'fcu_chw_2pipe', terminal: 'diffuser_supply', 'terminal:array': 'sprinkler_pendent' };
+const toolKey = (table: string, variantId?: string) => (variantId === 'array' ? `${table}:array` : table);
+function lastDevices(): Record<string, string> {
+  try { return JSON.parse(globalThis.localStorage?.getItem(LAST_KEY) ?? '{}') ?? {}; } catch { return {}; }
+}
+
+/** The template a device tool starts with: the one used last ('' when that was none), else a common one. */
+export function lastStarter(table: string, variantId?: string): string {
+  const key = lastDevices()[toolKey(table, variantId)];
+  return key === '' && variantId !== 'array' || equipmentStarters.some(s => s.key === key && s.table === table) ? key : FIRST[toolKey(table, variantId)] ?? '';
+}
+
+export function rememberStarter(table: string, variantId: string | undefined, key: string): void {
+  try { globalThis.localStorage?.setItem(LAST_KEY, JSON.stringify({ ...lastDevices(), [toolKey(table, variantId)]: key })); } catch { /* private window */ }
+}
+
 /** Height above the level: the toolbar's Base Offset, or the template's
  *  mounting height when the toolbar is left at 0 (diffusers at the ceiling,
  *  receptacles at 0.3 m). */

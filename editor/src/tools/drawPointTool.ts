@@ -1,5 +1,5 @@
 import { takenIds } from '../model/takenIds.ts';
-import type { ToolHandler, ToolContext } from './types.ts';
+import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import { autoNumberCreated } from '../state/numbering.ts';
 import { cleanNumber } from '../model/serialize.ts';
 import type { CanonicalElement, PointElement } from '../model/elements.ts';
@@ -16,13 +16,13 @@ import { STARTER_KEY_ATTR } from '../elements/equipment.tsx';
 import { getStarter, materializeStarter } from '../elements/equipment_starters.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { accessoryPointerDown, accessoryPointerMove } from '../mep/accessoryTool.ts';
-import { arrayPointerDown, arrayPointerMove } from '../mep/arrayTool.ts';
+import { arrayPointerDown, arrayPointerMove, arrayPreview } from '../mep/arrayTool.ts';
 import type { Point } from '../model/elements.ts';
 
 import { inlinePorts, insertInlineEquipment } from '../mep/inlineEquipment.ts';
 import { wallMount } from '../mep/wallMount.ts';
 import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
-import type { DrawingState } from '../state/editorTypes.ts';
+import type { DrawingState, EditorState } from '../state/editorTypes.ts';
 import { clearNotice, saidAtCursor, showNotice } from '../state/modifyUi.ts';
 import { roomPointAt, roomRegionAt } from './roomRegion.ts';
 import { lengthOr, metre } from '../annotation/geometry.ts';
@@ -169,7 +169,7 @@ function placePoint(ctx: ToolContext, pt: Point, clicked: Point = pt, said = fal
 }
 
 /** Shown under the pointer before the click: the element, or the region a room would take. */
-function previewAt(ctx: ToolContext, pt: Point, clicked: Point = pt): Pick<DrawingState, 'preview' | 'region' | 'note'> {
+function previewAt(ctx: { getState(): Omit<ToolStateSnapshot, 'transform'> }, pt: Point, clicked: Point = pt): Pick<DrawingState, 'preview' | 'region' | 'note'> {
   const state = ctx.getState();
   if (state.drawingTarget?.tableName === 'space') return roomRegionAt(state, pt, clicked);
   const r = elementsAt(state, pt, clicked);
@@ -178,8 +178,20 @@ function previewAt(ctx: ToolContext, pt: Point, clicked: Point = pt): Pick<Drawi
   return { preview: r?.elements, ...(held ? { note: { key: 'library.onWall' } } : {}) };
 }
 
+/** What is under the pointer, by the settings as they are now; null: nothing to draw anew. */
+export function withNewPoint(state: EditorState): DrawingState | null {
+  const ds = state.drawingState, target = state.drawingTarget;
+  if (!ds?.cursor || !target || getElementModule(target.tableName)?.placeTool) return null;
+  const mep = mepDelegate(target);
+  if (mep === 'array') return ds.points[0] ? { ...ds, preview: arrayPreview(state, ds.points[0], ds.cursor) } : null;
+  if (mep || target.tableName === 'space') return null;
+  const { note: _, ...rest } = ds;
+  const at = ds.typed?.relative && ds.points[0] ? offsetFrom(ds.points[0], ds.typed, getProjectUnits(state)) ?? ds.cursor : ds.cursor;
+  return { ...rest, ...previewAt({ getState: () => state }, at) };
+}
+
 /** What a click at `pt` creates (`inline`: put into the run under it, which is cut). */
-function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, clicked: Point): { elements: CanonicalElement[]; inline?: boolean; description?: string; mounted?: boolean } | null {
+function elementsAt(state: Omit<ToolStateSnapshot, 'transform'>, pt: Point, clicked: Point): { elements: CanonicalElement[]; inline?: boolean; description?: string; mounted?: boolean } | null {
   const target = state.drawingTarget;
   if (!target) return null;
 

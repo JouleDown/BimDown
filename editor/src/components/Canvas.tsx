@@ -1,6 +1,6 @@
 import { REVEAL_EVENT } from '../utils/fitView.ts';
 import { placeName } from '../model/displayNames.ts';
-import { useRef, useCallback, useEffect, useLayoutEffect, useState, useMemo, useImperativeHandle, forwardRef } from 'react';
+import { useRef, useCallback, useEffect, useLayoutEffect, useState, useMemo, useImperativeHandle, forwardRef, type ReactNode } from 'react';
 import StairRepetitions2D from './StairRepetitions2D.tsx';
 import { useCoreEditorState, useSelectionState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { ProcessedLayer, EditorAction } from '../state/editorTypes.ts';
@@ -21,6 +21,7 @@ import SVGLayers from './SVGLayers.tsx';
 import PlanLabels from './PlanLabels.tsx';
 import SelectionOverlay, { HoverOutline } from './SelectionOverlay.tsx';
 import WallFlipArrows from './WallFlipArrows.tsx';
+import { portLabel } from '../mep/portLabel.ts';
 import TempHideFrame from './TempHideFrame.tsx';
 import MarqueeSelection from './MarqueeSelection.tsx';
 import DrawingOverlay from './DrawingOverlay.tsx';
@@ -716,20 +717,27 @@ function TouchCrosshair({ at, px }: { at: Pt | null; px: number }) {
 function HoverTooltip() {
   const { hoveredId } = useSelectionState();
   const { t } = useTranslation();
-  const { document: doc, project } = useCoreEditorState();
+  const { document: doc, project, readonly } = useCoreEditorState();
   if (!hoveredId) return null;
   const raw = toElementId(hoveredId);
   const el = elementOf(hoveredId, doc, project);
   const table = el?.tableName ?? REVERSE_PREFIX_MAP[raw.replace(/-\d+$/, '')];
   const kind = table ? t(`layer.${table}`, { defaultValue: getElementType(raw) }) : getElementType(raw);
+  if (el?.tableName === 'connector') return <HoverNote>{portLabel(el, project)}{!readonly && <span className="text-2xs font-normal text-muted-foreground">· {t('hover.port')}</span>}</HoverNote>;
   const mark = [el?.attrs.number, placeName(el?.attrs.name ?? '')].filter(Boolean).join(' ');
   return (
-    <div className="pointer-events-none absolute bottom-24 compact:bottom-[var(--bars-bottom)] mid-free z-20 flex -translate-x-1/2 items-center gap-1.5 glass-panel rounded-xl border border-border px-2.5 py-1 text-2xs font-medium tabular-nums animate-in fade-in slide-in-from-bottom-1 duration-150"
-      data-testid="hover-tooltip">
+    <HoverNote>
       <span className={mark ? 'text-2xs font-normal text-muted-foreground' : ''}>{kind}</span>
       {mark}
       {hoverStack.count > 1 && <span className="text-2xs font-normal text-muted-foreground">· {t('hover.tabNext')}</span>}
-    </div>
+    </HoverNote>
+  );
+}
+
+function HoverNote({ children }: { children: ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute bottom-24 compact:bottom-[var(--bars-bottom)] mid-free z-20 flex -translate-x-1/2 items-center gap-1.5 glass-panel rounded-xl border border-border px-2.5 py-1 text-2xs font-medium tabular-nums animate-in fade-in slide-in-from-bottom-1 duration-150"
+      data-testid="hover-tooltip">{children}</div>
   );
 }
 

@@ -6,7 +6,7 @@
  * are routed too, so the grid comes out connected.
  */
 import type { CanonicalElement, Point, SpatialLineElement } from '../model/elements.ts';
-import type { ToolContext } from '../tools/types.ts';
+import type { ToolContext, ToolStateSnapshot } from '../tools/types.ts';
 import { drawSnap } from '../tools/drawSnap.ts';
 import { resolveNextLevelId } from '../tools/levelUtil.ts';
 import { generateId, type TakenIds } from '../model/ids.ts';
@@ -37,6 +37,8 @@ interface ArrayOpts {
   levelId: string;
   baseOffset: string;
   withPipe: boolean;
+  /** Turn of each device, degrees. */
+  rotation?: number;
   /** The project's mep_system codes (ports take the project's spelling). */
   projectCodes?: readonly string[];
   /** Branch / main / drop pipe sizes and height above the heads. */
@@ -50,7 +52,7 @@ export function buildArray(layout: ArrayLayout, opts: ArrayOpts, existingIds: Ta
   const port = opts.starter.ports[0];
   for (const y of layout.ys) {
     for (const x of layout.xs) {
-      const els = materializeStarter(opts.starter, { x, y }, opts.levelId, existingIds, undefined, opts.baseOffset, opts.projectCodes);
+      const els = materializeStarter(opts.starter, { x, y }, opts.levelId, existingIds, opts.rotation, opts.baseOffset, opts.projectCodes);
       out.push(...els);
       const host = els[0];
       if (port) heads.push({ x, y, ref: `${host.id}:${port.name}`, z: (parseFloat(host.attrs.base_offset || '0') || 0) + port.offset[2] });
@@ -84,18 +86,20 @@ export function buildArray(layout: ArrayLayout, opts: ArrayOpts, existingIds: Ta
   return out;
 }
 
-/** The devices of the box `a` … `b`, with their pipework (`pipes`). */
-function arrayBetween(state: ReturnType<ToolContext['getState']>, a: Point, b: Point, pipes: boolean): { layout: ArrayLayout; elements: CanonicalElement[] } {
+/** Only sprinklers have their pipework laid with them. */
+export const pipesHeads = (starter: EquipmentStarter | null) => starter?.type_enum === 'sprinkler_head';
+
+/** The devices of the box `a` … `b`, with their pipework. */
+function arrayBetween(state: Omit<ToolStateSnapshot, 'transform'>, a: Point, b: Point): { layout: ArrayLayout; elements: CanonicalElement[] } {
   const da = state.drawingAttrs;
   const starter = getStarter(da[STARTER_KEY]) ?? getStarter('sprinkler_pendent');
   if (!starter) return { layout: { xs: [], ys: [] }, elements: [] };
   const spacing = lengthOr(da[SPACING_KEY], 3);
   const layout = arrayLayout(a.x, a.y, b.x, b.y, spacing);
   const ids = takenIds(state);
-  const isSprinkler = starter.type_enum === 'sprinkler_head';
-  const withPipe = pipes && isSprinkler && da[ARRAY_PIPE_KEY] !== 'false';
+  const withPipe = pipesHeads(starter) && da[ARRAY_PIPE_KEY] !== 'false';
   const elements = buildArray(layout, {
-    starter, levelId: resolveNextLevelId(state), baseOffset: starterBaseOffset(starter, da.base_offset), withPipe,
+    starter, rotation: parseFloat(da.rotation ?? '') || undefined, levelId: resolveNextLevelId(state), baseOffset: starterBaseOffset(starter, da.base_offset), withPipe,
     pipe: { branch: 0.032 * metre(), main: 0.05 * metre(), drop: 0.025 * metre(), rise: 0.35 * metre(), system: 'FP' },
     projectCodes: state.project?.mepSystems.map(s => s.system_type),
   }, ids);
@@ -104,6 +108,13 @@ function arrayBetween(state: ReturnType<ToolContext['getState']>, a: Point, b: P
 
 /** More devices than this are drawn as dots until the click. */
 const PREVIEW_MAX = 150;
+
+/** What the second click at `b` creates; undefined: too much to draw at every move. */
+export function arrayPreview(state: Omit<ToolStateSnapshot, 'transform'>, a: Point, b: Point): CanonicalElement[] | undefined {
+  if (Math.abs(b.x - a.x) < 1e-6 || Math.abs(b.y - a.y) < 1e-6) return [];
+  const { elements } = arrayBetween(state, a, b);
+  return elements.filter(el => el.tableName === 'terminal').length <= PREVIEW_MAX ? elements : undefined;
+}
 
 export function arrayPointerDown(ctx: ToolContext, e: React.PointerEvent): void {
   if (e.button !== 0) return;
@@ -116,7 +127,7 @@ export function arrayPointerDown(ctx: ToolContext, e: React.PointerEvent): void 
     ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [pt], cursor: pt } });
     return;
   }
-  const { layout, elements } = arrayBetween(state, points[0], pt, true);
+  const { layout, elements } = arrayBetween(state, points[0], pt);
   if (!elements.length) return;
   ctx.dispatch({ type: 'CREATE_ELEMENTS', elements, description: `Array ${layout.xs.length}×${layout.ys.length}`, selectPrimary: false });
   ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
@@ -128,11 +139,8 @@ export function arrayPointerMove(ctx: ToolContext, e: React.PointerEvent): void 
   const snap = drawSnap(ctx, e, { anchor: state.drawingState?.points[0], box: true });
   if (!snap) return;
   const a = state.drawingState?.points[0];
-  const devices = a && Math.abs(snap.point.x - a.x) > 1e-6 && Math.abs(snap.point.y - a.y) > 1e-6
-    ? arrayBetween(state, a, snap.point, false).elements : [];
   ctx.dispatch({ type: 'SET_DRAWING_STATE', state: {
-    points: a ? [a] : [], cursor: snap.point,
-    preview: devices.filter(el => el.tableName !== 'connector').length <= PREVIEW_MAX ? devices : undefined,
+    points: a ? [a] : [], cursor: snap.point, preview: a ? arrayPreview(state, a, snap.point) : [],
   } });
   ctx.setSnap(snap);
 }

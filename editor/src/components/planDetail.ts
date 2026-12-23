@@ -5,7 +5,7 @@
  * screen. They change only when the zoom crosses a bucket (a factor of 2), so
  * the restyle they cause is rare, not one per zoom step. Elements opt in with
  * the classes in editor.css (`pen-cut`, `pen-med`, `pen-thin`, `pen-hair`,
- * `plan-fine`, `plan-coarse`).
+ * `plan-fine`, `plan-coarse`; `pen-run`, `mep-tag`).
  */
 
 import { metre } from '../annotation/geometry.ts';
@@ -41,13 +41,17 @@ const applied = new WeakMap<SVGSVGElement, string>();
 export function applyPlanDetail(svg: SVGSVGElement, pxPerUnit: number, unitsPerMetre: number): void {
   const detail = planDetailFor(pxPerUnit * unitsPerMetre);
   const pens = planPens(pxPerUnit, detail, unitsPerMetre);
-  const key = `${detail}:${pens.bucket}`;
+  // Texts of a fixed size in the model, once they are 8 px high
+  const px = pxPerUnit * unitsPerMetre, tags = px * 0.15 >= 8 ? 'all' : px * 0.2 >= 8 ? 'big' : 'none';
+  const key = `${detail}:${pens.bucket}:${tags}`;
   if (applied.get(svg) === key) return;
   applied.set(svg, key);
   svg.dataset.detail = detail;
+  svg.dataset.tags = tags;
   const s = svg.style;
   s.setProperty('--pen-cut', `${pens.cut}`);
   s.setProperty('--pen-med', `${pens.med}`);
   s.setProperty('--pen-thin', `${pens.thin}`);
   s.setProperty('--pen-hair', `${pens.hair}`);
+  s.setProperty('--pen-run', `${2 / pens.bucket}`);
 }

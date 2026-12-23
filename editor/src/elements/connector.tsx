@@ -209,35 +209,6 @@ export const connectorModule: ElementModule<ConnectorFacts> = {
       y: facts.position.y + facts.dir2D.y * CONNECTOR_TICK_LENGTH * metre(),
     };
 
-    // Hover badge: "{port_name} · {system_type} · {size} · {open|connected}".
-    // Only shown on hover to stay out of the way during normal placement.
-    let badge: ReactNode = null;
-    if (drawCtx.hovered) {
-      const sizeLabel = facts.shape === 'round'
-        ? (facts.sizeW > 0 ? `DN${Math.round(facts.sizeW * 1000)}` : '')
-        : (facts.sizeW > 0 && facts.sizeH > 0 ? `${Math.round(facts.sizeW * 1000)}×${Math.round(facts.sizeH * 1000)}` : '');
-      const stateLabel = facts.isConnected ? '已接' : '空口';
-      const parts = [facts.portName, facts.systemType, sizeLabel, stateLabel].filter((s) => !!s);
-      const labelText = parts.join(' · ');
-      const labelX = facts.position.x + baseRadius + 0.05 * metre();
-      // SVG world is Y-down via outer scale(1,-1). Counter-flip the text so it
-      // reads properly; mirror Y so the badge sits *above* the dot.
-      const labelY = -(facts.position.y + baseRadius + 0.02 * metre());
-      badge = (
-        <text
-          x={labelX} y={labelY}
-          fill={facts.color}
-          fontSize={0.12 * metre()}
-          fontFamily="ui-sans-serif, system-ui, sans-serif"
-          fontWeight={600}
-          transform="scale(1,-1)"
-          style={{ paintOrder: 'stroke', stroke: '#0a0a0a', strokeWidth: 0.03 * metre(), strokeLinejoin: 'round' }}
-        >
-          {labelText}
-        </text>
-      );
-    }
-
     return (
       <g data-id={facts.id}>
         <circle
@@ -254,7 +225,6 @@ export const connectorModule: ElementModule<ConnectorFacts> = {
           cx={facts.position.x} cy={facts.position.y} r={0.1 * metre()}
           fill="transparent" data-id={facts.id}
         />
-        {badge}
       </g>
     );
   },
