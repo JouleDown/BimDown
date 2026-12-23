@@ -72,6 +72,8 @@ export interface ImportReport {
   counts: Record<string, number>;
   classes: ClassReport[];
   notes: string[];
+  /** Furniture that became the library piece nearest by name and size. */
+  nearestPieces: number;
   joins: { snapped: number; corners: number; tees: number; separators: number; freeEnds: number };
   rooms: {
     count: number;
@@ -235,6 +237,9 @@ function run(api: W.IfcAPI, modelID: number, data: Uint8Array, opts: ImportIfcOp
   for (const id of by(['IfcRampFlight'])) if (!done(id)) convertFlight(ctx, id, 'ramp');
   for (const id of by(['IfcRailing'])) if (!done(id)) convertRailing(ctx, id);
   progress('convert', 0.76);
+
+  // Our own library pieces, whatever class they were written as (fridges are appliances, trees and cars proxies)
+  if (tables.has('furniture')) for (const id of elements) if (!done(id) && bimdownTable(id) === 'furniture') convertFurniture(ctx, id);
 
   // MEP
   for (const id of products) {
@@ -529,6 +534,7 @@ function buildReport(
     counts,
     classes,
     notes: ctx.notes.slice(0, 200),
+    nearestPieces: ctx.nearestPieces,
     joins,
     rooms: { count: spaces.length, issues: rooms.issues, warnings: rooms.warnings, area, worst, labels: issueLabels(spaces, rooms.issues) },
     offset,
@@ -588,6 +594,7 @@ export function formatReport(r: ImportReport): string {
     out.push(`  source: ${m.sourcePorts} ports, ${m.sourceLinks} port connections (${m.linksUsed} used); ${m.inferred} connection(s) from geometry`);
     out.push(`  added: ${m.couplings} couplings, ${m.taps} taps (mains split), ${m.connectors} connector runs; fittings: ${Object.entries(m.fittingKinds).map(([k, n]) => `${n} ${k}`).join(', ') || 'none'}`);
   }
+  if (r.nearestPieces) out.push(`Furniture: ${r.nearestPieces} became the library piece nearest by name and size`);
   if (r.notes.length) {
     out.push('');
     out.push('Notes:');

@@ -288,7 +288,7 @@ export function duplicateNumbers(project: ProjectData, liveLevel?: string, live?
     const [group, number] = k.split('|');
     const levelId = holders[0].levelId;
     const ids = [...new Set(holders.filter(h => h.levelId === levelId).map(h => h.id))];
-    const levels = [...new Set(holders.map(h => { const l = project.levels.find(x => x.id === h.levelId); return l ? levelNameIn(l) : h.levelId; }))];
+    const levels = [...new Set(holders.map(h => levelNameIn(project.levels.find(l => l.id === h.levelId) ?? { id: h.levelId })))];
     out.push({
       key: `duplicate_number:${group}:${number}`, kind: 'duplicate_number', levelId, ids,
       text: 'warnings.duplicateNumber', params: { number, count: holders.length, levels: levels.join(drawingLang() === 'zh' ? '、' : ', ') },

@@ -61,18 +61,30 @@ export const SPATIAL_Z_TABLES = new Set([
   'equipment', 'terminal', 'mep_node',
 ]);
 
+/** Ids of the levels there are, and of those an undo or redo can bring back. */
+function levelIdsEver({ project, history }: Pick<EditorState, 'project' | 'history'>): Set<string> {
+  const lists = [...history.undoStack, ...history.redoStack].flatMap(c => [c.level?.before.levels, c.level?.after.levels, c.multi?.levels?.before, c.multi?.levels?.after]);
+  return new Set([project?.levels, ...lists].flatMap(ls => (ls ?? []).map(l => l.id)));
+}
+
 /**
  * For a new level: the lowest number no level has, and an id that no deleted
  * level had either. Undo would bring that one back under the same id, and its
  * files into the new level's folder.
  */
-export function freeLevelId({ project, history }: Pick<EditorState, 'project' | 'history'>): { id: string; n: number } {
-  const levels = project?.levels ?? [];
-  const now = new Set(levels.map(l => l.id));
-  const steps = [...history.undoStack, ...history.redoStack];
-  const had = new Set([...now, ...steps.flatMap(c => [...(c.level?.before.levels ?? []), ...(c.level?.after.levels ?? []), ...(c.multi?.levels?.before ?? []), ...(c.multi?.levels?.after ?? [])].map(l => l.id))]);
+export function freeLevelId(state: Pick<EditorState, 'project' | 'history'>): { id: string; n: number } {
+  const now = new Set((state.project?.levels ?? []).map(l => l.id)), had = levelIdsEver(state);
   const free = (used: ReadonlySet<string>) => { let n = 1; while (used.has(`lv-${n}`)) n++; return n; };
   return { id: `lv-${free(had)}`, n: free(now) };
+}
+
+/** The same for several new levels at once; `used`: the numbers taken. */
+export function freeLevelIds(state: Pick<EditorState, 'project' | 'history'>, count: number, used: ReadonlySet<string>): { ids: string[]; numbers: string[] } {
+  const first = Number(freeLevelId(state).id.slice(3)), had = levelIdsEver(state);
+  const ids: string[] = [], numbers: string[] = [];
+  for (let n = first; ids.length < count; n++) if (!had.has(`lv-${n}`)) ids.push(`lv-${n}`);
+  for (let n = 1; numbers.length < count; n++) if (!used.has(String(n))) numbers.push(String(n));
+  return { ids, numbers };
 }
 
 /** Elements of a level (the open level from the live document; grids excluded). */
@@ -459,24 +471,45 @@ export function copyToLevelsPatches(
   return out;
 }
 
-/** Everything on `levelId`, copied to the new level `target` (not yet in the project). */
-export function duplicateLevelPatches(state: EditorState, levelId: string, target: Level, missed: Missed[] = []): LevelPatches {
+/**
+ * Everything on `levelId`, copied to the new levels `copies`; `levels`: all of
+ * them as they will be. When the first copy takes the place of the level above,
+ * what stands on `levelId` ends at the copy from then on, as high as it was.
+ */
+export function duplicateLevelPatches(state: EditorState, levelId: string, copies: readonly Level[], levels: readonly Level[], missed: Missed[] = []): LevelPatches {
+  const above = (list: readonly Level[], id: string) => { const z = list.find(l => l.id === id)!.elevation; return list.filter(l => l.elevation > z).sort((a, b) => a.elevation - b.elevation)[0]; };
   const source = levelElements(state, levelId);
-  const levels = [...(state.project?.levels ?? []), target];
+  const was = above(state.project!.levels, levelId), now = above(levels, levelId);
+  const out: LevelPatches = new Map();
+  if (was && now && was.id !== now.id && Math.abs(was.elevation - now.elevation) < 1e-6) {
+    const patch: ElementPatch = new Map();
+    for (const el of source.values()) {
+      const ends = (['top_level_id', 'multistory_top_level_id'] as const).filter(k => el.attrs[k] === was.id);
+      if (ends.length > 0) patch.set(el.id, { ...el, attrs: { ...el.attrs, ...Object.fromEntries(ends.map(k => [k, now.id])) } } as CanonicalElement);
+    }
+    for (const [id, el] of patch) source.set(id, el!);
+    if (patch.size > 0) out.set(levelId, patch);
+  }
+  const numbers = projectNumbers(state);
+  for (const copy of copies) out.set(copy.id, levelCopy(state, source, levelId, copy, levels, numbers, missed));
+  return out;
+}
+
+function levelCopy(state: EditorState, source: ReadonlyMap<string, CanonicalElement>, levelId: string, target: Level, levels: readonly Level[], numbers: NumberPool, missed: Missed[]): ElementPatch {
   const taken = takenIds(state, target.id);
   // Rooms, doors and windows of the new level take its numbers (D101 → D201), never ones in use
   const levelBases = { from: levelNumberBase(levels.find(l => l.id === levelId)), to: levelNumberBase(target) };
-  const { clones } = cloneElements(source, source.keys(), { taken, numbers: projectNumbers(state), levelBases });
+  const { clones } = cloneElements(source, source.keys(), { taken, numbers, levelBases });
   const patch: ElementPatch = new Map();
   for (const [id, el] of clones) {
     const attrs = retargetLevelAttrs(el.attrs, levelId, target.id, levels);
     patch.set(id, attrs === el.attrs ? el : { ...el, attrs });
   }
   // Doors and windows on a multi-storey wall that also stands on the new level stay on it; without a wall they are left out
-  const hosts = withGlobalHosts({ globalLayers: state.project?.globalLayers ?? [], levels }, target.id, new Map());
+  const hosts = withGlobalHosts({ globalLayers: state.project?.globalLayers ?? [], levels: [...levels] }, target.id, new Map());
   const seated = seatLoose([...patch.values()].filter(el => el !== null), hosts);
   missed.push(...seated.missed);
   for (const el of seated.elements) patch.set(el.id, el);
   for (const id of seated.dropped) patch.delete(id);
-  return new Map([[target.id, patch]]);
+  return patch;
 }

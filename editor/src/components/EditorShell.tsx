@@ -27,6 +27,7 @@ import { useSideColumns } from '../hooks/useSideColumns.ts';
 import DrawingHints from './DrawingHints.tsx';
 import MepOverlay from '../mep/MepOverlay.tsx';
 import SelectionActions from './SelectionActions.tsx';
+import EmptyLevel from './EmptyLevel.tsx';
 import EmptyStart from './EmptyStart.tsx';
 import { retryableLazy } from './retryableLazy.tsx';
 import { HostProjectName } from '../state/projectName.ts';
@@ -344,6 +345,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
         <SelectSide.Provider value="top">
         <div className={docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents'}>
           {!(tight && hasStarted(state)) && <DrawingHints />}
+          <EmptyLevel />
           <UnderlayHint />
           <ModifyHost covered={showSheets} />
           {!state.readonly && <MepOverlay />}

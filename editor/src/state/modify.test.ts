@@ -254,7 +254,7 @@ describe('levels', () => {
   it('duplicate level renumbers doors and windows to the new level', () => {
     const h = room();
     h.pick('window'); h.click(4, 4); h.done();
-    h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', level: { id: 'lv-4', number: '4', name: 'Level 4', elevation: 9 } });
+    h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', copies: [{ id: 'lv-4', number: '4', name: 'Level 4', elevation: 9 }] });
     const els = parseFloorLayers(h.state.project!.floors.get('lv-4')!.layers);
     expect(els.filter(e => e.tableName === 'door' || e.tableName === 'window').map(e => e.attrs.number).sort()).toEqual(['D401', 'W401']);
   });
@@ -270,7 +270,7 @@ describe('levels', () => {
 
   it('duplicate level copies everything to a new level; undo removes it', () => {
     const h = room();
-    h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', level: { id: 'lv-4', number: '4', name: 'Level 4', elevation: 9 } });
+    h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', copies: [{ id: 'lv-4', number: '4', name: 'Level 4', elevation: 9 }] });
     expect(h.state.project!.levels.map(l => l.id)).toEqual(['lv-1', 'lv-2', 'lv-3', 'lv-4']);
     const floor = h.state.project!.floors.get('lv-4')!;
     expect(parseFloorLayers(floor.layers).map(e => e.tableName).sort()).toEqual(['door', 'wall', 'wall', 'wall', 'wall']);
