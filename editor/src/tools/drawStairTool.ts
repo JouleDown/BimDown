@@ -38,7 +38,7 @@ import { defaultGoing, fitStairPoints, layoutCurvedStair, layoutStair, STAIR_LIM
 import { stairSketchTool } from './stairSketchTool.ts';
 import { unitsPerMetreOf } from '../utils/units.ts';
 import { stairElements, STAIR_RAILINGS_KEY, STAIR_TURN_KEY } from '../model/stairElements.ts';
-import { lengthOr } from '../annotation/geometry.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 /** Clicks a stair type needs (the walking line's points). */
 export function clicksRequired(stairType: string | undefined): number {
@@ -197,7 +197,7 @@ function fitCurvedClicks(points: Point[], width: number): Point[] {
   if (points.length < 2) return points;
   const [c, p] = points;
   const d = Math.hypot(p.x - c.x, p.y - c.y);
-  const min = width / 2 + 0.05;
+  const min = width / 2 + 0.05 * metre();
   if (d >= min) return points;
   const ux = d > 1e-9 ? (p.x - c.x) / d : 1, uy = d > 1e-9 ? (p.y - c.y) / d : 0;
   return [c, { x: c.x + ux * min, y: c.y + uy * min }, ...points.slice(2)];

@@ -18,8 +18,8 @@ export interface InsertSpan { id: string; lo: number; hi: number; sill: number; 
 /** Default sill / height of an insert row (as the wall's 3D voids, _lineWallShared.tsx). */
 export function insertSill(table: string, attrs: Record<string, string>): { sill: number; height: number } {
   const raw = attrs.base_offset;
-  const sill = raw !== undefined && raw !== '' ? parseFloat(raw) || 0 : table === 'window' ? 0.9 : 0;
-  const dh = table === 'window' ? 1.2 : 2.1;
+  const sill = raw !== undefined && raw !== '' ? parseFloat(raw) || 0 : table === 'window' ? 0.9 * metre() : 0;
+  const dh = table === 'window' ? 1.2 * metre() : 2.1 * metre();
   return { sill, height: parseFloat(attrs.height ?? '') || dh };
 }
 

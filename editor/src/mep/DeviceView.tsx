@@ -3,6 +3,7 @@
  * bodies by type (cylinders for tanks / heaters / pumps, plates for
  * diffusers and lights, boxes otherwise).
  */
+import { metre } from '../annotation/geometry.ts';
 import { useMemo } from 'react';
 import { BoxGeometry, CylinderGeometry, type BufferGeometry } from 'three';
 import { getBimMaterial, resolveBimMaterial } from '../three/utils/bimMaterials.ts';
@@ -53,8 +54,8 @@ export function Device2D({ facts, selected }: { facts: DeviceFacts; selected: bo
   const tag = facts.table === 'equipment'
     ? (facts.number || equipmentAbbr(facts.type))
     : facts.flow > 0 && /diffuser|grille/.test(facts.type) ? `${Math.round(facts.flow)} L/s` : '';
-  const tagSize = facts.table === 'equipment' ? Math.max(0.14, Math.min(0.3, Math.min(facts.width, facts.depth) * 0.3)) : 0.12;
-  const tagY = facts.table === 'equipment' ? facts.position.y : facts.position.y - facts.depth / 2 - 0.12;
+  const tagSize = facts.table === 'equipment' ? Math.max(0.14 * metre(), Math.min(0.3 * metre(), Math.min(facts.width, facts.depth) * 0.3)) : 0.12 * metre();
+  const tagY = facts.table === 'equipment' ? facts.position.y : facts.position.y - facts.depth / 2 - 0.12 * metre();
   const opacity = isolateOpacity(view, facts.systemType);
   // The symbol's own filled footprint is the hit area where it has one
   const covered = facts.table === 'equipment' || !sym || terminalCoversFootprint(facts.type, facts.width, facts.depth);
@@ -62,7 +63,7 @@ export function Device2D({ facts, selected }: { facts: DeviceFacts; selected: bo
     <g transform={`translate(${facts.position.x},${facts.position.y}) rotate(${facts.rotationDeg})`} data-id={facts.id}>
       {sym ?? (
         <rect x={-facts.width / 2} y={-facts.depth / 2} width={facts.width} height={facts.depth}
-          fill={fill} stroke={stroke} strokeWidth={0.02} rx={0.03} ry={0.03} />
+          fill={fill} stroke={stroke} strokeWidth={0.02 * metre()} rx={0.03 * metre()} ry={0.03 * metre()} />
       )}
       {!covered && <rect x={-facts.width / 2} y={-facts.depth / 2} width={facts.width} height={facts.depth} fill="transparent" data-id={facts.id} />}
     </g>
@@ -73,8 +74,8 @@ export function Device2D({ facts, selected }: { facts: DeviceFacts; selected: bo
   return (
     <g data-id={facts.id} opacity={opacity}>
       {highlighted && (
-        <circle cx={facts.position.x} cy={facts.position.y} r={Math.max(facts.width, facts.depth) * 0.75 + 0.1}
-          fill="none" stroke={stroke} strokeWidth={0.08} strokeOpacity={0.35} />
+        <circle cx={facts.position.x} cy={facts.position.y} r={Math.max(facts.width, facts.depth) * 0.75 + 0.1 * metre()}
+          fill="none" stroke={stroke} strokeWidth={0.08 * metre()} strokeOpacity={0.35} />
       )}
       {body}
       {showTag && (
@@ -109,11 +110,11 @@ function deviceGeometry(f: DeviceFacts): { geo: BufferGeometry; y: number }[] {
     ];
   }
   if (f.table === 'terminal' && f.type === 'sprinkler_head') {
-    const r = Math.max(Math.min(w, d) / 2, 0.03);
+    const r = Math.max(Math.min(w, d) / 2, 0.03 * metre());
     return [{ geo: new CylinderGeometry(r * 0.25, r, h, 12), y: h / 2 }];
   }
   if (f.table === 'terminal' && PLATE_TYPES.test(f.type)) {
-    const t = Math.min(h, 0.06);
+    const t = Math.min(h, 0.06 * metre());
     return [{ geo: new BoxGeometry(w, t, d), y: t / 2 }, ...(h > t ? [{ geo: new BoxGeometry(w * 0.5, h - t, d * 0.5), y: t + (h - t) / 2 }] : [])];
   }
   return [{ geo: new BoxGeometry(w, h, d), y: h / 2 }];

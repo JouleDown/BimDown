@@ -4,6 +4,7 @@
  * and drawn with one shared material, so a furnished floor is cheap to render
  * and easy to batch. Local frame: X right, Y back, Z up → three (x, z, -y).
  */
+import { metre } from '../annotation/geometry.ts';
 import {
   BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute,
   IcosahedronGeometry, Mesh, MeshStandardMaterial,
@@ -100,7 +101,7 @@ export function furnitureMaterial(): MeshStandardMaterial {
 }
 
 /** A standalone mesh for export (glTF): world-placed, named `furniture:<id>`. */
-export function furnitureObject3D(el: CanonicalElement, levelElevation: number, upm = 1): Mesh | null {
+export function furnitureObject3D(el: CanonicalElement, levelElevation: number, upm = metre()): Mesh | null {
   if (el.tableName !== 'furniture' || el.geometry !== 'point') return null;
   const p = el as PointElement;
   const r = resolveFurniture(p.attrs, upm);

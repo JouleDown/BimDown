@@ -84,6 +84,8 @@ export interface MepCircuitIn {
 }
 
 export interface MepModelIn {
+  /** Model units per metre (default 1): the tolerances are metres. */
+  unitsPerMetre?: number;
   curves: MepCurveIn[];
   hosts: MepHostIn[];
   ports: MepPortIn[];
@@ -241,6 +243,7 @@ export function splitRef(ref: string): { hostId: string; port: string | null } |
 function fmtId(id: string): string { return id; }
 
 export function checkMep(model: MepModelIn): MepProblem[] {
+  const upm = model.unitsPerMetre ?? 1;
   const complete = model.complete ?? true;
   const extHosts = model.externalHosts ? new Set(model.externalHosts) : null;
   /** A ref to a host missing from the model: broken unless it may live elsewhere. */
@@ -336,7 +339,7 @@ export function checkMep(model: MepModelIn): MepProblem[] {
           list.push(c);
           nodeCurves.set(hkey(host), list);
         }
-        if (dist(end, host.pos) > NODE_TOLERANCE) {
+        if (dist(end, host.pos) > NODE_TOLERANCE * upm) {
           out.push({ severity: 'warning', code: 'node_far', id: c.id, scope: c.scope, table: c.table, system: c.system,
             message: `${c.table} ${fmtId(c.id)}.${side} references ${host.id} but ends ${dist(end, host.pos).toFixed(2)} away from it`, at: end,
             key: 'node_far', vars: { table: c.table, id: c.id, side, host: host.id, d: dist(end, host.pos).toFixed(2) } });
@@ -351,7 +354,7 @@ export function checkMep(model: MepModelIn): MepProblem[] {
         continue;
       }
       const d = Math.min(dist(c.a, port.pos), dist(c.b, port.pos));
-      if (d > PORT_TOLERANCE) {
+      if (d > PORT_TOLERANCE * upm) {
         out.push({ severity: 'warning', code: 'port_far', id: c.id, scope: c.scope, table: c.table, system: c.system,
           message: `${c.table} ${fmtId(c.id)}.${side} references ${refs[i].ref} but its nearest end is ${d.toFixed(3)} from the port — move the end onto the port`, at: port.pos,
           key: 'port_far', vars: { table: c.table, id: c.id, side, ref: refs[i].ref, d: d.toFixed(3) } });
@@ -367,7 +370,7 @@ export function checkMep(model: MepModelIn): MepProblem[] {
           message: `${c.table} ${fmtId(c.id)} is ${c.system} but port ${refs[i].ref} is ${port.system}`, at: port.pos,
           key: 'system_port', vars: { table: c.table, id: c.id, system: c.system, ref: refs[i].ref, portSystem: port.system } });
       }
-      if (port.domain !== 'electrical' && !sameSection(c, port)) {
+      if (port.domain !== 'electrical' && !sameSection(c, port, upm)) {
         // Terminals usually take a neck / flex connection: advisory there.
         out.push({ severity: host.table === 'terminal' ? 'info' : 'warning', code: 'size_mismatch', id: c.id, scope: c.scope, table: c.table, system: c.system,
           message: `${c.table} ${fmtId(c.id)} is ${sizeText(c)} but port ${refs[i].ref} is ${sizeText(port)} (add a transition)`, at: port.pos,
@@ -485,7 +488,7 @@ export function checkMep(model: MepModelIn): MepProblem[] {
       key: 'tray_fill', vars: { id: f.id, fill: pct, limit: f.limit, cables: f.cables, conduits: f.conduits } });
   }
 
-  out.push(...duplicateSegments(model.curves));
+  out.push(...duplicateSegments(model.curves, upm));
   out.push(...flowBalance(model, findHost, hkey, portsOf));
   return out;
 }
@@ -499,16 +502,16 @@ function ventOnStack(systems: Set<string>): boolean {
 }
 
 const roundSection = (table: string, shape: string | undefined) => table === 'pipe' || table === 'conduit' || shape === 'round';
-const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(1e-3, 0.02 * Math.max(Math.abs(a), Math.abs(b)));
+const close = (a: number, b: number, upm: number) => Math.abs(a - b) <= Math.max(1e-3 * upm, 0.02 * Math.max(Math.abs(a), Math.abs(b)));
 
 /** A curve section equals a port section (rect sides in either order). Unknown sizes match. */
-export function sameSection(c: { table: string; shape?: string; w?: number; h?: number }, p: { shape?: string; w?: number; h?: number }): boolean {
+export function sameSection(c: { table: string; shape?: string; w?: number; h?: number }, p: { shape?: string; w?: number; h?: number }, upm = 1): boolean {
   if (!(c.w! > 0) || !(p.w! > 0)) return true;
   const cr = roundSection(c.table, c.shape), pr = roundSection(c.table, p.shape) || !(p.h! > 0);
   if (cr !== pr) return false;
-  if (cr) return close(c.w!, p.w!);
+  if (cr) return close(c.w!, p.w!, upm);
   const ch = c.h! > 0 ? c.h! : c.w!, ph = p.h!;
-  return (close(c.w!, p.w!) && close(ch, ph)) || (close(c.w!, ph) && close(ch, p.w!));
+  return (close(c.w!, p.w!, upm) && close(ch, ph, upm)) || (close(c.w!, ph, upm) && close(ch, p.w!, upm));
 }
 
 function sizeText(x: { table?: string; shape?: string; w?: number; h?: number }): string {
@@ -517,7 +520,7 @@ function sizeText(x: { table?: string; shape?: string; w?: number; h?: number })
   return roundSection(x.table ?? '', x.shape) || !(x.h! > 0) ? `Ø${f(x.w!)}` : `${f(x.w!)}×${f(x.h!)}`;
 }
 
-/** Tolerance (model units) for two segments to count as on top of each other. */
+/** Tolerance (metres) for two segments to count as on top of each other. */
 const OVERLAP_TOL = 0.01;
 
 /**
@@ -525,15 +528,16 @@ const OVERLAP_TOL = 0.01;
  * the same line and sharing more than OVERLAP_TOL of their length (a run
  * drawn twice, a back-and-forth riser).
  */
-export function duplicateSegments(curves: MepCurveIn[]): MepProblem[] {
+export function duplicateSegments(curves: MepCurveIn[], upm = 1): MepProblem[] {
+  const tol = OVERLAP_TOL * upm;
   const out: MepProblem[] = [];
   const items = curves.map(c => ({ c, lo: Math.min(c.a[0], c.b[0]), hi: Math.max(c.a[0], c.b[0]), len: dist(c.a, c.b) }))
-    .filter(i => i.len > OVERLAP_TOL)
+    .filter(i => i.len > tol)
     .sort((p, q) => p.lo - q.lo);
   const flagged = new Set<string>();
   for (let i = 0; i < items.length; i++) {
     const A = items[i];
-    for (let j = i + 1; j < items.length && items[j].lo <= A.hi + OVERLAP_TOL; j++) {
+    for (let j = i + 1; j < items.length && items[j].lo <= A.hi + tol; j++) {
       const B = items[j];
       if (A.c.table !== B.c.table || (A.c.scope ?? '') !== (B.c.scope ?? '')) continue;
       const u: Vec3 = [(A.c.b[0] - A.c.a[0]) / A.len, (A.c.b[1] - A.c.a[1]) / A.len, (A.c.b[2] - A.c.a[2]) / A.len];
@@ -544,9 +548,9 @@ export function duplicateSegments(curves: MepCurveIn[]): MepProblem[] {
         return { t, d: Math.hypot(v[0] - u[0] * t, v[1] - u[1] * t, v[2] - u[2] * t) };
       };
       const p1 = off(B.c.a), p2 = off(B.c.b);
-      if (p1.d > OVERLAP_TOL || p2.d > OVERLAP_TOL) continue;
+      if (p1.d > tol || p2.d > tol) continue;
       const overlap = Math.min(A.len, Math.max(p1.t, p2.t)) - Math.max(0, Math.min(p1.t, p2.t));
-      if (overlap <= OVERLAP_TOL) continue;
+      if (overlap <= tol) continue;
       const key = `${B.c.scope ?? ''}/${B.c.id}`;
       if (flagged.has(key)) continue;
       flagged.add(key);

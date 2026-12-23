@@ -11,7 +11,7 @@ import type { DrawingState, TypedInput } from '../state/editorTypes.ts';
 import type { Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
 import { tessellateArc, pointOnArc } from '../geometry/arc.ts';
-import { textWidth } from '../annotation/geometry.ts';
+import { textWidth, metre } from '../annotation/geometry.ts';
 import { formatLength } from '../utils/units.ts';
 import { typedReading } from '../utils/lengthText.ts';
 import { wallDrawOptions } from '../tools/wallDrawTool.ts';
@@ -19,9 +19,9 @@ import { wallDrawOptions } from '../tools/wallDrawTool.ts';
 const C = '#4fc3f7';
 
 function footprint(span: NonNullable<DrawingState['ghost']>[number], t: number): Point[] {
-  const hw = Math.max(t, 0.02) / 2;
+  const hw = Math.max(t, 0.02 * metre()) / 2;
   if (span.arc) {
-    const pts = tessellateArc(span.start, span.end, span.arc, 0.15);
+    const pts = tessellateArc(span.start, span.end, span.arc, 0.15 * metre());
     const left: Point[] = [], right: Point[] = [];
     pts.forEach((p, i) => {
       const { tangent } = pointOnArc(span.start, span.end, span.arc!, i / (pts.length - 1));

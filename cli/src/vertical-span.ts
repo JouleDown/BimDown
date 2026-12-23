@@ -32,17 +32,18 @@ export function spanTop(attrs: SpanAttrs, baseLevelElevation: number, levelEleva
 
 /**
  * Base offset and height of a vertical-span element. When the top cannot be resolved,
- * the height is `attrs.height` (if positive) or `fallbackHeight`. Never below 0.01.
+ * the height is `attrs.height` (if positive) or `fallbackHeight`. Never below `minHeight` (1 cm; pass it in project units).
  */
 export function verticalSpan(
   attrs: SpanAttrs,
   baseLevelElevation: number,
   levelElevations: Map<string, number>,
   fallbackHeight: number,
+  minHeight = 0.01,
 ): { height: number; baseOffset: number; resolved: boolean } {
   const baseOffset = num(attrs.base_offset);
   const top = spanTop(attrs, baseLevelElevation, levelElevations);
-  if (top !== undefined) return { height: Math.max(top - (baseLevelElevation + baseOffset), 0.01), baseOffset, resolved: true };
+  if (top !== undefined) return { height: Math.max(top - (baseLevelElevation + baseOffset), minHeight), baseOffset, resolved: true };
   const h = num(attrs.height);
   return { height: h > 0 ? h : fallbackHeight, baseOffset, resolved: false };
 }

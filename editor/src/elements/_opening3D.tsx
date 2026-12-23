@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { Point } from '../model/elements.ts';
 import { getBimMaterial, resolveBimMaterial, type BimMaterial } from '../three/utils/bimMaterials.ts';
@@ -97,14 +98,14 @@ export interface OpeningPart {
 export function windowParts(facts: Pick<OpeningFacts, 'length' | 'height' | 'strokeWidth' | 'operation'>): OpeningPart[] {
   const W = facts.length;
   const H = facts.height;
-  const T = facts.strokeWidth || 0.1;
+  const T = facts.strokeWidth || 0.1 * metre();
 
-  const fw = clamp(Math.min(W, H) * 0.12, 0.03, 0.06); // frame face width
-  const fd = clamp(T * 0.9, 0.04, 0.15);               // frame depth (in wall)
-  const gd = clamp(T * 0.4, 0.01, 0.03);               // glass depth
+  const fw = clamp(Math.min(W, H) * 0.12, 0.03 * metre(), 0.06 * metre()); // frame face width
+  const fd = clamp(T * 0.9, 0.04 * metre(), 0.15 * metre());               // frame depth (in wall)
+  const gd = clamp(T * 0.4, 0.01 * metre(), 0.03 * metre());               // glass depth
   const mw = fw * 0.8;                                  // mullion width
-  const innerW = Math.max(W - 2 * fw, 0.01);
-  const innerH = Math.max(H - 2 * fw, 0.01);
+  const innerW = Math.max(W - 2 * fw, 0.01 * metre());
+  const innerH = Math.max(H - 2 * fw, 0.01 * metre());
 
   const parts: OpeningPart[] = [];
   const add = (size: [number, number, number], pos: [number, number, number], role: OpeningPart['role']) =>
@@ -119,7 +120,7 @@ export function windowParts(facts: Pick<OpeningFacts, 'length' | 'height' | 'str
   // Operation → mullion split + glass panes
   const op = facts.operation;
   const glassPane = (paneW: number, paneH: number, x: number, y: number, z = 0) =>
-    add([Math.max(paneW, 0.01), Math.max(paneH, 0.01), gd], [x, y, z], 'glass');
+    add([Math.max(paneW, 0.01 * metre()), Math.max(paneH, 0.01 * metre()), gd], [x, y, z], 'glass');
 
   if (op === 'sliding') {
     // Vertical meeting mullion → two side-by-side panes (slight Z offset = tracks)
@@ -144,13 +145,13 @@ export function windowParts(facts: Pick<OpeningFacts, 'length' | 'height' | 'str
 export function doorParts(facts: Pick<OpeningFacts, 'length' | 'height' | 'strokeWidth' | 'operation'>): OpeningPart[] {
   const W = facts.length;
   const H = facts.height;
-  const T = facts.strokeWidth || 0.1;
+  const T = facts.strokeWidth || 0.1 * metre();
 
-  const fw = clamp(Math.min(W, H) * 0.08, 0.04, 0.07); // jamb/head width
-  const fd = clamp(T * 0.95, 0.04, 0.2);               // frame depth
-  const ld = clamp(T * 0.6, 0.04, 0.06);               // leaf depth
-  const innerW = Math.max(W - 2 * fw, 0.01);
-  const leafH = Math.max(H - fw, 0.01);                 // floor → under head
+  const fw = clamp(Math.min(W, H) * 0.08, 0.04 * metre(), 0.07 * metre()); // jamb/head width
+  const fd = clamp(T * 0.95, 0.04 * metre(), 0.2 * metre());               // frame depth
+  const ld = clamp(T * 0.6, 0.04 * metre(), 0.06 * metre());               // leaf depth
+  const innerW = Math.max(W - 2 * fw, 0.01 * metre());
+  const leafH = Math.max(H - fw, 0.01 * metre());                 // floor → under head
   const leafYC = -fw / 2;                               // centered in the leaf span
 
   const parts: OpeningPart[] = [];
@@ -163,13 +164,13 @@ export function doorParts(facts: Pick<OpeningFacts, 'length' | 'height' | 'strok
   add([W, fw, fd], [0, H / 2 - fw / 2, 0], 'frame');
 
   const leaf = (w: number, x: number, z = 0) =>
-    add([Math.max(w, 0.01), leafH, ld], [x, leafYC, z], 'leaf');
+    add([Math.max(w, 0.01 * metre()), leafH, ld], [x, leafYC, z], 'leaf');
 
   switch (facts.operation) {
     case 'double_swing': {
       const lw = innerW / 2;
-      leaf(lw - 0.01, -lw / 2);
-      leaf(lw - 0.01, lw / 2);
+      leaf(lw - 0.01 * metre(), -lw / 2);
+      leaf(lw - 0.01 * metre(), lw / 2);
       break;
     }
     case 'sliding':
@@ -179,9 +180,9 @@ export function doorParts(facts: Pick<OpeningFacts, 'length' | 'height' | 'strok
     case 'folding': {
       // Accordion: 3 narrow panels with alternating fold offset
       const pw = innerW / 3;
-      leaf(pw - 0.01, -pw, +0.02);
-      leaf(pw - 0.01, 0, -0.02);
-      leaf(pw - 0.01, pw, +0.02);
+      leaf(pw - 0.01 * metre(), -pw, +0.02 * metre());
+      leaf(pw - 0.01 * metre(), 0, -0.02 * metre());
+      leaf(pw - 0.01 * metre(), pw, +0.02 * metre());
       break;
     }
     case 'revolving': {

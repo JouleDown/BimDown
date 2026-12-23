@@ -5,6 +5,7 @@
  * 2D: glazing strip with grid ticks, open bottom-row door cells with swings.
  * 3D: mullions / transoms / corner posts, glass or solid panels, door panels.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext, SelectionHandle } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -167,7 +168,7 @@ export const curtainWallModule: ElementModule<CurtainWallFacts> = {
     const dx = ln.end.x - ln.start.x;
     const dy = ln.end.y - ln.start.y;
     const chord = Math.sqrt(dx * dx + dy * dy);
-    if (chord < 0.001) return null;
+    if (chord < 0.001 * metre()) return null;
     const arc = ln.arc ? embedCircle(ln) : null;
     const len = arc ? arc.r * Math.abs(arc.sweep) : chord;
     const { height, baseOffset } = resolveLevelHeight(ln.attrs, ctx.levelElevation, ctx.levelElevations, ctx.unitsPerMetre);
@@ -207,13 +208,13 @@ export const curtainWallModule: ElementModule<CurtainWallFacts> = {
     const runs = planStripRuns(facts.grid);
     const whole = runs.length === 1 && runs[0][0] === 0 && runs[0][1] === facts.length;
     const strips = whole
-      ? [<polygon key="s" points={facts.footprint2D.map(p => `${p.x},${p.y}`).join(' ')} fill="#d6eaf8" stroke={stroke} strokeWidth={0.025} />]
+      ? [<polygon key="s" points={facts.footprint2D.map(p => `${p.x},${p.y}`).join(' ')} fill="#d6eaf8" stroke={stroke} strokeWidth={0.025 * metre()} />]
       : runs.map(([t0, t1], k) => (
         <polygon key={`s${k}`} points={cwBand(facts, t0, t1, hw).map(p => `${p.x},${p.y}`).join(' ')}
-          fill="#d6eaf8" stroke={stroke} strokeWidth={0.025} />
+          fill="#d6eaf8" stroke={stroke} strokeWidth={0.025 * metre()} />
       ));
     // Grid ticks at each interior vertical grid line.
-    const tickHw = Math.max(facts.mullion.width * 2, 0.04);
+    const tickHw = Math.max(facts.mullion.width * 2, 0.04 * metre());
     const ticks: ReactNode[] = [];
     for (let i = 1; i < facts.grid.xs.length - 1; i++) {
       const t = facts.grid.xs[i];
@@ -224,13 +225,13 @@ export const curtainWallModule: ElementModule<CurtainWallFacts> = {
         <line key={i}
           x1={cx + nx * tickHw} y1={cy + ny * tickHw}
           x2={cx - nx * tickHw} y2={cy - ny * tickHw}
-          stroke={stroke} strokeWidth={0.015} />
+          stroke={stroke} strokeWidth={0.015 * metre()} />
       );
     }
     const swings = doorSwings(facts).map((s, k) => (
       <g key={`d${k}`} fill="none" stroke={drawCtx.selected ? '#3a7bff' : '#5b6b7a'}>
-        <line x1={s.hinge.x} y1={s.hinge.y} x2={s.tip.x} y2={s.tip.y} strokeWidth={0.02} />
-        <polyline points={s.arc.map(p => `${p.x},${p.y}`).join(' ')} strokeWidth={0.01} />
+        <line x1={s.hinge.x} y1={s.hinge.y} x2={s.tip.x} y2={s.tip.y} strokeWidth={0.02 * metre()} />
+        <polyline points={s.arc.map(p => `${p.x},${p.y}`).join(' ')} strokeWidth={0.01 * metre()} />
       </g>
     ));
     // Corner posts drawn by this wall.

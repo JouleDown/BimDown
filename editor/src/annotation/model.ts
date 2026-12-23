@@ -14,7 +14,7 @@
  */
 import type { CanonicalElement, LineElement, PointElement, Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
-import { paper } from './geometry.ts';
+import { paper, metre } from './geometry.ts';
 
 export const ANNOTATION_TABLES: ReadonlySet<string> = new Set(['dimension', 'text_note', 'tag']);
 export const ANNOTATION_DISCIPLINE = 'annotation';
@@ -76,7 +76,7 @@ export function annotationElementFromRow(
       geometry: 'line', id, tableName: table, discipline,
       start: { x: num(attrs.start_x), y: num(attrs.start_y) },
       end: { x: num(attrs.end_x), y: num(attrs.end_y) },
-      strokeWidth: 0.02,
+      strokeWidth: 0.02 * metre(),
       attrs,
     };
     return el;
@@ -85,7 +85,7 @@ export function annotationElementFromRow(
   const el: PointElement = {
     geometry: 'point', id, tableName: table, discipline,
     position: pinned ? { x: num(attrs.x), y: num(attrs.y) } : { x: 0, y: 0 },
-    width: 0.3, height: 0.3,
+    width: 0.3 * metre(), height: 0.3 * metre(),
     attrs,
   };
   return el;

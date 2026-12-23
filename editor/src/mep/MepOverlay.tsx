@@ -82,7 +82,7 @@ export default function MepOverlay() {
     return (
       <div data-dock className="absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-array-hud">
         <label className="flex items-center gap-1 text-[10px] text-muted-foreground">{t('mep.array.spacing')}
-          <LengthInput unit={unit} className="h-6 w-14 rounded px-1 text-right text-[10px]" value={da[SPACING_KEY] ?? String(3 * metre())} onCommit={v => set(SPACING_KEY, v)} step={0.1} min={0.1} limit={lengthLimitOf('terminal', 'spacing', unit)} />
+          <LengthInput unit={unit} className="h-6 w-14 rounded px-1 text-right text-[10px]" value={da[SPACING_KEY] ?? String(3 * metre())} onCommit={v => set(SPACING_KEY, v)} step={0.1} min={0.1 * metre()} limit={lengthLimitOf('terminal', 'spacing', unit)} />
           <span>{shownUnitLabel(unit)}</span>
         </label>
         <label className="flex cursor-pointer items-center gap-1 text-[10px] text-muted-foreground">
@@ -95,7 +95,7 @@ export default function MepOverlay() {
   }
 
   const wanted = parseFloat(state.drawingAttrs.start_z ?? '');
-  const pending = Number.isFinite(route.z) && Number.isFinite(wanted) && Math.abs(wanted - route.z) > 1e-3;
+  const pending = Number.isFinite(route.z) && Number.isFinite(wanted) && Math.abs(wanted - route.z) > 1e-3 * metre();
   const slope = parseFloat(state.drawingAttrs[SLOPE_KEY] || '0') || 0;
   const ortho = state.drawingAttrs[ORTHO_KEY] !== 'false';
   const toggleOrtho = () => dispatch({ type: 'SET_DRAWING_ATTRS', attrs: { ...state.drawingAttrs, [ORTHO_KEY]: ortho ? 'false' : 'true' } });

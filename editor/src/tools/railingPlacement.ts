@@ -4,6 +4,7 @@
  * along a slab edge is hosted on that slab and stands on its top (spec
  * railing.yaml), so it follows the slab's height.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, Point, PolygonElement } from '../model/elements.ts';
 import { pointPolygonDistance } from '../geometry/stair.ts';
 
@@ -20,7 +21,7 @@ export function slabUnder(elements: Iterable<CanonicalElement> | undefined, a: P
     const p = el as PolygonElement;
     if (p.vertices.length < 3) continue;
     const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    if ([a, b, mid].some(q => pointPolygonDistance(q, p.vertices) > EDGE_TOLERANCE)) continue;
+    if ([a, b, mid].some(q => pointPolygonDistance(q, p.vertices) > EDGE_TOLERANCE * metre())) continue;
     const top = parseFloat(p.attrs.base_offset || '0') || 0;
     if (top > bestTop) { bestTop = top; best = p; }
   }

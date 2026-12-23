@@ -2,6 +2,7 @@
  * Element facts (the same `geometry()` output the 3D view draws) → IFC
  * geometry IR in world coordinates. Pure functions, no IFC entities.
  */
+import { metre } from '../../annotation/geometry.ts';
 import type { BufferGeometry } from 'three';
 import type { Point } from '../../model/elements.ts';
 import type { Shape2D } from '../../three/primitives/types.ts';
@@ -161,7 +162,7 @@ export function wallOpeningFrame(w: WallLike, position: number, sill: number): F
   let p: Point, angle: number;
   if (arc) {
     const len = arcLength(start, end, arc);
-    const t = len > 0.001 ? Math.max(0, Math.min(1, position / len)) : 0;
+    const t = len > 0.001 * metre() ? Math.max(0, Math.min(1, position / len)) : 0;
     const r = pointOnArc(start, end, arc, t);
     p = r.point;
     angle = Math.atan2(r.tangent.y, r.tangent.x);
@@ -178,7 +179,7 @@ export type OpeningShape = 'rect' | 'round' | 'arch';
 
 /** Void body: the opening outline in the wall plane, extruded through the wall with margin on both faces. */
 export function wallOpeningSolid(f: Frame, width: number, height: number, thickness: number, shape: OpeningShape = 'rect'): Solid {
-  const margin = Math.max(0.05, thickness / 2);
+  const margin = Math.max(0.05 * metre(), thickness / 2);
   const depth = thickness + 2 * margin;
   const left = frameY(f);
   let profile: Profile;
@@ -227,17 +228,17 @@ const STAIR_WAIST = 0.15;
 export interface RunLike { start: Point; end: Point; startZ: number; endZ: number; width: number; baseY: number; /** Curved run: its arc (Z from the fields above). */ run?: StairRun }
 
 /** Stepped tread blocks (curved runs, winders) as plan extrusions, `baseY` = level elevation. */
-export function treadSolids(treads: readonly { poly: Point[]; top: number }[], baseY: number, rep?: StairRepetition, waist = STAIR_WAIST, floor = -Infinity): Solid[] {
+export function treadSolids(treads: readonly { poly: Point[]; top: number }[], baseY: number, rep?: StairRepetition, waist = STAIR_WAIST * metre(), floor = -Infinity): Solid[] {
   return treadBlocks(treads, waist, floor).filter(b => b.poly.length >= 3).map(b => {
     const top = rep ? repZ(rep, b.top) : b.top;
     const h = (b.top - b.bottom) * (rep ? Math.max(rep.scale, 1e-6) : 1);
-    return extrudePlan(b.poly, baseY + top - h, Math.max(0.01, h));
+    return extrudePlan(b.poly, baseY + top - h, Math.max(0.01 * metre(), h));
   });
 }
 
 /** A winder landing's treads. */
 export function winderGeom(w: WinderGeometry, levelY: number, rep?: StairRepetition): ProductGeom | null {
-  const solids = treadSolids(w.treads, levelY, rep, STAIR_WAIST, w.floor);
+  const solids = treadSolids(w.treads, levelY, rep, STAIR_WAIST * metre(), w.floor);
   return solids.length > 0 ? { solids } : null;
 }
 
@@ -245,7 +246,7 @@ export function winderGeom(w: WinderGeometry, levelY: number, rep?: StairRepetit
 export function stairFlightGeom(r: RunLike & { stepCount: number }): ProductGeom | null {
   if (r.run?.arc) {
     // Curved: wedge treads on the arc (Z as given, e.g. moved into a storey repetition)
-    const solids = treadSolids(runTreads({ ...r.run, startZ: r.startZ, endZ: r.endZ }), r.baseY, undefined, STAIR_WAIST, Math.min(r.startZ, r.endZ));
+    const solids = treadSolids(runTreads({ ...r.run, startZ: r.startZ, endZ: r.endZ }), r.baseY, undefined, STAIR_WAIST * metre(), Math.min(r.startZ, r.endZ));
     return solids.length > 0 ? { solids } : null;
   }
   // Build the profile ascending: swap ends for a descending run.
@@ -253,16 +254,16 @@ export function stairFlightGeom(r: RunLike & { stepCount: number }): ProductGeom
   const lo = up ? r.start : r.end, hi = up ? r.end : r.start;
   const z0 = Math.min(r.startZ, r.endZ), rise = Math.abs(r.endZ - r.startZ);
   const len = Math.hypot(hi.x - lo.x, hi.y - lo.y);
-  if (len < 0.001) return null;
+  if (len < 0.001 * metre()) return null;
   const dir = { x: (hi.x - lo.x) / len, y: (hi.y - lo.y) / len };
   const o = v3(lo.x, lo.y, r.baseY + z0);
-  return { solids: [sideProfileSolid(o, dir, r.width, flightProfile(len, rise, r.stepCount, STAIR_WAIST))] };
+  return { solids: [sideProfileSolid(o, dir, r.width, flightProfile(len, rise, r.stepCount, STAIR_WAIST * metre()))] };
 }
 
 /** Ramp: a sloped slab of `thickness` following the run line (the 3D view approximates it flat). */
 export function rampGeom(r: RunLike, thickness: number): ProductGeom | null {
   const len = Math.hypot(r.end.x - r.start.x, r.end.y - r.start.y);
-  if (len < 0.001) return null;
+  if (len < 0.001 * metre()) return null;
   const dir = { x: (r.end.x - r.start.x) / len, y: (r.end.y - r.start.y) / len };
   const rise = r.endZ - r.startZ;
   const outer: V2[] = [{ x: 0, y: 0 }, { x: len, y: rise }, { x: len, y: rise - thickness }, { x: 0, y: -thickness }];
@@ -295,15 +296,15 @@ export function railingGeom(segs: readonly RailSegment[], baseY: number, style: 
       const l = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
       if (l < 1e-6) continue;
       const dir = { x: (s.b.x - s.a.x) / l, y: (s.b.y - s.a.y) / l };
-      const top = style.height - style.railSize - 0.04, dz = s.b.z - s.a.z;
-      solids.push(sideProfileSolid(v3(s.a.x, s.a.y, baseY + s.a.z), dir, 0.012,
-        [{ x: 0, y: 0.05 }, { x: l, y: dz + 0.05 }, { x: l, y: dz + top }, { x: 0, y: top }]));
+      const top = style.height - style.railSize - 0.04 * metre(), dz = s.b.z - s.a.z;
+      solids.push(sideProfileSolid(v3(s.a.x, s.a.y, baseY + s.a.z), dir, 0.012 * metre(),
+        [{ x: 0, y: 0.05 * metre() }, { x: l, y: dz + 0.05 * metre() }, { x: l, y: dz + top }, { x: 0, y: top }]));
     }
   }
   const spacing = style.infill === 'balusters' ? style.balusterSpacing : 1e9;
   for (const b of railBalusters(segs, spacing, railZ)) {
     const h = b.z1 - b.z0;
-    if (h > 1e-3) solids.push(box({ x: b.x, y: b.y }, baseY + b.z0, style.balusterSize, style.balusterSize, h));
+    if (h > 1e-3 * metre()) solids.push(box({ x: b.x, y: b.y }, baseY + b.z0, style.balusterSize, style.balusterSize, h));
   }
   return { solids };
 }

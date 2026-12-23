@@ -4,6 +4,7 @@
  * live implementation in spaceBoundary.ts builds the face graph once per wall
  * set and indexes it, and must return exactly what this returns.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { LineElement, Point } from '../model/elements.ts';
 import { tessellateArc } from './arc.ts';
 
@@ -77,16 +78,16 @@ function collectSegments(walls: LineElement[]): Segment[] {
     if (w.arc) {
       // Tessellate arc into a small polyline. Use coarser sampling than the
       // renderer (we only need topological fidelity, not pixel smoothness).
-      const pts = tessellateArc(w.start, w.end, w.arc, 0.25);
+      const pts = tessellateArc(w.start, w.end, w.arc, 0.25 * metre());
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i];
         const dx = b.x - a.x, dy = b.y - a.y;
-        if (dx * dx + dy * dy < TOLERANCE * TOLERANCE) continue;
+        if (dx * dx + dy * dy < TOLERANCE * metre() * TOLERANCE * metre()) continue;
         segments.push({ startX: a.x, startY: a.y, endX: b.x, endY: b.y, id: w.id });
       }
     } else {
       const dx = w.end.x - w.start.x, dy = w.end.y - w.start.y;
-      if (dx * dx + dy * dy < TOLERANCE * TOLERANCE) continue;
+      if (dx * dx + dy * dy < TOLERANCE * metre() * TOLERANCE * metre()) continue;
       segments.push({
         startX: w.start.x, startY: w.start.y,
         endX: w.end.x, endY: w.end.y,
@@ -121,7 +122,7 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
       const lenSq = dx * dx + dy * dy;
       // Tolerances below are distances along the segment (1 cm), not fractions of it
       const segLen = Math.sqrt(lenSq);
-      if (lenSq < TOLERANCE * TOLERANCE) {
+      if (lenSq < TOLERANCE * metre() * TOLERANCE * metre()) {
         nextResult.push(seg);
         continue;
       }
@@ -130,16 +131,16 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
 
       // (a) T-junctions
       for (const ep of allEndpoints) {
-        if (Math.abs(ep.x - seg.startX) < TOLERANCE && Math.abs(ep.y - seg.startY) < TOLERANCE) continue;
-        if (Math.abs(ep.x - seg.endX) < TOLERANCE && Math.abs(ep.y - seg.endY) < TOLERANCE) continue;
+        if (Math.abs(ep.x - seg.startX) < TOLERANCE * metre() && Math.abs(ep.y - seg.startY) < TOLERANCE * metre()) continue;
+        if (Math.abs(ep.x - seg.endX) < TOLERANCE * metre() && Math.abs(ep.y - seg.endY) < TOLERANCE * metre()) continue;
 
         const t = ((ep.x - seg.startX) * dx + (ep.y - seg.startY) * dy) / lenSq;
-        if (t * segLen <= TOLERANCE || (1 - t) * segLen <= TOLERANCE) continue;
+        if (t * segLen <= TOLERANCE * metre() || (1 - t) * segLen <= TOLERANCE * metre()) continue;
 
         const closestX = seg.startX + t * dx;
         const closestY = seg.startY + t * dy;
         const dxe = ep.x - closestX, dye = ep.y - closestY;
-        if (dxe * dxe + dye * dye < TOLERANCE * TOLERANCE) {
+        if (dxe * dxe + dye * dye < TOLERANCE * metre() * TOLERANCE * metre()) {
           splitPoints.push({ x: ep.x, y: ep.y, t });
         }
       }
@@ -158,9 +159,9 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
         const t = (rx * oy - ry * ox) / det;
         const s = (rx * dy - ry * dx) / det;
 
-        if (t * segLen <= TOLERANCE || (1 - t) * segLen <= TOLERANCE) continue;
+        if (t * segLen <= TOLERANCE * metre() || (1 - t) * segLen <= TOLERANCE * metre()) continue;
         const otherLen = Math.hypot(ox, oy);
-        if (s * otherLen <= TOLERANCE || (1 - s) * otherLen <= TOLERANCE) continue;
+        if (s * otherLen <= TOLERANCE * metre() || (1 - s) * otherLen <= TOLERANCE * metre()) continue;
 
         splitPoints.push({ x: seg.startX + t * dx, y: seg.startY + t * dy, t });
       }
@@ -173,7 +174,7 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
 
         const unique = [splitPoints[0]];
         for (let k = 1; k < splitPoints.length; k++) {
-          if (Math.abs(splitPoints[k].t - unique[unique.length - 1].t) * segLen > TOLERANCE) {
+          if (Math.abs(splitPoints[k].t - unique[unique.length - 1].t) * segLen > TOLERANCE * metre()) {
             unique.push(splitPoints[k]);
           }
         }
@@ -201,7 +202,7 @@ function buildHalfEdgeStructure(segments: Segment[]): { vertices: Vertex[]; half
 
   function findOrCreateVertex(x: number, y: number): Vertex {
     for (const v of vertices) {
-      if (Math.abs(v.x - x) < TOLERANCE && Math.abs(v.y - y) < TOLERANCE) return v;
+      if (Math.abs(v.x - x) < TOLERANCE * metre() && Math.abs(v.y - y) < TOLERANCE * metre()) return v;
     }
     const v: Vertex = { x, y, outgoing: [] };
     vertices.push(v);

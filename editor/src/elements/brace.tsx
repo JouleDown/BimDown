@@ -2,6 +2,7 @@
  * Brace — spatial-line archetype, structure discipline.
  * Re-uses beam's facts/draw shape with brace-specific defaults.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -79,7 +80,7 @@ export const braceModule: ElementModule<BraceFacts> = {
 
     // 2D footprint: even for pure vertical brace (dx=dy=0), give a small marker.
     let footprint2D: Point[];
-    if (len < 0.001) {
+    if (len < 0.001 * metre()) {
       const r = planWidth / 2;
       footprint2D = [
         { x: ln.start.x - r, y: ln.start.y - r },

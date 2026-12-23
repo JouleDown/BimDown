@@ -81,6 +81,7 @@ export async function buildGlb(project: ProjectData, modelName: string): Promise
     const elements = parseLevelLayers(project, floor.layers);
     const group = new Group();
     group.name = `Level: ${levelNameIn(level)}`;
+    if (upm !== 1) group.scale.setScalar(1 / upm); // glTF lengths are metres
 
     let ctx: GeometryContext | undefined;
     for (const el of elements) {

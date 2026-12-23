@@ -237,7 +237,7 @@ function runEndAt(p: Point, table: string, elements: ReadonlyMap<string, Canonic
     const c = el as MepCurve;
     for (const side of ['start', 'end'] as const) {
       const q = side === 'start' ? c.start : c.end;
-      if (Math.hypot(q.x - p.x, q.y - p.y) <= JOIN_TOL) return { curve: c, side, z: curveEndZ(c, side) };
+      if (Math.hypot(q.x - p.x, q.y - p.y) <= JOIN_TOL * metre()) return { curve: c, side, z: curveEndZ(c, side) };
     }
   }
   return null;
@@ -291,7 +291,7 @@ class Builder {
   }
   get table(): string { return this.state.drawingTarget!.tableName; }
   segment(a: Point, za: number, b: Point, zb: number, refs: { from?: string; to?: string } = {}, over: Record<string, string> = {}): MepCurve | null {
-    if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-4 && Math.abs(zb - za) < EPS_Z) return null;
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-4 * metre() && Math.abs(zb - za) < EPS_Z * metre()) return null;
     const target = this.state.drawingTarget!;
     const id = generateId(target.tableName, this.ids);
     this.ids.add(id);
@@ -331,10 +331,10 @@ class Builder {
     const near = side === 'start' ? seg.start : seg.end, far = side === 'start' ? seg.end : seg.start;
     const zNear = side === 'start' ? seg.startZ : seg.endZ, zFar = side === 'start' ? seg.endZ : seg.startZ;
     const L = Math.hypot(far.x - near.x, far.y - near.y, zFar - zNear);
-    if (L < 0.12) return;
+    if (L < 0.12 * metre()) return;
     const sec = portSection(port, seg.tableName);
-    const step = Math.max(Math.abs(num(seg.attrs.size_x) - num(sec.size_x)), Math.abs(num(seg.attrs.size_y) - num(sec.size_y)), 0.05);
-    const want = Math.max(0.15, (step / 2) / Math.tan((20 * Math.PI) / 180) + 0.05);
+    const step = Math.max(Math.abs(num(seg.attrs.size_x) - num(sec.size_x)), Math.abs(num(seg.attrs.size_y) - num(sec.size_y)), 0.05 * metre());
+    const want = Math.max(0.15 * metre(), (step / 2) / Math.tan((20 * Math.PI) / 180) + 0.05 * metre());
     const t = Math.min(0.5, want / L);
     const m = { x: near.x + (far.x - near.x) * t, y: near.y + (far.y - near.y) * t };
     const zm = round(zNear + (zFar - zNear) * t);
@@ -385,7 +385,7 @@ function portSection(port: PortInfo, table: string): Record<string, string> {
   return out;
 }
 
-const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(1e-3, 0.02 * Math.max(Math.abs(a), Math.abs(b)));
+const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(1e-3 * metre(), 0.02 * Math.max(Math.abs(a), Math.abs(b)));
 
 /** A run section equals a port section (rect sides in either order). */
 export function sameSize(attrs: Record<string, string>, port: { shape: string; w: string; h: string }, table: string): boolean {
@@ -431,7 +431,7 @@ export function startRoute(api: RouteApi, pt: Point, portRef: string | undefined
     at = port.at;
     // Vertical port (diffuser neck, floor drain): the rise / drop to the run
     // height comes with the next click (or a tap straight into a run there).
-    if (Math.abs(port.dir.z) > 0.7 && Math.abs(z - port.z) > EPS_Z) chain.pending = { ref: portRef, z: port.z };
+    if (Math.abs(port.dir.z) > 0.7 && Math.abs(z - port.z) > EPS_Z * metre()) chain.pending = { ref: portRef, z: port.z };
     else {
       z = port.z; startRef = portRef;
       if (Math.abs(port.dir.z) <= 0.7) chain.portDir = unit(port.dir);
@@ -445,7 +445,7 @@ export function startRoute(api: RouteApi, pt: Point, portRef: string | undefined
       const d = unit({ x: c.end.x - c.start.x, y: c.end.y - c.start.y });
       if (d) chain.dir = d;
     } else {
-      const hit = findPipeBodyHit(pt, elements, { tolerance: 0.05, pickPadding: 0.05 });
+      const hit = findPipeBodyHit(pt, elements, { tolerance: 0.05 * metre(), pickPadding: 0.05 * metre() });
       if (hit && hit.pipe.tableName === table) {
         at = hit.point;
         z = zAt(hit.pipe, hit.point);
@@ -505,29 +505,29 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
   const slopeSet = table === 'pipe' ? num(da[SLOPE_KEY]) / 100 : 0;
   let slope = slopeSet;
 
-  if (planLen < JOIN_TOL && !(port && Math.hypot(port.at.x - from.x, port.at.y - from.y) >= JOIN_TOL)) {
+  if (planLen < JOIN_TOL * metre() && !(port && Math.hypot(port.at.x - from.x, port.at.y - from.y) >= JOIN_TOL * metre())) {
     // ── Same plan point: verticals only (never a horizontal back-and-forth) ──
     const zFrom = pending ? pending.z : z;
     const pendingRefs = pending ? { from: pending.ref } : {};
     const sameDevice = port && pending && parsePortRef(port.ref)?.hostId === parsePortRef(pending.ref)?.hostId;
-    const hit = findPipeBodyHit(from, elements, { tolerance: 0.05, pickPadding: 0.1, excludeIds: exclude });
+    const hit = findPipeBodyHit(from, elements, { tolerance: 0.05 * metre(), pickPadding: 0.1 * metre(), excludeIds: exclude });
     const end = runEndAt(from, table, elements, exclude);
-    if (port && !sameDevice && Math.abs(port.z - zFrom) > EPS_Z) {
+    if (port && !sameDevice && Math.abs(port.z - zFrom) > EPS_Z * metre()) {
       // Straight down / up into the port under / over the run.
       const s = seg(from, zFrom, from, port.z, { ...pendingRefs, to: port.ref });
       b.fitPort(s, 'end', port);
       b.adoptSystem(port);
-    } else if (hit && hit.pipe.tableName === table && Math.abs(zAt(hit.pipe, hit.point) - zFrom) > EPS_Z && Math.abs(wanted - z) <= EPS_Z) {
+    } else if (hit && hit.pipe.tableName === table && Math.abs(zAt(hit.pipe, hit.point) - zFrom) > EPS_Z * metre() && Math.abs(wanted - z) <= EPS_Z * metre()) {
       // Tap straight into the run above / below (bonding adds the tee).
       const s = tapInto(seg, from, zFrom, hit.pipe as MepCurve, hit.point, pendingRefs);
       if (pending) { const pi = portInfo(pending.ref, elements); if (pi) b.fitPort(s, 'start', pi); }
-    } else if (end && Math.abs(end.z - zFrom) > EPS_Z && Math.abs(wanted - z) <= EPS_Z) {
+    } else if (end && Math.abs(end.z - zFrom) > EPS_Z * metre() && Math.abs(wanted - z) <= EPS_Z * metre()) {
       seg(from, zFrom, from, end.z, pendingRefs);
-    } else if (!pending && Math.abs(wanted - z) <= EPS_Z && isOnRunBody(from, elements, table, exclude)) {
+    } else if (!pending && Math.abs(wanted - z) <= EPS_Z * metre() && isOnRunBody(from, elements, table, exclude)) {
       // Started on a run: drop / rise into a vertical port right under / over it.
-      const vp = verticalPortNear(from, 0.35, table, elements);
-      if (vp && Math.abs(vp.z - z) > EPS_Z) {
-        const main = findPipeBodyHit(from, elements, { tolerance: 0.02, pickPadding: 0.02, excludeIds: exclude, endZoneRatio: 0 })!.pipe as MepCurve;
+      const vp = verticalPortNear(from, 0.35 * metre(), table, elements);
+      if (vp && Math.abs(vp.z - z) > EPS_Z * metre()) {
+        const main = findPipeBodyHit(from, elements, { tolerance: 0.02 * metre(), pickPadding: 0.02 * metre(), excludeIds: exclude, endZoneRatio: 0 })!.pipe as MepCurve;
         const halfW = lengthOr(main.attrs.size_x, 0.2) / 2;
         const onMain = nearestOnCurve(main, vp.at);
         const off = Math.hypot(vp.at.x - onMain.x, vp.at.y - onMain.y);
@@ -536,7 +536,7 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
           // Off the main by more than its half width: a short jog at the main's height first.
           seg(from, z, vp.at, z);
           s = seg(vp.at, z, vp.at, vp.z, { to: vp.ref });
-        } else if (off > JOIN_TOL) {
+        } else if (off > JOIN_TOL * metre()) {
           // Under the main but off its centre line: drop from the centre line, jog over, drop into the port.
           const zj = jogHeight(vp.z, z, main);
           seg(onMain, z, onMain, zj);
@@ -545,14 +545,14 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
         } else s = seg(vp.at, z, vp.at, vp.z, { to: vp.ref });
         b.fitPort(s, 'end', vp);
       } else ended = false;
-    } else if (Math.abs(wanted - zFrom) > EPS_Z) {
+    } else if (Math.abs(wanted - zFrom) > EPS_Z * metre()) {
       // Offset changed, same point clicked: one rise / drop, the run goes on.
       seg(from, zFrom, from, wanted, pendingRefs);
       z = wanted;
-      const meet = findPipeBodyHit(from, elements, { tolerance: 0.05, pickPadding: 0.05, excludeIds: exclude });
+      const meet = findPipeBodyHit(from, elements, { tolerance: 0.05 * metre(), pickPadding: 0.05 * metre(), excludeIds: exclude });
       const meetEnd = runEndAt(from, table, elements, exclude);
-      ended = (!!meet && meet.pipe.tableName === table && Math.abs(zAt(meet.pipe, meet.point) - z) <= EPS_Z)
-        || (!!meetEnd && Math.abs(meetEnd.z - z) <= EPS_Z);
+      ended = (!!meet && meet.pipe.tableName === table && Math.abs(zAt(meet.pipe, meet.point) - z) <= EPS_Z * metre())
+        || (!!meetEnd && Math.abs(meetEnd.z - z) <= EPS_Z * metre());
     } else {
       // Double click on the current point: nothing to draw.
       chain.pending = pending;
@@ -567,15 +567,15 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
     const pi = portInfo(pending.ref, elements);
     if (pi && b.out[0]) b.fitPort(b.out[b.out.length - 1], 'start', pi);
     z = wanted;
-  } else if (Math.abs(wanted - z) > EPS_Z && startPort && Math.abs(startPort.dir.z) <= 0.7 && !port
-    && !findPipeBodyHit(pt, elements, { tolerance: 0.05, pickPadding: 0.05, excludeIds: exclude }) && !runEndAt(pt, table, elements, exclude)) {
+  } else if (Math.abs(wanted - z) > EPS_Z * metre() && startPort && Math.abs(startPort.dir.z) <= 0.7 && !port
+    && !findPipeBodyHit(pt, elements, { tolerance: 0.05 * metre(), pickPadding: 0.05 * metre(), excludeIds: exclude }) && !runEndAt(pt, table, elements, exclude)) {
     // Out of a side port at another height: leave the port level, rise / drop where clicked.
     seg(from, z, pt, z);
     seg(pt, z, pt, wanted);
     const d = unit({ x: pt.x - from.x, y: pt.y - from.y });
     if (d) { chain.dir = d; chain.portDir = null; }
     return finish(api, b, da, wanted, false, pt, table);
-  } else if (Math.abs(wanted - z) > EPS_Z) {
+  } else if (Math.abs(wanted - z) > EPS_Z * metre()) {
     seg(from, z, from, wanted);
     z = wanted;
   }
@@ -592,7 +592,7 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
       corner = { x: q.x + pd.x * t, y: q.y + pd.y * t };
       if (!onAxis(from, corner, orthoAxes())) corner = constrainOrtho(from, q).point;
     } else corner = constrainOrtho(from, q).point;
-    if (Math.hypot(corner.x - from.x, corner.y - from.y) > JOIN_TOL) {
+    if (Math.hypot(corner.x - from.x, corner.y - from.y) > JOIN_TOL * metre()) {
       const zc = z - fall(from, corner);
       seg(from, z, corner, zc);
       z = zc; cur = corner;
@@ -603,7 +603,7 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
     const q = port.at;
     const zq = z - fall(cur, q);
     b.adoptSystem(port);
-    if (Math.abs(zq - port.z) <= EPS_Z) {
+    if (Math.abs(zq - port.z) <= EPS_Z * metre()) {
       b.fitPort(seg(cur, z, q, port.z, { to: portRef }), 'end', port);
     } else if (Math.abs(port.dir.z) > 0.7) {
       // Above / below a vertical port: run to it, then straight down / up into it.
@@ -611,7 +611,7 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
       b.fitPort(seg(q, zq, q, port.z, { to: portRef }), 'end', port);
     } else {
       // Horizontal port at another height: come in level with it, one stub out.
-      const stub = Math.max(0.3, num(da.size_x, 0.2) * 1.5);
+      const stub = Math.max(0.3 * metre(), num(da.size_x, 0.2 * metre()) * 1.5);
       const len = Math.hypot(port.dir.x, port.dir.y) || 1;
       const q2 = { x: q.x + (port.dir.x / len) * stub, y: q.y + (port.dir.y / len) * stub };
       const z2 = z - fall(cur, q2);
@@ -621,11 +621,11 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
     }
   } else {
     const end = runEndAt(pt, table, elements, exclude);
-    const hit = end ? null : findPipeBodyHit(pt, elements, { tolerance: 0.05, pickPadding: 0.05, systemType: da.system_type || undefined, excludeIds: exclude });
+    const hit = end ? null : findPipeBodyHit(pt, elements, { tolerance: 0.05 * metre(), pickPadding: 0.05 * metre(), systemType: da.system_type || undefined, excludeIds: exclude });
     if (end) {
       const zEnd = z - fall(cur, pt);
       seg(cur, z, pt, zEnd);
-      if (Math.abs(end.z - zEnd) > EPS_Z) seg(pt, zEnd, pt, end.z);
+      if (Math.abs(end.z - zEnd) > EPS_Z * metre()) seg(pt, zEnd, pt, end.z);
     } else if (hit && hit.pipe.tableName === table) {
       // Onto another run's body: tee into it (a vertical first if it is at another height).
       const main = hit.pipe as MepCurve;
@@ -644,19 +644,19 @@ export function continueRoute(api: RouteApi, pt: Point, portRef: string | undefi
         for (const p of legs) { planTotal += Math.hypot(p.x - prev.x, p.y - prev.y); prev = p; }
         const zJoin = zAt(main, target);
         const zStart = zJoin + slope * planTotal;
-        if (zStart < z - EPS_Z) { seg(cur, z, cur, zStart); z = zStart; }
+        if (zStart < z - EPS_Z * metre()) { seg(cur, z, cur, zStart); z = zStart; }
         prev = cur;
         for (const p of legs) {
           const zn = z - slope * Math.hypot(p.x - prev.x, p.y - prev.y);
           seg(prev, z, p, zn);
           z = zn; prev = p;
         }
-        if (Math.abs(zJoin - z) > EPS_Z) seg(prev, z, prev, zJoin);
+        if (Math.abs(zJoin - z) > EPS_Z * metre()) seg(prev, z, prev, zJoin);
         endPoint = target;
       } else {
         const zb = z - fall(cur, endPoint);
         seg(cur, z, endPoint, zb);
-        if (Math.abs(zMain - zb) > EPS_Z) seg(endPoint, zb, endPoint, zMain);
+        if (Math.abs(zMain - zb) > EPS_Z * metre()) seg(endPoint, zb, endPoint, zMain);
       }
     } else {
       const zEnd = z - fall(cur, pt);
@@ -687,7 +687,7 @@ function finish(api: RouteApi, b: Builder, da: Record<string, string>, z: number
     api.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
   } else {
     chain.z = z;
-    if (Math.abs(num(da.start_z) - z) > EPS_Z) {
+    if (Math.abs(num(da.start_z) - z) > EPS_Z * metre()) {
       const next = { ...state.drawingAttrs, start_z: String(round(z)) };
       api.dispatch({ type: 'SET_DRAWING_ATTRS', attrs: next });
       remember(memKey(api), next);
@@ -710,7 +710,7 @@ function tapInto(seg: (a: Point, za: number, c: Point, zc: number, refs?: { from
   const zMain = zAt(main, centre);
   const halfW = lengthOr(main.attrs.size_x, 0.2) / 2;
   const off = Math.hypot(centre.x - at.x, centre.y - at.y);
-  if (off <= JOIN_TOL) return seg(at, z, at, zMain, refs);
+  if (off <= JOIN_TOL * metre()) return seg(at, z, at, zMain, refs);
   if (off <= halfW) {
     const zj = jogHeight(z, zMain, main);
     const s = seg(at, z, at, zj, refs);
@@ -736,7 +736,7 @@ function jogHeight(zPort: number, zMain: number, main: MepCurve): number {
   const face = zMain > zPort ? zMain - half : zMain + half;
   const zj = (zPort + face) / 2;
   // A port touching the main: jog just past it
-  return (zMain - zPort) * (zj - zPort) > 0 ? round(zj) : round(zPort + Math.sign(zMain - zPort) * 0.05);
+  return (zMain - zPort) * (zj - zPort) > 0 ? round(zj) : round(zPort + Math.sign(zMain - zPort) * 0.05 * metre());
 }
 
 /** Where the line from `a` through `b` crosses `main` (plan), if it does inside it. */
@@ -752,7 +752,7 @@ function axisMeetsRun(a: Point, b: Point, main: MepCurve): Point | null {
 
 /** Plan point `p` lies on a run body of `table` (not one of this run's segments). */
 function isOnRunBody(p: Point, elements: ReadonlyMap<string, CanonicalElement>, table: string, exclude: Set<string>): boolean {
-  const hit = findPipeBodyHit(p, elements, { tolerance: 0.02, pickPadding: 0.02, excludeIds: exclude, endZoneRatio: 0 });
+  const hit = findPipeBodyHit(p, elements, { tolerance: 0.02 * metre(), pickPadding: 0.02 * metre(), excludeIds: exclude, endZoneRatio: 0 });
   return !!hit && hit.pipe.tableName === table;
 }
 
@@ -772,9 +772,9 @@ export function wyeApproach(from: Point, hitPoint: Point, main: MepCurve): { cor
   if (!m || !br) return null;
   if (Math.abs(m.x * br.x + m.y * br.y) > 0.05) return null;
   // Flow: downhill along a sloped main, else along its drawing direction.
-  const flow = main.endZ > main.startZ + EPS_Z ? { x: -m.x, y: -m.y } : m;
+  const flow = main.endZ > main.startZ + EPS_Z * metre() ? { x: -m.x, y: -m.y } : m;
   const D = Math.hypot(hitPoint.x - from.x, hitPoint.y - from.y);
-  const e = Math.min(Math.max(0.2, 2 * lengthOr(main.attrs.size_x, 0.1)), D * 0.5);
+  const e = Math.min(Math.max(0.2 * metre(), 2 * lengthOr(main.attrs.size_x, 0.1)), D * 0.5);
   const join = { x: hitPoint.x + flow.x * e, y: hitPoint.y + flow.y * e };
   // The join must stay on the main.
   const t = ((join.x - main.start.x) * m.x + (join.y - main.start.y) * m.y) / Math.hypot(main.end.x - main.start.x, main.end.y - main.start.y);
@@ -804,14 +804,14 @@ export function typedSegmentEnd(from: Point, cursor: Point | null, text: string,
   const t = typedSegment(text);
   if (!complete(t) || !t.relative && !t.length) return null;
   const at = resolveTypedPoint(from, cursor, t, unit, true);
-  return at && Math.hypot(at.x - from.x, at.y - from.y) >= JOIN_TOL ? { x: round(at.x), y: round(at.y) } : null;
+  return at && Math.hypot(at.x - from.x, at.y - from.y) >= JOIN_TOL * metre() ? { x: round(at.x), y: round(at.y) } : null;
 }
 
 /** Why Enter draws nothing: a length of 0, a run too short to be one, or a value that can't be read. */
 export function sayNoSegment(text: string, unit: ProjectUnit): void {
   const t = typedSegment(text);
   if (isTypedZero(t, unit)) sayNotPlaced(t, unit);
-  else if (complete(t) && (t.relative || t.length)) showNotice('notice.runTooShort', { min: formatLength(JOIN_TOL, unit) });
+  else if (complete(t) && (t.relative || t.length)) showNotice('notice.runTooShort', { min: formatLength(JOIN_TOL * metre(), unit) });
   else showNotice('notice.typedUnread', { text });
 }
 
@@ -855,10 +855,10 @@ function snapAt(ctx: ToolContext, e: React.PointerEvent): SnapResult | null {
   const table = state.drawingTarget?.tableName;
   if (elements && table) {
     const px = ctx.screenToSvg(e.clientX + 4, e.clientY);
-    const pad = px ? Math.hypot(px.x - svgPt.x, px.y - svgPt.y) : 0.05;
+    const pad = px ? Math.hypot(px.x - svgPt.x, px.y - svgPt.y) : 0.05 * metre();
     const hit = findPipeBodyHit(svgPt, elements, { tolerance: pad, pickPadding: pad, excludeIds: chain.ids,
       systemType: anchor ? (state.drawingAttrs.system_type || undefined) : undefined });
-    if (hit && hit.pipe.tableName === table && !(anchor && Math.hypot(hit.point.x - anchor.x, hit.point.y - anchor.y) < JOIN_TOL)) {
+    if (hit && hit.pipe.tableName === table && !(anchor && Math.hypot(hit.point.x - anchor.x, hit.point.y - anchor.y) < JOIN_TOL * metre())) {
       const at = ortho ? axisMeetsRun(anchor!, constrainOrtho(anchor!, svgPt).point, hit.pipe as MepCurve) : hit.point;
       if (at) return { point: at, snapX: null, snapY: null, guides: [{ type: 'point', x: at.x, y: at.y, snapType: 'edge' }], dominantType: 'edge' };
     }

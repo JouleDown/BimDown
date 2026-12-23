@@ -11,7 +11,7 @@ import type { ProjectUnit } from '../types.ts';
 import type { Draw2DContext, GeometryContext } from '../elements/archetypes.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { useGeometryContext } from '../adapters/svg/context.tsx';
-import { textWidth } from '../annotation/geometry.ts';
+import { textWidth, metre } from '../annotation/geometry.ts';
 import { formatLength } from '../utils/units.ts';
 
 const C = '#4fc3f7';
@@ -36,7 +36,7 @@ function withElements(base: GeometryContext, extra: readonly CanonicalElement[])
 
 function Dimension({ a, b, side, scale, unit }: { a: Point; b: Point; side: 1 | -1; scale: number; unit: ProjectUnit }) {
   const l = Math.hypot(b.x - a.x, b.y - a.y);
-  if (l < 1e-3) return null;
+  if (l < 1e-3 * metre()) return null;
   const u = { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
   const n = { x: -u.y * side, y: u.x * side };
   const off = 1.6 / scale, tick = 0.3 / scale, fs = 0.8 / scale;

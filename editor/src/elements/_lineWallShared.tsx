@@ -27,7 +27,7 @@ import { layerBands, wallFrame, clipToBand, chordAt, type LayerBand } from '../g
 import { fineJoins, cutBand, cutChord, type FinishCut, type JoinWall } from '../geometry/layerJoins.ts';
 import { layerColor, layerFill } from './_layerHatch.tsx';
 import { curtainEmbedSpan, embedLength, embedPointAt } from '../geometry/curtainEmbed.ts';
-import { lengthOr } from '../annotation/geometry.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 const HOSTED_TABLES = new Set(['door', 'window', 'opening']);
 const DEFAULT_HEIGHT = 3.0;
@@ -253,7 +253,7 @@ export function buildLineWallFootprint(
 ): Point[] {
   const hw = el.strokeWidth / 2;
   if (el.arc) {
-    const pts = tessellateArc(el.start, el.end, el.arc, 0.15);
+    const pts = tessellateArc(el.start, el.end, el.arc, 0.15 * metre());
     const n = pts.length;
     if (n < 2) return [];
     const leftSide: Point[] = [];
@@ -274,7 +274,7 @@ export function buildLineWallFootprint(
   const dx = el.end.x - el.start.x;
   const dy = el.end.y - el.start.y;
   const len = Math.sqrt(dx * dx + dy * dy);
-  if (len < 0.001) return [];
+  if (len < 0.001 * metre()) return [];
   const nx = -dy / len, ny = dx / len;
   let p1: Point = { x: el.start.x + nx * hw, y: el.start.y + ny * hw };
   let p2: Point = { x: el.end.x + nx * hw, y: el.end.y + ny * hw };
@@ -295,7 +295,7 @@ export function collectWallOpenings(el: LineElement, ctx: GeometryContext): Wall
   const dx = el.end.x - el.start.x;
   const dy = el.end.y - el.start.y;
   const wallLen = Math.sqrt(dx * dx + dy * dy);
-  if (!el.arc && wallLen < 0.001) return [];
+  if (!el.arc && wallLen < 0.001 * metre()) return [];
   const ux = wallLen > 0 ? dx / wallLen : 0;
   const uy = wallLen > 0 ? dy / wallLen : 0;
 
@@ -318,7 +318,7 @@ export function collectWallOpenings(el: LineElement, ctx: GeometryContext): Wall
       width = span > 0.001 ? span : (lengthOr(hosted.attrs.width, 0.9));
       position = (tLo + tHi) / 2;
     }
-    const defaultH = tbl === 'window' ? 1.2 : 2.1;
+    const defaultH = tbl === 'window' ? 1.2 * metre() : 2.1 * metre();
     const height = parseFloat(hosted.attrs.height || `${defaultH}`) || defaultH;
     // Sill height = base_offset when set. When ABSENT, default a window to a
     // 0.9m sill (matches the window tool's default) so AI-built windows aren't
@@ -327,7 +327,7 @@ export function collectWallOpenings(el: LineElement, ctx: GeometryContext): Wall
     const rawSill = hosted.attrs.base_offset;
     const sillHeight = (rawSill !== undefined && rawSill !== '')
       ? (parseFloat(rawSill) || 0)
-      : (tbl === 'window' ? 0.9 : 0);
+      : (tbl === 'window' ? 0.9 * metre() : 0);
     const shape = (hosted.attrs.shape || 'rect') as 'rect' | 'round' | 'arch';
     result.push({ hostedId: hosted.id, hostedTable: tbl, position, width, height, sillHeight, shape });
   }
@@ -338,7 +338,7 @@ export function collectWallOpenings(el: LineElement, ctx: GeometryContext): Wall
 /** Sill of a door / window / opening above its own level: base_offset, else 0.9 m for windows. */
 function hostedSill(attrs: Record<string, string>, table: string): number {
   const raw = attrs.base_offset;
-  return raw !== undefined && raw !== '' ? (parseFloat(raw) || 0) : (table === 'window' ? 0.9 : 0);
+  return raw !== undefined && raw !== '' ? (parseFloat(raw) || 0) : (table === 'window' ? 0.9 * metre() : 0);
 }
 
 /**
@@ -353,7 +353,7 @@ function foreignOpenings(el: LineElement, ctx: GeometryContext): WallOpening[] {
   const out: WallOpening[] = [];
   for (const { el: h, levelId, elevation } of entries) {
     const tbl = h.tableName as 'door' | 'window' | 'opening';
-    const defaultH = tbl === 'window' ? 1.2 : 2.1;
+    const defaultH = tbl === 'window' ? 1.2 * metre() : 2.1 * metre();
     const position = parseFloat(h.attrs.position || '');
     if (!Number.isFinite(position)) continue;
     out.push({
@@ -432,7 +432,7 @@ function buildWallPolygons(
   const dx = el.end.x - el.start.x;
   const dy = el.end.y - el.start.y;
   const wallLen = Math.sqrt(dx * dx + dy * dy);
-  if (wallLen < 0.001) return [];
+  if (wallLen < 0.001 * metre()) return [];
   if (openings.length === 0) {
     const fp = buildLineWallFootprint(el, adj);
     if (fp.length === 0) return [];
@@ -489,7 +489,7 @@ function arcWallPieces(el: LineElement, cuts: WallOpening[], adj: Map<string, Co
   if (cursor < wallLen - 1e-6) intervals.push([cursor, wallLen]);
   const startAdj = adj.get(`${el.id}:start`), endAdj = adj.get(`${el.id}:end`);
   return intervals.map(([s, e]) => {
-    const n = Math.max(1, Math.ceil((e - s) / 0.15));
+    const n = Math.max(1, Math.ceil((e - s) / (0.15 * metre())));
     const left: Point[] = [], right: Point[] = [];
     for (let i = 0; i <= n; i++) {
       const d = s + (e - s) * i / n;
@@ -579,7 +579,7 @@ function wallLayers2D(facts: LineWallFacts): ReactNode {
         // A hairline of the layer's colour closes the seams at mitred corners
         return (cuts.length ? cutBand(poly, start, end, b.lo, b.hi, cuts) : [poly]).map((piece, pi) => (
           <polygon key={`l${si}-${bi}-${pi}`} points={pts(piece)}
-            fill={layerFill(b)} stroke={layerColor(b)} strokeWidth={0.004} data-id={facts.id} />
+            fill={layerFill(b)} stroke={layerColor(b)} strokeWidth={0.004 * metre()} data-id={facts.id} />
         ));
       }))}
       {pieces.flatMap((corners, si) => bands.slice(1).flatMap((b, bi) => {
@@ -587,7 +587,7 @@ function wallLayers2D(facts: LineWallFacts): ReactNode {
         if (!c) return [];
         return (cuts.length ? cutChord(c, start, end, b.hi, cuts) : [c]).map(([p, q], ci) => (
           <line key={`b${si}-${bi}-${ci}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y}
-            className="pen-hair" stroke="#4b5563" strokeWidth={0.006} data-id={facts.id} />
+            className="pen-hair" stroke="#4b5563" strokeWidth={0.006 * metre()} data-id={facts.id} />
         ));
       }))}
     </g>
@@ -601,11 +601,11 @@ function wallFineStem2D(facts: LineWallFacts, fill: string, stroke: string): Rea
   return (
     <g className="plan-fine" data-id={facts.id}>
       {!facts.layers && f.corners.map((c, i) => (
-        <polygon key={`f${i}`} points={c.map(p => `${p.x},${p.y}`).join(' ')} fill={fill} stroke={fill} strokeWidth={0.01} data-id={facts.id} />
+        <polygon key={`f${i}`} points={c.map(p => `${p.x},${p.y}`).join(' ')} fill={fill} stroke={fill} strokeWidth={0.01 * metre()} data-id={facts.id} />
       ))}
       {(f.lines ?? []).map(([a, b], i) => (
         <line key={`s${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} className={i % 3 === 2 ? 'pen-hair' : 'pen-cut'}
-          stroke={stroke} strokeWidth={0.02} strokeLinecap="square" data-id={facts.id} />
+          stroke={stroke} strokeWidth={0.02 * metre()} strokeLinecap="square" data-id={facts.id} />
       ))}
     </g>
   );
@@ -632,7 +632,7 @@ export function wallDraw2D(
           // A hairline of the fill colour hides the anti-aliasing seam where
           // two mitred / teed wall polygons meet.
           stroke={fill}
-          strokeWidth={0.01}
+          strokeWidth={0.01 * metre()}
           strokeLinejoin="miter"
           data-id={facts.id}
         />

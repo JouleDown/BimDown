@@ -84,7 +84,7 @@ export function WarningMarkers2D({ scale }: { scale: number }) {
   const state = useEditorState();
   const doc = state.document;
   if (!on || !doc) return null;
-  const r = 10 / (15 * Math.max(scale, 1e-3));
+  const r = 10 / (15 * Math.max(scale, 1e-3 / metre()));
   const marks = all.filter(w => w.levelId === doc.levelId).map(w => ({ w, p: warningPoint(w, doc.elements) })).filter(m => m.p);
   if (marks.length === 0) return null;
   return (

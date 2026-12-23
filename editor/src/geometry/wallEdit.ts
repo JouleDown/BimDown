@@ -12,7 +12,7 @@ import { generateId, type TakenIds } from '../model/ids.ts';
 import { resolveHostedGeometry } from './hosted.ts';
 import { arcFromMidpoint, nearestPointOnArc, pointOnArc } from './arc.ts';
 import { intersectLines, isJoinable, projectOnWall, wallFrame, wallLength, type LineLike } from './wallJoins.ts';
-import { lengthOr } from '../annotation/geometry.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 export type Patch = Map<string, CanonicalElement | null>;
 
@@ -44,12 +44,12 @@ export function trimOrExtendTo(w: LineElement, pick: Point, x: Point): LineEleme
   const tp = projectOnWall(w, pick)?.along;
   if (!f || tx == null || tp == null) return null;
   let next: LineElement;
-  if (tx > MIN_LEN && tx < f.len - MIN_LEN) {
+  if (tx > MIN_LEN * metre() && tx < f.len - MIN_LEN * metre()) {
     next = tp < tx ? { ...w, end: { ...x } } : { ...w, start: { ...x } };
   } else {
     next = tx <= f.len / 2 ? { ...w, start: { ...x } } : { ...w, end: { ...x } };
   }
-  if (Math.hypot(next.end.x - next.start.x, next.end.y - next.start.y) < MIN_LEN) return null;
+  if (Math.hypot(next.end.x - next.start.x, next.end.y - next.start.y) < MIN_LEN * metre()) return null;
   return next;
 }
 
@@ -145,7 +145,7 @@ export function splitWall(
     const lo = posOf(h) - widthOf(h) / 2, hi = posOf(h) + widthOf(h) / 2;
     if (s > lo && s < hi) s = s - lo < hi - s ? lo : hi;
   }
-  if (s < MIN_PIECE || s > len - MIN_PIECE) return null;
+  if (s < MIN_PIECE * metre() || s > len - MIN_PIECE * metre()) return null;
 
   const newId = generateId(w.tableName, taken);
   let first: LineElement, second: LineElement, point: Point;

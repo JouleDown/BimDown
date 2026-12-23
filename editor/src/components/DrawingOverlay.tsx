@@ -17,7 +17,7 @@ import PlacementPreview from './PlacementPreview.tsx';
 import { pointSizeAttrsForTable } from '../model/tableRegistry.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { mepDrawingPreview } from '../mep/MepDrawingPreview.tsx';
-import { lengthOr } from '../annotation/geometry.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 /** The segment length being typed for a duct or pipe run (kept by the route tool). */
 function RouteTyped({ at, scale, unit }: { at: Point; scale: number; unit: ProjectUnit }) {
@@ -69,7 +69,7 @@ function StairSketchPreview({ drawingState, drawingAttrs, scale }: { drawingStat
   const boundaryOpen = !riserMode ? [...pts, ...(cursor ? [cursor] : [])] : [];
   const boundary = sk.boundary.length >= 3 ? sk.boundary : [];
   const layout = sketchToLayout({ boundary: boundary.length ? boundary : pts.length >= 3 && !riserMode ? pts : [], risers: sk.risers }, 0, 3);
-  const plan = 'error' in layout ? null : layoutPlan(layout, 1.2);
+  const plan = 'error' in layout ? null : layoutPlan(layout, 1.2 * metre());
   const sw = 0.08 / scale;
   const poly = (p: { x: number; y: number }[]) => p.map(v => `${v.x},${v.y}`).join(' ');
   return (
@@ -106,9 +106,9 @@ function ConnectorHints({
 }: { elements: ReadonlyMap<string, CanonicalElement> | null | undefined; scale: number }) {
   const ports = gatherConnectorSnapPoints(elements);
   if (ports.length === 0) return null;
-  const r = 0.07;
-  const tickLen = 0.13;
-  const sw = 0.025 / Math.max(scale, 0.01);
+  const r = 0.07 * metre();
+  const tickLen = 0.13 * metre();
+  const sw = 0.025 / Math.max(scale, 0.01 / metre());
   return (
     <g opacity={0.5}>
       {ports.map((p, i) => (
@@ -161,7 +161,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
   };
 
   if (activeTool === 'draw_line' && isWallDrawTable(tableName)) {
-    const thickness = (tableName ? resolveLineStrokeWidth(tableName, drawingAttrs) : null) ?? (tableName === 'curtain_wall' ? 0.05 : 0.1);
+    const thickness = (tableName ? resolveLineStrokeWidth(tableName, drawingAttrs) : null) ?? (tableName === 'curtain_wall' ? 0.05 * metre() : 0.1 * metre());
     return <WallDrawPreview drawingState={drawingState} drawingAttrs={drawingAttrs} thickness={thickness} scale={scale} projectUnit={projectUnit} />;
   }
 
@@ -193,7 +193,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
     // (cross-section of the vertical pipe) instead of the 2-point preview.
     if (drawingAttrs.__vertical_mode === 'true' && cursor) {
       const thickness = tableName ? (resolveLineStrokeWidth(tableName, drawingAttrs) ?? 0) : 0;
-      const r = thickness > 0 ? thickness / 2 : Math.max(0.4 / scale, 0.05);
+      const r = thickness > 0 ? thickness / 2 : Math.max(0.4 / scale, 0.05 * metre());
       return wrap(
         <g className="drawing-overlay" transform="scale(1,-1)">
           <circle
@@ -257,7 +257,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
     const l = Math.hypot(cursor.x - tail.x, cursor.y - tail.y);
     if (l < 1e-6) return null;
     const ux = (cursor.x - tail.x) / l, uy = (cursor.y - tail.y) / l;
-    const h = Math.min(0.35, l * 0.3);
+    const h = Math.min(0.35 * metre(), l * 0.3);
     const head = `${cursor.x - ux * h - uy * h * 0.45},${cursor.y - uy * h + ux * h * 0.45} ${cursor.x},${cursor.y} ${cursor.x - ux * h + uy * h * 0.45},${cursor.y - uy * h - ux * h * 0.45}`;
     return (
       <g className="drawing-overlay" transform="scale(1,-1)" data-testid="slope-arrow-preview">

@@ -62,7 +62,7 @@ function resolveVerticalSpanZ(
   const topElev = levels.find(l => l.id === (attrs.top_level_id || curId))?.elevation ?? curElev;
   let endZ = (topElev - curElev) + (isFinite(topOffset) ? topOffset : 0);
   // Degenerate zero-rise span would still render flat — fall back to a 3 m rise.
-  if (Math.abs(endZ - startZ) < 1e-6) endZ = startZ + 3;
+  if (Math.abs(endZ - startZ) < 1e-6) endZ = startZ + 3 * metre();
   return { startZ, endZ };
 }
 

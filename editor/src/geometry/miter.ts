@@ -6,6 +6,7 @@
  * outlines identical to SVG stroke-linejoin="miter", but computed
  * per-junction to support different wall thicknesses.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { ArcParams } from '../model/elements.ts';
 import { AabbGrid } from './aabbGrid.ts';
 import { pointOnArc } from './arc.ts';
@@ -36,7 +37,7 @@ export interface CornerAdjustment {
 const EPS = 0.002;
 const MITER_LIMIT = 4;
 
-function quantize(v: number) { return Math.round(v / EPS) * EPS; }
+function quantize(v: number) { return Math.round(v / (EPS * metre())) * (EPS * metre()); }
 export function ptKey(x: number, y: number) { return `${quantize(x).toFixed(4)},${quantize(y).toFixed(4)}`; }
 
 interface JunctionWall {
@@ -55,7 +56,7 @@ function addEndpoint(
   awayDx: number, awayDy: number,
 ) {
   const len = Math.sqrt(awayDx * awayDx + awayDy * awayDy);
-  if (len < 0.001) return;
+  if (len < 0.001 * metre()) return;
   const dx = awayDx / len, dy = awayDy / len;
   const k = ptKey(ex, ey);
   let entry = map.get(k);
@@ -152,7 +153,7 @@ function detectTJunctions(walls: WallSegment[]): TJunction[] {
         // T-junction found. Compute where the T-wall's two sides meet the main wall's outline.
         const mainDx = B.x - A.x, mainDy = B.y - A.y;
         const mainLen = Math.sqrt(mainDx * mainDx + mainDy * mainDy);
-        if (mainLen < 0.001) continue;
+        if (mainLen < 0.001 * metre()) continue;
         const mnx = -mainDy / mainLen, mny = mainDx / mainLen; // main wall normal
         const mainHw = other.halfWidth;
 
@@ -165,7 +166,7 @@ function detectTJunctions(walls: WallSegment[]): TJunction[] {
         const awayDx = which === 'start' ? seg.x2 - seg.x1 : seg.x1 - seg.x2;
         const awayDy = which === 'start' ? seg.y2 - seg.y1 : seg.y1 - seg.y2;
         const awayLen = Math.sqrt(awayDx * awayDx + awayDy * awayDy);
-        if (awayLen < 0.001) continue;
+        if (awayLen < 0.001 * metre()) continue;
         const tux = awayDx / awayLen, tuy = awayDy / awayLen;
         const tnx = -tuy, tny = tux; // T-wall normal
         const tHw = seg.halfWidth;

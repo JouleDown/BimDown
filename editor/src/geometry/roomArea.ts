@@ -8,6 +8,7 @@
  * the wall it lies on (room separators and edges on no wall stay put). The
  * centre-line area is kept as the gross area.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { LineElement, Point } from '../model/elements.ts';
 import { tessellateArc } from './arc.ts';
 
@@ -49,7 +50,7 @@ function cleanRing(pts: readonly Point[], tol = 1e-6): Point[] {
 /** Plan segments of a boundary line (arcs tessellated exactly like spaceBoundary). */
 function lineSegments(w: LineElement): [Point, Point][] {
   if (!w.arc) return [[w.start, w.end]];
-  const pts = tessellateArc(w.start, w.end, w.arc, 0.25);
+  const pts = tessellateArc(w.start, w.end, w.arc, 0.25 * metre());
   const out: [Point, Point][] = [];
   for (let i = 1; i < pts.length; i++) out.push([pts[i - 1], pts[i]]);
   return out;
@@ -63,7 +64,7 @@ function distToSegment(p: Point, a: Point, b: Point): number {
 }
 
 /** Each room outline edge with the boundary line it lies on (null when none does). `upm`: model units per metre. */
-export function matchRoomEdges(polygon: readonly Point[], walls: LineElement[], upm = 1): RoomEdge[] {
+export function matchRoomEdges(polygon: readonly Point[], walls: LineElement[], upm = metre()): RoomEdge[] {
   const tol = ON_LINE_TOL_M * upm;
   const ring = cleanRing(polygon);
   const segs = walls.map(w => ({ w, segs: lineSegments(w) }));
@@ -120,7 +121,7 @@ export function netRoomOutline(edges: RoomEdge[], halfThickness: (w: LineElement
 }
 
 /** Net (wall-face) and gross (centre-line) area of a room outline bounded by `walls`. */
-export function roomAreas(polygon: readonly Point[], walls: LineElement[], upm = 1): RoomAreas {
+export function roomAreas(polygon: readonly Point[], walls: LineElement[], upm = metre()): RoomAreas {
   const grossArea = Math.abs(signedArea(polygon));
   const netPolygon = netRoomOutline(matchRoomEdges(polygon, walls, upm));
   return { area: netPolygon ? Math.abs(signedArea(netPolygon)) : grossArea, grossArea, netPolygon };

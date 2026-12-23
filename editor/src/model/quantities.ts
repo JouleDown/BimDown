@@ -12,6 +12,7 @@
  * Slab openings are deducted where the context is known (schedule/quantities.ts).
  * `weight` (kg) = volume × material density (MATERIAL_DENSITY, the CLI's).
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement, Point, PointElement, PolygonElement, SpatialLineElement } from './elements.ts';
 import { resolveSection } from '../families/sections/index.ts';
 import { resolveHeight } from '../three/utils/elementTo3D.ts';
@@ -24,7 +25,7 @@ export const MATERIAL_DENSITY: Record<string, number> = {
 };
 
 /** Mass (kg) of `volume` model units³ of `material` (`upm` model units per metre), or undefined. */
-export function massOf(volume: number | undefined, material: string | undefined, upm = 1): number | undefined {
+export function massOf(volume: number | undefined, material: string | undefined, upm = metre()): number | undefined {
   const d = MATERIAL_DENSITY[material ?? ''];
   if (volume === undefined || !d) return undefined;
   return (volume / (upm * upm * upm)) * d;
@@ -57,7 +58,7 @@ export function ringArea(vs: readonly Point[]): number {
 }
 
 /** Cross-section area from the element's `shape` + section params. */
-export function sectionArea(attrs: Record<string, string>, fallbackW = 0.3, fallbackD = 0.3): number {
+export function sectionArea(attrs: Record<string, string>, fallbackW = 0.3 * metre(), fallbackD = 0.3 * metre()): number {
   const section = resolveSection(attrs.shape || 'rect', {
     ...attrs,
     size_x: attrs.size_x || String(fallbackW),
@@ -92,7 +93,7 @@ export function elementQuantities(
 
   if ((t === 'structure_column' || t === 'column') && el.geometry === 'point') {
     const p = el as PointElement;
-    const { height } = resolveHeight(a, levelElevation, levelElevations, 3);
+    const { height } = resolveHeight(a, levelElevation, levelElevations, 3 * metre());
     const s = sectionArea(a, p.width, p.height);
     return { sectionArea: s, height, area: s, volume: s * height };
   }
@@ -111,17 +112,17 @@ export function elementQuantities(
     const ln = el as LineElement;
     const length = Math.hypot(ln.end.x - ln.start.x, ln.end.y - ln.start.y);
     const thickness = num(a.thickness, ln.strokeWidth);
-    const { height } = resolveHeight(a, levelElevation, levelElevations, 3);
+    const { height } = resolveHeight(a, levelElevation, levelElevations, 3 * metre());
     return { length, height, area: length * height, volume: length * thickness * height };
   }
 
   if ((t === 'slab' || t === 'structure_slab') && el.geometry === 'polygon') {
     const area = polygonNetArea(el as PolygonElement);
-    return { area, volume: area * num(a.thickness, 0.2) };
+    return { area, volume: area * num(a.thickness, 0.2 * metre()) };
   }
 
   if (t === 'foundation') {
-    const thickness = num(a.thickness, 0.4);
+    const thickness = num(a.thickness, 0.4 * metre());
     if (el.geometry === 'point') {
       const p = el as PointElement;
       const w = num(a.width, p.width);

@@ -54,10 +54,10 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
     const base = levels.find(l => l.id === state.currentLevel)?.elevation ?? 0;
     const top = levels.find(l => l.id === attrs.top_level_id)?.elevation;
     if (top === undefined) return DEFAULT_HEIGHT * metre();
-    return Math.max(0.01, top + (parseFloat(attrs.top_offset || '0') || 0) - (base + (parseFloat(attrs.base_offset || '0') || 0)));
+    return Math.max(0.01 * metre(), top + (parseFloat(attrs.top_offset || '0') || 0) - (base + (parseFloat(attrs.base_offset || '0') || 0)));
   }, [levels, state.currentLevel, attrs.top_level_id, attrs.top_offset, attrs.base_offset]);
   const grid = useMemo(() => curtainGrid(attrs, length, height), [attrs, length, height]);
-  if (length < 0.001) return null;
+  if (length < 0.001 * metre()) return null;
 
   const cols = grid.xs.length - 1, rows = grid.ys.length - 1;
   const cells = selected.filter(c => c.col < cols && c.row < rows);
@@ -113,7 +113,7 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
           {lines.map((v, i) => (
             <div key={`${axis}${i}`} className="flex items-center">
               <LengthInput unit={unit} className={INPUT} value={String(Number(v.toFixed(6)))} disabled={!editable} testId={`cw-${axis}-line-${i}`}
-                limit={{ min: Math.min(v, b[i] + MIN_CELL), max: Math.max(v, b[i + 2] - MIN_CELL), positive: true, pointBelow: 100 }}
+                limit={{ min: Math.min(v, b[i] + MIN_CELL * metre()), max: Math.max(v, b[i + 2] - MIN_CELL * metre()), positive: true, pointBelow: 100 }}
                 onCommit={val => apply(moveGridLine(grid, axis, i, parseFloat(val)))} />
               <button type="button" className="inline-flex size-4 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30"
                 title={t('cw.remove')} aria-label={t('cw.remove')} disabled={!editable}

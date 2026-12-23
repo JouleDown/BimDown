@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { ToolHandler, ToolContext } from './types.ts';
 import type { Point } from '../model/elements.ts';
 import { nextSectionId, nextSectionName } from '../views/sectionsIO.ts';
@@ -19,7 +20,7 @@ function place(ctx: ToolContext, pt: Point) {
   const start = points[0];
   ctx.dispatch({ type: 'SET_DRAWING_STATE', state: null });
   ctx.setSnap(null);
-  if (Math.hypot(pt.x - start.x, pt.y - start.y) < 0.1) return;
+  if (Math.hypot(pt.x - start.x, pt.y - start.y) < 0.1 * metre()) return;
 
   const existing = state.project?.sections ?? [];
   const section: SectionDef = { id: nextSectionId(existing), name: nextSectionName(existing), start, end: pt };

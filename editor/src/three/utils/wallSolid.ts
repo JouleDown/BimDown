@@ -16,6 +16,7 @@
  * Returns null for cases the CSG path handles instead (arc walls, round /
  * arched openings, unusual footprints).
  */
+import { metre } from '../../annotation/geometry.ts';
 import { BufferAttribute, BufferGeometry, ShapeUtils, Vector2 } from 'three';
 import type { Point } from '../../model/elements.ts';
 import type { TopPiece } from '../../geometry/attach.ts';
@@ -45,7 +46,7 @@ const EPS = 1e-9;
 export function buildStraightWallSolid(w: WallSolidInput): BufferGeometry | null {
   const dx = w.end.x - w.start.x, dy = w.end.y - w.start.y;
   const len = Math.hypot(dx, dy);
-  if (len < 0.001 || w.footprint.length < 3 || !(w.height > 0)) return null;
+  if (len < 0.001 * metre() || w.footprint.length < 3 || !(w.height > 0)) return null;
   const ux = dx / len, uy = dy / len;
   const hw = w.thickness / 2;
 

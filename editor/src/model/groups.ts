@@ -13,7 +13,7 @@
  */
 import type { CanonicalElement, PointElement, Point } from './elements.ts';
 import { ANNOTATION_TABLES } from '../annotation/model.ts';
-import { parseRef } from '../annotation/geometry.ts';
+import { parseRef, metre } from '../annotation/geometry.ts';
 import { generateId, type TakenIds } from './ids.ts';
 import { cloneElements, expandCopySet, groupMembers, RENUMBER_TABLES } from './copySet.ts';
 import {
@@ -40,7 +40,7 @@ export function groupTransform(row: CanonicalElement): Xform {
 export function groupRow(id: string, name: string, at: Point, discipline = 'annotation'): PointElement {
   return {
     geometry: 'point', id, tableName: GROUP_TABLE, discipline,
-    position: { x: at.x, y: at.y }, width: 0.4, height: 0.4,
+    position: { x: at.x, y: at.y }, width: 0.4 * metre(), height: 0.4 * metre(),
     attrs: { id, name, x: String(round(at.x)), y: String(round(at.y)), rotation: '0', mirrored: '' },
   };
 }
@@ -154,7 +154,7 @@ function samePlace(a: CanonicalElement, b: CanonicalElement): boolean {
   if (a.tableName !== b.tableName || a.geometry !== b.geometry) return false;
   const pa = keyPoints(a), pb = keyPoints(b);
   if (pa.length !== pb.length) return false;
-  const near = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y) <= MATCH_TOL;
+  const near = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y) <= MATCH_TOL * metre();
   if (pa.every((p, i) => near(p, pb[i]))) return true;
   // Lines may run either way; polygons may start anywhere
   if (pa.length === 2) return near(pa[0], pb[1]) && near(pa[1], pb[0]);

@@ -5,6 +5,7 @@
  * ports. The pass-through ports take the run's system and size, so the
  * check sees no system or size mismatch.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement, PointElement, SpatialLineElement } from '../model/elements.ts';
 import type { EquipmentStarter, StarterPort } from '../elements/equipment_starters.ts';
 import { materializeStarter } from '../elements/equipment_starters.ts';
@@ -101,11 +102,11 @@ export function insertInlineEquipment(
   const za = endZ(curve, 'start'), zb = endZ(curve, 'end');
   const dx = curve.end.x - curve.start.x, dy = curve.end.y - curve.start.y;
   const planLen = Math.hypot(dx, dy);
-  if (planLen < 1e-3 || Math.abs(zb - za) > 0.02 * planLen + 1e-3) return null; // horizontal runs only
+  if (planLen < 1e-3 * metre() || Math.abs(zb - za) > 0.02 * planLen + 1e-3 * metre()) return null; // horizontal runs only
   const { inlet, outlet } = pair;
   const lx = outlet.offset[0] - inlet.offset[0], ly = outlet.offset[1] - inlet.offset[1];
   const L = Math.hypot(lx, ly);
-  if (planLen < L + 0.1) return null;
+  if (planLen < L + 0.1 * metre()) return null;
   const sense = flowSense(curve, elements);
   const fx = (dx / planLen) * sense, fy = (dy / planLen) * sense;
   // Device centre along the run, kept clear of the ends.

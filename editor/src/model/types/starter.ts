@@ -3,6 +3,7 @@
  * identical to spec/starter-types/global/*.csv). The files are
  * metric; the catalog is scaled to the project's units.
  */
+import { metre } from '../../annotation/geometry.ts';
 import { parseTypeFiles, type ElementType, type TypeCatalog } from './catalog.ts';
 import { STARTER_TYPE_FILES } from './starterFiles.mjs';
 
@@ -24,12 +25,12 @@ function scaleType(t: ElementType, upm: number): ElementType {
 }
 
 /** The starter types in project units (`upm` model units per metre). */
-export function starterTypes(upm = 1): ElementType[] {
+export function starterTypes(upm = metre()): ElementType[] {
   return parseTypeFiles(STARTER_TYPE_FILES).map(t => scaleType(t, upm));
 }
 
 /** The starter catalog, not yet written to the project (`saved: false`). */
-export function starterCatalog(upm = 1): TypeCatalog {
+export function starterCatalog(upm = metre()): TypeCatalog {
   return { types: starterTypes(upm), saved: false };
 }
 
@@ -37,7 +38,7 @@ export function starterCatalog(upm = 1): TypeCatalog {
  * The catalog plus the starter types of `table` it lacks (by id), or null when
  * none is missing. Existing rows are left as they are.
  */
-export function withStarterTypes(catalog: TypeCatalog, table: string, upm = 1): TypeCatalog | null {
+export function withStarterTypes(catalog: TypeCatalog, table: string, upm = metre()): TypeCatalog | null {
   const have = new Set(catalog.types.map(t => t.id));
   const missing = starterTypes(upm).filter(t => t.table === table && !have.has(t.id));
   if (!missing.length) return null;

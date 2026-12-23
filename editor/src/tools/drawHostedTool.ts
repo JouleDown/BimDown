@@ -182,7 +182,7 @@ function candidateAt(ctx: ToolContext, e: React.PointerEvent): Candidate | null 
 
 const pxAt = (ctx: ToolContext, e: { clientX: number; clientY: number }): number => {
   const a = ctx.screenToSvg(e.clientX, e.clientY), b = ctx.screenToSvg(e.clientX + 1, e.clientY);
-  return (a && b && Math.hypot(b.x - a.x, b.y - a.y)) || 0.01;
+  return (a && b && Math.hypot(b.x - a.x, b.y - a.y)) || 0.01 * metre();
 };
 
 /** The placed part of the state: `points[0]` … `cursor` is the opening's span (the 3D view draws it). */

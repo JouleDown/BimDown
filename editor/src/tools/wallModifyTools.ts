@@ -9,6 +9,7 @@
  * The tools stay active after each operation; Esc drops the first pick, then
  * leaves the tool.
  */
+import { metre } from '../annotation/geometry.ts';
 import { elementOf, isGlobalId, snapElements } from '../model/globalHosts.ts';
 import { showNotice } from '../state/modifyUi.ts';
 import { takenIds } from '../model/takenIds.ts';
@@ -276,7 +277,7 @@ export const splitTool: ToolHandler = {
         const s = splitOf(next, wall, ds.cursor, computePixelSize(ctx.screenToSvg));
         if (r.commit && !s.r) {
           const unit = getProjectUnits(state);
-          showNotice('notice.splitNoRoom', { min: formatLength(MIN_PIECE, unit), length: formatLength(wallLength(wall), unit) });
+          showNotice('notice.splitNoRoom', { min: formatLength(MIN_PIECE * metre(), unit), length: formatLength(wallLength(wall), unit) });
         } else if (r.commit) applySplit(ctx, s);
         else { ctx.dispatch({ type: 'SET_DRAWING_STATE', state: next.drawingState }); showSplit({ ...ctx, getState: () => next }, s, ds.cursor); }
         return true;

@@ -3,6 +3,7 @@
  * accessories, the same bodies the 3D view draws. Shared by the IFC exporter
  * and the section / elevation drawings.
  */
+import { metre } from '../../annotation/geometry.ts';
 import { Matrix4, type BufferGeometry } from 'three';
 import type { CanonicalElement, LineElement, SpatialLineElement } from '../../model/elements.ts';
 import type { GeometryContext } from '../../elements/archetypes.ts';
@@ -102,7 +103,7 @@ export function fittingIfcSolids(info: FittingInfo, levelY: number, riserRight: 
   const dirOf = (l: FittingLeg) => normalize(m3(l.dir));
   const isHoriz = (l: FittingLeg) => Math.abs(l.dir[2]) < 0.5;
   const straight = (l: FittingLeg, from: number, to: number, k = 1): Solid | null => {
-    if (to - from < 1e-4) return null;
+    if (to - from < 1e-4 * metre()) return null;
     const d = dirOf(l);
     return { kind: 'extrude', profile: legProfile(l, k), frame: legFrame(add(c, scale(d, from)), d, hint(l)), depth: to - from };
   };
@@ -144,7 +145,7 @@ export function fittingIfcSolids(info: FittingInfo, levelY: number, riserRight: 
       // small sections keep the light revolved solid, larger ones get exact end faces
       const half = profile.kind === 'circle' ? profile.r : profile.kind === 'rect' ? profile.w / 2
         : Math.max(...(profile.kind === 'poly' ? profile.outer.map(p => Math.abs(p.x)) : [0]));
-      return [half * Math.tan(defl / 22) <= REVOLVE_TILT_MAX ? revolve : revolvedBrep(profile, frame, revolve.axisO, revolve.axisDir, defl)];
+      return [half * Math.tan(defl / 22) <= REVOLVE_TILT_MAX * metre() ? revolve : revolvedBrep(profile, frame, revolve.axisO, revolve.axisDir, defl)];
     }
     case 'reducer':
     case 'transition': {
@@ -156,12 +157,12 @@ export function fittingIfcSolids(info: FittingInfo, levelY: number, riserRight: 
     }
     case 'tap': {
       const br = info.legs.find((_, i) => !info.main || (i !== info.main[0] && i !== info.main[1]));
-      if (br) out.push(straight(br, br.trim - 0.01, br.trim + 0.05, 1.08));
+      if (br) out.push(straight(br, br.trim - 0.01 * metre(), br.trim + 0.05 * metre(), 1.08));
       break;
     }
     case 'cap': {
       const l = info.legs[0];
-      if (l) out.push(straight(l, -0.02, 0, 1.04));
+      if (l) out.push(straight(l, -0.02 * metre(), 0, 1.04));
       break;
     }
     case 'tee':
@@ -169,9 +170,9 @@ export function fittingIfcSolids(info: FittingInfo, levelY: number, riserRight: 
     case 'wye':
     case 'manifold':
       for (const l of info.legs) {
-        if (l.trim <= 1e-4) continue;
+        if (l.trim <= 1e-4 * metre()) continue;
         out.push(straight(l, 0, l.trim));
-        if (info.table === 'duct') out.push(straight(l, l.trim - 0.03, l.trim, 1.06));
+        if (info.table === 'duct') out.push(straight(l, l.trim - 0.03 * metre(), l.trim, 1.06));
       }
       break;
     default:
@@ -202,12 +203,12 @@ export function accessoryIfcSolids(look: AccessoryLook, levelY: number): Solid[]
  */
 function loftSolid(a: V3, b: V3, sa: FittingLeg['sec'], sb: FittingLeg['sec'], hint?: M3): Solid | null {
   const f = sub(b, a);
-  if (length(f) < 1e-4) return null;
+  if (length(f) < 1e-4 * metre()) return null;
   const fr = legFrame(a, normalize(f), hint);
   const right = fr.x, up = cross(fr.z, fr.x);
   const N = sa.shape === 'rect' && sb.shape === 'rect' ? 4 : 16;
   const ring = (o: V3, sec: FittingLeg['sec']): V3[] => {
-    const hw = Math.max(sec.w, 0.005) / 2, hh = Math.max(sec.shape === 'round' ? sec.w : sec.h, 0.005) / 2;
+    const hw = Math.max(sec.w, 0.005 * metre()) / 2, hh = Math.max(sec.shape === 'round' ? sec.w : sec.h, 0.005 * metre()) / 2;
     const out: V3[] = [];
     for (let i = 0; i < N; i++) {
       const t = (i / N) * Math.PI * 2 + (N === 4 ? Math.PI / 4 : 0);

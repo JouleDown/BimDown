@@ -16,6 +16,7 @@
  * table.kind for foundations / equipment / beams: foundation.pile,
  * equipment.ahu, beam.secondary), else the defaults below.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, Point } from './elements.ts';
 import type { Level } from '../types.ts';
 import { typeOfElement, type TypeCatalog } from './types/catalog.ts';
@@ -59,7 +60,7 @@ function isFrameBeam(el: CanonicalElement, columns: ColumnFootprint[]): boolean 
   if (el.geometry !== 'line' && el.geometry !== 'spatial_line') return true;
   if (el.attrs.beam_system_id) return false;
   if (columns.length === 0) return true;
-  const hit = (p: Point) => columns.some(c => insideFootprint(c, p, 0.05));
+  const hit = (p: Point) => columns.some(c => insideFootprint(c, p, 0.05 * metre()));
   return hit(el.start) && hit(el.end);
 }
 
@@ -110,7 +111,7 @@ export interface NumberingContext {
 function designKey(el: CanonicalElement, ctx: NumberingContext): string {
   const t = typeOfElement(el, ctx.types);
   if (t) return `type:${t.id}`;
-  return elementTypeSig(el, ctx.types, ctx.upm ?? 1)?.key ?? el.id;
+  return elementTypeSig(el, ctx.types, ctx.upm ?? metre())?.key ?? el.id;
 }
 
 /**
@@ -215,7 +216,7 @@ export function columnFootprintsOf(elements: Iterable<CanonicalElement>): Column
 /** Sort for renumbering: by level-plan position, bottom-left first (rows by Y, then X). */
 export function planOrder(a: CanonicalElement, b: CanonicalElement): number {
   const pa = anchor(a), pb = anchor(b);
-  if (Math.abs(pa.y - pb.y) > 0.5) return pa.y - pb.y;
+  if (Math.abs(pa.y - pb.y) > 0.5 * metre()) return pa.y - pb.y;
   return pa.x - pb.x;
 }
 

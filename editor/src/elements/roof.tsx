@@ -22,7 +22,7 @@ import { isShaft } from '../model/crossLevel.ts';
 import { shaftHolesFor } from './_shafts.ts';
 import { ShaftCross } from './_slabShared.tsx';
 import RoofEdgesPanel from '../components/RoofEdgesPanel.tsx';
-import { metre, lengthOr } from '../annotation/geometry.ts';
+import { metre, lengthOr, dash } from '../annotation/geometry.ts';
 
 const DEFAULT_THICKNESS = 0.2;
 
@@ -86,12 +86,12 @@ export function roofArrows(sol: RoofSolution): RoofArrow[] {
   }
   const out: RoofArrow[] = [];
   for (const [plane, { area, poly }] of best) {
-    if (area < 0.05) continue;
+    if (area < 0.05 * metre() ** 2) continue;
     const pl = sol.planes[plane];
     const g = Math.hypot(pl.a, pl.b);
     const ux = -pl.a / g, uy = -pl.b / g; // downhill
     const c = centroid(poly);
-    const len = Math.max(0.3, Math.min(1.2, Math.sqrt(area) * 0.35));
+    const len = Math.max(0.3 * metre(), Math.min(1.2 * metre(), Math.sqrt(area) * 0.35));
     out.push({
       from: { x: c.x - ux * len / 2, y: c.y - uy * len / 2 },
       to: { x: c.x + ux * len / 2, y: c.y + uy * len / 2 },
@@ -122,9 +122,9 @@ const arrowHead = (a: Point, b: Point, size: number): string => {
 };
 
 function lineStyle(l: RoofLine): { width: number; dash?: string } {
-  if (l.kind === 'ridge') return { width: 0.03 };
-  if (l.kind === 'hip') return { width: 0.022 };
-  return { width: 0.022, dash: '0.15 0.07' };
+  if (l.kind === 'ridge') return { width: 0.03 * metre() };
+  if (l.kind === 'hip') return { width: 0.022 * metre() };
+  return { width: 0.022 * metre(), dash: dash(0.15, 0.07) };
 }
 
 export const roofModule: ElementModule<RoofFacts> = {
@@ -204,7 +204,7 @@ export const roofModule: ElementModule<RoofFacts> = {
     const lineColor = drawCtx.selected ? '#3a7bff' : '#5d4037';
     const points = facts.vertices.map(v => `${v.x},${v.y}`).join(' ');
     const arrows = roofArrows(facts.solution);
-    const fontSize = 0.22;
+    const fontSize = 0.22 * metre();
     const label = (at: Point, text: string, key: string, color = lineColor, weight = 500) => (
       <text key={key}
         x={at.x} y={at.y}
@@ -223,7 +223,7 @@ export const roofModule: ElementModule<RoofFacts> = {
           points={points}
           fill="rgba(141,110,99,0.05)"
           stroke={stroke}
-          strokeWidth={0.025}
+          strokeWidth={0.025 * metre()}
           data-id={facts.id}
         />
         {facts.solution.lines.map((l, i) => {
@@ -234,14 +234,14 @@ export const roofModule: ElementModule<RoofFacts> = {
           );
         })}
         {arrows.map((ar, i) => {
-          const head = Math.min(0.22, Math.hypot(ar.to.x - ar.from.x, ar.to.y - ar.from.y) * 0.35);
+          const head = Math.min(0.22 * metre(), Math.hypot(ar.to.x - ar.from.x, ar.to.y - ar.from.y) * 0.35);
           const dx = ar.to.x - ar.from.x, dy = ar.to.y - ar.from.y;
           const len = Math.hypot(dx, dy) || 1;
           // Label beside the arrow tail, offset across it.
-          const at = { x: ar.from.x - (dy / len) * 0.22, y: ar.from.y + (dx / len) * 0.22 };
+          const at = { x: ar.from.x - (dy / len) * 0.22 * metre(), y: ar.from.y + (dx / len) * 0.22 * metre() };
           return (
             <g key={`a${i}`} pointerEvents="none">
-              <line x1={ar.from.x} y1={ar.from.y} x2={ar.to.x} y2={ar.to.y} stroke={lineColor} strokeWidth={0.018} />
+              <line x1={ar.from.x} y1={ar.from.y} x2={ar.to.x} y2={ar.to.y} stroke={lineColor} strokeWidth={0.018 * metre()} />
               <polygon points={arrowHead(ar.from, ar.to, head)} fill={lineColor} stroke="none" />
               {label(at, ar.label, `t${i}`)}
             </g>
@@ -252,7 +252,7 @@ export const roofModule: ElementModule<RoofFacts> = {
           const b = facts.vertices[(i + 1) % facts.vertices.length];
           const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
           const nx = ((b.y - a.y) / len) * orient, ny = (-(b.x - a.x) / len) * orient;
-          const at = { x: (a.x + b.x) / 2 + nx * 0.3, y: (a.y + b.y) / 2 + ny * 0.3 };
+          const at = { x: (a.x + b.x) / 2 + nx * 0.3 * metre(), y: (a.y + b.y) / 2 + ny * 0.3 * metre() };
           return label(at, String(i + 1), `e${i}`, facts.edgeSlopes[i] > 0 ? '#3a7bff' : '#9e9e9e', 700);
         })}
         {facts.holes.map((hole, i) => (
@@ -261,8 +261,8 @@ export const roofModule: ElementModule<RoofFacts> = {
             points={hole.map(v => `${v.x},${v.y}`).join(' ')}
             fill="white"
             stroke={stroke}
-            strokeWidth={0.02}
-            strokeDasharray="0.05 0.03"
+            strokeWidth={0.02 * metre()}
+            strokeDasharray={dash(0.05, 0.03)}
             data-id={facts.id}
           />
         ))}

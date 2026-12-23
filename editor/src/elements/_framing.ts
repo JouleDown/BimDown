@@ -3,6 +3,7 @@
  * drawing at the column faces, and finding which column a beam end frames
  * into (for "beams follow a moved column").
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, PointElement, Point } from '../model/elements.ts';
 import type { GeometryContext } from './archetypes.ts';
 import { resolveSection } from '../families/sections/index.ts';
@@ -25,8 +26,8 @@ export function columnFootprint(el: CanonicalElement): ColumnFootprint | null {
   const p = el as PointElement;
   const attrs = {
     ...p.attrs,
-    size_x: p.attrs.size_x || String(p.width || 0.3),
-    size_y: p.attrs.size_y || String(p.height || p.width || 0.3),
+    size_x: p.attrs.size_x || String(p.width || 0.3 * metre()),
+    size_y: p.attrs.size_y || String(p.height || p.width || 0.3 * metre()),
   };
   const section = resolveSection(p.attrs.shape || 'rect', attrs);
   const bb = section.family.bbox(section.params);
@@ -106,7 +107,7 @@ export function trimAtColumns(start: Point, end: Point, columns: ColumnFootprint
   let t0 = 0, t1 = 1;
   for (const fp of columns) {
     // Cheap reject: endpoints far from the column.
-    const reach = Math.max(fp.hw, fp.hh) * 1.5 + 0.01;
+    const reach = Math.max(fp.hw, fp.hh) * 1.5 + 0.01 * metre();
     const nearStart = Math.hypot(start.x - fp.center.x, start.y - fp.center.y) <= reach;
     const nearEnd = Math.hypot(end.x - fp.center.x, end.y - fp.center.y) <= reach;
     if (!nearStart && !nearEnd) continue;
@@ -160,7 +161,7 @@ export function trimAtBeams(id: string, start: Point, end: Point, z: number, bea
   const ux = dx / len, uy = dy / len;
   let t0 = 0, t1 = 1;
   for (const b of beams) {
-    if (b.id === id || Math.abs(b.z - z) > Math.max(b.depth, 0.05)) continue;
+    if (b.id === id || Math.abs(b.z - z) > Math.max(b.depth, 0.05 * metre())) continue;
     const bx = b.end.x - b.start.x, by = b.end.y - b.start.y;
     const bl = Math.hypot(bx, by);
     if (bl < 1e-6) continue;
@@ -172,7 +173,7 @@ export function trimAtBeams(id: string, start: Point, end: Point, z: number, bea
       const along = wx * vx + wy * vy;
       const off = Math.abs(wx * vy - wy * vx);
       // On the centre line (within the half width) and strictly inside the span
-      if (off > b.hw + 0.01 || along <= b.hw + 0.01 || along >= bl - b.hw - 0.01) continue;
+      if (off > b.hw + 0.01 * metre() || along <= b.hw + 0.01 * metre() || along >= bl - b.hw - 0.01 * metre()) continue;
       const cut = (b.hw / sin) / len;
       if (atStart) t0 = Math.max(t0, cut); else t1 = Math.min(t1, 1 - cut);
     }
@@ -181,7 +182,7 @@ export function trimAtBeams(id: string, start: Point, end: Point, z: number, bea
 }
 
 /** Id of the column whose footprint holds `p` (centre within tolerance first). */
-export function columnAt(p: Point, columns: ColumnFootprint[], tol = 0.01): ColumnFootprint | null {
+export function columnAt(p: Point, columns: ColumnFootprint[], tol = 0.01 * metre()): ColumnFootprint | null {
   let best: ColumnFootprint | null = null;
   let bestD = Infinity;
   for (const fp of columns) {

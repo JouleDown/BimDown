@@ -4,6 +4,7 @@
  * moves with it. Ends elsewhere stay put, so a beam between a moved and a
  * fixed column stretches like Revit's beam-to-column join.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement } from './elements.ts';
 import { COLUMN_TABLES, columnFootprint, insideFootprint } from '../elements/_framing.ts';
 
@@ -39,8 +40,8 @@ export function followColumnMoves(
     if (!FRAMING_TABLES.has(el.tableName) || moved.has(el.id)) continue;
     if (el.geometry !== 'line' && el.geometry !== 'spatial_line') continue;
     const ln = (next.get(el.id) ?? el) as LineElement;
-    const startHit = footprints.some(fp => insideFootprint(fp, el.start, TOL));
-    const endHit = footprints.some(fp => insideFootprint(fp, el.end, TOL));
+    const startHit = footprints.some(fp => insideFootprint(fp, el.start, TOL * metre()));
+    const endHit = footprints.some(fp => insideFootprint(fp, el.end, TOL * metre()));
     if (!startHit && !endHit) continue;
     next.set(el.id, {
       ...ln,

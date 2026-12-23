@@ -11,6 +11,7 @@
  * is z = zF + tanα·b; walls stand on the roof underside at the front.
  * Values are model units (level-relative heights); slopes in degrees.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { Point } from '../model/elements.ts';
 import { pointInPolygon, verticalThickness, type RoofSolution } from './roofSolver.ts';
 
@@ -76,7 +77,7 @@ export function layoutDormer(host: DormerRoofHost, p: Point, opts: DormerOptions
   const c = L.opening.reduce((acc, q) => ({ x: acc.x + q.x / L.opening.length, y: acc.y + q.y / L.opening.length }), { x: 0, y: 0 });
   for (const q of L.opening) {
     const d = Math.hypot(c.x - q.x, c.y - q.y) || 1;
-    const k = Math.min(1, 0.002 / d);
+    const k = Math.min(1, 0.002 * metre() / d);
     const t = { x: q.x + (c.x - q.x) * k, y: q.y + (c.y - q.y) * k };
     if (!sol.pieces.some(pc => pc.plane === plane && pointInPolygon(t, pc.poly))) return 'tall';
   }
@@ -114,7 +115,7 @@ function layoutOnPlane(host: DormerRoofHost, p: Point, opts: DormerOptions): Dor
       edgeSlopes: [0, opts.slope, 0, opts.slope],
       roofBase: round(roofBase),
       walls: [
-        { start: at(-hw, 0), end: at(hw, 0), baseOffset: round(zUnder), top: round(ridge + 0.5), role: 'front' },
+        { start: at(-hw, 0), end: at(hw, 0), baseOffset: round(zUnder), top: round(ridge + 0.5 * metre()), role: 'front' },
         { start: at(hw, 0), end: at(hw, bEave), baseOffset: round(zUnder), top: round(eave), role: 'cheek' },
         { start: at(-hw, bEave), end: at(-hw, 0), baseOffset: round(zUnder), top: round(eave), role: 'cheek' },
       ],
@@ -133,9 +134,9 @@ function layoutOnPlane(host: DormerRoofHost, p: Point, opts: DormerOptions): Dor
     edgeSlopes: [opts.slope, 0, 0, 0],
     roofBase: round(roofBase),
     walls: [
-      { start: at(-hw, 0), end: at(hw, 0), baseOffset: round(zUnder), top: round(eave + 0.5), role: 'front' },
-      { start: at(hw, 0), end: at(hw, bBack), baseOffset: round(zUnder), top: round(backTop + 0.5), role: 'cheek' },
-      { start: at(-hw, bBack), end: at(-hw, 0), baseOffset: round(zUnder), top: round(backTop + 0.5), role: 'cheek' },
+      { start: at(-hw, 0), end: at(hw, 0), baseOffset: round(zUnder), top: round(eave + 0.5 * metre()), role: 'front' },
+      { start: at(hw, 0), end: at(hw, bBack), baseOffset: round(zUnder), top: round(backTop + 0.5 * metre()), role: 'cheek' },
+      { start: at(-hw, bBack), end: at(-hw, 0), baseOffset: round(zUnder), top: round(backTop + 0.5 * metre()), role: 'cheek' },
     ],
     uphill: u, front: p,
   };

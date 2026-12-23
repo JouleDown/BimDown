@@ -173,7 +173,7 @@ export function applyStairConsistency(
       const t = top.elevation - here.elevation + num(stair.attrs.top_offset, 0);
       if (t > baseZ + 1e-6) topZ = t;
     }
-    if (topZ <= baseZ + 1e-6) topZ = curTop > baseZ + 1e-6 ? curTop : baseZ + 3;
+    if (topZ <= baseZ + 1e-6) topZ = curTop > baseZ + 1e-6 ? curTop : baseZ + 3 * metre();
     const plan = planStairZ(asm, baseZ, topZ);
     // An overall stair axis (not a flight) spans the whole rise.
     if (!asm.ownIsRun && stair.geometry === 'spatial_line') plan.runs.set(stair.id, { startZ: baseZ, endZ: topZ });

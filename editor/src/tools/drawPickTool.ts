@@ -80,7 +80,7 @@ function wallTop(state: ToolStateSnapshot, loop: PickedLoop): number | null {
   let top = -Infinity;
   for (const e of loop.edges) {
     if (!e.wall) continue;
-    const { height, baseOffset } = resolveHeight(e.wall.attrs, elev, elevations, 3);
+    const { height, baseOffset } = resolveHeight(e.wall.attrs, elev, elevations, 3 * metre());
     top = Math.max(top, baseOffset + height);
   }
   return Number.isFinite(top) ? top : null;
@@ -149,7 +149,7 @@ function existingPick(state: ToolStateSnapshot, patches: ReadonlyMap<string, Can
   const outline = (el: PolygonElement) => el.vertices.map(v => `${v.x.toFixed(3)},${v.y.toFixed(3)}`).sort().join(' ');
   const height = (el: CanonicalElement) => parseFloat(el.attrs.base_offset ?? '') || 0;
   return [...state.document!.elements.values()].find(el => el.tableName === made.tableName && el.geometry === 'polygon'
-    && Math.abs(height(el) - height(made)) < 1e-3 && (el.attrs.function || 'floor') === (made.attrs.function || 'floor')
+    && Math.abs(height(el) - height(made)) < 1e-3 * metre() && (el.attrs.function || 'floor') === (made.attrs.function || 'floor')
     && ((wallsOf(made) !== '' && wallsOf(el) === wallsOf(made)) || outline(el) === outline(made)));
 }
 

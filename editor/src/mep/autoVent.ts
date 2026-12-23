@@ -12,6 +12,7 @@
  * Pure: returns the elements to create and the ones it changes (split drains
  * and stacks), for one APPLY_PATCH.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, Point, PointElement, SpatialLineElement, LineElement } from '../model/elements.ts';
 import { generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
@@ -137,7 +138,7 @@ function clusters<T extends { at: Point }>(items: T[], d: number): T[][] {
 }
 
 export function autoVent(elements: ReadonlyMap<string, CanonicalElement>, opts: AutoVentOptions): AutoVentResult {
-  const upm = opts.upm ?? 1;
+  const upm = opts.upm ?? metre();
   const result: AutoVentResult = { patch: [], groups: [], skipped: [] };
   const live = new Map(elements);
   const ids = opts.taken;

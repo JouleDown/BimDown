@@ -3,7 +3,7 @@ import type { ElementModule, SelectionHandle } from './archetypes.ts';
 import { registerElement } from './registry.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import { ANNOTATION_DISCIPLINE, TEXT_NOTE_HEADERS } from '../annotation/model.ts';
-import { textWidth } from '../annotation/geometry.ts';
+import { textWidth, dash, metre } from '../annotation/geometry.ts';
 import { textNoteSize } from '../annotation/model.ts';
 import { DIM_INK } from './dimension.tsx';
 
@@ -61,9 +61,9 @@ export const textNoteModule: ElementModule<TextNoteFacts> = {
     const ink = ctx.selected ? '#3a7bff' : DIM_INK;
     return (
       <g data-id={f.id} transform={`translate(${x},${y}) scale(1,-1) rotate(${-f.rotation})`}>
-        <rect x={-f.width / 2 - 0.05} y={-h / 2 - 0.04} width={f.width + 0.1} height={h + 0.08}
+        <rect x={-f.width / 2 - 0.05 * metre()} y={-h / 2 - 0.04 * metre()} width={f.width + 0.1 * metre()} height={h + 0.08 * metre()}
           fill={ctx.selected ? 'rgba(58,123,255,0.08)' : 'transparent'}
-          stroke={ctx.selected ? ink : 'none'} strokeWidth={0.015} strokeDasharray="0.06 0.04" data-id={f.id} />
+          stroke={ctx.selected ? ink : 'none'} strokeWidth={0.015 * metre()} strokeDasharray={dash(0.06, 0.04)} data-id={f.id} />
         {f.lines.map((line, i) => (
           <text key={i} x={0} y={(i - (f.lines.length - 1) / 2) * lh} textAnchor="middle" dominantBaseline="central"
             fontSize={f.size} fontFamily="Inter, sans-serif" fill={ink} data-id={f.id}>

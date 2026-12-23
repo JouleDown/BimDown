@@ -1,3 +1,4 @@
+import { metre } from '../../annotation/geometry.ts';
 import { ExtrudeGeometry, Matrix4, Quaternion, Vector3, type Shape } from 'three';
 import type { Point } from '../../model/elements.ts';
 
@@ -43,7 +44,7 @@ export function framingMemberMesh(
   const dy = end.y - start.y;
   const dz = endZ - startZ;
   const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  if (len < 0.001) return null;
+  if (len < 0.001 * metre()) return null;
 
   const geometry = new ExtrudeGeometry(shape, { depth: len, bevelEnabled: false });
   geometry.computeBoundingBox();

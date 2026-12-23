@@ -96,11 +96,11 @@ export function storedLength(value: number, project: ProjectUnit): string {
   return String(Number(value.toFixed(Math.max(0, Math.round(6 - Math.log10(unitsPerMetreOf(project)))))));
 }
 
-/** A step or limit of a number field in the shown unit; steps go to a round number (0.1 m → 0.5 ft). */
+/** A step of a number field, in metres, as a round number of the shown unit (0.1 m → 0.2 ft). */
 export function shownStep(step: number, project: ProjectUnit, kind?: LengthKind): number {
   const to = displayUnitOf(project, kind);
-  if (to === project) return step;
-  const v = convertLength(step, project, to);
+  if (to === 'm') return step;
+  const v = convertLength(step, 'm', to);
   const mag = 10 ** Math.floor(Math.log10(v) + 1e-9);
   const n = v / mag;
   return Number(((n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * mag).toPrecision(3));

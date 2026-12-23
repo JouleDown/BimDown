@@ -25,7 +25,7 @@ import { COLUMN_TABLES } from '../elements/_framing.ts';
 import { columnsToppingAt } from '../model/framingLevels.ts';
 
 import { BEAM_SPACING_KEY, BEAM_SPAN_KEY } from '../model/structuralLayout.ts';
-import { lengthOr } from '../annotation/geometry.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 export { BEAM_SPACING_KEY, BEAM_SPAN_KEY };
 
 /** Screen-pixel drag below which pointer-up counts as a click. */
@@ -75,7 +75,7 @@ export function columnsAtGrids(state: ToolStateSnapshot, a: Point, b: Point, cli
     pts = pts.filter(p => inRect(p, a, b));
   }
   const occupied = existingColumnPoints(state);
-  pts = pts.filter(p => !occupied.some(q => Math.hypot(p.x - q.x, p.y - q.y) < 0.05));
+  pts = pts.filter(p => !occupied.some(q => Math.hypot(p.x - q.x, p.y - q.y) < 0.05 * metre()));
   if (pts.length === 0) return [];
 
   const ids = takenIds(state);
@@ -111,7 +111,7 @@ export function framingColumnPoints(state: ToolStateSnapshot): Point[] {
   const levelId = state.document?.levelId;
   if (!state.project || !levelId) return out;
   for (const c of columnsToppingAt(state.project, levelId)) {
-    if (!out.some(q => Math.hypot(q.x - c.position.x, q.y - c.position.y) < 0.05)) out.push(c.position);
+    if (!out.some(q => Math.hypot(q.x - c.position.x, q.y - c.position.y) < 0.05 * metre())) out.push(c.position);
   }
   return out;
 }
@@ -158,7 +158,7 @@ export function beamsBetweenColumnsIn(state: ToolStateSnapshot, a: Point, b: Poi
     lo = { x: Math.min(...xs), y: Math.min(...ys) };
     hi = { x: Math.max(...xs), y: Math.max(...ys) };
   }
-  const cols = framingColumnPoints(state).filter(p => inRect(p, lo, hi, 0.05));
+  const cols = framingColumnPoints(state).filter(p => inRect(p, lo, hi, 0.05 * metre()));
   const segs = beamsBetweenColumns(cols, gridDirections(state.grids), existingBeamSegments(state));
   return beamsAlong(state, segs, state.drawingTarget?.variantId);
 }

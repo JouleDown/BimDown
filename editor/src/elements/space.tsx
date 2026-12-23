@@ -10,7 +10,7 @@ import { getSpaceFaceGraph, findSpaceBoundary } from '../geometry/spaceBoundary.
 // own merged resources, so a second init wipes them out.
 import i18n from 'i18next';
 import { boundaryWallsFromCtx, redundantRoomsFromCtx, roomAreasOf } from '../annotation/rooms.ts';
-import { showArea } from '../annotation/geometry.ts';
+import { showArea, dash, metre } from '../annotation/geometry.ts';
 
 /** Vertical offset (in model units) between the seed and the rendered name
  *  label. Same number is used by both draw2D and the selection handle so the
@@ -124,8 +124,8 @@ export const spaceModule: ElementModule<SpaceFacts> = {
         points={facts.vertices.map(v => `${v.x},${v.y}`).join(' ')}
         fill={highlight ? 'rgba(58,134,255,0.18)' : 'rgba(58,134,255,0.06)'}
         stroke={highlight ? '#3a7bff' : '#3a86ff'}
-        strokeWidth={highlight ? 0.05 : 0.03}
-        strokeDasharray={highlight ? undefined : '0.15,0.08'}
+        strokeWidth={highlight ? 0.05 * metre() : 0.03 * metre()}
+        strokeDasharray={highlight ? undefined : dash(0.15, 0.08)}
         data-id={facts.id}
       />
     ) : null;
@@ -136,21 +136,21 @@ export const spaceModule: ElementModule<SpaceFacts> = {
     // boundary is derived from surrounding walls).
     const marker = facts.kind === 'point' ? (
       <circle
-        cx={facts.anchor.x} cy={facts.anchor.y} r={0.12}
+        cx={facts.anchor.x} cy={facts.anchor.y} r={0.12 * metre()}
         fill="rgba(58,134,255,0.2)" stroke={highlight ? '#3a7bff' : '#3a86ff'}
-        strokeWidth={0.025} strokeDasharray="0.05 0.03"
+        strokeWidth={0.025 * metre()} strokeDasharray={dash(0.05, 0.03)}
       />
     ) : null;
 
     // Redundant room (Revit): a second room in an occupied area — flagged, area 0.
     const redundant = facts.redundantOf ? (() => {
       const { x, y } = facts.anchor;
-      const ry = y + NAME_LABEL_OFFSET;
+      const ry = y + NAME_LABEL_OFFSET * metre();
       return (
         <g>
-          <circle cx={x} cy={y} r={0.18} fill="none" stroke="#dc2626" strokeWidth={0.04} />
+          <circle cx={x} cy={y} r={0.18 * metre()} fill="none" stroke="#dc2626" strokeWidth={0.04 * metre()} />
           <text x={x} y={ry} textAnchor="middle" dominantBaseline="central"
-            fontSize={0.2} fontFamily="Inter, sans-serif" fontWeight={600} fill="#dc2626"
+            fontSize={0.2 * metre()} fontFamily="Inter, sans-serif" fontWeight={600} fill="#dc2626"
             transform={`translate(${x},${ry}) scale(1,-1) translate(${-x},${-ry})`}>
             {i18n.t('space.redundant', { defaultValue: 'Redundant room' })}
           </text>
@@ -168,7 +168,7 @@ export const spaceModule: ElementModule<SpaceFacts> = {
     // Revit room tag style: the name big, the number small under it, then the area
     const big = facts.name || facts.number;
     const small = facts.name ? facts.number : '';
-    const areaY = y - NAME_LABEL_OFFSET - (small ? 0.3 : 0);
+    const areaY = y - NAME_LABEL_OFFSET * metre() - (small ? 0.3 * metre() : 0);
     const label = (text: string, ty: number, size: number, weight: number, fill: string) => (
       <text x={x} y={ty} textAnchor="middle" dominantBaseline="central"
         fontSize={size} fontFamily="Inter, sans-serif" fontWeight={weight} fill={fill}
@@ -177,9 +177,9 @@ export const spaceModule: ElementModule<SpaceFacts> = {
       </text>
     );
     const labelTexts = <>
-      {label(big, y, 0.36, 700, '#3a86ff')}
-      {small && label(small, y - NAME_LABEL_OFFSET, 0.22, 500, '#5a9fff')}
-      {facts.area !== undefined && facts.area > 0 && label(showArea(facts.area), areaY, 0.18, 400, '#7aa7ff')}
+      {label(big, y, 0.36 * metre(), 700, '#3a86ff')}
+      {small && label(small, y - NAME_LABEL_OFFSET * metre(), 0.22 * metre(), 500, '#5a9fff')}
+      {facts.area !== undefined && facts.area > 0 && label(showArea(facts.area), areaY, 0.18 * metre(), 400, '#7aa7ff')}
     </>;
     // The label pass over furniture and equipment (SVGLayers) draws the label alone, one group per room
     if (drawCtx.labels === 'only') return <g data-id={facts.id} className="room-label">{labelTexts}</g>;
@@ -224,10 +224,10 @@ export const spaceModule: ElementModule<SpaceFacts> = {
       const ay = Math.abs(area) < 1e-10
         ? el.vertices.reduce((s, v) => s + v.y, 0) / n
         : cy / (6 * area);
-      return { x: ax, y: ay - NAME_LABEL_OFFSET };
+      return { x: ax, y: ay - NAME_LABEL_OFFSET * metre() };
     }
     if (el.geometry === 'point') {
-      return { x: el.position.x, y: el.position.y - NAME_LABEL_OFFSET };
+      return { x: el.position.x, y: el.position.y - NAME_LABEL_OFFSET * metre() };
     }
     return { x: 0, y: 0 };
   },
@@ -243,7 +243,7 @@ export const spaceModule: ElementModule<SpaceFacts> = {
     const seedY = el.position.y;
     return [{
       id: 'move',
-      position: { x: seedX, y: seedY - NAME_LABEL_OFFSET },
+      position: { x: seedX, y: seedY - NAME_LABEL_OFFSET * metre() },
       cursor: 'move',
       onDrag(snapped, dragStart, snapshot) {
         if (snapshot.geometry !== 'point') return {};

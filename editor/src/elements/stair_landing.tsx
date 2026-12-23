@@ -7,6 +7,7 @@
  * 3D: slab hanging `thickness` below its top, repeated with the parent's
  *     multi-storey repetitions.
  */
+import { dash, metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -80,15 +81,15 @@ export const stairLandingModule: ElementModule<StairLandingFacts> = {
 
   draw2D(facts, drawCtx): ReactNode {
     const stroke = drawCtx.selected ? '#3a7bff' : '#7b68ee';
-    const above = facts.landing.top > STAIR_CUT_HEIGHT;
+    const above = facts.landing.top > STAIR_CUT_HEIGHT * metre();
     const points = facts.vertices.map(v => `${v.x},${v.y}`).join(' ');
     const outline = (
       <polygon
         points={points}
         fill="rgba(123,104,238,0.14)"
         stroke={stroke}
-        strokeWidth={0.025}
-        strokeDasharray={above ? '0.08 0.05' : undefined}
+        strokeWidth={0.025 * metre()}
+        strokeDasharray={above ? dash(0.08, 0.05) : undefined}
         data-id={facts.id}
       />
     );
@@ -98,8 +99,8 @@ export const stairLandingModule: ElementModule<StairLandingFacts> = {
       <g data-id={facts.id}>
         {outline}
         {facts.winder.lines.map((l, i) => (
-          <line key={i} x1={l.a.x} y1={l.a.y} x2={l.b.x} y2={l.b.y} stroke={stroke} strokeWidth={0.015}
-            strokeDasharray={l.z > STAIR_CUT_HEIGHT ? '0.08 0.05' : undefined} />
+          <line key={i} x1={l.a.x} y1={l.a.y} x2={l.b.x} y2={l.b.y} stroke={stroke} strokeWidth={0.015 * metre()}
+            strokeDasharray={l.z > STAIR_CUT_HEIGHT * metre() ? dash(0.08, 0.05) : undefined} />
         ))}
       </g>
     );

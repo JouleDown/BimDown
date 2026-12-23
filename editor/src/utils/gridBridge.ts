@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { GridData } from '../types.ts';
 import type { CanonicalElement, LineElement } from '../model/elements.ts';
 
@@ -13,7 +14,7 @@ export function gridsToElements(grids: GridData[]): LineElement[] {
     geometry: 'line' as const,
     start: { x: g.x1, y: g.y1 },
     end: { x: g.x2, y: g.y2 },
-    strokeWidth: 0.06,
+    strokeWidth: 0.06 * metre(),
     attrs: (g.pinned ? { number: g.number, pinned: 'true' } : { number: g.number }) as Record<string, string>,
   }));
 }

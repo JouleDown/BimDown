@@ -8,6 +8,7 @@
  * CSVs that predate explicit web/flange/thickness fields), each shape derives
  * proportional defaults so existing data still renders sensibly.
  */
+import { metre } from '../../annotation/geometry.ts';
 import type { Point } from '../../model/elements.ts';
 import { attrNum, registerSectionFamily } from './registry.ts';
 import type { SectionFamily } from './types.ts';
@@ -65,8 +66,8 @@ const rect: SectionFamily = {
   ],
   resolveParams(attrs) {
     return {
-      size_x: attrNum(attrs, 'size_x', 0.3),
-      size_y: attrNum(attrs, 'size_y', 0.3),
+      size_x: attrNum(attrs, 'size_x', 0.3 * metre()),
+      size_y: attrNum(attrs, 'size_y', 0.3 * metre()),
     };
   },
   outline2D(p) {
@@ -92,7 +93,7 @@ const round: SectionFamily = {
   resolveParams(attrs) {
     // Older CSVs stored diameter as size_x; some put radius elsewhere. Accept
     // either size_x or 'diameter'.
-    const diameter = attrNum(attrs, 'diameter', attrNum(attrs, 'size_x', 0.3));
+    const diameter = attrNum(attrs, 'diameter', attrNum(attrs, 'size_x', 0.3 * metre()));
     return { size_x: diameter };
   },
   outline2D(p) {
@@ -138,13 +139,13 @@ const i_shape: SectionFamily = {
     ROOT_RADIUS_PARAM,
   ],
   resolveParams(attrs) {
-    const w = attrNum(attrs, 'size_x', 0.2);
-    const d = attrNum(attrs, 'size_y', 0.4);
+    const w = attrNum(attrs, 'size_x', 0.2 * metre());
+    const d = attrNum(attrs, 'size_y', 0.4 * metre());
     return {
       size_x: w,
       size_y: d,
-      flange: attrNum(attrs, 'flange', Math.min(d * FLANGE_RATIO, 0.025)),
-      web: attrNum(attrs, 'web', Math.min(w * WEB_RATIO, 0.015)),
+      flange: attrNum(attrs, 'flange', Math.min(d * FLANGE_RATIO, 0.025 * metre())),
+      web: attrNum(attrs, 'web', Math.min(w * WEB_RATIO, 0.015 * metre())),
       root_radius: attrRadius(attrs),
     };
   },
@@ -173,12 +174,12 @@ const t_shape: SectionFamily = {
     ROOT_RADIUS_PARAM,
   ],
   resolveParams(attrs) {
-    const w = attrNum(attrs, 'size_x', 0.2);
-    const d = attrNum(attrs, 'size_y', 0.3);
+    const w = attrNum(attrs, 'size_x', 0.2 * metre());
+    const d = attrNum(attrs, 'size_y', 0.3 * metre());
     return {
       size_x: w, size_y: d,
-      flange: attrNum(attrs, 'flange', Math.min(d * 0.2, 0.03)),
-      web: attrNum(attrs, 'web', Math.min(w * 0.2, 0.02)),
+      flange: attrNum(attrs, 'flange', Math.min(d * 0.2, 0.03 * metre())),
+      web: attrNum(attrs, 'web', Math.min(w * 0.2, 0.02 * metre())),
       root_radius: attrRadius(attrs),
     };
   },
@@ -212,8 +213,8 @@ const l_shape: SectionFamily = {
     ROOT_RADIUS_PARAM,
   ],
   resolveParams(attrs) {
-    const w = attrNum(attrs, 'size_x', 0.15);
-    const d = attrNum(attrs, 'size_y', 0.15);
+    const w = attrNum(attrs, 'size_x', 0.15 * metre());
+    const d = attrNum(attrs, 'size_y', 0.15 * metre());
     return {
       size_x: w, size_y: d,
       thickness: attrNum(attrs, 'thickness', Math.min(w, d) * L_THICK_RATIO),
@@ -250,12 +251,12 @@ const c_shape: SectionFamily = {
     ROOT_RADIUS_PARAM,
   ],
   resolveParams(attrs) {
-    const w = attrNum(attrs, 'size_x', 0.1);
-    const d = attrNum(attrs, 'size_y', 0.2);
+    const w = attrNum(attrs, 'size_x', 0.1 * metre());
+    const d = attrNum(attrs, 'size_y', 0.2 * metre());
     return {
       size_x: w, size_y: d,
-      flange: attrNum(attrs, 'flange', Math.min(d * 0.15, 0.012)),
-      web: attrNum(attrs, 'web', Math.min(w * 0.2, 0.008)),
+      flange: attrNum(attrs, 'flange', Math.min(d * 0.15, 0.012 * metre())),
+      web: attrNum(attrs, 'web', Math.min(w * 0.2, 0.008 * metre())),
       root_radius: attrRadius(attrs),
     };
   },
@@ -289,8 +290,8 @@ const cross: SectionFamily = {
     { key: 'thickness', label: 'Thickness', default: 0.025, unit: 'm', min: 0.002, step: 0.002 },
   ],
   resolveParams(attrs) {
-    const w = attrNum(attrs, 'size_x', 0.15);
-    const d = attrNum(attrs, 'size_y', 0.15);
+    const w = attrNum(attrs, 'size_x', 0.15 * metre());
+    const d = attrNum(attrs, 'size_y', 0.15 * metre());
     return {
       size_x: w, size_y: d,
       thickness: attrNum(attrs, 'thickness', Math.min(w, d) * CROSS_THICK_RATIO),
@@ -325,8 +326,8 @@ const rect_hollow: SectionFamily = {
     { key: 'root_radius', label: 'Corner Radius', default: 0, unit: 'm', min: 0, step: 0.001 },
   ],
   resolveParams(attrs) {
-    const w = attrNum(attrs, 'size_x', 0.2);
-    const d = attrNum(attrs, 'size_y', 0.2);
+    const w = attrNum(attrs, 'size_x', 0.2 * metre());
+    const d = attrNum(attrs, 'size_y', 0.2 * metre());
     const t = Math.min(attrNum(attrs, 'thickness', Math.min(w, d) * RHS_THICK_RATIO), (Math.min(w, d) / 2) * 0.95);
     return { size_x: w, size_y: d, thickness: t, root_radius: Math.min(attrRadius(attrs), Math.min(w, d) / 2) };
   },
@@ -359,7 +360,7 @@ const round_hollow: SectionFamily = {
     { key: 'thickness', label: 'Wall Thk', default: 0.008, unit: 'm', min: 0.001, step: 0.001 },
   ],
   resolveParams(attrs) {
-    const dia = attrNum(attrs, 'size_x', 0.2191);
+    const dia = attrNum(attrs, 'size_x', 0.2191 * metre());
     return { size_x: dia, thickness: Math.min(attrNum(attrs, 'thickness', dia * CHS_THICK_RATIO), (dia / 2) * 0.95) };
   },
   outline2D(p) {
@@ -398,10 +399,10 @@ const open_web: SectionFamily = {
     { key: 'thickness', label: 'Chord Thk', default: 0.0035, unit: 'm', min: 0.001, step: 0.0005 },
   ],
   resolveParams(attrs) {
-    const w = attrNum(attrs, 'size_x', 0.073);
-    const d = attrNum(attrs, 'size_y', 0.356);
-    const f = Math.min(attrNum(attrs, 'flange', Math.min(0.032, d * 0.12)), d / 3);
-    const t = Math.min(attrNum(attrs, 'thickness', 0.0035), f / 2, w / 4);
+    const w = attrNum(attrs, 'size_x', 0.073 * metre());
+    const d = attrNum(attrs, 'size_y', 0.356 * metre());
+    const f = Math.min(attrNum(attrs, 'flange', Math.min(0.032 * metre(), d * 0.12)), d / 3);
+    const t = Math.min(attrNum(attrs, 'thickness', 0.0035 * metre()), f / 2, w / 4);
     return { size_x: w, size_y: d, flange: f, thickness: t };
   },
   outline2D(p) {
@@ -412,7 +413,7 @@ const open_web: SectionFamily = {
     return OPEN_WEB_K * p.thickness * (p.size_x / 2 + p.flange - p.thickness);
   },
   shape3D(p) {
-    return { kind: 'i', width: p.size_x, depth: p.size_y, flange: p.flange, web: Math.max(0.012, 2 * p.thickness) };
+    return { kind: 'i', width: p.size_x, depth: p.size_y, flange: p.flange, web: Math.max(0.012 * metre(), 2 * p.thickness) };
   },
   bbox(p) {
     return { w: p.size_x, d: p.size_y };

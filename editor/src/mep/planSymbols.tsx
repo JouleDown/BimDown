@@ -6,6 +6,7 @@
  *
  * The CLI renderer draws the same shapes (cli/src/render-mep.ts).
  */
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ProblemMarker } from './mepView.ts';
 
@@ -56,8 +57,8 @@ export function ProblemMarkers({ points }: { points: readonly ProblemMarker[] })
         const c = p.severity === 'warning' ? '#ef4444' : '#f59e0b';
         return (
           <g key={i}>
-            <circle cx={p.x} cy={p.y} r={0.22} fill={c} fillOpacity={0.18} stroke={c} strokeWidth={0.035} />
-            <PlanText x={p.x} y={p.y} size={0.24} color={c} text="!" weight={800} />
+            <circle cx={p.x} cy={p.y} r={0.22 * metre()} fill={c} fillOpacity={0.18} stroke={c} strokeWidth={0.035 * metre()} />
+            <PlanText x={p.x} y={p.y} size={0.24 * metre()} color={c} text="!" weight={800} />
           </g>
         );
       })}
@@ -78,7 +79,7 @@ export function terminalCoversFootprint(type: string, w: number, d: number): boo
     case 'emergency_light': case 'sink': case 'shower':
       return true;
     case 'light_fixture':
-      return !(Math.abs(w - d) < 1e-3 && w <= 0.35);
+      return !(Math.abs(w - d) < 1e-3 * metre() && w <= 0.35 * metre());
     default:
       return false;
   }
@@ -91,7 +92,7 @@ export function terminalCoversFootprint(type: string, w: number, d: number): boo
  */
 export function terminalSymbol(type: string, w: number, d: number, stroke: string, fill: string): ReactNode {
   const hw = w / 2, hd = d / 2;
-  const sw = Math.max(0.012, Math.min(w, d) * 0.04);
+  const sw = Math.max(0.012 * metre(), Math.min(w, d) * 0.04);
   const rect = (k: string, x0 = -hw, y0 = -hd, ww = w, dd = d, rx = 0) =>
     <rect key={k} x={x0} y={y0} width={ww} height={dd} rx={rx} fill={fill} stroke={stroke} strokeWidth={sw} />;
   const r = Math.min(hw, hd);
@@ -104,13 +105,13 @@ export function terminalSymbol(type: string, w: number, d: number, stroke: strin
     case 'exhaust_air_grille':
       return [rect('o'), lines([[{ x: -hw, y: hd }, { x: hw, y: -hd }], [{ x: -hw, y: 0 }, { x: 0, y: -hd }], [{ x: 0, y: hd }, { x: hw, y: 0 }]], 'd', stroke, sw)];
     case 'sprinkler_head': {
-      const rr = Math.max(r, 0.06);
+      const rr = Math.max(r, 0.06 * metre());
       return [<circle key="c" cx={0} cy={0} r={rr} fill={fill} stroke={stroke} strokeWidth={sw} />,
         lines([[{ x: -rr * 1.5, y: 0 }, { x: rr * 1.5, y: 0 }], [{ x: 0, y: -rr * 1.5 }, { x: 0, y: rr * 1.5 }]], 'hv', stroke, sw),
         <circle key="d" cx={0} cy={0} r={rr * 0.35} fill={stroke} />];
     }
     case 'light_fixture':
-      if (Math.abs(w - d) < 1e-3 && w <= 0.35) {
+      if (Math.abs(w - d) < 1e-3 * metre() && w <= 0.35 * metre()) {
         return [<circle key="c" cx={0} cy={0} r={r} fill={fill} stroke={stroke} strokeWidth={sw} />,
           lines([[{ x: -r * 0.7, y: -r * 0.7 }, { x: r * 0.7, y: r * 0.7 }], [{ x: -r * 0.7, y: r * 0.7 }, { x: r * 0.7, y: -r * 0.7 }]], 'd', stroke, sw)];
       }
@@ -133,14 +134,14 @@ export function terminalSymbol(type: string, w: number, d: number, stroke: strin
         <PlanText key="s" x={0} y={0} size={r * 0.9} color={stroke} text="FA" weight={700} />];
     case 'water_closet':
       // Tank at the back (−y), elongated bowl to the front.
-      return [rect('t', -hw, -hd, w, d * 0.28, 0.02),
+      return [rect('t', -hw, -hd, w, d * 0.28, 0.02 * metre()),
         <ellipse key="b" cx={0} cy={d * 0.12} rx={hw * 0.8} ry={d * 0.36} fill={fill} stroke={stroke} strokeWidth={sw} />];
     case 'urinal':
       return [<path key="u" d={`M ${-hw},${-hd} L ${hw},${-hd} L ${hw},${hd * 0.2} A ${hw},${hd * 0.8} 0 0 1 ${-hw},${hd * 0.2} Z`} fill={fill} stroke={stroke} strokeWidth={sw} />];
     case 'lavatory':
-      return [rect('o', -hw, -hd, w, d, 0.03), <ellipse key="b" cx={0} cy={d * 0.05} rx={hw * 0.7} ry={hd * 0.6} fill="none" stroke={stroke} strokeWidth={sw} />];
+      return [rect('o', -hw, -hd, w, d, 0.03 * metre()), <ellipse key="b" cx={0} cy={d * 0.05} rx={hw * 0.7} ry={hd * 0.6} fill="none" stroke={stroke} strokeWidth={sw} />];
     case 'sink':
-      return [rect('o'), rect('i', -hw * 0.8, -hd * 0.7, w * 0.8, d * 0.75, 0.03)];
+      return [rect('o'), rect('i', -hw * 0.8, -hd * 0.7, w * 0.8, d * 0.75, 0.03 * metre())];
     case 'shower':
       return [rect('o'), lines([[{ x: -hw, y: -hd }, { x: hw, y: hd }], [{ x: -hw, y: hd }, { x: hw, y: -hd }]], 'd', stroke, sw * 0.7),
         <circle key="dr" cx={0} cy={0} r={Math.min(hw, hd) * 0.12} fill={fill} stroke={stroke} strokeWidth={sw} />];
@@ -167,8 +168,8 @@ export function equipmentAbbr(type: string): string {
 /** Equipment symbol in its local frame: footprint + type graphic. The tag is drawn by the caller. */
 export function equipmentSymbol(type: string, w: number, d: number, stroke: string, fill: string): ReactNode {
   const hw = w / 2, hd = d / 2;
-  const sw = Math.max(0.015, Math.min(0.03, Math.min(w, d) * 0.03));
-  const out: ReactNode[] = [<rect key="o" x={-hw} y={-hd} width={w} height={d} rx={Math.min(0.05, Math.min(hw, hd) * 0.2)} fill={fill} stroke={stroke} strokeWidth={sw} />];
+  const sw = Math.max(0.015 * metre(), Math.min(0.03 * metre(), Math.min(w, d) * 0.03));
+  const out: ReactNode[] = [<rect key="o" x={-hw} y={-hd} width={w} height={d} rx={Math.min(0.05 * metre(), Math.min(hw, hd) * 0.2)} fill={fill} stroke={stroke} strokeWidth={sw} />];
   const r = Math.min(hw, hd) * 0.6;
   switch (type) {
     case 'pump':
@@ -213,7 +214,7 @@ export function equipmentSymbol(type: string, w: number, d: number, stroke: stri
  */
 export function accessorySymbol(kind: string, L: number, H: number, stroke: string, fill: string): ReactNode {
   const hl = L / 2, hh = H / 2;
-  const sw = Math.max(0.012, Math.min(0.025, H * 0.06));
+  const sw = Math.max(0.012 * metre(), Math.min(0.025 * metre(), H * 0.06));
   const bowtie = (k: string, filledLeft = false, filledRight = false) => [
     <polygon key={`${k}l`} points={`${-hl},${-hh} ${-hl},${hh} 0,0`} fill={filledLeft ? stroke : fill} stroke={stroke} strokeWidth={sw} />,
     <polygon key={`${k}r`} points={`${hl},${-hh} ${hl},${hh} 0,0`} fill={filledRight ? stroke : fill} stroke={stroke} strokeWidth={sw} />,
@@ -244,7 +245,7 @@ export function accessorySymbol(kind: string, L: number, H: number, stroke: stri
     case 'fire_damper':
       return [<rect key="b" x={-hl} y={-hh} width={L} height={H} fill={fill} stroke={stroke} strokeWidth={sw} />,
         line({ x: -hl, y: -hh }, { x: hl, y: hh }, 'd1', stroke, sw), line({ x: -hl, y: hh }, { x: hl, y: -hh }, 'd2', stroke, sw),
-        <PlanText key="t" x={0} y={hh + Math.max(0.12, H * 0.25)} size={Math.max(0.12, Math.min(0.2, H * 0.35))} color={stroke} text="FD" weight={700} />];
+        <PlanText key="t" x={0} y={hh + Math.max(0.12 * metre(), H * 0.25)} size={Math.max(0.12 * metre(), Math.min(0.2 * metre(), H * 0.35))} color={stroke} text="FD" weight={700} />];
     case 'flow_meter':
       return [<circle key="c" cx={0} cy={0} r={Math.max(hh, hl * 0.7)} fill={fill} stroke={stroke} strokeWidth={sw} />,
         <PlanText key="t" x={0} y={0} size={Math.max(hh, hl * 0.7)} color={stroke} text="M" weight={700} />];
@@ -252,7 +253,7 @@ export function accessorySymbol(kind: string, L: number, H: number, stroke: stri
       return [<circle key="c" cx={0} cy={0} r={Math.max(hh, hl * 0.8)} fill={fill} stroke={stroke} strokeWidth={sw} />,
         <polygon key="t" points={`${-hl * 0.4},${-hh * 0.6} ${-hl * 0.4},${hh * 0.6} ${hl * 0.6},0`} fill={stroke} />];
     case 'sensor':
-      return [<circle key="c" cx={0} cy={0} r={Math.max(hh * 0.7, 0.05)} fill={fill} stroke={stroke} strokeWidth={sw} />];
+      return [<circle key="c" cx={0} cy={0} r={Math.max(hh * 0.7, 0.05 * metre())} fill={fill} stroke={stroke} strokeWidth={sw} />];
     default:
       return [<rect key="b" x={-hl} y={-hh} width={L} height={H} rx={Math.min(hl, hh) * 0.3} fill={fill} stroke={stroke} strokeWidth={sw} />];
   }

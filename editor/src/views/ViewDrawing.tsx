@@ -7,6 +7,7 @@
  * coordinates (x along the view, y = elevation). Select one and press Delete
  * to remove it.
  */
+import { metre } from '../annotation/geometry.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -24,6 +25,8 @@ import { useTouchGesture } from '../hooks/useTouchGesture.ts';
 import { cn } from '../lib/utils';
 
 type Tool = 'select' | 'dimension' | 'text';
+/** Pixels per metre. */
+const MIN_ZOOM = 0.5, MAX_ZOOM = 5000;
 const SCALES = [50, 100, 200, 500];
 const BTN = 'flex h-6 cursor-pointer items-center rounded-md border-none bg-transparent px-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
 const ON = 'bg-[var(--accent-dim)] text-[var(--color-accent)]';
@@ -174,7 +177,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
 
   // Pan (drag the background) and zoom (wheel)
   const pan = useRef<{ sx: number; sy: number; x: number; y: number; moved: boolean } | null>(null);
-  useWheel(ref, (move, x, y) => setCam(c => moveCamera(c, move, x, y, 0.5, 5000)));
+  useWheel(ref, (move, x, y) => setCam(c => moveCamera(c, move, x, y, MIN_ZOOM / metre(), MAX_ZOOM / metre())));
 
   const touch = useTouchGesture({
     press: () => (tool === 'select' ? 'pan' : 'point'),
@@ -186,7 +189,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
       const r = ref.current!.getBoundingClientRect();
       const px = mid.x - r.left, py = mid.y - r.top;
       setCam(c => {
-        const zoom = Math.max(0.5, Math.min(5000, c.zoom * k)), f = zoom / c.zoom;
+        const zoom = Math.max(MIN_ZOOM / metre(), Math.min(MAX_ZOOM / metre(), c.zoom * k)), f = zoom / c.zoom;
         return { zoom, x: px - (px - c.x - dx) * f, y: py - (py - c.y - dy) * f };
       });
     },

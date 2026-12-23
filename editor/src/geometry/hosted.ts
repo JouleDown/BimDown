@@ -7,6 +7,7 @@
  *
  * Future: surface-host generalization (opening on slab/roof) will live here too.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { Point, LineElement } from '../model/elements.ts';
 import { arcLength, pointOnArc, nearestPointOnArc } from './arc.ts';
 
@@ -17,7 +18,7 @@ export function resolveHostedGeometry(
 ): { start: Point; end: Point } {
   // A cleared or unparsable width / position must not give NaN geometry
   // (it would poison snapping and saves); fall back to the defaults.
-  if (!(width > 0)) width = 0.9;
+  if (!(width > 0)) width = 0.9 * metre();
   if (!Number.isFinite(position)) position = 0;
   if (hostWall.arc) {
     const wallLen = arcLength(hostWall.start, hostWall.end, hostWall.arc);

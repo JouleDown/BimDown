@@ -166,7 +166,7 @@ function ViewRangePopover() {
             <span>{t('views.cutHeight')} ({shownUnitLabel(unit)})</span>
             <LengthInput
               key={currentLevel} unit={unit} testId="cut-height"
-              step={0.1 * unitsPerMetreOf(unit)} min={0} limit={{ min: 0, max: 100 * unitsPerMetreOf(unit) }}
+              step={0.1} min={0} limit={{ min: 0, max: 100 * unitsPerMetreOf(unit) }}
               className="h-6 w-16 rounded-md border border-border bg-[var(--bg-input)] px-1 text-right text-[11px] tabular-nums"
               value={String(cut)}
               onCommit={v => dispatch({ type: 'SET_PLAN_CUT', levelId: currentLevel, height: Number(v) })}

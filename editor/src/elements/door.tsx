@@ -10,7 +10,7 @@ import {
   SWING_SIDE_OPTIONS,
 } from './_options.ts';
 import { doorMesh3D } from './_opening3D.tsx';
-import { lengthOr } from '../annotation/geometry.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 const BLOCK_MAP: Record<string, string> = {
   single_swing: 'door_single_swing',
@@ -83,7 +83,7 @@ export const doorModule: ElementModule<DoorFacts> = {
     const dx = d.end.x - d.start.x;
     const dy = d.end.y - d.start.y;
     const len = Math.sqrt(dx * dx + dy * dy);
-    if (len < 0.001) return null;
+    if (len < 0.001 * metre()) return null;
 
     const operation = d.attrs.operation || 'single_swing';
     const blockName = BLOCK_MAP[operation] ?? 'door_single_swing';
@@ -103,8 +103,8 @@ export const doorModule: ElementModule<DoorFacts> = {
       height,
       baseY: ctx.levelElevation + baseOffset,
       width: lengthOr(d.attrs.width, 0.9),
-      thickness: d.strokeWidth || 0.04,
-      hostThickness: hostThicknessOf(d, ctx, d.strokeWidth || 0.2),
+      thickness: d.strokeWidth || 0.04 * metre(),
+      hostThickness: hostThicknessOf(d, ctx, d.strokeWidth || 0.2 * metre()),
       material: d.attrs.material || '',
       operation,
     };

@@ -4,7 +4,7 @@ import { registerElement } from './registry.ts';
 import type { CanonicalElement, Point, PolygonElement } from '../model/elements.ts';
 import { isShaft } from '../model/crossLevel.ts';
 import { ShaftCross } from './_slabShared.tsx';
-import { metre } from '../annotation/geometry.ts';
+import { metre, dash } from '../annotation/geometry.ts';
 
 /**
  * Openings are dual-mode:
@@ -90,8 +90,8 @@ export const openingModule: ElementModule<OpeningFacts> = {
           points={points}
           fill="rgba(255,138,101,0.06)"
           stroke="#ff8a65"
-          strokeWidth={facts.shaft ? 0.03 : 0.02}
-          strokeDasharray={facts.shaft ? undefined : '0.05 0.03'}
+          strokeWidth={facts.shaft ? 0.03 * metre() : 0.02 * metre()}
+          strokeDasharray={facts.shaft ? undefined : dash(0.05, 0.03)}
           data-id={facts.id}
         />
         {facts.shaft && <ShaftCross poly={facts.vertices} stroke="#ff8a65" />}

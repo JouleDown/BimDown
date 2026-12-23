@@ -8,6 +8,7 @@
  * fitting body lines up with the duct extrusions it joins: local +X (size_x)
  * = up × forward, local +Y (size_y) = forward × right.
  */
+import { metre } from '../annotation/geometry.ts';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 
 export type V3 = [number, number, number];
@@ -48,7 +49,7 @@ export interface Section { shape: 'round' | 'rect' | 'oval'; w: number; h: numbe
  *  doubled so normals stay flat; round uses `n` shared points. */
 export function sectionRing(s: Section, n = 24): [number, number][] {
   if (s.shape === 'round') {
-    const r = Math.max(s.w, 0.005) / 2;
+    const r = Math.max(s.w, 0.005 * metre()) / 2;
     const out: [number, number][] = [];
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
@@ -57,7 +58,7 @@ export function sectionRing(s: Section, n = 24): [number, number][] {
     return out;
   }
   if (s.shape === 'oval') return sectionRingByAngle(s, Math.max(n, 32));
-  const hw = Math.max(s.w, 0.005) / 2, hh = Math.max(s.h, 0.005) / 2;
+  const hw = Math.max(s.w, 0.005 * metre()) / 2, hh = Math.max(s.h, 0.005 * metre()) / 2;
   const c: [number, number][] = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]];
   const out: [number, number][] = [];
   for (let i = 0; i < 4; i++) { out.push(c[i]); out.push(c[(i + 1) % 4]); }
@@ -67,7 +68,7 @@ export function sectionRing(s: Section, n = 24): [number, number][] {
 /** Section sampled at `n` angles (for lofting rect ↔ round). */
 export function sectionRingByAngle(s: Section, n = 32): [number, number][] {
   const out: [number, number][] = [];
-  const hw = Math.max(s.w, 0.005) / 2, hh = Math.max(s.shape === 'round' ? s.w : s.h, 0.005) / 2;
+  const hw = Math.max(s.w, 0.005 * metre()) / 2, hh = Math.max(s.shape === 'round' ? s.w : s.h, 0.005 * metre()) / 2;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + Math.PI / n;
     const c = Math.cos(a), sn = Math.sin(a);

@@ -65,10 +65,10 @@ export function railingStyle(attrs: Record<string, string>, typeValues: Record<s
   return {
     height: num(attrs.height, num(typeValues.height, DEFAULT_RAILING_HEIGHT * metre())),
     railShape: typeValues.top_rail_shape === 'rect' ? 'rect' : 'round',
-    railSize: num(typeValues.top_rail_size, 0.05),
+    railSize: num(typeValues.top_rail_size, 0.05 * metre()),
     infill,
     balusterSpacing: num(attrs.baluster_spacing, num(typeValues.baluster_spacing, DEFAULT_BALUSTER_SPACING * metre())),
-    balusterSize: num(typeValues.baluster_size, 0.025),
+    balusterSize: num(typeValues.baluster_size, 0.025 * metre()),
   };
 }
 
@@ -114,7 +114,7 @@ export const railingModule: ElementModule<RailingFacts> = {
     } else {
       if (el.geometry !== 'line' && el.geometry !== 'spatial_line') return null;
       const ln = el as LineElement;
-      if (Math.hypot(ln.end.x - ln.start.x, ln.end.y - ln.start.y) < 0.001) return null;
+      if (Math.hypot(ln.end.x - ln.start.x, ln.end.y - ln.start.y) < 0.001 * metre()) return null;
       const baseOffset = parseFloat(ln.attrs.base_offset || '0') || 0;
       let startZ = baseOffset, endZ = baseOffset;
       const slab = resolveRef(ctx, hostRef, el.id);
@@ -151,9 +151,9 @@ export const railingModule: ElementModule<RailingFacts> = {
   draw2D(facts, drawCtx): ReactNode {
     const stroke = drawCtx.selected ? '#3a7bff' : '#546e7a';
     // Rail line + baluster ticks so the path reads as a railing, not a thick line.
-    const tickHalf = 0.06;
+    const tickHalf = 0.06 * metre();
     const ticks: ReactNode[] = [];
-    const spacing = facts.style.infill === 'balusters' ? Math.max(0.05, facts.style.balusterSpacing) : 0.5;
+    const spacing = facts.style.infill === 'balusters' ? Math.max(0.05 * metre(), facts.style.balusterSpacing) : 0.5 * metre();
     for (let i = 1; i < facts.plan.length; i++) {
       const a = facts.plan[i - 1], b = facts.plan[i];
       const l = Math.hypot(b.x - a.x, b.y - a.y);
@@ -168,7 +168,7 @@ export const railingModule: ElementModule<RailingFacts> = {
           <line key={`${i}-${j}`}
             x1={cx - uy * tickHalf} y1={cy + ux * tickHalf}
             x2={cx + uy * tickHalf} y2={cy - ux * tickHalf}
-            stroke={stroke} strokeWidth={0.012} />,
+            stroke={stroke} strokeWidth={0.012 * metre()} />,
         );
       }
     }
@@ -177,7 +177,7 @@ export const railingModule: ElementModule<RailingFacts> = {
         <polyline points={facts.plan.map(p => `${p.x},${p.y}`).join(' ')} fill="none"
           stroke="transparent" strokeWidth={PICK_BAND * metre()} pointerEvents="stroke" />
         <polyline points={facts.plan.map(p => `${p.x},${p.y}`).join(' ')} fill="none"
-          stroke={stroke} strokeWidth={drawCtx.selected ? 0.04 : 0.03} strokeLinejoin="miter" />
+          stroke={stroke} strokeWidth={drawCtx.selected ? 0.04 * metre() : 0.03 * metre()} strokeLinejoin="miter" />
         {ticks}
       </g>
     );

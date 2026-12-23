@@ -1,3 +1,4 @@
+import { metre } from '../../annotation/geometry.ts';
 import { Suspense, useMemo, useState, useEffect, useRef, Component, type ReactNode } from 'react';
 import { useLoader } from '@react-three/fiber';
 import { Box3, MeshBasicMaterial, BoxGeometry, type Group } from 'three';
@@ -42,7 +43,7 @@ function ObjMesh({ url, onBox }: { url: string; onBox: (box: Box3) => void }) {
 }
 
 function PlaceholderMesh({ position }: { position?: Vec3 }) {
-  return <mesh geometry={PLACEHOLDER_GEO} material={PLACEHOLDER_MAT} position={position} />;
+  return <mesh geometry={PLACEHOLDER_GEO} material={PLACEHOLDER_MAT} scale={metre()} position={position} />;
 }
 
 class MeshErrorBoundary extends Component<{ children: ReactNode; onError: () => void }, { hasError: boolean }> {
@@ -128,7 +129,7 @@ function MeshElement({ el, placement, onFallback }: {
  * parametric geometry instead (mesh rows get a placeholder at their origin).
  * A misplaced GLB of an element with no geometry of its own stays ('misplaced').
  */
-export default function MeshInstances({ elements, levelElevation, unitsPerMetre = 1, onFallback }: MeshInstancesProps) {
+export default function MeshInstances({ elements, levelElevation, unitsPerMetre = metre(), onFallback }: MeshInstancesProps) {
   const items = useMemo(
     () => elements.map(el => ({ el, placement: meshPlacement(el, levelElevation, unitsPerMetre) })),
     [elements, levelElevation, unitsPerMetre],

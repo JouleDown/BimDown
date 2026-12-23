@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 /**
  * Clash results shared by the MEP panel's Clash tab and the plan markers,
  * and the plan zoom / 3D section box for a picked clash. View-only (never saved), outside the editor reducer;
@@ -90,7 +91,7 @@ export function ClashMarkers2D({ scale }: { scale: number }) {
   const { currentLevel } = useCoreEditorState();
   if (!view.showMarkers || !view.clashes || view.level !== currentLevel) return null;
   // ~9 px radius on screen; the canvas draws 15 px per model unit at scale 1.
-  const r = 9 / (15 * Math.max(scale, 1e-3));
+  const r = 9 / (15 * Math.max(scale, 1e-3 / metre()));
   return (
     <g pointerEvents="none" transform="scale(1,-1)" data-testid="clash-markers">
       {view.clashes.map((c, i) => {

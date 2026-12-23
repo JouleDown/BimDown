@@ -70,7 +70,7 @@ export const windowModule: ElementModule<WindowFacts> = {
     const dx = w.end.x - w.start.x;
     const dy = w.end.y - w.start.y;
     const len = Math.sqrt(dx * dx + dy * dy);
-    if (len < 0.001) return null;
+    if (len < 0.001 * metre()) return null;
 
     const baseOffset = parseFloat(w.attrs.base_offset || `${DEFAULT_SILL * metre()}`);
     const height = lengthOr(w.attrs.height, DEFAULT_HEIGHT);
@@ -83,7 +83,7 @@ export const windowModule: ElementModule<WindowFacts> = {
       length: len,
       angleDeg: (Math.atan2(dy, dx) * 180) / Math.PI,
       strokeWidth: w.strokeWidth,
-      hostThickness: hostThicknessOf(w, ctx, w.strokeWidth || 0.2),
+      hostThickness: hostThicknessOf(w, ctx, w.strokeWidth || 0.2 * metre()),
       height,
       baseY: ctx.levelElevation + baseOffset,
       width: lengthOr(w.attrs.width, 1.2),

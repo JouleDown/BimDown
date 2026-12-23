@@ -6,7 +6,7 @@
  * offset.
  */
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
-import { lengthOr } from '../annotation/geometry.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 const WALL_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall']);
 /** How far from a wall face the cursor may be for the device to go onto it. */
@@ -35,7 +35,7 @@ export function wallMount(p: Point, elements: ReadonlyMap<string, CanonicalEleme
     const side = (p.x - w.start.x) * -uy + (p.y - w.start.y) * ux; // signed offset from the centre line
     const half = (w.strokeWidth || lengthOr(w.attrs.thickness, 0.2)) / 2;
     const fromFace = Math.abs(side) - half;
-    if (fromFace > WALL_SNAP) continue;
+    if (fromFace > WALL_SNAP * metre()) continue;
     if (best && fromFace >= best.d) continue;
     const s = side >= 0 ? 1 : -1;
     // Outward normal on the cursor's side; the device's -Y points back into the wall.

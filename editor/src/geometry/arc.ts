@@ -7,6 +7,7 @@
  * In BIM practice, arcs are always circular (rx === ry).
  */
 
+import { metre } from '../annotation/geometry.ts';
 import type { Point } from '../model/elements.ts';
 
 export interface ArcParams {
@@ -138,7 +139,7 @@ export function tessellateArc(
   start: Point,
   end: Point,
   arc: ArcParams,
-  maxSegLen: number = 0.05,
+  maxSegLen: number = 0.05 * metre(),
 ): Point[] {
   const c = svgArcToCenterParams(start, end, arc);
   const r = Math.max(c.rx, c.ry);

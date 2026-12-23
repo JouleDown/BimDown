@@ -7,6 +7,7 @@
  * them on a click when nothing else is there, but a drag starts a box
  * selection instead of moving the host.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 
 /** Area hosts: selected by their edge, or by a click when nothing else is under the pointer. */
@@ -35,9 +36,9 @@ function boxArea(el: CanonicalElement): number {
   switch (el.geometry) {
     case 'line':
     case 'spatial_line':
-      return Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) * Math.max(el.strokeWidth, 0.01);
+      return Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) * Math.max(el.strokeWidth, 0.01 * metre());
     case 'point':
-      return Math.max(el.width * el.height, 1e-4);
+      return Math.max(el.width * el.height, 1e-4 * metre() ** 2);
     case 'polygon': {
       let s = 0;
       const v = el.vertices;

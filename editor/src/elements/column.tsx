@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import { ExtrudeGeometry } from 'three';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
@@ -81,8 +82,8 @@ function buildColumnModule(table: string, defaults: Record<string, string>, laye
       // from the PointElement footprint when missing so legacy data still works.
       const attrsForSection: Record<string, string> = {
         ...p.attrs,
-        size_x: p.attrs.size_x || String(p.width || 0.3),
-        size_y: p.attrs.size_y || String(p.height || p.width || 0.3),
+        size_x: p.attrs.size_x || String(p.width || 0.3 * metre()),
+        size_y: p.attrs.size_y || String(p.height || p.width || 0.3 * metre()),
       };
       const section = resolveSection(p.attrs.shape || 'rect', attrsForSection);
       // Blank top_level_id = the level above (spec vertical_span), same rule as
@@ -108,7 +109,7 @@ function buildColumnModule(table: string, defaults: Record<string, string>, laye
       const hw = bb.w / 2;
       const hh = bb.d / 2;
       const tag = drawCtx.showNumbers && facts.number ? (
-        <PlanTag x={facts.position.x + Math.max(hw, hh) + 0.25} y={facts.position.y + Math.max(hw, hh) + 0.15}
+        <PlanTag x={facts.position.x + Math.max(hw, hh) + 0.25 * metre()} y={facts.position.y + Math.max(hw, hh) + 0.15 * metre()}
           text={facts.number} color={structural ? '#333' : '#555'} />
       ) : null;
 
@@ -119,12 +120,12 @@ function buildColumnModule(table: string, defaults: Record<string, string>, laye
         const holes = family.holes2D?.(params) ?? [];
         const ring = (pts: Point[]) => `M${pts.map(pt => `${pt.x},${pt.y}`).join('L')}Z`;
         const body = family.id === 'round'
-          ? <ellipse cx={0} cy={0} rx={hw} ry={hh} fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH} />
+          ? <ellipse cx={0} cy={0} rx={hw} ry={hh} fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH * metre()} />
           : holes.length > 0
             ? <path d={[family.outline2D(params), ...holes].map(ring).join('')} fillRule="evenodd"
-                fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH} />
+                fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH * metre()} />
             : <polygon points={family.outline2D(params).map(pt => `${pt.x},${pt.y}`).join(' ')}
-                fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH} />;
+                fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH * metre()} />;
         return (
           <g data-id={facts.id}>
             <g transform={transform}>{body}</g>
@@ -141,9 +142,9 @@ function buildColumnModule(table: string, defaults: Record<string, string>, laye
         return (
           <g data-id={facts.id}>
             <g transform={transform}>
-              <ellipse cx={0} cy={0} rx={hw} ry={hh} fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH} />
-              <line x1={-xx} y1={-yy} x2={xx} y2={yy} stroke={stroke} strokeWidth={CROSS_WIDTH} />
-              <line x1={xx} y1={-yy} x2={-xx} y2={yy} stroke={stroke} strokeWidth={CROSS_WIDTH} />
+              <ellipse cx={0} cy={0} rx={hw} ry={hh} fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH * metre()} />
+              <line x1={-xx} y1={-yy} x2={xx} y2={yy} stroke={stroke} strokeWidth={CROSS_WIDTH * metre()} />
+              <line x1={xx} y1={-yy} x2={-xx} y2={yy} stroke={stroke} strokeWidth={CROSS_WIDTH * metre()} />
             </g>
             {tag}
           </g>
@@ -155,9 +156,9 @@ function buildColumnModule(table: string, defaults: Record<string, string>, laye
           <g data-id={facts.id}>
             <g transform={transform}>
               <rect x={-hw} y={-hh} width={bb.w} height={bb.d}
-                fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH} />
-              <line x1={-hw} y1={-hh} x2={hw} y2={hh} stroke={stroke} strokeWidth={CROSS_WIDTH} />
-              <line x1={hw} y1={-hh} x2={-hw} y2={hh} stroke={stroke} strokeWidth={CROSS_WIDTH} />
+                fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH * metre()} />
+              <line x1={-hw} y1={-hh} x2={hw} y2={hh} stroke={stroke} strokeWidth={CROSS_WIDTH * metre()} />
+              <line x1={hw} y1={-hh} x2={-hw} y2={hh} stroke={stroke} strokeWidth={CROSS_WIDTH * metre()} />
             </g>
             {tag}
           </g>
@@ -168,7 +169,7 @@ function buildColumnModule(table: string, defaults: Record<string, string>, laye
       return (
         <g data-id={facts.id}>
           <g transform={transform}>
-            <polygon points={points} fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH} />
+            <polygon points={points} fill={fill} stroke={stroke} strokeWidth={OUTLINE_WIDTH * metre()} />
           </g>
           {tag}
         </g>
@@ -235,7 +236,7 @@ function buildColumnModule(table: string, defaults: Record<string, string>, laye
             if (snapshot.geometry !== 'point') return {};
             const dx = snapped.x - snapshot.position.x;
             const dy = snapped.y - snapshot.position.y;
-            const newD = Math.max(0.05, 2 * Math.sqrt(dx * dx + dy * dy));
+            const newD = Math.max(0.05 * metre(), 2 * Math.sqrt(dx * dx + dy * dy));
             // applyResize syncs attrs.size_x / size_y automatically when
             // width / height change; no need to mutate attrs here.
             return { width: newD, height: newD };

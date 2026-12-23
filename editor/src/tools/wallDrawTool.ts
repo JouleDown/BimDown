@@ -157,7 +157,7 @@ export function seatOnWalls(
     const f = wallFrame(el);
     const pr = projectOnWall(el, p);
     if (!f || !pr) continue;
-    const hw = el.strokeWidth / 2 + 0.005;
+    const hw = el.strokeWidth / 2 + 0.005 * metre();
     if (Math.abs(pr.offset) > hw || pr.along < -hw || pr.along > f.len + hw) continue;
     // Near an end: snap to it (corner join) rather than the body.
     for (const e of [el.start, el.end]) {
@@ -302,7 +302,7 @@ function commitPlan(ctx: ToolContext, plan: Plan): string[] {
   const ids: string[] = [];
   for (const span of plan.spans) {
     // `!(>=)` also drops non-finite spans.
-    if (!(Math.hypot(span.end.x - span.start.x, span.end.y - span.start.y) >= 1e-4)) continue;
+    if (!(Math.hypot(span.end.x - span.start.x, span.end.y - span.start.y) >= 1e-4 * metre())) continue;
     const id = generateId(state.drawingTarget.tableName, existing);
     existing.add(id);
     patches.set(id, buildWall(state, span, id));

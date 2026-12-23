@@ -225,7 +225,7 @@ export function updatePortDrag(ctx: ToolContext, e: React.PointerEvent): void {
   // pixelSize via the cursor delta (not perfect but close enough for the
   // gesture).
   if (!state.targetRef && elements) {
-    const tolerance = 0.2; // ~20cm world; refined by scale-aware overlay if needed
+    const tolerance = 0.2 * metre(); // ~20cm world; refined by scale-aware overlay if needed
     state.pipeHit = findPipeBodyHit(state.cursor, elements, {
       tolerance,
       systemType: state.systemType || undefined,
@@ -260,7 +260,7 @@ export function finishPortDrag(ctx: ToolContext): void {
     polyline = orthoRoute(state.origin, state.pipeHit.point, { sourceDir: state.outwardDir });
   } else {
     // Cursor on empty space: an open-ended run to where the user released.
-    if (Math.hypot(state.cursor.x - state.origin.x, state.cursor.y - state.origin.y) < 0.001) { reset(); return; }
+    if (Math.hypot(state.cursor.x - state.origin.x, state.cursor.y - state.origin.y) < 0.001 * metre()) { reset(); return; }
     polyline = orthoRoute(state.origin, state.cursor, { sourceDir: state.outwardDir });
   }
   if (polyline && polyline.length >= 2) routeAlong(ctx, polyline, toRef);

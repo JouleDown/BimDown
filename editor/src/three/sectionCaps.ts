@@ -10,6 +10,7 @@
  * trim the caps exactly like the model. Works with any geometry layout:
  * plain meshes, instanced meshes and merged batches.
  */
+import { metre } from '../annotation/geometry.ts';
 import {
   BufferGeometry, Float32BufferAttribute, Matrix4, Plane, ShapeUtils, Vector2, Vector3, Box3,
   type InstancedMesh, type Material, type Mesh, type Object3D,
@@ -28,7 +29,7 @@ interface Seg { a: Vector3; b: Vector3; id: string }
 
 const EPS_KEY = 1e4; // 0.1 mm quantisation for chaining segment ends
 
-const key = (v: Vector3) => `${Math.round(v.x * EPS_KEY)},${Math.round(v.y * EPS_KEY)},${Math.round(v.z * EPS_KEY)}`;
+const key = (v: Vector3) => { const k = EPS_KEY / metre(); return `${Math.round(v.x * k)},${Math.round(v.y * k)},${Math.round(v.z * k)}`; };
 
 function isSolidMaterial(m: Material | Material[]): boolean {
   const first = Array.isArray(m) ? m[0] : m;
@@ -120,7 +121,7 @@ function pointInPolygon(pt: Vector2, poly: Vector2[]): boolean {
  * Cap geometry for `plane` from every visible solid mesh under `root`.
  * `offset`: distance the caps are moved into the kept half-space.
  */
-export function computeCaps(root: Object3D, plane: Plane, offset = 1e-3): CapGeometry {
+export function computeCaps(root: Object3D, plane: Plane, offset = 1e-3 * metre()): CapGeometry {
   root.updateWorldMatrix(true, true);
   const groups: Seg[][] = [];
   const m = new Matrix4(), mw = new Matrix4();

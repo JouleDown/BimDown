@@ -10,6 +10,7 @@
  * MEP ports, port connections and systems. GlobalIds are deterministic.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- web-ifc schema classes and enum values are untyped here */
+import { metre } from '../annotation/geometry.ts';
 import type { GridData, Level, ProjectData, SystemDef } from '../types.ts';
 import type { CanonicalElement, LineElement, Point, PointElement, PolygonElement, SpatialLineElement } from '../model/elements.ts';
 import type { GeometryContext } from '../elements/archetypes.ts';
@@ -459,7 +460,7 @@ class Exporter {
   private storeyAt(z: number): Storey | undefined {
     const sorted = [...this.storeys.values()].sort((a, b) => a.level.elevation - b.level.elevation);
     let best = sorted[0];
-    for (const s of sorted) if (s.level.elevation <= z + 0.01) best = s;
+    for (const s of sorted) if (s.level.elevation <= z + 0.01 * metre()) best = s;
     return best;
   }
 
@@ -689,7 +690,7 @@ class Exporter {
       const frame = wallOpeningFrame(f, op.position, op.sillHeight);
       // A curtain wall embedded in an arc wall voids the curved band, not a chord box.
       const solid = f.centerline.arc && op.hostedTable === 'curtain_wall'
-        ? extrudePlan(arcBand(f.centerline, op.position - op.width / 2, op.position + op.width / 2, f.thickness / 2 + Math.max(0.05, f.thickness / 2)), f.baseY + op.sillHeight, op.height)
+        ? extrudePlan(arcBand(f.centerline, op.position - op.width / 2, op.position + op.width / 2, f.thickness / 2 + Math.max(0.05 * metre(), f.thickness / 2)), f.baseY + op.sillHeight, op.height)
         : wallOpeningSolid(frame, op.width, op.height, f.thickness, op.shape);
       const placement = w.placement(rec.placement, rec.frame, frame);
       const shape = w.productShapeStyled([solid], frame);
@@ -921,11 +922,11 @@ class Exporter {
       if (el.geometry !== 'line' && el.geometry !== 'spatial_line') return;
       const ln = el as LineElement;
       const len = Math.hypot(ln.end.x - ln.start.x, ln.end.y - ln.start.y);
-      if (len < 0.001) return;
+      if (len < 0.001 * metre()) return;
       width = len;
-      height = num(el.attrs.height, isDoor ? 2.1 : 1.2) || (isDoor ? 2.1 : 1.2);
-      thickness = ln.strokeWidth || 0.1;
-      const sill = el.attrs.base_offset !== undefined && el.attrs.base_offset !== '' ? num(el.attrs.base_offset) : (isDoor ? 0 : 0.9);
+      height = num(el.attrs.height, isDoor ? 2.1 * metre() : 1.2 * metre()) || (isDoor ? 2.1 * metre() : 1.2 * metre());
+      thickness = ln.strokeWidth || 0.1 * metre();
+      const sill = el.attrs.base_offset !== undefined && el.attrs.base_offset !== '' ? num(el.attrs.base_offset) : (isDoor ? 0 : 0.9 * metre());
       frame = planFrame(v3((ln.start.x + ln.end.x) / 2, (ln.start.y + ln.end.y) / 2, ctx.levelElevation + sill),
         Math.atan2(ln.end.y - ln.start.y, ln.end.x - ln.start.x));
     }
@@ -974,7 +975,7 @@ class Exporter {
     const host = this.findRec(scope, hostId);
     if (!host || !HORIZONTAL_HOSTS.has(host.table)) return;
     const [z0, z1] = host.zRange ?? [scope.storey.level.elevation - 1, scope.storey.level.elevation + 1];
-    const solid = extrudePlan(facts.vertices, z0 - 0.1, z1 - z0 + 0.2);
+    const solid = extrudePlan(facts.vertices, z0 - 0.1 * metre(), z1 - z0 + 0.2 * metre());
     const frame = frameAt(v3(0, 0, host.frame.o.z));
     const placement = w.placement(host.placement, host.frame, frame);
     const handle = w.add('IfcOpeningElement', w.guid(this.recKey(scope, el)), w.ownerHistory,
@@ -1203,8 +1204,8 @@ class Exporter {
         const steps = f.winder.treads.length;
         const riser = steps > 1 ? (f.winder.treads[1].top - f.winder.treads[0].top) * (rep?.scale ?? 1) : 0;
         const tail: any[] = this.w.ifc4
-          ? [this.w.int(steps), this.w.int(steps), this.w.plen(Math.max(riser, 1e-3)), this.w.plen(f.winder.path / Math.max(1, steps)), this.w.enumv('IfcStairFlightTypeEnum', 'WINDER')]
-          : [this.w.int(steps), this.w.int(steps), this.w.plen(Math.max(riser, 1e-3)), this.w.plen(f.winder.path / Math.max(1, steps))];
+          ? [this.w.int(steps), this.w.int(steps), this.w.plen(Math.max(riser, 1e-3 * metre())), this.w.plen(f.winder.path / Math.max(1, steps)), this.w.enumv('IfcStairFlightTypeEnum', 'WINDER')]
+          : [this.w.int(steps), this.w.int(steps), this.w.plen(Math.max(riser, 1e-3 * metre())), this.w.plen(f.winder.path / Math.max(1, steps))];
         const rec = this.product({
           scope, el, key: k, type: 'IfcStairFlight', geom, styles: this.styleFor(f.material, 'stair'),
           objectType: 'winder', tail, contained: !whole, storey: whole?.storey, register: !rep || rep.index === 0,
@@ -1253,7 +1254,7 @@ class Exporter {
   }
 
   private exportRamp(scope: Scope, el: CanonicalElement, f: RampFacts, ctx: GeometryContext): void {
-    const geom = rampGeom({ ...f, baseY: ctx.levelElevation }, RAMP_THICKNESS);
+    const geom = rampGeom({ ...f, baseY: ctx.levelElevation }, RAMP_THICKNESS * metre());
     if (!geom) return;
     const rec = this.product({
       scope, el, type: 'IfcRamp', geom, styles: this.styleFor(f.material, 'ramp'), objectType: 'ramp',
@@ -1317,7 +1318,7 @@ class Exporter {
       }
       if (!polygon || polygon.length < 3) continue;
       const baseOffset = num(el.attrs.base_offset);
-      const { height } = resolveHeight(el.attrs, level.elevation, levelElevations, 3.0);
+      const { height } = resolveHeight(el.attrs, level.elevation, levelElevations, 3.0 * metre());
       const baseZ = level.elevation + baseOffset;
       const gross = Math.abs(polygonArea(polygon));
       const edges = matchRoomEdges(polygon, scope.boundaryLines);
@@ -1385,7 +1386,7 @@ class Exporter {
         if (!k.startsWith(`${scope.id}/`) || v.host !== wallRec) continue;
         const s = (v.frame.o.x - e.a.x) * u.x + (v.frame.o.y - e.a.y) * u.y;
         const lo = s - v.op.width / 2, hi = s + v.op.width / 2;
-        if (lo < -0.01 || hi > L + 0.01) continue;
+        if (lo < -0.01 * metre() || hi > L + 0.01 * metre()) continue;
         const z0 = v.frame.o.z - baseZ, z1 = z0 + v.op.height;
         const rect = [{ x: lo, y: z0 }, { x: hi, y: z0 }, { x: hi, y: z1 }, { x: lo, y: z1 }];
         holes.push(rect);
@@ -1400,7 +1401,7 @@ class Exporter {
     const recs = [...(this.recs.get(scope.id)?.values() ?? [])];
     const upper = this.nextScope(scope);
     if (upper) recs.push(...(this.recs.get(upper.id)?.values() ?? []));
-    let floor: Rec | null = null, ceiling: Rec | null = null, floorD = 0.6, ceilD = 0.6;
+    let floor: Rec | null = null, ceiling: Rec | null = null, floorD = 0.6 * metre(), ceilD = 0.6 * metre();
     for (const r of recs) {
       if (!HORIZONTAL_HOSTS.has(r.table) || !r.zRange || r.el.geometry !== 'polygon') continue;
       if (!pointInPolygon(anchor, (r.el as PolygonElement).vertices)) continue;
@@ -1412,7 +1413,7 @@ class Exporter {
     if (floor) {
       const plane: Frame = { o: v3(0, 0, zLocal), z: { x: 0, y: 0, z: -1 }, x: { x: 1, y: 0, z: 0 } };
       boundary(`${space.key}#sb:floor`, floor.handle, plane, polygon.map(p => ({ x: p.x, y: -p.y })), [], true,
-        scope.storey.level.elevation <= lowest + 0.01);
+        scope.storey.level.elevation <= lowest + 0.01 * metre());
     }
     if (ceiling) {
       const plane: Frame = { o: v3(0, 0, zLocal + height), z: { x: 0, y: 0, z: 1 }, x: { x: 1, y: 0, z: 0 } };
@@ -1449,12 +1450,12 @@ class Exporter {
     }
     const start = v3(el.start.x, el.start.y, ctx.levelElevation + startZ);
     const end = v3(el.end.x, el.end.y, ctx.levelElevation + endZ);
-    if (length(sub(end, start)) < 0.001) return null;
+    if (length(sub(end, start)) < 0.001 * metre()) return null;
     const defaultShape = el.tableName === 'pipe' || el.tableName === 'conduit' ? 'round' : 'rect';
     const round = (el.attrs.shape || defaultShape) === 'round';
     const oval = !round && el.tableName === 'duct' && el.attrs.shape === 'oval';
-    const sizeX = num(el.attrs.size_x) || 0.2;
-    const sizeY = round ? sizeX : num(el.attrs.size_y) || 0.2;
+    const sizeX = num(el.attrs.size_x) || 0.2 * metre();
+    const sizeY = round ? sizeX : num(el.attrs.size_y) || 0.2 * metre();
     return { scope, el: raw, start, end, round, ...(oval ? { oval } : {}), sizeX, sizeY };
   }
 
@@ -1593,7 +1594,7 @@ class Exporter {
       if (solids.length === 0) {
         let size = num(el.attrs.size_w);
         if (!size) for (const l of legs) size = Math.max(size, l.sizeX, l.sizeY);
-        if (!size) size = DEFAULT_FITTING_SIZE;
+        if (!size) size = DEFAULT_FITTING_SIZE * metre();
         const h = num(el.attrs.size_h) || size;
         const angle = legs.length > 0 ? Math.atan2(legs[0].dir.y, legs[0].dir.x) : num(el.attrs.rotation) * Math.PI / 180;
         solids = [box(el.position, center.z - h / 2, size, size, h, angle)];
@@ -1765,7 +1766,7 @@ class Exporter {
       const scope = this.scopes.find(s => s.id === r.scopeId)!;
       const z = scope.ctxFor(el).levelElevation + num(el.attrs.base_offset);
       const isBox = el.tableName === 'equipment' || el.tableName === 'terminal';
-      return v3(el.position.x, el.position.y, isBox ? z + (num(el.attrs.height) || 0.5) / 2 : z);
+      return v3(el.position.x, el.position.y, isBox ? z + (num(el.attrs.height) || 0.5 * metre()) / 2 : z);
     }
     return r.frame.o;
   }
@@ -2146,7 +2147,7 @@ function fittingKind(legs: FittingLeg[]): string {
   if (legs.length === 2) {
     const straight = legs[0].dir.x * legs[1].dir.x + legs[0].dir.y * legs[1].dir.y + legs[0].dir.z * legs[1].dir.z < -0.98;
     if (!straight) return 'elbow';
-    const same = Math.abs(legs[0].sizeX - legs[1].sizeX) < 1e-4 && Math.abs(legs[0].sizeY - legs[1].sizeY) < 1e-4;
+    const same = Math.abs(legs[0].sizeX - legs[1].sizeX) < 1e-4 * metre() && Math.abs(legs[0].sizeY - legs[1].sizeY) < 1e-4 * metre();
     return same ? 'coupling' : 'reducer';
   }
   return legs.length === 3 ? 'tee' : legs.length === 4 ? 'cross' : 'junction';
@@ -2204,11 +2205,11 @@ function distributionSystem(d: SystemDef): string {
 
 /** Plan band of half-width `hw` along an arc line between distances s0 and s1 from its start. */
 function arcBand(line: { start: Point; end: Point; arc?: ArcParams }, s0: number, s1: number, hw: number): Point[] {
-  const n = Math.max(2, Math.ceil((s1 - s0) / 0.15));
+  const n = Math.max(2, Math.ceil((s1 - s0) / (0.15 * metre())));
   const left: Point[] = [], right: Point[] = [];
   for (let i = 0; i <= n; i++) {
     const d = s0 + (s1 - s0) * i / n;
-    const p = embedPointAt(line, d), q = embedPointAt(line, d + 1e-4);
+    const p = embedPointAt(line, d), q = embedPointAt(line, d + 1e-4 * metre());
     const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
     const nx = -(q.y - p.y) / l, ny = (q.x - p.x) / l;
     left.push({ x: p.x + nx * hw, y: p.y + ny * hw });

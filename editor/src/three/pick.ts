@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import { Raycaster, Vector2, type Camera, type Intersection, type Object3D, type Vector3, type WebGLRenderer } from 'three';
 import { isPointVisible } from './clipHit.ts';
 import { resolveBatchElementId } from './staticBatch.ts';
@@ -23,10 +24,10 @@ function isShown(obj: Object3D | null): boolean {
 export interface ScenePick { id: string; point: Vector3 }
 
 const raycaster = new Raycaster();
-raycaster.params.Line = { threshold: 0.5 };
 
 /** Where a screen point is on the canvas (-1 … 1), with the ray through it. */
 export function rayAt(clientX: number, clientY: number, gl: WebGLRenderer, camera: Camera): Raycaster {
+  raycaster.params.Line = { threshold: 0.5 * metre() };
   const rect = gl.domElement.getBoundingClientRect();
   raycaster.setFromCamera(new Vector2(
     ((clientX - rect.left) / rect.width) * 2 - 1,

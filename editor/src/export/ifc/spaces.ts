@@ -3,6 +3,7 @@
  * and the net (wall-face) outline are shared with the editor (geometry/roomArea.ts).
  * Uses the same wall graph as the editor's room derivation (spaceBoundary.ts).
  */
+import { metre } from '../../annotation/geometry.ts';
 import type { LineElement, Point } from '../../model/elements.ts';
 import { pointOnArc } from '../../geometry/arc.ts';
 import { pickSpaceFace, type BoundedFace } from '../../geometry/spaceBoundary.ts';
@@ -13,7 +14,7 @@ import { pickSpaceFace, type BoundedFace } from '../../geometry/spaceBoundary.ts
  */
 export function isExternalWall(w: LineElement, faces: BoundedFace[]): boolean {
   if (faces.length === 0) return true;
-  const eps = 0.05;
+  const eps = 0.05 * metre();
   for (const t of [0.25, 0.5, 0.75]) {
     let p: Point, tx: number, ty: number;
     if (w.arc) {

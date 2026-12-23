@@ -45,7 +45,7 @@ export function resolveHeight(
   levelElevations: Map<string, number>,
   fallback: number,
 ): { height: number; baseOffset: number } {
-  const { height, baseOffset } = verticalSpan(attrs, levelElevation, levelElevations, fallback);
+  const { height, baseOffset } = verticalSpan(attrs, levelElevation, levelElevations, fallback, 0.01 * metre());
   return { height, baseOffset };
 }
 
@@ -58,7 +58,7 @@ function lineToBox(
   const dx = el.end.x - el.start.x;
   const dy = el.end.y - el.start.y;
   const length = Math.sqrt(dx * dx + dy * dy);
-  if (length < 0.001) return null;
+  if (length < 0.001 * metre()) return null;
 
   const table = el.tableName;
   let fallbackH = DEFAULT_WALL_HEIGHT * metre();
@@ -178,7 +178,7 @@ function spatialLineToBox(el: SpatialLineElement, levelElevation: number): BoxPa
   const dx = el.end.x - el.start.x;
   const dy = el.end.y - el.start.y;
   const length = Math.sqrt(dx * dx + dy * dy);
-  if (length < 0.001) return null;
+  if (length < 0.001 * metre()) return null;
 
   const sizeY = parseFloat(el.attrs.size_y) || el.strokeWidth;
   const baseY = levelElevation + Math.min(el.startZ, el.endZ) - (TOP_LINE_TABLES.includes(el.tableName) ? sizeY : sizeY / 2);

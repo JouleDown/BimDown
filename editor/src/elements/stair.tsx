@@ -6,6 +6,7 @@
  *     line, plus the walking line over every run and landing with UP.
  * 3D: solid flight (steps + soffit), repeated per storey for multi-storey stairs.
  */
+import { dash, metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -111,7 +112,7 @@ export const stairModule: ElementModule<StairFacts> = {
     const run = runOf(el);
     if (!run) return null;
     // Plan outline (an annular band for a curved run)
-    const footprint2D: Point[] = runPlan(run, STAIR_CUT_HEIGHT).outline;
+    const footprint2D: Point[] = runPlan(run, STAIR_CUT_HEIGHT * metre()).outline;
     const assembly = stairAssemblyIn(ctx, el);
     const reps = stairRepetitionsIn(el, ctx);
     return {
@@ -124,7 +125,7 @@ export const stairModule: ElementModule<StairFacts> = {
       angle: Math.atan2(run.u.y, run.u.x),
       horLen: run.length,
       run, assembly, reps,
-      calc: stairCalc(assembly, 1, reps.map(r => r.scale)),
+      calc: stairCalc(assembly, metre(), reps.map(r => r.scale)),
     };
   },
 
@@ -160,19 +161,19 @@ export const stairModule: ElementModule<StairFacts> = {
 
 /** Run outline + treads; parts beyond the plan cut dashed, with the break line. */
 export function drawRunPlan(run: StairRun, stroke: string): ReactNode {
-  const plan = runPlan(run, STAIR_CUT_HEIGHT);
+  const plan = runPlan(run, STAIR_CUT_HEIGHT * metre());
   const fill = plan.outline.map(p => `${p.x},${p.y}`).join(' ');
   return (
     <>
       <polygon points={fill} fill="rgba(123,104,238,0.10)" stroke="none" />
       {plan.lines.map((l, i) => (
         <line key={i} x1={l.a.x} y1={l.a.y} x2={l.b.x} y2={l.b.y}
-          stroke={stroke} strokeWidth={l.edge ? 0.025 : 0.015}
-          strokeDasharray={l.above ? '0.08 0.05' : undefined} />
+          stroke={stroke} strokeWidth={l.edge ? 0.025 * metre() : 0.015 * metre()}
+          strokeDasharray={l.above ? dash(0.08, 0.05) : undefined} />
       ))}
       {plan.breakLine && (
         <polyline points={plan.breakLine.map(p => `${p.x},${p.y}`).join(' ')}
-          fill="none" stroke={stroke} strokeWidth={0.02} />
+          fill="none" stroke={stroke} strokeWidth={0.02 * metre()} />
       )}
     </>
   );
@@ -187,23 +188,23 @@ function drawWalkingLine(asm: StairAssembly, stroke: string): ReactNode {
   const a = pts[pts.length - 2], b = pts[pts.length - 1];
   const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   const ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
-  const head = Math.min(0.3, (first?.width ?? 1) * 0.3);
+  const head = Math.min(0.3 * metre(), (first?.width ?? 1 * metre()) * 0.3 * metre());
   const back = { x: b.x - ux * head, y: b.y - uy * head };
   const headPts = `${b.x},${b.y} ${back.x - uy * head * 0.4},${back.y + ux * head * 0.4} ${back.x + uy * head * 0.4},${back.y - ux * head * 0.4}`;
   const line = [...pts.slice(0, -1), back].map(p => `${p.x},${p.y}`).join(' ');
   // Label beside the first run, a little up from its start
   const s = pts[0];
   const u0 = first ? runDir(first, 0) : { x: ux, y: uy };
-  const off = Math.min(0.6, (first?.length ?? 1) * 0.25);
-  const lp = { x: s.x + u0.x * off - u0.y * (first?.width ?? 1) * 0.22, y: s.y + u0.y * off + u0.x * (first?.width ?? 1) * 0.22 };
+  const off = Math.min(0.6 * metre(), (first?.length ?? 1 * metre()) * 0.25);
+  const lp = { x: s.x + u0.x * off - u0.y * (first?.width ?? 1 * metre()) * 0.22, y: s.y + u0.y * off + u0.x * (first?.width ?? 1 * metre()) * 0.22 };
   return (
     <>
-      <polyline points={line} fill="none" stroke={stroke} strokeWidth={0.02} />
+      <polyline points={line} fill="none" stroke={stroke} strokeWidth={0.02 * metre()} />
       <polygon points={headPts} fill={stroke} stroke="none" />
-      <circle cx={s.x} cy={s.y} r={0.05} fill={stroke} />
+      <circle cx={s.x} cy={s.y} r={0.05 * metre()} fill={stroke} />
       <text
         x={lp.x} y={lp.y}
-        fontSize={0.22} fontFamily="Inter, sans-serif" fontWeight={600}
+        fontSize={0.22 * metre()} fontFamily="Inter, sans-serif" fontWeight={600}
         fill={stroke} textAnchor="middle" dominantBaseline="central"
         transform={`translate(${lp.x},${lp.y}) scale(1,-1) translate(${-lp.x},${-lp.y})`}
       >

@@ -1262,7 +1262,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'DUPLICATE_ELEMENTS': {
       if (!state.document) return state;
       const { ids, offset } = action;
-      if (Math.hypot(offset.dx, offset.dy) < 1e-3) return action.preview ? state : refuse(state, 'notice.alreadyThere');
+      if (Math.hypot(offset.dx, offset.dy) < 1e-3 * metre()) return action.preview ? state : refuse(state, 'notice.alreadyThere');
       const elements = state.document.elements;
       // Hosted children (doors / windows / openings on a wall, stair runs,
       // equipment ports), tags, dimensions between copies and group members
@@ -1495,7 +1495,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
           const tB = computeHostedPosition(host as LineElement, ln.end);
           // A non-finite drag (NaN snap target) must not write width / position "NaN"
           if (!Number.isFinite(tA) || !Number.isFinite(tB)) return state;
-          const width = Math.max(0.05, Math.abs(tB - tA));
+          const width = Math.max(0.05 * metre(), Math.abs(tB - tA));
           const position = (tA + tB) / 2;
           const { start, end } = resolveHostedGeometry(host as LineElement, position, width);
           resized = {
@@ -2157,7 +2157,7 @@ function slideOnHost(
   const moved = midpoint(original);
   let next = computeHostedPosition(wall, { x: moved.x + offset.dx, y: moved.y + offset.dy });
   if (Math.abs(next - pos) < width) {
-    const gap = width + 0.1;
+    const gap = width + 0.1 * metre();
     const side = next >= pos ? 1 : -1;
     next = pos + side * gap;
     if (next + width / 2 > len || next - width / 2 < 0) next = pos - side * gap;

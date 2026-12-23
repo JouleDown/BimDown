@@ -6,6 +6,7 @@
  *
  * (topo-line connector wiring → Step 6 Part B, paired with bimdown-spec schema.)
  */
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -33,6 +34,7 @@ interface MepModuleOpts {
   defaultShape: 'round' | 'rect';
   fill2D: string;
   stroke2D: string;
+  /** Metres. */
   strokeWidth2D: number;
   layerStyle: any;
   renderZIndex: number;
@@ -69,7 +71,7 @@ function makeMepLineModule(opts: MepModuleOpts): ElementModule<MepLineFacts> {
 
     draw2D(facts, drawCtx): ReactNode {
       const stroke = drawCtx.selected ? '#3a7bff' : opts.stroke2D;
-      return mepLineDraw2D(facts, opts.fill2D, stroke, opts.strokeWidth2D, drawCtx.selected);
+      return mepLineDraw2D(facts, opts.fill2D, stroke, opts.strokeWidth2D * metre(), drawCtx.selected);
     },
 
     draw3D(facts, drawCtx): ReactNode {

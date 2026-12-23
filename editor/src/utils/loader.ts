@@ -1,4 +1,4 @@
-import { setAnnotationUnits } from '../annotation/geometry.ts';
+import { setAnnotationUnits, metre } from '../annotation/geometry.ts';
 import type { CsvRow, Level, FloorData, ProjectData, GridData, LayerData, ProjectMetadata, ProjectUnit, SystemDef } from '../types.ts';
 import { parseCsv } from './csv.ts';
 import { DISCIPLINE_TABLES, TABLE_TO_DISCIPLINE } from '../types.ts';
@@ -193,7 +193,7 @@ function resolveRowTypes(csvMap: Map<string, CsvRow>, tableName: string, types: 
 export async function loadTypeCatalog(
   ds: DataSource,
   fetchIfPresent: (p: string) => Promise<string | null> = p => ds.fetchText(p),
-  upm = 1,
+  upm = metre(),
 ): Promise<TypeCatalog> {
   const texts = await Promise.all(TYPE_FILE_PATHS.map(p => fetchIfPresent(p)));
   if (texts.every(t => t === null)) return starterCatalog(upm);

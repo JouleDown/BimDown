@@ -7,6 +7,7 @@
  *    (the whole building outline);
  *  - click inside a closed room of walls → that room's loop.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { LineElement, Point } from '../model/elements.ts';
 import type { TypeCatalog } from '../model/types/catalog.ts';
 import { resolvedLayers } from '../model/types/catalog.ts';
@@ -83,7 +84,7 @@ function loopEdges(ring: Point[], walls: LineElement[]): RoomEdge[] {
  * `allowOuter` false only a room loop is taken (ceilings).
  */
 export function pickLoop(p: Point, walls: LineElement[], opts: { allowOuter?: boolean; tol?: number } = {}): PickedLoop | null {
-  const tol = opts.tol ?? 0.05;
+  const tol = opts.tol ?? 0.05 * metre();
   const hit = opts.allowOuter === false ? null : wallUnder(p, walls, tol);
   let outline: Point[] | null = null;
   let outer = false;
@@ -93,8 +94,8 @@ export function pickLoop(p: Point, walls: LineElement[], opts: { allowOuter?: bo
     for (const loop of loops) {
       const onLoop = loop.some((a, i) => {
         const b = loop[(i + 1) % loop.length];
-        return distToSegment(hit.start, a, b) < 0.02 && distToSegment(hit.end, a, b) < 0.02;
-      }) || loop.some((a, i) => distToSegment({ x: (hit.start.x + hit.end.x) / 2, y: (hit.start.y + hit.end.y) / 2 }, a, loop[(i + 1) % loop.length]) < 0.02);
+        return distToSegment(hit.start, a, b) < 0.02 * metre() && distToSegment(hit.end, a, b) < 0.02 * metre();
+      }) || loop.some((a, i) => distToSegment({ x: (hit.start.x + hit.end.x) / 2, y: (hit.start.y + hit.end.y) / 2 }, a, loop[(i + 1) % loop.length]) < 0.02 * metre());
       if (onLoop && (!best || Math.abs(signedArea(loop)) > Math.abs(signedArea(best)))) best = loop;
     }
     // A wall inside the building (not on its outline): the loop around the whole network.
@@ -225,7 +226,7 @@ function insidePoint(poly: Point[]): Point | null {
     const p = poly[i], q = poly[(i + 1) % poly.length];
     const l = Math.hypot(q.x - p.x, q.y - p.y);
     if (l < 1e-6) continue;
-    const m = { x: (p.x + q.x) / 2 - sign * (q.y - p.y) / l * 0.05, y: (p.y + q.y) / 2 + sign * (q.x - p.x) / l * 0.05 };
+    const m = { x: (p.x + q.x) / 2 - sign * (q.y - p.y) / l * 0.05 * metre(), y: (p.y + q.y) / 2 + sign * (q.x - p.x) / l * 0.05 * metre() };
     if (pointInLoop(m, poly)) return m;
   }
   return null;

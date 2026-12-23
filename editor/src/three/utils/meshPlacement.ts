@@ -8,6 +8,7 @@
  *   row's z is absolute; a point element sits at level elevation + base_offset.
  * - world: every other table. Vertices are absolute project coordinates.
  */
+import { metre } from '../../annotation/geometry.ts';
 import type { CanonicalElement } from '../../model/elements.ts';
 import { meshBoxMatches, pointsBounds, type PlanBounds, type Vec3 } from './meshCheck.ts';
 
@@ -28,7 +29,7 @@ const num = (v: string | undefined) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-export function meshPlacement(el: CanonicalElement, levelElevation: number, unitsPerMetre = 1): MeshPlacement {
+export function meshPlacement(el: CanonicalElement, levelElevation: number, unitsPerMetre = metre()): MeshPlacement {
   const rotationY = num(el.attrs.rotation) * Math.PI / 180;
   if (el.tableName === 'mesh') {
     // x/y/z straight from the row; z is absolute (level_id only tags the storey).
@@ -50,7 +51,7 @@ export function planBounds(el: CanonicalElement): PlanBounds | null {
 }
 
 /** three.js point to show a placeholder for the element (its own position, never the world origin). */
-export function elementAnchor(el: CanonicalElement, levelElevation: number, unitsPerMetre = 1): Vec3 | null {
+export function elementAnchor(el: CanonicalElement, levelElevation: number, unitsPerMetre = metre()): Vec3 | null {
   const p = meshPlacement(el, levelElevation, unitsPerMetre);
   if (p.frame === 'local') return p.position;
   const b = planBounds(el);
@@ -60,7 +61,7 @@ export function elementAnchor(el: CanonicalElement, levelElevation: number, unit
 
 /** Sanity check for a world-frame GLB (three.js box, project units); same rule as `bimdown validate`. */
 export function worldMeshMatches(
-  el: CanonicalElement, box: { min: Vec3; max: Vec3 }, unitsPerMetre = 1,
+  el: CanonicalElement, box: { min: Vec3; max: Vec3 }, unitsPerMetre = metre(),
 ): boolean {
   return meshBoxMatches(planBounds(el), box, unitsPerMetre);
 }

@@ -45,6 +45,10 @@ export interface StairAssembly {
   ownIsRun: boolean;
 }
 
+/** One metre in the unit of the stairs passed in; the sizes and tolerances below are metres. */
+let metre = 1;
+export function setStairMetre(units: number): void { metre = units; }
+
 export const STAIR_RUN_DEFAULT_WIDTH = 1.2;
 export const STAIR_DEFAULT_STEPS = 18;
 export const LANDING_DEFAULT_THICKNESS = 0.15;
@@ -152,10 +156,10 @@ export function runTreads(r: StairRun): { poly: Point[]; top: number }[] {
  * its top down to one riser plus `waist` below, so neighbours overlap into a
  * stepped soffit; none reaches below `floor`.
  */
-export function treadBlocks(treads: readonly { poly: Point[]; top: number }[], waist = STAIR_WAIST, floor = -Infinity): { poly: Point[]; bottom: number; top: number }[] {
+export function treadBlocks(treads: readonly { poly: Point[]; top: number }[], waist = STAIR_WAIST * metre, floor = -Infinity): { poly: Point[]; bottom: number; top: number }[] {
   return treads.map((t, i) => {
     const riser = i > 0 ? t.top - treads[i - 1].top : treads.length > 1 ? treads[1].top - t.top : waist;
-    return { poly: t.poly, top: t.top, bottom: Math.min(t.top - 0.01, Math.max(floor, t.top - Math.max(0, riser) - waist)) };
+    return { poly: t.poly, top: t.top, bottom: Math.min(t.top - 0.01 * metre, Math.max(floor, t.top - Math.max(0, riser) - waist)) };
   });
 }
 
@@ -439,9 +443,9 @@ export function repZ(rep: StairRepetition, z: number): number {
  * of the first riser: steps on top, a soffit parallel to the pitch line
  * `waist` below it. Matches the IFC flight body.
  */
-export function flightProfile(length: number, rise: number, steps: number, waist = STAIR_WAIST): Point[] {
+export function flightProfile(length: number, rise: number, steps: number, waist = STAIR_WAIST * metre): Point[] {
   const n = Math.max(1, steps);
-  if (Math.abs(rise) < 0.01) {
+  if (Math.abs(rise) < 0.01 * metre) {
     return [{ x: 0, y: -waist }, { x: length, y: -waist }, { x: length, y: 0 }, { x: 0, y: 0 }];
   }
   const d = length / n, h = rise / n;
@@ -573,7 +577,7 @@ function railChain(asm: StairAssembly, side: RailSide): ChainPt[] {
   for (let k = 0; k + 1 < runs.length; k++) {
     const r = runs[k], q = runs[k + 1];
     const bk = runEdgePoint(r, side, r.length), aq = runEdgePoint(q, side, 0);
-    const landing = landingBetween(asm, bk, aq, 0.02 + 1e-6);
+    const landing = landingBetween(asm, bk, aq, 0.02 * metre + 1e-6);
     if (landing) {
       joins[k] = walkLanding(landing.vertices, bk, aq, side).slice(1, -1);
       winderJoin[k] = winderSteps(landing) > 0;
@@ -670,7 +674,7 @@ function offsetChain(pts: ChainPt[], d: number): ChainPt[] {
  * around the outer side of landings and across the well side of U stairs.
  * Z is the walking surface (nosing line on flights, landing top on landings).
  */
-export function stairRailPath(asm: StairAssembly, side: RailSide, inset = RAIL_INSET): RailSegment[] {
+export function stairRailPath(asm: StairAssembly, side: RailSide, inset = RAIL_INSET * metre): RailSegment[] {
   const chain = offsetChain(railChain(asm, side), side === 'left' ? -inset : inset);
   const segs: RailSegment[] = [];
   for (let i = 0; i + 1 < chain.length; i++) {
@@ -779,7 +783,7 @@ export function runPlan(r: StairRun, cutZ: number): RunPlan {
   }
   let breakLine: Point[] | undefined;
   if (cut > 0 && cut < 1) {
-    const z = Math.min(0.06, 0.25 / r.length);
+    const z = Math.min(0.06, 0.25 * metre / r.length);
     breakLine = [at(cut - z, hw), at(cut - z / 4, hw * 0.1), at(cut + z / 4, -hw * 0.1), at(cut + z, -hw)];
   }
   const os = runSamples(r);
@@ -934,7 +938,7 @@ export function layoutStair(points: readonly Point[], width: number, steps: numb
     landings.push([add(a, u0, -hw), add(b, u0, -hw), add(b, u0, hw), add(a, u0, hw)]);
   } else return null;
   const lengths = segs.map(([a, b]) => dist(a, b));
-  if (lengths.some(l => l < 1e-3)) return null;
+  if (lengths.some(l => l < 1e-3 * metre)) return null;
   const total = lengths.reduce((s, l) => s + l, 0);
   const wk = Math.max(0, Math.round(winders));
   const counts: number[] = [];
