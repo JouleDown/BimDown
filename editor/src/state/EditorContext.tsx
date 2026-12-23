@@ -75,12 +75,12 @@ export function EditorProvider({ children, readonly, viewModeKey }: { children: 
   const coreState = useMemo(() => state, [
     state.modelName, state.project, state.grids, state.loading,
     state.currentLevel, state.viewMode, state.floor3DMode,
-    state.readonly, state.visibleLayers, state.showGrid, state.showMinimap, state.disabledSnapTypes,
+    state.readonly, state.visibleLayers, state.hiddenLayers, state.showGrid, state.showMinimap, state.disabledSnapTypes,
     state.activeTool, state.previousTool, state.activeFilter, state.activeDiscipline, state.showArchContext, state.viewOptions, state.spaceHeld,
     state.selectedIds, state.marquee,
     state.document, state.history, state.editMode,
     state.drawingTarget, state.drawingAttrs, state.drawingState,
-    state.documentVersion, state.lastMutation, state.views,
+    state.documentVersion, state.lastMutation, state.views, state.preview,
   ]);
 
   // Full state for useEditorState(): a hover-only change keeps the previous
@@ -100,6 +100,21 @@ export function EditorProvider({ children, readonly, viewModeKey }: { children: 
         </CoreStateContext.Provider>
       </StateContext.Provider>
     </DispatchContext.Provider>
+  );
+}
+
+/**
+ * Its children see the state as it was before a drag in progress: the panels
+ * and toolbars beside the drawing have nothing to show of it until it ends.
+ */
+export function WhileSettled({ children }: { children: ReactNode }) {
+  const full = useContext(StateContext), core = useContext(CoreStateContext);
+  const held = useRef({ full, core });
+  if (!full.preview) held.current = { full, core };
+  return (
+    <StateContext.Provider value={held.current.full}>
+      <CoreStateContext.Provider value={held.current.core}>{children}</CoreStateContext.Provider>
+    </StateContext.Provider>
   );
 }
 

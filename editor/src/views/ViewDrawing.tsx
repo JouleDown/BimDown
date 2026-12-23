@@ -19,6 +19,7 @@ import { drawingLang } from '../export/drawing/labels.ts';
 import type { DrawingLayer } from '../export/drawing/layers.ts';
 import { DrawingItemsSvg } from '../sheets/DrawingSvg.tsx';
 import { useTouchText } from '../hooks/useTouchText.ts';
+import { moveCamera, useWheel } from '../hooks/useWheel.ts';
 import { useTouchGesture } from '../hooks/useTouchGesture.ts';
 import { cn } from '../lib/utils';
 
@@ -173,13 +174,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
 
   // Pan (drag the background) and zoom (wheel)
   const pan = useRef<{ sx: number; sy: number; x: number; y: number; moved: boolean } | null>(null);
-  const onWheel = (e: React.WheelEvent) => {
-    const r = ref.current!.getBoundingClientRect();
-    const k = Math.exp(-e.deltaY * 0.0015);
-    const zoom = Math.max(0.5, Math.min(5000, cam.zoom * k));
-    const px = e.clientX - r.left, py = e.clientY - r.top;
-    setCam({ zoom, x: px - (px - cam.x) * (zoom / cam.zoom), y: py - (py - cam.y) * (zoom / cam.zoom) });
-  };
+  useWheel(ref, (move, x, y) => setCam(c => moveCamera(c, move, x, y, 0.5, 5000)));
 
   const touch = useTouchGesture({
     press: () => (tool === 'select' ? 'pan' : 'point'),
@@ -235,7 +230,6 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
       </div>
       <div ref={ref} className={cn('relative min-h-0 flex-1 touch-none overflow-hidden bg-white', tool !== 'select' && 'cursor-crosshair')} data-testid="view-drawing"
         data-cam={`${cam.zoom},${cam.x},${cam.y}`}
-        onWheel={onWheel}
         onPointerCancel={touch}
         onPointerDown={e => { if (touch(e) || e.button !== 0) return; pan.current = { sx: e.clientX, sy: e.clientY, x: cam.x, y: cam.y, moved: false }; (e.currentTarget as Element).setPointerCapture(e.pointerId); }}
         onPointerMove={e => {

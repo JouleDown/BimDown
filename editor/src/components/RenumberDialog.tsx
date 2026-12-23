@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { showNotice } from '../state/modifyUi.ts';
 import { renumberCategories, renumberPatches, type RenumberScope } from '../state/numbering.ts';
+import { levelElements } from '../state/levelEdits.ts';
+import { keyText } from '../utils/keyText.ts';
 import { prefixFor } from '../model/autoNumber.ts';
 import { Input } from './ui/input';
 import { cn } from '../lib/utils';
@@ -11,6 +13,9 @@ import { cn } from '../lib/utils';
 const primary = 'cursor-pointer rounded border-none bg-[var(--color-accent)] px-3 py-1.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-40';
 const secondary = 'cursor-pointer rounded border border-border bg-transparent px-3 py-1.5 text-[11px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground';
 const label = 'mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground';
+
+/** Changes listed before they are made. */
+const MAX_LISTED = 200;
 
 /**
  * Renumber (marks): the categories in the selection / this level / the
@@ -21,12 +26,13 @@ export default function RenumberDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
-  const [scope, setScope] = useState<RenumberScope>(state.selectedIds.size > 0 ? 'selection' : 'level');
+  const [scope, setScope] = useState<RenumberScope>(() => (renumberCategories(state, 'selection').size > 0 ? 'selection' : 'level'));
   const cats = useMemo(() => renumberCategories(state, scope), [state, scope]);
   const [prefixes, setPrefixes] = useState<Record<string, string>>({});
   const [on, setOn] = useState<Set<string>>(new Set());
   useEffect(() => {
-    setOn(new Set(cats.keys()));
+    // Marks are often on issued drawings already: the user says which change
+    setOn(prev => new Set([...prev].filter(k => cats.has(k))));
     setPrefixes(p => {
       const next = { ...p };
       for (const k of cats.keys()) if (next[k] === undefined) next[k] = prefixFor(k, state.project?.metadata.numbering);
@@ -41,19 +47,30 @@ export default function RenumberDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
-  const apply = () => {
+  const { config, patches, changes } = useMemo(() => {
     const config = { ...(state.project?.metadata.numbering ?? {}) };
     for (const k of on) {
       if (prefixes[k] !== undefined && prefixes[k] !== prefixFor(k, undefined)) config[k] = prefixes[k];
       else delete config[k];
     }
-    const patches = renumberPatches(state, scope, on, config);
+    const patches = on.size > 0 ? renumberPatches(state, scope, on, config) : new Map() as ReturnType<typeof renumberPatches>;
+    const changes: { id: string; from: string; to: string }[] = [];
+    for (const [levelId, patch] of patches) {
+      const now = levelElements(state, levelId);
+      for (const [id, el] of patch) changes.push({ id: `${levelId}/${id}`, from: now.get(id)?.attrs.number || '–', to: el?.attrs.number ?? '' });
+    }
+    return { config, patches, changes };
+  }, [state, scope, on, prefixes]);
+
+  const apply = () => {
     dispatch({ type: 'SET_NUMBERING', numbering: config, persist: true });
     const count = [...patches.values()].reduce((s, p) => s + p.size, 0);
     if (count > 0) dispatch({ type: 'APPLY_LEVEL_EDITS', description: `Renumber ${count} elements`, patches });
-    showNotice('renumber.done', { count });
+    showNotice('renumber.done', { count, undo: keyText('⌘Z') });
     onClose();
   };
+
+  const prefixChanged = [...on].some(k => prefixes[k] !== prefixFor(k, state.project?.metadata.numbering));
 
   const catLabel = (k: string) => {
     const [table, sub] = k.split('.');
@@ -100,10 +117,21 @@ export default function RenumberDialog({ onClose }: { onClose: () => void }) {
             </tbody>
           </table>
         )}
+        {on.size > 0 && (
+          <div className="mt-3 border-t border-border pt-2 text-[11px]" data-testid="renumber-changes">
+            <div className="mb-1 text-muted-foreground">{changes.length > 0 ? t('renumber.changes', { count: changes.length }) : t('renumber.noChange')}</div>
+            <div className="grid max-h-32 grid-cols-2 gap-x-4 gap-y-0.5 overflow-y-auto tabular-nums">
+              {changes.slice(0, MAX_LISTED).map(c => (
+                <div key={c.id} className="truncate"><span className="text-muted-foreground">{c.from} → </span><span className="text-foreground">{c.to}</span></div>
+              ))}
+              {changes.length > MAX_LISTED && <div className="text-muted-foreground">…</div>}
+            </div>
+          </div>
+        )}
         <div className="mt-2 text-[10px] text-muted-foreground">{t('renumber.hint')}</div>
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" className={secondary} onClick={onClose}>{t('dialog.cancel')}</button>
-          <button type="button" className={primary} disabled={on.size === 0} data-testid="dialog-ok" onClick={apply}>{t('renumber.apply')}</button>
+          <button type="button" className={primary} disabled={on.size === 0 || (changes.length === 0 && !prefixChanged)} data-testid="dialog-ok" onClick={apply}>{t('renumber.apply')}</button>
         </div>
       </div>
     </div>

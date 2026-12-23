@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { memo, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { useTouchText } from '../hooks/useTouchText.ts';
@@ -24,6 +24,8 @@ import { resolveMepSystemColor } from '../elements/_mepLineShared.tsx';
 import { formatElevation, getProjectUnits } from '../utils/units.ts';
 import UnderlayPanel from '../underlay/UnderlayPanel.tsx';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
+import { setTempHide, useTempHide } from '../state/tempHide.ts';
+import { useTempHideText } from './TempHideFrame.tsx';
 import { copyToLevels } from '../state/clipboardCommands.ts';
 import { keyText } from '../utils/keyText.ts';
 import { levelLabel, typedLevelName } from '../model/displayNames.ts';
@@ -233,9 +235,20 @@ function ElementList({ tableName, csvRows, selectedIds, onSelect }: {
   );
 }
 
+/** Something is hidden, and the click that shows it again. */
+function HiddenRow({ text, action, onClick }: { text: string; action: string; onClick: () => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="min-w-0 flex-1">{text}</span>
+      <button type="button" onClick={onClick}
+        className="shrink-0 cursor-pointer border-none bg-transparent p-0 text-[10px] font-medium text-[var(--color-accent)] hover:underline pointer-coarse:min-h-10 pointer-coarse:px-1">{action}</button>
+    </div>
+  );
+}
+
 // ─── Main LeftPanel ──────────────────────────────────────────────────────────
 
-export default function LeftPanel({
+function LeftPanel({
   levels,
   currentLevel,
   layerGroups,
@@ -245,7 +258,9 @@ export default function LeftPanel({
   const tt = useTouchText();
   const dispatch = useEditorDispatch();
   const editorState = useEditorState();
-  const { activeDiscipline, selectedIds, readonly, project } = editorState;
+  const { activeDiscipline, selectedIds, readonly, project, hiddenLayers } = editorState;
+  const tempHide = useTempHide();
+  const tempHideText = useTempHideText(tempHide);
   const projectUnit = getProjectUnits(editorState);
   const mepSystems: SystemDef[] = project?.mepSystems ?? [];
   const [showAddLevel, setShowAddLevel] = useState(false);
@@ -317,8 +332,12 @@ export default function LeftPanel({
     });
   })();
 
+  // What the user switched off among the layers of this level
+  const listed = new Set(layerGroups.flatMap(g => g.layers.map(l => `${l.discipline}/${l.tableName}`)));
+  const hiddenHere = [...hiddenLayers].filter(k => listed.has(k));
+
   return (
-    <div data-canvas-overlay="left" className="absolute left-3 top-[var(--bars-top)] bottom-[var(--bars-bottom)] phone:top-3 phone:bottom-3 phone:z-50 z-30 flex w-52 phone:w-72 flex-col gap-2 select-none">
+    <div data-canvas-overlay="left" className="pointer-events-none [&>*]:pointer-events-auto absolute left-3 top-[var(--bars-top)] bottom-[var(--bars-bottom)] phone:top-3 phone:bottom-3 phone:z-50 z-30 flex w-52 phone:w-72 flex-col gap-2 select-none">
       {/* Floor Switcher */}
       <div data-tour="floors" className="glass-panel flex shrink-0 max-h-[40%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
         <div className="flex shrink-0 items-center justify-between px-4 pb-1.5 pt-2.5">
@@ -350,6 +369,15 @@ export default function LeftPanel({
         <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
           <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('panel.layers')}</span>
         </div>
+        {(tempHide || hiddenHere.length > 0) && (
+          <div className="mx-2 mb-1 flex shrink-0 flex-col gap-1 rounded-md bg-accent/60 px-2 py-1 text-[10px] text-muted-foreground" data-testid="hidden-content">
+            {hiddenHere.length > 0 && (
+              <HiddenRow text={t('panel.layersHidden', { count: hiddenHere.length })} action={t('panel.showAll')}
+                onClick={() => dispatch({ type: 'SET_VISIBLE_LAYERS', keys: new Set([...visibleLayers, ...hiddenLayers]) })} />
+            )}
+            {tempHide && <HiddenRow text={tempHideText} action={t('tempHide.restore')} onClick={() => setTempHide(null)} />}
+          </div>
+        )}
         <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
           <div className="mb-1">
             {currentGroupLayers.map(layer => {
@@ -550,3 +578,5 @@ export default function LeftPanel({
     </div>
   );
 }
+
+export default memo(LeftPanel);

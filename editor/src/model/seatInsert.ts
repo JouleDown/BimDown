@@ -9,7 +9,7 @@ import { nearestPointOnSegment } from '../utils/snap.ts';
 import { computeHostedPosition, resolveHostedGeometry } from '../geometry/hosted.ts';
 import { arcLength, nearestPointOnArc } from '../geometry/arc.ts';
 import { metre } from '../annotation/geometry.ts';
-import { fitInsert, insertSill, occupiedSpans } from '../tools/insertFit.ts';
+import { fitInsert, insertSill, markOf, occupiedSpans } from '../tools/insertFit.ts';
 import { applyDir, applyXform, type Xform } from './transform.ts';
 
 /** Reach beyond a wall's face (metres) within which a point picks it as the host. */
@@ -61,7 +61,7 @@ export function seatOnWall(
   const width = parseFloat(el.attrs[widthAttrFor(el.tableName)] ?? '') || Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) || 0.9;
   const { sill, height } = insertSill(el.tableName, el.attrs);
   const fit = fitInsert(occupiedSpans(wall, elements, el.id), t, width, wallLength(wall), sill, height, 0.005 * metre());
-  if (!fit.ok) return { missed: { key: 'notice.insertOverlap', values: { id: fit.blockedBy } } };
+  if (!fit.ok) return { missed: { key: 'notice.insertOverlap', values: { id: markOf(elements.get(fit.blockedBy), fit.blockedBy) } } };
   const { start, end } = resolveHostedGeometry(wall, fit.position, width);
   return {
     el: { ...el, start, end, hostId: wall.id, locationParam: fit.position, attrs: { ...el.attrs, host_id: wall.id, position: fit.position.toFixed(3) } },

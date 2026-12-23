@@ -13,7 +13,7 @@
 }
 
 /* Where the panels start and end between the bars */
-:root { --bars-top: 64px; --bars-bottom: 52px; --bars-left: 12px; }
+:root { --bars-top: 64px; --bars-bottom: 58px; --bars-left: 12px; }
 @media (max-width: 767.98px), (pointer: coarse) { :root { --bars-top: 134px; --bars-bottom: 142px; --bars-left: 232px; } }
 @media (max-width: 767.98px), (pointer: coarse) and (max-width: 900px) { :root { --bars-left: 12px; } }
 @media (pointer: coarse) and (max-height: 500px) { :root { --bars-top: 72px; --bars-bottom: 74px; --bars-left: 12px; } }
@@ -111,26 +111,6 @@
 .vr-overhead * {
   stroke-dasharray: 0.18 0.1 !important;
   fill-opacity: 0.12;
-}
-
-/* ─── Hover Highlight ────────────────────────── */
-.hover-highlight {
-  filter: drop-shadow(0 0 calc(0.24px / var(--canvas-scale, 1)) var(--color-accent)) drop-shadow(0 0 calc(0.45px / var(--canvas-scale, 1)) var(--color-accent));
-  cursor: pointer;
-}
-/* No glow while the view zooms / pans, nor on an element over an eighth of the view (Canvas
-   HoverHighlight): re-blurring it each frame stalled zooming. A wide element is outlined. */
-.canvas-svg.view-moving .hover-highlight,
-.canvas-svg .hover-highlight-wide { filter: none; }
-.canvas-svg .hover-highlight-wide:not(g):not(text),
-.canvas-svg .hover-highlight-wide :not(g):not(text) { stroke: var(--color-accent); }
-/* A room is tinted like a selected one (its glow used to fill it) */
-polygon.hover-highlight-wide[data-id^="sp-"],
-.hover-highlight-wide[data-id^="sp-"] polygon { fill: rgba(58, 134, 255, 0.18); }
-
-/* ─── Selection Overlay ──────────────────────── */
-.selection-overlay rect {
-  pointer-events: none;
 }
 
 /* ─── Icon wrappers ──────────────────────────── */

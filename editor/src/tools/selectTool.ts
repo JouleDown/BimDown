@@ -1,4 +1,5 @@
-import type { CanonicalElement, PointElement } from '../model/elements.ts';
+import { flushSync } from 'react-dom';
+import type { CanonicalElement, Point, PointElement } from '../model/elements.ts';
 import type { ToolHandler, ToolContext } from './types.ts';
 import { snapPoint, computePixelSize } from '../utils/snap.ts';
 import { rankPicks, wallChain, type PickCandidate, type RankedPick } from './pickPriority.ts';
@@ -6,12 +7,31 @@ import { toSelectionId, toElementId, toLevelId } from '../model/ids.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { isBackgroundDiscipline } from '../state/selectors.ts';
 import { tryStartPortDrag, updatePortDrag, finishPortDrag, isPortDragActive } from './portDragTool.ts';
+import { metre } from '../annotation/geometry.ts';
 import { portRefTargetsHost } from '../utils/portRef.ts';
-import { expandSelectionForCoMove, collectCascadeBranches } from '../model/mepRun.ts';
-import { findWallJoins, joinAffectedIds, type WallJoin } from '../geometry/wallJoins.ts';
+import { expandSelectionForCoMove } from '../model/mepRun.ts';
+import { findWallJoins, type WallJoin } from '../geometry/wallJoins.ts';
 
 /** Minimum drag distance (px) before a move starts */
 const MOVE_THRESHOLD = 3;
+
+interface Move {
+  /** Selection when the drag began. */
+  selected: string[];
+  /** Raw ids that move: the selection plus the collinear MEP runs it is part of (mepRun.ts). */
+  ids: string[];
+  /** The model when the drag began, and what in it goes along: no snapping to those. */
+  elements: ReadonlyMap<string, CanonicalElement>;
+  along: Set<string>;
+  /** The point of the grabbed element that snaps. */
+  anchor: Point | null;
+  /** Wall joins as they were, so walls met on the way aren't picked up. */
+  wallJoins: WallJoin[];
+  /** Alt is held: copies move, the originals stay. */
+  copying: boolean;
+  dx: number;
+  dy: number;
+}
 
 const gesture = {
   isDragging: false,
@@ -26,16 +46,12 @@ const gesture = {
   /** Pressed inside a room / floor / roof with nothing else there: a click
    *  selects it, a drag box-selects instead of moving it. */
   softId: null as string | null,
-  beforeSnapshot: null as Map<string, CanonicalElement | null> | null,
-  accumulatedDx: 0,
-  accumulatedDy: 0,
-  moveAnchor: null as { x: number; y: number } | null,
-  /** Raw ids the move dispatches actually translate. Computed at drag-start
-   *  from the selection by walking collinear MEP runs (see mepRun.ts). */
-  moveIds: null as string[] | null,
-  /** Wall joins snapshotted at drag start so walls met mid-drag aren't picked up. */
-  wallJoins: null as WallJoin[] | null,
-  /** The document's elements when the move started (a move taken back restores them). */
+  /** Pressed on this open port: a drag draws a run from it. */
+  /** The selected element under the press, though not on top. */
+  selectedId: null as string | null,
+  port: null as string | null,
+  /** What a drag started from, and where it is now. */
+  move: null as Move | null,
   reset() {
     this.isDragging = false;
     this.isMoving = false;
@@ -43,12 +59,9 @@ const gesture = {
     this.marqueeMoved = false;
     this.clickedId = null;
     this.softId = null;
-    this.beforeSnapshot = null;
-    this.accumulatedDx = 0;
-    this.accumulatedDy = 0;
-    this.moveAnchor = null;
-    this.moveIds = null;
-    this.wallJoins = null;
+    this.port = null;
+    this.selectedId = null;
+    this.move = null;
   },
 };
 
@@ -201,6 +214,12 @@ export const selectTool: ToolHandler = {
   cursor: 'default',
 
   onKeyDown(ctx: ToolContext, e: KeyboardEvent) {
+    // Esc (or an undo) in the middle of a drag: it never happened
+    if (gesture.isDragging && (gesture.move || gesture.marqueeMoved) && (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'))) {
+      this.onPointerCancel?.(ctx);
+      e.preventDefault();
+      return true;
+    }
     if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return false;
     if (!cycleUnderPointer(ctx, e.shiftKey)) return false;
     e.preventDefault();
@@ -222,7 +241,10 @@ export const selectTool: ToolHandler = {
     if (!ctx.resolveMarquee) {
       const direct = gesture.clickedId ? ctx.getState().document?.elements.get(toElementId(gesture.clickedId)) : undefined;
       if (direct?.tableName !== 'connector') {
-        const top = picksAt(ctx, e.clientX, e.clientY)[0];
+        const picks = picksAt(ctx, e.clientX, e.clientY), top = picks[0];
+        // Selected and under something else (picked with Tab): a drag moves what is selected
+        const { selectedIds } = ctx.getState();
+        gesture.selectedId = picks.find(p => !p.soft && selectedIds.has(p.sid))?.sid ?? null;
         if (top?.soft) { gesture.softId = top.sid; gesture.clickedId = null; }
         else if (top) gesture.clickedId = top.sid;
       }
@@ -231,40 +253,17 @@ export const selectTool: ToolHandler = {
     const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
     gesture.startSvg = svgPt || { x: 0, y: 0 };
 
-    // Connector clicks: ports are pure derivatives of their host
-    // (host position + local offset). They never participate in selection
-    // or drag directly. Three outcomes:
-    //   - Open port + port-drag can start → portDragTool takes the gesture
-    //     (smart MEP routing); we suppress default handling.
-    //   - Otherwise (already-connected, or port-drag failed to start) →
-    //     rewire the click to the host equipment / terminal / fitting so
-    //     dragging moves the whole assembly. The connector itself never
-    //     ends up in the selection.
-    if (gesture.clickedId) {
-      const docState = ctx.getState();
-      // findElementId returns a level-prefixed selection id ("lv-1:cn-1");
-      // document.elements is keyed by raw id ("cn-1"). Strip before lookup.
-      const rawClickedId = toElementId(gesture.clickedId);
-      const clickedEl = docState.document?.elements.get(rawClickedId);
-      if (clickedEl?.tableName === 'connector') {
-        if (
-          isPortOpen(clickedEl, docState.document?.elements) &&
-          tryStartPortDrag(ctx, e, rawClickedId)
-        ) {
-          gesture.clickedId = null; // suppress default click handling
-          gesture.isDragging = false;
-          return;
-        }
-        // Rewire to the host so dragging moves the whole assembly. Preserve
-        // the original selection-id prefix so SELECT / move stay consistent.
-        const hostEl = resolveConnectorHost(clickedEl, docState.document?.elements);
-        if (hostEl) {
-          const levelId = toLevelId(gesture.clickedId);
-          gesture.clickedId = levelId ? toSelectionId(levelId, hostEl.id) : hostEl.id;
-        } else {
-          gesture.clickedId = null;
-        }
-      }
+    // A port is not an element of its own: a click on it selects the device it
+    // belongs to, and dragging an open one at the device's edge draws a run from
+    // it (portDragTool). One in the middle of the device is the middle of the
+    // device: that drag moves it.
+    const { document: doc } = ctx.getState();
+    const port = gesture.clickedId ? doc?.elements.get(toElementId(gesture.clickedId)) : undefined;
+    if (gesture.clickedId && port?.tableName === 'connector') {
+      const host = resolveConnectorHost(port, doc?.elements);
+      const levelId = toLevelId(gesture.clickedId);
+      gesture.clickedId = !host ? null : levelId ? toSelectionId(levelId, host.id) : host.id;
+      if (isPortOpen(port, doc?.elements) && !inMiddle(port, host)) gesture.port = port.id;
     }
 
     if (gesture.clickedId) {
@@ -332,112 +331,32 @@ export const selectTool: ToolHandler = {
 
       if (!gesture.isMoving && (Math.abs(dx) > MOVE_THRESHOLD || Math.abs(dy) > MOVE_THRESHOLD)) {
         gesture.isMoving = true;
-        // If the clicked element wasn't selected, select it now
-        const state = ctx.getState();
-        if (!state.selectedIds.has(gesture.clickedId)) {
-          ctx.dispatch({ type: 'SELECT', ids: [gesture.clickedId] });
+        if (gesture.port && tryStartPortDrag(ctx, e, gesture.port)) {
+          gesture.reset();
+          updatePortDrag(ctx, e);
+          return;
         }
-        const freshState = ctx.getState();
-        const elements = freshState.document?.elements ?? new Map<string, CanonicalElement>();
-
-        // Expand each selected MEP pipe to its full collinear run (plus the
-        // passive mep_nodes that join the run's segments). The expanded set
-        // is what MOVE_ELEMENTS actually translates so a "drag" on any
-        // single segment feels like sliding the whole logical pipe.
-        const selectedRaw = Array.from(freshState.selectedIds).map(toElementId);
-        const expanded = expandSelectionForCoMove(elements, selectedRaw);
-        gesture.moveIds = [...expanded];
-
-        // Snapshot every id that the move + reducer cascade may touch, so
-        // the COMMIT_PREVIEW history entry covers them all:
-        //   - the move set itself (will be translated whole)
-        //   - branches the cascade will partial-move at our passive nodes
-        //   - hosted children (doors/windows in a moved wall) the host cascade moves
-        const cascadeBranches = collectCascadeBranches(elements, expanded);
-        gesture.beforeSnapshot = new Map();
-        for (const id of expanded) {
-          const el = elements.get(id);
-          if (el) gesture.beforeSnapshot.set(el.id, el);
+        // Not on the pressed node: it may be redrawn on the way
+        if (!ctx.resolveMarquee) ctx.containerRef.current?.setPointerCapture?.(e.pointerId);
+        // An element that isn't selected is taken along by the same press
+        const clickedId = (!e.shiftKey && gesture.selectedId) || gesture.clickedId;
+        // Grid lines run through everything and belong to every level: one is dragged
+        // only once selected, else this is a box selection that began on it
+        if (!ctx.resolveMarquee && !ctx.getState().selectedIds.has(clickedId) && ctx.getState().document?.elements.get(toElementId(clickedId))?.tableName === 'grid') {
+          const rect = ctx.containerRef.current?.getBoundingClientRect();
+          gesture.clickedId = null;
+          gesture.isMoving = false;
+          gesture.isMarquee = gesture.marqueeMoved = true;
+          gesture.startScreen = { x: gesture.startScreen.x - (rect?.left ?? 0), y: gesture.startScreen.y - (rect?.top ?? 0) };
+          this.onPointerMove?.(ctx, e);
+          return;
         }
-        for (const id of cascadeBranches) {
-          const el = elements.get(id);
-          if (el) gesture.beforeSnapshot.set(el.id, el);
+        if (!ctx.getState().selectedIds.has(clickedId)) {
+          flushSync(() => ctx.dispatch({ type: 'SELECT', ids: [clickedId], additive: e.shiftKey }));
         }
-        // Hosted elements (e.g. doors/windows embedded in a wall) are cascade-
-        // moved by the MOVE_ELEMENTS reducer but aren't part of the move set or
-        // MEP branches, so they'd be missing from the undo command. Mirror the
-        // reducer's host cascade here so undo restores them with the host.
-        const movedIdSet = new Set(expanded);
-        for (const el of elements.values()) {
-          if (el.hostId && movedIdSet.has(el.hostId) && !gesture.beforeSnapshot.has(el.id)) {
-            gesture.beforeSnapshot.set(el.id, el);
-          }
-        }
-        // Walls joined to the moved ones follow them (corners, tees); record
-        // them and their doors for undo.
-        gesture.wallJoins = findWallJoins(elements, expanded);
-        for (const id of joinAffectedIds(elements, expanded, gesture.wallJoins)) {
-          const el = elements.get(id);
-          if (el && !gesture.beforeSnapshot.has(id)) gesture.beforeSnapshot.set(id, el);
-        }
-        // Compute move anchor from the first selected element
-        gesture.moveAnchor = getElementAnchor(gesture.beforeSnapshot);
+        gesture.move = startMove(ctx, clickedId);
       }
-
-      if (gesture.isMoving) {
-        const currentSvg = ctx.screenToSvg(e.clientX, e.clientY);
-        if (currentSvg) {
-          const rawDx = currentSvg.x - gesture.startSvg.x;
-          const rawDy = currentSvg.y - gesture.startSvg.y;
-
-          if (gesture.moveAnchor) {
-            // Snap the anchor point's would-be position
-            const anchorTarget = { x: gesture.moveAnchor.x + rawDx, y: gesture.moveAnchor.y + rawDy };
-            const state = ctx.getState();
-            // Exclude the elements being dragged so the snap algorithm doesn't
-            // try to align them to their own endpoints / centers. selectedIds
-            // carry the `level:` prefix; collectTargets keys are raw ids — strip
-            // the prefix so the exclusion actually matches.
-            const excludeRawIds = new Set<string>();
-            state.selectedIds.forEach(id => excludeRawIds.add(toElementId(id)));
-            const snap = snapPoint(anchorTarget, ctx.screenToSvg, state.document?.elements, excludeRawIds, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
-            ctx.setSnap(snap.snapX || snap.snapY ? snap : null);
-
-            const snappedDx = snap.point.x - gesture.moveAnchor.x;
-            const snappedDy = snap.point.y - gesture.moveAnchor.y;
-
-            // Dispatch incremental move
-            const incrementDx = snappedDx - gesture.accumulatedDx;
-            const incrementDy = snappedDy - gesture.accumulatedDy;
-            gesture.accumulatedDx = snappedDx;
-            gesture.accumulatedDy = snappedDy;
-
-            const moveIds = gesture.moveIds ?? Array.from(state.selectedIds);
-            ctx.dispatch({
-              type: 'MOVE_ELEMENTS',
-              ids: moveIds,
-              dx: incrementDx,
-              dy: incrementDy,
-              preview: true,
-              wallJoins: gesture.wallJoins ?? undefined,
-            });
-          } else {
-            const svgDx = currentSvg.x - gesture.startSvg.x;
-            const svgDy = currentSvg.y - gesture.startSvg.y;
-            gesture.startSvg = currentSvg;
-            const state = ctx.getState();
-            const moveIds = gesture.moveIds ?? Array.from(state.selectedIds);
-            ctx.dispatch({
-              type: 'MOVE_ELEMENTS',
-              ids: moveIds,
-              dx: svgDx,
-              dy: svgDy,
-              preview: true,
-              wallJoins: gesture.wallJoins ?? undefined,
-            });
-          }
-        }
-      }
+      if (gesture.move) showMove(ctx, e, gesture.move);
     }
   },
 
@@ -463,15 +382,8 @@ export const selectTool: ToolHandler = {
         ctx.dispatch({ type: 'CLEAR_SELECTION' });
       }
       ctx.dispatch({ type: 'SET_MARQUEE', marquee: null });
-    } else if (gesture.clickedId && gesture.isMoving && gesture.beforeSnapshot) {
-      // Commit move: build after snapshot from current state
-      const afterState = ctx.getState();
-      const after = new Map<string, CanonicalElement | null>();
-      for (const [id] of gesture.beforeSnapshot) {
-        const el = afterState.document?.elements.get(id);
-        after.set(id, el ?? null);
-      }
-      ctx.dispatch({ type: 'COMMIT_PREVIEW', description: 'Move elements', before: gesture.beforeSnapshot, after });
+    } else if (gesture.move) {
+      endMove(ctx, gesture.move, true);
     } else if (gesture.clickedId && !gesture.isMoving) {
       // Completed click on an element (press + release, no drag) — this is
       // where selection commits.
@@ -487,11 +399,63 @@ export const selectTool: ToolHandler = {
   },
 
   onPointerCancel(ctx: ToolContext) {
-    if (gesture.isMoving) ctx.dispatch({ type: 'CANCEL_PREVIEW' });
+    if (gesture.move) endMove(ctx, gesture.move, false);
+    if (gesture.isMarquee) ctx.dispatch({ type: 'SET_MARQUEE', marquee: null });
     gesture.reset();
     ctx.setSnap(null);
   },
 };
+
+function startMove(ctx: ToolContext, grabbed: string): Move {
+  const { document: doc, selectedIds } = ctx.getState();
+  const elements = doc?.elements ?? new Map<string, CanonicalElement>();
+  const moving = expandSelectionForCoMove(elements, Array.from(selectedIds, toElementId));
+  const wallJoins = findWallJoins(elements, moving);
+  const along = new Set(moving);
+  for (const el of elements.values()) if (el.hostId && along.has(el.hostId)) along.add(el.id);
+  for (const j of wallJoins) along.add(j.otherId);
+  for (const id of moving) { const host = elements.get(id)?.hostId; if (host) along.add(host); }
+  return {
+    selected: [...selectedIds], ids: [...moving], elements, along, wallJoins,
+    anchor: anchorOf(elements.get(toElementId(grabbed))), copying: false, dx: 0, dy: 0,
+  };
+}
+
+/** Show the selection (Alt: copies of it) where the pointer has taken it. Shift: straight along an axis. */
+function showMove(ctx: ToolContext, e: React.PointerEvent, m: Move) {
+  const p = ctx.screenToSvg(e.clientX, e.clientY);
+  if (!p) return;
+  let dx = p.x - gesture.startSvg.x, dy = p.y - gesture.startSvg.y;
+  const axis = !e.shiftKey ? null : Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+  if (axis === 'x') dy = 0;
+  if (axis === 'y') dx = 0;
+  if (m.anchor) {
+    const state = ctx.getState();
+    const snap = snapPoint({ x: m.anchor.x + dx, y: m.anchor.y + dy }, ctx.screenToSvg, m.elements, m.along, undefined, undefined,
+      state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
+    if (axis !== 'y') dx = snap.point.x - m.anchor.x;
+    if (axis !== 'x') dy = snap.point.y - m.anchor.y;
+    ctx.setSnap((axis === 'x' ? snap.snapX : axis === 'y' ? snap.snapY : snap.snapX || snap.snapY) ? snap : null);
+  }
+  m.dx = dx;
+  m.dy = dy;
+  if (e.altKey) {
+    m.copying = true;
+    ctx.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: m.selected, offset: { dx, dy }, preview: 'total' });
+    return;
+  }
+  if (m.copying) ctx.dispatch({ type: 'SELECT', ids: m.selected, exact: true });
+  m.copying = false;
+  ctx.dispatch({ type: 'MOVE_ELEMENTS', ids: m.ids, dx, dy, preview: 'total', wallJoins: m.wallJoins });
+}
+
+function endMove(ctx: ToolContext, m: Move, keep: boolean) {
+  if (keep && !m.copying) { ctx.dispatch({ type: 'COMMIT_PREVIEW', description: 'Move elements' }); return; }
+  ctx.dispatch({ type: 'CANCEL_PREVIEW' });
+  if (!m.copying) return;
+  ctx.dispatch({ type: 'SELECT', ids: m.selected, exact: true });
+  if (keep && (m.dx || m.dy)) ctx.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: m.selected, offset: { dx: m.dx, dy: m.dy } });
+}
 
 /** Resolve a connector's host element (equipment / terminal / mep_node) by
  *  scanning the elements map. Accepts prefixed and unprefixed host_id values. */
@@ -511,6 +475,13 @@ function resolveConnectorHost(
     if (colon >= 0 && el.id.substring(colon + 1) === hostRaw) return el;
   }
   return null;
+}
+
+/** Is the port within the inner half of its device? */
+function inMiddle(port: CanonicalElement, host: CanonicalElement | null): boolean {
+  if (port.geometry !== 'point' || host?.geometry !== 'point') return false;
+  const r = Math.max(0.05 * metre(), Math.min(host.width, host.height) / 4);
+  return Math.hypot(port.position.x - host.position.x, port.position.y - host.position.y) < r;
 }
 
 /** Is this connector free (no pipe references its host:port pair)? */
@@ -539,16 +510,12 @@ function isPortOpen(
   return true;
 }
 
-/** Get an anchor point from snapshot elements (use first element's primary point) */
-function getElementAnchor(snapshot: Map<string, CanonicalElement | null> | null): { x: number; y: number } | null {
-  if (!snapshot) return null;
-  for (const el of snapshot.values()) {
-    if (!el) continue;
-    if (el.geometry === 'line' || el.geometry === 'spatial_line') return { x: el.start.x, y: el.start.y };
-    if (el.geometry === 'point') return { x: el.position.x, y: el.position.y };
-    if (el.geometry === 'polygon' && el.vertices.length > 0) return { x: el.vertices[0].x, y: el.vertices[0].y };
-  }
-  return null;
+/** The point of an element that snaps while it is dragged. */
+function anchorOf(el: CanonicalElement | undefined): Point | null {
+  if (!el) return null;
+  if (el.geometry === 'line' || el.geometry === 'spatial_line') return el.start;
+  if (el.geometry === 'point') return el.position;
+  return el.vertices[0] ?? null;
 }
 
 export interface ScreenRect { x: number; y: number; w: number; h: number }

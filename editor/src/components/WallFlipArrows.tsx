@@ -9,7 +9,8 @@ const FLIPPABLE = new Set(['wall', 'structure_wall']);
 
 /**
  * Revit's flip control: a double arrow on the exterior side (layer 1, the
- * wall's left) of each selected straight wall. Clicking it flips that wall.
+ * wall's left) of the selected straight wall. Clicking it flips the wall; for
+ * several, the selection bar has the button.
  * `scale`: canvas scale (screen pixels per plan unit / 15, see Canvas uiScale).
  */
 export default function WallFlipArrows({ document, selectedIds, scale }: {
@@ -19,7 +20,7 @@ export default function WallFlipArrows({ document, selectedIds, scale }: {
 }) {
   const dispatch = useEditorDispatch();
   const { t } = useTranslation();
-  if (!document || selectedIds.size === 0 || selectedIds.size > 40) return null;
+  if (!document || selectedIds.size !== 1) return null;
   const walls: LineElement[] = [];
   for (const sid of selectedIds) {
     const el = document.elements.get(toElementId(sid));
@@ -32,7 +33,7 @@ export default function WallFlipArrows({ document, selectedIds, scale }: {
       {walls.map(w => {
         const dx = w.end.x - w.start.x, dy = w.end.y - w.start.y;
         const len = Math.hypot(dx, dy);
-        if (len < 1e-6) return null;
+        if (len < 40 * s) return null;
         const u = { x: dx / len, y: dy / len }, n = { x: -u.y, y: u.x };
         const m = { x: (w.start.x + w.end.x) / 2, y: (w.start.y + w.end.y) / 2 };
         const c = { x: m.x + n.x * (w.strokeWidth / 2 + 14 * s), y: m.y + n.y * (w.strokeWidth / 2 + 14 * s) };

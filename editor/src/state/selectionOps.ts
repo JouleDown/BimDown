@@ -3,6 +3,7 @@
  * selection filter, pin / group commands) shared by the context menu, the
  * selection bar and the two-letter shortcuts.
  */
+import i18next from 'i18next';
 import { takenIds } from '../model/takenIds.ts';
 import type { EditorAction, EditorState } from './editorTypes.ts';
 import type { CanonicalElement } from '../model/elements.ts';
@@ -214,7 +215,7 @@ export function createGroup(state: EditorState, dispatch: Dispatch): string | nu
   const doc = state.document;
   if (!doc) return null;
   const ids = selectedElements(state).map(e => e.id);
-  const g = createGroupPatch(doc.elements, ids, nextGroupName(doc.elements.values()), takenIds(state, doc.levelId));
+  const g = createGroupPatch(doc.elements, ids, nextGroupName(doc.elements.values(), i18next.t('group.name')), takenIds(state, doc.levelId));
   if (!g) return null;
   dispatch({ type: 'APPLY_PATCH', description: 'Create group', patches: g.patch });
   dispatch({ type: 'SELECT', ids: sel(state, [g.groupId]) });

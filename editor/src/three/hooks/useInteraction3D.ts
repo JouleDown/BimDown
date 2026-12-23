@@ -282,9 +282,12 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, controlsRef, resize
   // The plan's shortcuts; a tool that only works there takes the view along
   const onToolKeyDown = useCallback((e: KeyboardEvent) => getToolHandler(stateRef.current.activeTool).onKeyDown?.(toolCtx, e) ?? false, [toolCtx]);
   const zoomToFit = useCallback(() => { window.dispatchEvent(new Event('zoom-to-fit-3d')); }, []);
+  const zoomToSelection = useCallback(() => { window.dispatchEvent(new Event('zoom-to-selection-3d')); }, []);
   const none = useCallback(() => {}, []);
+  // (the arrow keys move things in the plan only)
+  const unitsPerPx = useCallback(() => 1, []);
   useCanvasKeyboard({
     globalDispatch: useEditorDispatch(), stateRef, activeDiscipline: state.activeDiscipline, onToolKeyDown,
-    applyZoomBy: moves.zoomBy, applyZoomToFit: zoomToFit, applyZoomToPercent: none,
+    applyZoomBy: moves.zoomBy, applyZoomToFit: zoomToFit, applyZoomToPercent: none, zoomToSelection, unitsPerPx,
   });
 }

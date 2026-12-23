@@ -23,6 +23,7 @@ import { cn } from '../lib/utils';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { useTouchText } from '../hooks/useTouchText.ts';
+import { moveCamera, useWheel } from '../hooks/useWheel.ts';
 import { useTouchGesture } from '../hooks/useTouchGesture.ts';
 import { DrawingItemsSvg } from './DrawingSvg.tsx';
 import { newSheet, nextViewportId } from './sheetsIO.ts';
@@ -428,13 +429,7 @@ function SheetCanvas({ composed, selected, readonly, onSelect, onTouch, onMove, 
     return { x: (cx - r.left - view.x) / view.zoom, y: PH - (cy - r.top - view.y) / view.zoom };
   };
 
-  const onWheel = (e: React.WheelEvent) => {
-    const r = ref.current!.getBoundingClientRect();
-    const k = Math.exp(-e.deltaY * 0.0015);
-    const zoom = Math.max(0.2, Math.min(40, view.zoom * k));
-    const px = e.clientX - r.left, py = e.clientY - r.top;
-    setView({ zoom, x: px - (px - view.x) * (zoom / view.zoom), y: py - (py - view.y) * (zoom / view.zoom) });
-  };
+  useWheel(ref, (move, x, y) => setView(v => moveCamera(v, move, x, y, 0.2, 40)));
 
   // Fingers: drag the selected viewport, pan with the rest, pinch to zoom, tap to select
   const pressed = useRef<{ id: string | null; x: number; y: number }>({ id: null, x: 0, y: 0 });
@@ -524,7 +519,6 @@ function SheetCanvas({ composed, selected, readonly, onSelect, onTouch, onMove, 
 
   return (
     <div ref={ref} className="absolute inset-0 touch-none overflow-hidden" data-testid="sheet-canvas"
-      onWheel={onWheel}
       onPointerDown={e => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={touch}
       onDragOver={e => { if (!readonly && e.dataTransfer.types.includes(DRAG_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
       onDrop={e => {

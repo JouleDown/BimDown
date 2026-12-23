@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -15,7 +16,7 @@ interface ViewToolbarProps {
   scale?: number;
 }
 
-export default function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
+function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
   const { t } = useTranslation();
   const { viewMode, floor3DMode, showMinimap, viewOptions } = useEditorState();
   const dispatch = useEditorDispatch();
@@ -195,3 +196,5 @@ function FloorModeDropdown({ floor3DMode, onChange }: { floor3DMode: Floor3DMode
     </Select>
   );
 }
+
+export default memo(ViewToolbar);

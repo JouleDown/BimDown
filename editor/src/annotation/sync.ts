@@ -27,7 +27,7 @@ const EPS = 1e-6;
 const near = (a: Point, b: Point) => len(sub(a, b)) < EPS;
 
 function isPreview(action: EditorAction): boolean {
-  return (action.type === 'MOVE_ELEMENTS' || action.type === 'RESIZE_ELEMENT') && !!action.preview;
+  return 'preview' in action && !!action.preview;
 }
 
 /** Patches for one committed command. `elements` is the post-command document. */

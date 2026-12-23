@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWheelReader } from './wheelInput.ts';
+import { createWheelReader, setWheelDevice } from './wheelInput.ts';
 
 const ev = (o: Partial<WheelEvent> & { wheelDelta?: number }) =>
   ({ deltaMode: 0, deltaX: 0, deltaY: 0, ctrlKey: false, metaKey: false, shiftKey: false, timeStamp: 0, ...o }) as WheelEvent;
@@ -25,5 +25,19 @@ describe('wheel input', () => {
     const read = createWheelReader();
     expect(zoomOf(read(ev({ deltaY: -10, ctrlKey: true, wheelDelta: 30 })))).toBeCloseTo(2 ** 0.1);
     expect(read(ev({ deltaY: 100, shiftKey: true, wheelDelta: -120 }))).toEqual({ dx: 100, dy: 0 });
+  });
+  it('one event never zooms more than twofold, a tiny one hardly at all', () => {
+    const read = createWheelReader();
+    expect(zoomOf(read(ev({ deltaY: -5000, wheelDelta: 6000 })))).toBe(2);
+    setWheelDevice('mouse');
+    expect(zoomOf(read(ev({ deltaY: 4, wheelDelta: -12, timeStamp: 1000 })))).toBeGreaterThan(0.99);
+    setWheelDevice('auto');
+  });
+  it('the setting overrules the guess', () => {
+    const read = createWheelReader();
+    setWheelDevice('trackpad');
+    expect(read(ev({ deltaY: 100, wheelDelta: -120 }))).toEqual({ dx: 0, dy: 100 });
+    setWheelDevice('auto');
+    expect(read(ev({ deltaY: 100, wheelDelta: -120 }))).toHaveProperty('zoom');
   });
 });

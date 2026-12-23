@@ -79,23 +79,20 @@ describe('getContentBounds', () => {
     }
   });
 
-  it('a level with a few columns still fits the grid through them', async () => {
-    // 4 columns near the middle of a 30 x 20 m grid: the bubbles are far, but the axes cross the columns
+  it('axes much longer than the building do not shrink it', async () => {
+    // A 10 x 8 m house between the default 20 m axes
     const grids: GridData[] = [
-      { id: 'gr-1', number: '1', x1: 0, y1: -3, x2: 0, y2: 23 },
-      { id: 'gr-2', number: '2', x1: 15, y1: -3, x2: 15, y2: 23 },
-      { id: 'gr-3', number: '3', x1: 30, y1: -3, x2: 30, y2: 23 },
-      { id: 'gr-A', number: 'A', x1: -3, y1: 10, x2: 33, y2: 10 },
+      { id: 'gr-1', number: '1', x1: 0, y1: -10, x2: 0, y2: 10 },
+      { id: 'gr-A', number: 'A', x1: -10, y1: 0, x2: 10, y2: 0 },
     ];
-    const cols = createDocument('lv-2', [...gridsToElements(grids), ...[0, 15].map((x, i) => ({
-      id: `c-${i}`, tableName: 'column', discipline: 'architecture', geometry: 'point' as const,
-      position: { x, y: 10 }, width: 0.4, height: 0.4, attrs: { id: `c-${i}` },
-    }))]);
-    const state = { ...(await stateFor('lv-2', null)), document: cols, grids };
-    const b = getContentBounds(state)!;
-    expect(b.y + b.h).toBeGreaterThan(3 - 0.1); // bubble of 1 / 2 at y = -3 (svg +3)
-    expect(b.x).toBeLessThan(-3); // bubble of A
-    expect(b.x + b.w).toBeGreaterThan(30); // axis 3 crosses A, which crosses the columns
+    const wall = (id: string, x1: number, y1: number, x2: number, y2: number) => ({
+      id, tableName: 'wall', discipline: 'architecture', geometry: 'line' as const,
+      start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, strokeWidth: 0.2, attrs: { id },
+    });
+    const doc = createDocument('lv-2', [...gridsToElements(grids), wall('w-1', -5, -4, 5, -4), wall('w-2', 5, -4, 5, 4)]);
+    const b = getContentBounds({ ...(await stateFor('lv-2', null)), document: doc, grids })!;
+    expect(b.w).toBeLessThan(12);
+    expect(b.h).toBeLessThan(10);
   });
 
   it('is null for an empty level, where the viewBox falls back to a default square', async () => {

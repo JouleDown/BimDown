@@ -4,8 +4,8 @@ import { cn } from '../lib/utils';
 
 /**
  * A row of buttons that scrolls when the window is too narrow for all of them
- * (the tools of the bottom toolbar, the schedule tabs). An arrow at an edge means there is more that way; a phone has
- * no room for arrows, the cut-off tool shows it there.
+ * (the tools of the bottom toolbar, the schedule tabs). An arrow at an
+ * edge means there is more that way.
  */
 export default function ToolScroller({ children, className }: { children: ReactNode; className?: string }) {
   const { t } = useTranslation();
@@ -32,7 +32,7 @@ export default function ToolScroller({ children, className }: { children: ReactN
     <button
       type="button"
       className={cn(
-        'absolute inset-y-0 z-10 flex w-9 cursor-pointer items-center border-none text-foreground phone:hidden',
+        'absolute inset-y-0 z-10 flex w-9 cursor-pointer items-center border-none text-foreground phone:w-6',
         side === 'left'
           ? 'left-0 justify-start bg-linear-to-r from-[var(--glass-bg)] from-55% to-transparent'
           : 'right-0 justify-end bg-linear-to-l from-[var(--glass-bg)] from-55% to-transparent',

@@ -1,11 +1,12 @@
 import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { getProjectUnits } from '../utils/units.ts';
-import React from 'react';
+import React, { useRef } from 'react';
 import type { CanonicalElement } from '../model/elements.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { useGeometryContext } from '../adapters/svg/context.tsx';
 import { useSelectionState, useCoreEditorState } from '../state/EditorContext.tsx';
-import type { Draw2DContext } from '../elements/archetypes.ts';
+import type { Draw2DContext, GeometryContext } from '../elements/archetypes.ts';
+import { dragReach } from '../state/dragReach.ts';
 import { isMepLineTable } from '../utils/connectorSnap.ts';
 import { classifyRange, rangeDisplay, type RangeDisplay } from '../views/viewRange.ts';
 import { DEFAULT_CUT_HEIGHT } from '../views/viewTypes.ts';
@@ -26,6 +27,7 @@ interface ElementNodeProps {
 
 interface ElementNodeBodyProps {
   element: CanonicalElement;
+  ctx: GeometryContext | null;
   selected: boolean;
   hovered: boolean;
   hostSelected: boolean;
@@ -43,11 +45,17 @@ interface ElementNodeBodyProps {
 
 /** Renders one canonical element through its registered ElementModule.
  *  Wrapper reads selection state; the memoized body skips re-render unless
- *  the element itself, its selection, or its hover changes. */
+ *  the element itself, its surroundings, its selection, or its hover changes. */
 export function ElementNode({ element, labels }: ElementNodeProps) {
   const { selectedRawIds, hoveredRawId } = useSelectionState();
   const core = useCoreEditorState();
   const unit = useDisplayUnit(getProjectUnits(core));
+  // Out of a drag's reach the surroundings are as they were: no new drawing (state/dragReach.ts).
+  // One it has just left is drawn once more.
+  const now = useGeometryContext();
+  const held = useRef({ ctx: now, inReach: false });
+  const inReach = dragReach(core)?.(element) ?? true;
+  if (inReach || held.current.inReach) held.current = { ctx: now, inReach };
   const selected = selectedRawIds.has(element.id);
   const hovered = hoveredRawId === element.id;
   // Hosted-element augmentation: only meaningful for `connector` today, but
@@ -64,6 +72,7 @@ export function ElementNode({ element, labels }: ElementNodeProps) {
   return (
     <ElementNodeBody
       element={element}
+      ctx={held.current.ctx}
       selected={selected}
       hovered={hovered}
       hostSelected={hostSelected}
@@ -80,8 +89,7 @@ export function ElementNode({ element, labels }: ElementNodeProps) {
 }
 
 // annotationScale and unit are only memo keys: the modules read them from their stores
-const ElementNodeBody = React.memo(function ElementNodeBody({ element, selected, hovered, hostSelected, hostHovered, mepToolActive, showNumbers, gridBubblesBothEnds, display, labels }: ElementNodeBodyProps) {
-  const ctx = useGeometryContext();
+const ElementNodeBody = React.memo(function ElementNodeBody({ element, ctx, selected, hovered, hostSelected, hostHovered, mepToolActive, showNumbers, gridBubblesBothEnds, display, labels }: ElementNodeBodyProps) {
   if (display === 'hidden' && !selected) return null;
   if (!ctx) return null;
   const mod = getElementModule(element.tableName);

@@ -3,7 +3,7 @@ import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanonicalElement, Point, LineElement, SpatialLineElement, PointElement } from '../model/elements.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
-import { snapPoint, type SnapResult } from '../utils/snap.ts';
+import { computePixelSize, snapPoint, type SnapResult } from '../utils/snap.ts';
 import { arcFromMidpoint, arcMidpoint, arcLength } from '../geometry/arc.ts';
 import { formatLength, getProjectUnits } from '../utils/units.ts';
 import type { ProjectUnit } from '../types.ts';
@@ -13,13 +13,15 @@ import { gatherConnectorSnapPoints, isMepLineTable } from '../utils/connectorSna
 import { findPipeBodyHit, type MepCurveElement } from '../utils/pipeBodyHit.ts';
 import { generateId, toElementId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
+import { PULL_AWAY_PX, keepDirection, offLine } from '../tools/keepDirection.ts';
 import { snapshotReshape, type WallJoin } from '../geometry/wallJoins.ts';
 import { insertVertexChanges, removeVertexChanges } from '../geometry/polygonEdit.ts';
 import type { PolygonElement } from '../model/elements.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { LIFT_PX, SLOP_PX } from '../tools/touchGesture.ts';
 
-function LengthLabel({ from, to, scale, length, projectUnit }: { from: Point; to: Point; scale: number; length?: number; projectUnit: ProjectUnit }) {
+/** `side`: 1 = left of the line, -1 = right of it. */
+function LengthLabel({ from, to, scale, length, projectUnit, side }: { side: 1 | -1; from: Point; to: Point; scale: number; length?: number; projectUnit: ProjectUnit }) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const chordLen = Math.sqrt(dx * dx + dy * dy);
@@ -30,8 +32,13 @@ function LengthLabel({ from, to, scale, length, projectUnit }: { from: Point; to
   const my = (from.y + to.y) / 2;
   const nx = -dy / chordLen;
   const ny = dx / chordLen;
-  const offset = 0.8 / scale;
   const fontSize = 1.0 / scale;
+  const text = formatLength(len, projectUnit);
+  const textWidth = text.length * 0.6 * fontSize;
+  // Shorter than its own label: the label would lie over the element and its neighbours
+  if (chordLen < textWidth) return null;
+  // Clear of the element whichever way it runs
+  const offset = side * (0.5 / scale + (Math.abs(nx) * textWidth + Math.abs(ny) * fontSize) / 2);
 
   const lx = mx + nx * offset;
   const ly = my + ny * offset;
@@ -43,11 +50,12 @@ function LengthLabel({ from, to, scale, length, projectUnit }: { from: Point; to
       fontSize={fontSize}
       fontFamily="monospace"
       textAnchor="middle"
+      dominantBaseline="middle"
       transform="scale(1,-1)"
       opacity={0.9}
       pointerEvents="none"
     >
-      {formatLength(len, projectUnit)}
+      {text}
     </text>
   );
 }
@@ -59,13 +67,17 @@ interface ResizeHandlesProps {
   onSnap?: (snap: SnapResult | null) => void;
 }
 
-const HANDLE_RADIUS = 0.36;
+const HANDLE_RADIUS = 0.3;
+/** The mouse's grab area around a handle, how far it must move to be a drag, and the element too small for handles on it (px). */
+const GRAB_PX = 8;
+const DRAG_PX = 3;
+const MIN_BOX_PX = 40;
 
 /** A finger's grab area around a handle (px), and the smallest box (px) whose corners it can tell from its middle. */
 const TOUCH_GRAB_PX = 22;
 const TOUCH_MIN_BOX_PX = 60;
 
-/** A drag handle; `grab` > 0 adds an invisible area around it for fingers. */
+/** A drag handle in an invisible area to grab it by. */
 function Handle({ grab, ...dot }: { grab: number } & React.SVGProps<SVGCircleElement>) {
   return (
     <>
@@ -88,10 +100,9 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
   const touch = useTouchInput();
   /** Grab radius for handles at `pts`: neighbours keep their own, and room is left to grab the element between them. */
   const grabFor = (pts: readonly Point[]) => {
-    if (!touch) return 0;
     let gap = Infinity;
     pts.forEach((a, i) => pts.slice(i + 1).forEach(b => { gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y)); }));
-    return Math.min(TOUCH_GRAB_PX * px, gap * 0.35);
+    return Math.min((touch ? TOUCH_GRAB_PX : GRAB_PX) * px, gap * 0.35);
   };
 
   const dispatch = useEditorDispatch();
@@ -108,6 +119,8 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
   /** Pointer position at the moment the current drag started. Custom handles
    *  read this so "translate" behavior can compute deltas without drift. */
   const dragStartRef = useRef<Point>({ x: 0, y: 0 });
+  /** The model at drag start (snapping). */
+  const elementsRef = useRef<ReadonlyMap<string, CanonicalElement> | undefined>(undefined);
   /** Wall joins at drag start: neighbours that follow this wall's ends. */
   const joinsRef = useRef<WallJoin[] | undefined>(undefined);
 
@@ -123,11 +136,11 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
     return { x: svgPt.x, y: -svgPt.y };
   }, [svgRef]);
 
-  const snapSvgPoint = useCallback((clientX: number, clientY: number) => {
-    const raw = screenToSvg(clientX, clientY);
-    if (!raw) return null;
-    const elements = stateRef.current.document?.elements ?? null;
-    const exclude = new Set([element.id]);
+  /** `line`: the end being dragged and the one that stays; Shift keeps the direction however far it is pulled. */
+  const snapSvgPoint = useCallback((raw: Point, line?: { fixed: Point; was: Point; shift: boolean }) => {
+    // As they were when the drag began, but for what follows the dragged end
+    const elements = elementsRef.current ?? null;
+    const exclude = new Set([element.id, ...hostedBeforeRef.current.keys()]);
     const grids = stateRef.current.grids;
     const unit = getProjectUnits(stateRef.current);
     // MEP-curve endpoints get the same connector snap targets as the line
@@ -136,7 +149,8 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
     const connectorPoints = isMepLineTable(element.tableName)
       ? gatherConnectorSnapPoints(elements ?? undefined)
       : undefined;
-    const snap = snapPoint(raw, screenToSvg, elements, exclude, undefined, undefined, grids, undefined, connectorPoints, unit, stateRef.current.disabledSnapTypes);
+    const snapAt = (p: Point) => snapPoint(p, screenToSvg, elements, exclude, line?.fixed, undefined, grids, undefined, connectorPoints, unit, stateRef.current.disabledSnapTypes);
+    const snap = line ? keepDirection(line.fixed, line.was, raw, snapAt, computePixelSize(screenToSvg), line.shift) : snapAt(raw);
     onSnap?.(snap.snapX || snap.snapY ? snap : null);
     return snap;
   }, [screenToSvg, element.id, element.tableName, onSnap]);
@@ -166,6 +180,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
       hostedBeforeRef.current = new Map();
       const rawHostId = toElementId(element.id);
       const liveEls = stateRef.current.document?.elements;
+      elementsRef.current = liveEls;
       if (liveEls) {
         for (const [id, el] of liveEls) {
           if (el.hostId === rawHostId) hostedBeforeRef.current.set(id, el);
@@ -183,15 +198,29 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
       const byTouch = e.pointerType === 'touch';
       const lift = byTouch ? LIFT_PX : 0;
       const { pointerId, clientX: downX, clientY: downY } = e;
-      let moved = !byTouch;
-      const startPt = screenToSvg(downX, downY - lift);
-      dragStartRef.current = startPt ?? { x: 0, y: 0 };
+      let moved = false;
+      const startPt = screenToSvg(downX, downY - lift) ?? { x: 0, y: 0 };
+      // The handle keeps its place under the mouse: grabbed beside its centre, it doesn't jump there
+      const at = target instanceof SVGCircleElement ? { x: target.cx.baseVal.value, y: target.cy.baseVal.value } : startPt;
+      const held = byTouch ? { x: 0, y: 0 } : { x: at.x - startPt.x, y: at.y - startPt.y };
+      dragStartRef.current = { x: startPt.x + held.x, y: startPt.y + held.y };
+      const before = beforeRef.current;
+      const side = opts.endpointSide;
+      const line = side && before && (before.geometry === 'line' || before.geometry === 'spatial_line') && !before.arc && !before.hostId
+        ? { fixed: side === 'start' ? before.end : before.start, was: side === 'start' ? before.start : before.end } : null;
 
       const moveHandler = (me: PointerEvent) => {
         if (me.pointerId !== pointerId) return;
-        moved ||= Math.hypot(me.clientX - downX, me.clientY - downY) >= SLOP_PX;
+        moved ||= Math.hypot(me.clientX - downX, me.clientY - downY) >= (byTouch ? SLOP_PX : DRAG_PX);
         if (!moved) return;
-        const snap = snapSvgPoint(me.clientX, me.clientY - lift);
+        let p = screenToSvg(me.clientX, me.clientY - lift);
+        // A finger along the line: the end stays on it, and rides above the finger only once pulled away
+        const finger = byTouch && line && screenToSvg(me.clientX, me.clientY), down = finger && screenToSvg(downX, downY);
+        if (finger && down) {
+          const along = { x: at.x + finger.x - down.x, y: at.y + finger.y - down.y };
+          if (offLine(line.fixed, line.was, along) <= PULL_AWAY_PX * computePixelSize(screenToSvg)) p = along;
+        }
+        const snap = p && snapSvgPoint({ x: p.x + held.x, y: p.y + held.y }, line ? { ...line, shift: me.shiftKey } : undefined);
         if (snap) {
           lastSnapRef.current = snap;
           onMove(snap.point.x, snap.point.y, snap);
@@ -202,6 +231,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
         target.removeEventListener('pointermove', moveHandler);
         target.removeEventListener('pointerup', upHandler);
         window.removeEventListener('pointerdown', takeBack, true);
+        window.removeEventListener('keydown', onKey, true);
         target.removeEventListener('pointercancel', takeBack);
       };
       // A second finger, or the browser taking the touch away: the drag never happened
@@ -210,6 +240,13 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
         if (moved) dispatch({ type: 'CANCEL_PREVIEW' });
         beforeRef.current = null;
         onSnap?.(null);
+      };
+
+      const onKey = (ke: KeyboardEvent) => {
+        if (ke.key !== 'Escape' && !((ke.ctrlKey || ke.metaKey) && ke.key.toLowerCase() === 'z')) return;
+        ke.preventDefault();
+        ke.stopPropagation();
+        takeBack();
       };
 
       const upHandler = () => {
@@ -289,6 +326,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
 
       target.addEventListener('pointermove', moveHandler);
       target.addEventListener('pointerup', upHandler);
+      window.addEventListener('keydown', onKey, true);
       if (byTouch) {
         window.addEventListener('pointerdown', takeBack, true);
         target.addEventListener('pointercancel', takeBack);
@@ -338,15 +376,17 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
 
   if (element.geometry === 'line' || element.geometry === 'spatial_line') {
     const lineEl = element as LineElement | SpatialLineElement;
-    const arcHandleMid = lineEl.arc
-      ? arcMidpoint(lineEl.start, lineEl.end, lineEl.arc)
-      : { x: (lineEl.start.x + lineEl.end.x) / 2, y: (lineEl.start.y + lineEl.end.y) / 2 };
-    const arcR = (HANDLE_RADIUS * 0.75) / scale;
-    const grab = grabFor([lineEl.start, lineEl.end]);
-    // A finger drags a straight wall by its middle, so the bend handle moves off to its side
-    const chord = Math.hypot(lineEl.end.x - lineEl.start.x, lineEl.end.y - lineEl.start.y) || 1;
-    const aside = touch && !lineEl.arc ? (lineEl.strokeWidth / 2 + 42 * px) / chord : 0;
-    const bendOff = { x: (lineEl.end.y - lineEl.start.y) * aside, y: (lineEl.start.x - lineEl.end.x) * aside };
+    const { start, end } = lineEl;
+    const chord = Math.hypot(end.x - start.x, end.y - start.y) || 1;
+    const u = { x: (end.x - start.x) / chord, y: (end.y - start.y) / chord };
+    const grab = grabFor([start, end]);
+    // The body moves the wall, so the handle that bends it stands beside its middle: next to
+    // the flip arrow (WallFlipArrows), on touch out of the finger's way on the other side
+    const bend = supportsArcEdit(element.tableName) && chord > MIN_BOX_PX * px
+      ? lineEl.arc ? arcMidpoint(start, end, lineEl.arc) : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }
+      : null;
+    const [off, along] = touch ? [-(lineEl.strokeWidth / 2 + 42 * px), 0] : [lineEl.strokeWidth / 2 + 14 * px, 24 * px];
+    const aside = { x: -u.y * off + u.x * along, y: u.x * off + u.y * along };
 
     const displayLen = lineEl.arc
       ? arcLength(lineEl.start, lineEl.end, lineEl.arc)
@@ -390,27 +430,25 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
             dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, changes, wallJoins: joinsRef.current, hostedBefore: hostedBeforeRef.current });
           }, { endpointSide: 'end' })}
         />
-        {/* Arc midpoint handle, gated by the element type's `supportsArc`
-            capability. MEP curves don't expose it — running a pipe through an
-            arc isn't representable in the BimDown topology (every segment is a
-            straight A→B between two nodes), and the "slide the run sideways"
-            gesture is covered by dragging the pipe body itself with run-aware
-            selection in selectTool. Grids and braces opt out as straight-only
-            linear types. */}
-        {supportsArcEdit(element.tableName) && (
-          <Handle
-            grab={Math.min(grab, 16 * px)}
-            cx={arcHandleMid.x + bendOff.x} cy={arcHandleMid.y + bendOff.y}
-            r={arcR}
-            fill={lineEl.arc ? '#f59e0b' : '#06b6d4'} stroke="white" strokeWidth={sw}
-            cursor="crosshair" opacity={0.9}
-            onPointerDown={handleDrag((x, y) => {
-              const newArc = arcFromMidpoint(lineEl.start, lineEl.end, { x: x - bendOff.x, y: y - bendOff.y });
-              dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, changes: { arc: newArc }, wallJoins: joinsRef.current });
-            })}
-          />
+        {/* Bend handle, for the types that can be arcs (`supportsArc`): not
+            MEP curves (every segment is a straight A→B between two nodes),
+            grids or braces. */}
+        {bend && (
+          <g data-testid="bend-handle" style={{ cursor: 'crosshair' }}>
+            <title>{t('handle.bend')}</title>
+            <circle cx={bend.x + aside.x} cy={bend.y + aside.y} r={(touch ? 16 : 9) * px}
+              fill="#ffffff" fillOpacity={0.92} stroke="#3a7bff" strokeWidth={px}
+              onPointerDown={handleDrag((x, y) => {
+                const newArc = arcFromMidpoint(start, end, { x: x - aside.x, y: y - aside.y });
+                dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, changes: { arc: newArc }, wallJoins: joinsRef.current });
+              })}
+            />
+            <path pointerEvents="none" fill="none" stroke="#3a7bff" strokeWidth={1.6} strokeLinecap="round"
+              transform={`translate(${bend.x + aside.x} ${bend.y + aside.y}) rotate(${Math.atan2(u.y, u.x) * 180 / Math.PI}) scale(${touch ? 1.6 * px : px})`}
+              d="M-5,-2.5 Q0,6.5 5,-2.5" />
+          </g>
         )}
-        <LengthLabel from={element.start} to={element.end} scale={scale} length={displayLen} projectUnit={projectUnit} />
+        <LengthLabel from={element.start} to={element.end} scale={scale} length={displayLen} projectUnit={projectUnit} side={bend ? -1 : 1} />
       </g>
     );
   }
@@ -437,8 +475,8 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
       { lx: -hw, ly: hh },
     ];
     const corners = localCorners.map(c => rotateCorner(c.lx, c.ly));
-    // Too small on screen for a finger to tell its corners from its middle: a drag moves it
-    if (touch && Math.min(width, height) < TOUCH_MIN_BOX_PX * px) return null;
+    // Too small on screen to tell its corners from its middle, and handles would cover it: a drag moves it
+    if (Math.min(width, height) < (touch ? TOUCH_MIN_BOX_PX : MIN_BOX_PX) * px) return null;
     const grab = grabFor(corners);
 
     return (
@@ -454,13 +492,15 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
             onPointerDown={handleDrag((x, y) => {
               // Project dragged point back to local space to compute new size
               const opposite = corners[(i + 2) % 4];
-              const newW = Math.max(Math.abs(x - opposite.x), 0.05);
-              const newH = Math.max(Math.abs(y - opposite.y), 0.05);
+              const dx = x - opposite.x, dy = y - opposite.y;
+              const newW = Math.max(Math.abs(dx * cos + dy * sin), 0.05);
+              const newH = Math.max(Math.abs(dy * cos - dx * sin), 0.05);
               const centerX = (x + opposite.x) / 2;
               const centerY = (y + opposite.y) / 2;
               dispatch({
                 type: 'RESIZE_ELEMENT',
                 id: element.id,
+                preview: true,
                 changes: {
                   position: { x: centerX, y: centerY },
                   width: newW,

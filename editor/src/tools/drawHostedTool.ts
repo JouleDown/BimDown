@@ -9,7 +9,7 @@ import { resolveNextLevelId } from './levelUtil.ts';
 import { resolveHostedGeometry, computeHostedPosition } from '../geometry/hosted.ts';
 import { arcLength, nearestPointOnArc, pointOnArc } from '../geometry/arc.ts';
 import { metre } from '../annotation/geometry.ts';
-import { clearBeside, fitInsert, insertSill, occupiedSpans } from './insertFit.ts';
+import { clearBeside, fitInsert, insertSill, markOf, occupiedSpans } from './insertFit.ts';
 import { drawStep } from './drawSnap.ts';
 import { parseTypedLength, typedKey } from './typedInput.ts';
 import type { DrawingState, TypedInput } from '../state/editorTypes.ts';
@@ -167,7 +167,7 @@ function candidateOn(ctx: ToolContext, raw: { wall: LineElement; t: number; base
 
 /** "D101 is already here", by the number people see. */
 function overlapNote(elements: ReadonlyMap<string, CanonicalElement>, id: string): DrawingState['note'] {
-  return { key: 'notice.insertOverlap', values: { id: elements.get(id)?.attrs.number || id }, warn: true };
+  return { key: 'notice.insertOverlap', values: { id: markOf(elements.get(id), id) }, warn: true };
 }
 
 function candidateAt(ctx: ToolContext, e: React.PointerEvent): Candidate | null {

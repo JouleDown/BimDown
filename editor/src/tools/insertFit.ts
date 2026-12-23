@@ -27,13 +27,14 @@ function wallLength(w: LineElement): number {
   return w.arc ? arcLength(w.start, w.end, w.arc) : Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y);
 }
 
-/** Spans along `wall` taken by its doors / windows / openings (distance from the wall start). */
-export function occupiedSpans(wall: LineElement, elements: ReadonlyMap<string, CanonicalElement>, exceptId?: string): InsertSpan[] {
+/** Spans along `wall` taken by its doors / windows / openings (distance from the wall start), but for `except`. */
+export function occupiedSpans(wall: LineElement, elements: ReadonlyMap<string, CanonicalElement>, except?: string | ReadonlySet<string>): InsertSpan[] {
+  const skip = (id: string) => (typeof except === 'string' ? id === except : !!except?.has(id));
   const out: InsertSpan[] = [];
   const len = wallLength(wall);
   const ux = len > 0 ? (wall.end.x - wall.start.x) / len : 0, uy = len > 0 ? (wall.end.y - wall.start.y) / len : 0;
   for (const el of elements.values()) {
-    if (el.id === exceptId || !INSERT_TABLES.has(el.tableName)) continue;
+    if (skip(el.id) || !INSERT_TABLES.has(el.tableName)) continue;
     if ((el.hostId || el.attrs.host_id) !== wall.id) continue;
     let lo: number, hi: number;
     if (!wall.arc && (el.geometry === 'line' || el.geometry === 'spatial_line')) {
@@ -60,29 +61,44 @@ export function occupiedSpans(wall: LineElement, elements: ReadonlyMap<string, C
 
 export type InsertFit = { ok: true; position: number; moved: boolean } | { ok: false; blockedBy: string };
 
+function clashes(spans: InsertSpan[], want: number, width: number, length: number, sill: number, height: number, tol: number) {
+  const half = width / 2, margin = Math.min(half, length / 2);
+  const clash = spans.filter(s => Math.min(s.top, sill + height) - Math.max(s.sill, sill) > tol);
+  const hits = (p: number) => clash.filter(s => Math.min(s.hi, p + half) - Math.max(s.lo, p - half) > tol);
+  return { clash, hits, p0: Math.max(margin, Math.min(length - margin, want)) };
+}
+
+/** The free spot nearest to `want`, however far; null when the wall is full. */
+export function nearestFree(spans: InsertSpan[], want: number, width: number, length: number, sill: number, height: number, tol: number): number | null {
+  const half = width / 2;
+  const { clash, p0, hits } = clashes(spans, want, width, length, sill, height, tol);
+  if (hits(p0).length === 0) return p0;
+  let best: number | null = null;
+  for (const s of clash) {
+    for (const p of [s.lo - half, s.hi + half]) {
+      if (p - half < -tol || p + half > length + tol || hits(p).length > 0) continue;
+      if (best === null || Math.abs(p - want) < Math.abs(best - want)) best = p;
+    }
+  }
+  return best;
+}
+
+/** What people call an element: its mark, else its id. */
+export const markOf = (el: CanonicalElement | undefined, id: string) => el?.attrs.number || id;
+
 /**
  * Where an insert of `width` (sill / height for the stacking test) wanted at
  * `want` along a wall of `length` fits among `spans`. `tol` = overlap allowed.
  */
 export function fitInsert(spans: InsertSpan[], want: number, width: number, length: number, sill: number, height: number, tol: number): InsertFit {
-  const half = width / 2;
-  const clash = spans.filter(s => Math.min(s.top, sill + height) - Math.max(s.sill, sill) > tol);
-  const clamp = (p: number) => Math.max(Math.min(half, length / 2), Math.min(length - Math.min(half, length / 2), p));
-  const p0 = clamp(want);
-  const hits = (p: number) => clash.filter(s => Math.min(s.hi, p + half) - Math.max(s.lo, p - half) > tol);
+  const { clash, p0, hits } = clashes(spans, want, width, length, sill, height, tol);
   if (hits(p0).length === 0) return { ok: true, position: p0, moved: false };
   // Clicked on an existing insert: refuse rather than stack a second one there
   const under = clash.find(s => want >= s.lo - tol && want <= s.hi + tol);
   if (under) return { ok: false, blockedBy: under.id };
   // Partly overlapping: the nearest spot either side that is free, within one width
-  let best: number | null = null;
-  for (const s of clash) {
-    for (const p of [s.lo - half, s.hi + half]) {
-      if (p - half < -tol || p + half > length + tol || hits(p).length > 0) continue;
-      if (Math.abs(p - want) <= width && (best === null || Math.abs(p - want) < Math.abs(best - want))) best = p;
-    }
-  }
-  if (best !== null) return { ok: true, position: best, moved: true };
+  const best = nearestFree(spans, want, width, length, sill, height, tol);
+  if (best !== null && Math.abs(best - want) <= width) return { ok: true, position: best, moved: true };
   return { ok: false, blockedBy: hits(p0)[0].id };
 }
 

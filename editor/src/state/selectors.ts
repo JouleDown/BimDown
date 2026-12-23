@@ -113,14 +113,13 @@ export function getProcessedLayers(state: EditorState): ProcessedLayer[] {
 /** Grid bubble extent around its centre: radius plus half the outline stroke. */
 const GRID_BUBBLE_EXTENT = GRID_BUBBLE_RADIUS + 0.05;
 /** Bubbles further from the model than this share of its larger side are left
- *  out, so a far-off reference grid can't shrink the fitted model. */
-const GRID_BUBBLE_REACH = 0.5;
+ *  out: long axes must not shrink the fitted model. */
+const GRID_BUBBLE_REACH = 0.35;
 
 /**
  * Bounds of the elements that define a level's extent. Grid lines don't drive
- * it (they're references, often drawn well past the building), but the label
- * bubbles of axes through the model, and of others near it, are included so a
- * fit keeps them on screen.
+ * it (they're references, often drawn well past the building), but label
+ * bubbles close to the model are included so a fit keeps them on screen.
  * Doors/windows not resolved onto a wall (e.g. the wall isn't loaded yet) are
  * skipped: they're zero-length lines at the origin.
  */
@@ -132,32 +131,13 @@ function extentBounds(elements: CanonicalElement[]) {
 
   const reach = GRID_BUBBLE_REACH * Math.max(model.w, model.h);
   const r = GRID_BUBBLE_EXTENT;
-  // The building's grid: axes through the model, and the axes those cross in
-  // turn. Their bubbles always show (a level with a few columns still fits its
-  // whole grid); other axes only near the model.
-  const axes = elements.filter(g => g.tableName === 'grid' && g.geometry === 'line'
-    && !(g.start.x === g.end.x && g.start.y === g.end.y)) as (CanonicalElement & { geometry: 'line' })[];
-  const span = (g: CanonicalElement & { geometry: 'line' }) => ({
-    x0: Math.min(g.start.x, g.end.x), x1: Math.max(g.start.x, g.end.x), y0: Math.min(-g.start.y, -g.end.y), y1: Math.max(-g.start.y, -g.end.y),
-  });
-  const own = new Set<string>();
-  let region = { x0: model.x, y0: model.y, x1: model.x + model.w, y1: model.y + model.h };
-  for (let grew = true; grew;) {
-    grew = false;
-    for (const g of axes) {
-      if (own.has(g.id)) continue;
-      const b = span(g);
-      if (b.x0 > region.x1 || b.x1 < region.x0 || b.y0 > region.y1 || b.y1 < region.y0) continue;
-      own.add(g.id); grew = true;
-      region = { x0: Math.min(region.x0, b.x0), y0: Math.min(region.y0, b.y0), x1: Math.max(region.x1, b.x1), y1: Math.max(region.y1, b.y1) };
-    }
-  }
   let x0 = model.x, y0 = model.y, x1 = model.x + model.w, y1 = model.y + model.h;
-  for (const g of axes) {
+  for (const g of elements) {
+    if (g.tableName !== 'grid' || g.geometry !== 'line') continue;
     // The bubble sits on the start point; SVG y is flipped.
     const bx = g.start.x, by = -g.start.y;
-    if (!own.has(g.id) && (bx - r < model.x - reach || bx + r > model.x + model.w + reach
-      || by - r < model.y - reach || by + r > model.y + model.h + reach)) continue;
+    if (bx - r < model.x - reach || bx + r > model.x + model.w + reach
+      || by - r < model.y - reach || by + r > model.y + model.h + reach) continue;
     x0 = Math.min(x0, bx - r); y0 = Math.min(y0, by - r);
     x1 = Math.max(x1, bx + r); y1 = Math.max(y1, by + r);
   }
@@ -396,6 +376,15 @@ export function getProcessedLayersFromDocument(state: EditorState): ProcessedLay
   return result;
 }
 
+const parsedGlobals = new WeakMap<LayerData, CanonicalElement[]>();
+
+/** The same objects as long as the layer is the same: they are not drawn again for every edit. */
+function globalElements(layer: LayerData): CanonicalElement[] {
+  let els = parsedGlobals.get(layer);
+  if (!els) parsedGlobals.set(layer, els = parseLayer(layer).map(el => ({ ...el, id: `global:${el.id}` })));
+  return els;
+}
+
 /**
  * Append globalLayers (cross-level elements stored in global/ directory) to the result.
  * Elements get "global:" ID prefix for consistency with 3D FloorGroup.
@@ -419,8 +408,7 @@ function appendGlobalLayers(state: EditorState, result: ProcessedLayer[]): void 
     if (!state.visibleLayers.has(key)) continue;
     if (!isLayerVisibleInView(gl.discipline, gl.tableName, state)) continue;
     // Walls and room separators only on the levels they stand on
-    const elements = parseLayer(gl).filter(el => el.geometry !== 'line' || !isGlobalLineTable(el.tableName) || standing.has(el.id))
-      .map(el => ({ ...el, id: `global:${el.id}` }));
+    const elements = globalElements(gl).filter(el => el.geometry !== 'line' || !isGlobalLineTable(el.tableName) || standing.has(el.id.slice('global:'.length)));
     if (elements.length === 0) continue;
     const existing = byKey.get(key);
     if (existing) {

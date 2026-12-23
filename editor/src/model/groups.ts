@@ -48,7 +48,7 @@ export function groupRow(id: string, name: string, at: Point, discipline = 'anno
 const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
 /** Next free "Group N" name. */
-export function nextGroupName(elements: Iterable<CanonicalElement>, base = 'Group'): string {
+export function nextGroupName(elements: Iterable<CanonicalElement>, base: string): string {
   const names = new Set<string>();
   for (const el of elements) if (el.tableName === GROUP_TABLE) names.add(el.attrs.name ?? '');
   let n = 1;

@@ -26,7 +26,7 @@ export default function ModifyToolsGroup() {
   const dispatch = useEditorDispatch();
   return (
     <>
-      <Separator orientation="vertical" className="mx-1 self-stretch" />
+      <Separator orientation="vertical" className="mx-0.5 self-stretch" />
       <div className="flex items-center gap-0.5">
         {TOOLS.map(({ tool, icon: I, label, tip, key }) => {
           const active = state.activeTool === tool;
@@ -35,7 +35,7 @@ export default function ModifyToolsGroup() {
               <TooltipTrigger
                 data-tool={tool}
                 className={cn(
-                  'flex h-auto w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+                  'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
                   active
                     ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
                     : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',

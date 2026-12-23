@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { memo, useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -14,6 +14,7 @@ import { Icon } from './Icons.tsx';
 import type { IconName } from './Icons.tsx';
 import { cn } from '../lib/utils';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
+import { useCompactLayout } from '../hooks/usePhoneLayout.ts';
 import { stepBack } from '../tools/drawingControl.ts';
 import { isMac, keyText } from '../utils/keyText.ts';
 import { TWO_LETTER } from '../tools/shortcuts.ts';
@@ -305,7 +306,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
       <Tooltip open={!open && tipOpen} onOpenChange={setTipOpen}>
         <TooltipTrigger
           className={cn(
-            'flex h-auto min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+            'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
             isActive
               ? 'text-[var(--tool-color)]'
               : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -321,10 +322,10 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
             <EntryIcon entry={displayEntry} />
             {shortcut && <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">{shortcut}</kbd>}
           </span>
-          {/* As wide as the longest name, so picking another variant moves no button */}
+          {/* As wide as the longest name (to a point), so picking another variant moves no button */}
           <span className="grid text-[9px] leading-none">
             {entries.map(e => (
-              <span key={e.key} className={cn('col-start-1 row-start-1 whitespace-nowrap', e !== displayEntry && 'invisible')}>{t(entryLabelKey(e))}</span>
+              <span key={e.key} className={cn('col-start-1 row-start-1 max-w-12 truncate pb-px', e !== displayEntry && 'invisible')}>{t(entryLabelKey(e))}</span>
             ))}
           </span>
         </TooltipTrigger>
@@ -386,8 +387,9 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
 
 // ─── FloatingToolbar ─────────────────────────────────────────────────────────
 
-export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
+function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
   const touch = useTouchInput();
+  const compact = useCompactLayout();
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
@@ -471,15 +473,18 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
     else flatGroups.push([entry]);
   }
 
+  // Trim / extend / split / align / offset: always in view, only a stacked layout has no room for that
+  const modifyTools = state.viewMode === '2d' && (activeDiscipline === 'architecture' || activeDiscipline === 'structure') && <ModifyToolsGroup />;
+
   return (
-    <div data-tour="toolbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 left-[calc(366px+(100%-378px)/2)] z-30 flex max-w-[calc(100%-378px)] -translate-x-1/2 items-center gap-0.5 compact:inset-x-3 compact:mx-auto compact:w-fit compact:max-w-[calc(100%-1.5rem)] compact:translate-x-0 short:static short:mx-0 short:min-w-0 short:max-w-none short:shrink glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
+    <div data-tour="toolbar" data-bar data-canvas-overlay="bottom" className="absolute bottom-3 left-[calc(366px+(100%-378px)/2)] z-30 flex w-max max-w-[calc(100%-378px)] -translate-x-1/2 items-center gap-0.5 compact:inset-x-3 compact:mx-auto compact:w-fit compact:max-w-[calc(100%-1.5rem)] compact:translate-x-0 short:static short:mx-0 short:min-w-0 short:max-w-none short:shrink glass-panel rounded-xl border border-border px-1.5 py-1 shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-2 duration-200">
       {/* General tools (always in view, like undo / redo; the rest scrolls when it doesn't fit) */}
       <div className="flex shrink-0 items-center gap-0.5">
         {tools.map(tool => (
           <Tooltip key={tool.tool}>
             <TooltipTrigger
               className={cn(
-                'flex h-auto min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+                'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
                 // A finger always pans
                 tool.tool === 'pan' && 'pointer-coarse:hidden',
                 state.activeTool === tool.tool
@@ -509,12 +514,12 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
 
       {/* Grid tool — reference and structure (structural layout starts from the grid) */}
       {(activeDiscipline === 'reference' || activeDiscipline === 'structure') && <>
-      <Separator orientation="vertical" className="mx-1 self-stretch" />
+      <Separator orientation="vertical" className="mx-0.5 self-stretch" />
       <div className="flex items-center gap-0.5">
         <Tooltip>
           <TooltipTrigger
             className={cn(
-              'flex h-auto min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+              'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
               state.activeTool === 'draw_grid'
                 ? 'bg-[color-mix(in_srgb,#ef476f_20%,transparent)] text-[#ef476f]'
                 : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -542,11 +547,11 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
       </>}
 
       {/* Separator */}
-      {disciplineTables.length > 0 && <Separator orientation="vertical" className="mx-1 self-stretch" />}
+      {disciplineTables.length > 0 && <Separator orientation="vertical" className="mx-0.5 self-stretch" />}
 
       {/* Discipline drawing tools */}
       {disciplineTables.length > 0 && (
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center">
           {isArchitecture ? (
             <>
               {archItems.map((item, i) =>
@@ -622,19 +627,19 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
         </div>
       )}
 
-      {/* Wall modify tools (trim / extend / split) */}
-      {state.viewMode === '2d' && (activeDiscipline === 'architecture' || activeDiscipline === 'structure') && <ModifyToolsGroup />}
+      {compact && modifyTools}
       </ToolScroller>
+      {!compact && modifyTools}
 
       {/* Separator */}
-      <Separator orientation="vertical" className="mx-1 self-stretch" />
+      <Separator orientation="vertical" className="mx-0.5 self-stretch" />
 
       {/* Undo/Redo */}
       <div className="flex shrink-0 items-center gap-0.5">
         <Tooltip>
           <TooltipTrigger
             className={cn(
-              'flex h-auto min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+              'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
               'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
               !canUndo && 'pointer-events-none opacity-50'
             )}
@@ -651,7 +656,7 @@ export default function FloatingToolbar({ activeDiscipline }: FloatingToolbarPro
         <Tooltip>
           <TooltipTrigger
             className={cn(
-              'flex h-auto min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+              'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
               'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
               !canRedo && 'pointer-events-none opacity-50'
             )}
@@ -695,7 +700,7 @@ function SingleToolButton({ table, variant, discipline, disciplineColor, isActiv
     <Tooltip>
       <TooltipTrigger
         className={cn(
-          'flex h-auto min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+          'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
           isActive
             ? 'text-[var(--tool-color)]'
             : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
@@ -725,3 +730,5 @@ function SingleToolButton({ table, variant, discipline, disciplineColor, isActiv
     </Tooltip>
   );
 }
+
+export default memo(FloatingToolbar);

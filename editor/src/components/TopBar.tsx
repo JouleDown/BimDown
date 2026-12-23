@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { DISPLAY_UNITS, defaultUnitOf, setDisplayUnit, useDisplayUnit } from '../utils/displayUnit.ts';
 import type { ProjectUnit } from '../types.ts';
 import { SHEETS_TOGGLE_EVENT } from '../sheets/events.ts';
@@ -12,7 +13,7 @@ import { getProjectUnits } from '../utils/units.ts';
 import { Icon } from './Icons.tsx';
 import { WARNINGS_TOGGLE_EVENT, WarnIcon } from './WarningsPanel.tsx';
 
-export default function TopBar({ warningCount = 0 }: { warningCount?: number }) {
+function TopBar({ warningCount = 0 }: { warningCount?: number }) {
   const { t } = useTranslation();
   const state = useEditorState();
   const { viewMode, activeDiscipline, showArchContext } = state;
@@ -23,7 +24,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
   const showArchToggle = activeDiscipline !== 'architecture' && activeDiscipline !== 'all';
 
   return (
-    <div data-tour="topbar" data-bar data-canvas-overlay="top" className="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 compact:top-[72px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] short:top-3 short:left-auto short:right-[160px] short:max-w-[calc(100%-370px)] short:translate-x-0 glass-panel rounded-xl border border-border px-1.5 py-1 phone:gap-0 phone:px-0.5 shadow-[var(--shadow-panel)] select-none animate-in fade-in slide-in-from-top-2 duration-200">
+    <div data-tour="topbar" data-bar data-canvas-overlay="top" className="absolute top-3 left-1/2 pointer-fine:md:max-[1119px]:left-[calc(50%-24px)] z-30 flex -translate-x-1/2 items-center gap-0.5 compact:top-[72px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] short:top-3 short:left-auto short:right-[160px] short:max-w-[calc(100%-370px)] short:translate-x-0 glass-panel rounded-xl border border-border px-1.5 py-1 phone:gap-0 phone:px-0.5 shadow-[var(--shadow-panel)] select-none animate-in fade-in slide-in-from-top-2 duration-200">
       {/* Discipline selector */}
       <Select value={activeDiscipline ?? DISCIPLINES[0]} onValueChange={(v) => { if (v) dispatch({ type: 'SET_DISCIPLINE', discipline: v }); }}>
         <SelectTrigger aria-label={t('discipline.label')} className="h-8 shrink-0 gap-1.5 border-none bg-transparent px-2.5 phone:gap-1 phone:px-1.5 text-[11px] font-medium shadow-none hover:bg-accent">
@@ -117,7 +118,7 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
         data-testid="open-schedule"
       >
         <Icon name="schedule" width={15} height={15} />
-        <span className="phone:hidden">{t('schedule.short')}</span>
+        <span className="phone:hidden pointer-fine:max-[1119px]:hidden">{t('schedule.short')}</span>
       </button>
 
       {/* Warnings (Review Warnings): count badge, opens the warnings panel */}
@@ -148,8 +149,10 @@ export default function TopBar({ warningCount = 0 }: { warningCount?: number }) 
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
           <rect x="1.5" y="3" width="13" height="10" rx="1" /><path d="M10.5 3v10M10.5 9.5h4M3.5 5.5h5v4h-5z" />
         </svg>
-        <span className="phone:hidden">{t('sheets.short')}</span>
+        <span className="phone:hidden pointer-fine:max-[1119px]:hidden">{t('sheets.short')}</span>
       </button>
     </div>
   );
 }
+
+export default memo(TopBar);

@@ -14,6 +14,7 @@ import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
 import { copyToLevels, pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { WHEEL_DEVICES, setWheelDevice, useWheelDevice } from '../utils/wheelInput.ts';
 import { keyText } from '../utils/keyText.ts';
 import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
 import { Input } from './ui/input';
@@ -241,9 +242,11 @@ function VisibilityDialog({ onClose }: { onClose: () => void }) {
     }
     for (const gl of state.project?.globalLayers ?? []) keys.set(`${gl.discipline}/${gl.tableName}`, gl.tableName);
     if (state.grids.length) keys.set('reference/grid', 'grid');
+    // Drawn on the open level and not in its stored layers yet
+    for (const el of state.document?.elements.values() ?? []) if (LAYER_STYLES[el.tableName]) keys.set(`${el.discipline}/${el.tableName}`, el.tableName);
     return [...keys].map(([key, table]) => ({ key, table }))
       .sort((a, b) => (LAYER_STYLES[a.table]?.order ?? 99) - (LAYER_STYLES[b.table]?.order ?? 99));
-  }, [state.project, state.grids]);
+  }, [state.project, state.grids, state.document]);
   const [shown, setShown] = useState<Set<string>>(() => new Set(cats.filter(c => state.visibleLayers.has(c.key)).map(c => c.key)));
   const apply = () => {
     const next = new Set(state.visibleLayers);
@@ -300,12 +303,33 @@ function merged(list: Shortcut[]): [string, string[]][] {
   return [...byLabel];
 }
 
+/** Which device scrolls: told by itself, or as set here (utils/wheelInput.ts). */
+function WheelSetting() {
+  const { t } = useTranslation();
+  const device = useWheelDevice();
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-y border-border py-2 text-[11px]" data-testid="wheel-setting">
+      <span className="text-foreground">{t('wheel.title')}</span>
+      <div className="flex gap-1" role="radiogroup" aria-label={t('wheel.title')}>
+        {WHEEL_DEVICES.map(d => (
+          <button key={d} type="button" role="radio" aria-checked={device === d} data-testid={`wheel-${d}`} onClick={() => setWheelDevice(d)}
+            className={cn('cursor-pointer rounded border bg-transparent px-2 py-1', device === d ? 'border-[var(--color-accent)] text-foreground' : 'border-border text-muted-foreground hover:bg-accent')}>
+            {t(`wheel.${d}`)}
+          </button>
+        ))}
+      </div>
+      <span className="text-muted-foreground">{t(`wheel.${device}.hint`)}</span>
+    </div>
+  );
+}
+
 export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const rows = (list: Shortcut[], g: ShortcutGroup) => list.filter(s => s.group === g);
   return (
     <Modal title={t('shortcut.title')} onClose={onClose} wide testId="shortcuts-panel">
       <p className="mb-3 text-[11px] text-muted-foreground">{t('shortcut.intro')}</p>
+      <WheelSetting />
       <div className="grid grid-cols-2 gap-x-6 gap-y-3">
         {GROUP_ORDER.map(g => (
           <div key={g}>

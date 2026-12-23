@@ -57,9 +57,9 @@ export default function RightPanel({ selectedData, levels, offsetRight: _, reado
 
   return (
     <div
-      className="absolute left-[228px] top-[var(--bars-top)] bottom-[var(--bars-bottom)] z-30 flex w-52 flex-col animate-in fade-in slide-in-from-left-2 duration-200 compact:left-auto compact:right-3 compact:top-[calc(var(--bars-top)+60px)] compact:w-64 phone:top-3 phone:bottom-3 phone:z-50 phone:w-80 phone:max-w-[calc(100%-1.5rem)]"
+      className="pointer-events-none absolute left-[228px] top-[var(--bars-top)] bottom-[78px] compact:bottom-[var(--bars-bottom)] z-30 flex w-52 flex-col animate-in fade-in slide-in-from-left-2 duration-200 compact:left-auto compact:right-3 compact:top-[calc(var(--bars-top)+60px)] compact:w-64 phone:top-3 phone:bottom-3 phone:z-50 phone:w-80 phone:max-w-[calc(100%-1.5rem)]"
     >
-      <div className="glass-panel flex min-h-0 max-h-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
+      <div data-testid="properties-card" data-canvas-overlay={onClose ? 'right' : 'left'} className="pointer-events-auto glass-panel flex min-h-0 max-h-full shrink-0 flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
         <PropertiesContent selectedData={selectedData} levels={levels} readonly={readonly} onClose={onClose} />
       </div>
     </div>

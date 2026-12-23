@@ -28,6 +28,8 @@ export interface Harness {
   pick(table: string, attrs?: Record<string, string>, variantId?: string): void;
   /** Click at model coordinates with the active placement tool. */
   click(x: number, y: number, button?: number, mods?: { shiftKey?: boolean; altKey?: boolean }): void;
+  /** Press at the first point, move through the others and let go (with `hold`: not yet). */
+  drag(points: [number, number][], mods?: { shiftKey?: boolean; altKey?: boolean }, hold?: boolean): void;
   /** Drive this tool with `click`; `under` = the element (raw id) it finds below the pointer. */
   use(handler: ToolHandler, under?: string): void;
   /** Leave the placement tool (Esc). */
@@ -49,7 +51,7 @@ export function createHarness(levels: Level[] = [{ id: 'lv-1', number: '1', name
   const ctx: ToolContext = {
     dispatch: dispatch as ToolContext['dispatch'],
     svgRef: { current: null },
-    containerRef: { current: null },
+    containerRef: { current: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) } as HTMLDivElement },
     getState: () => ({ ...state, transform: { x: 0, y: 0, scale: PX } }),
     screenToSvg: (cx, cy) => ({ x: cx / PX, y: cy / PX }),
     findElementId: () => over,
@@ -76,6 +78,14 @@ export function createHarness(levels: Level[] = [{ id: 'lv-1', number: '1', name
       tool.onPointerMove?.(ctx, e);
       tool.onPointerDown?.(ctx, e);
       tool.onPointerUp?.(ctx, e);
+    },
+    drag(points, mods = {}, hold = false) {
+      if (!tool) throw new Error('no tool picked');
+      const at = ([x, y]: [number, number]) => ({ clientX: x * PX, clientY: y * PX, target: {}, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse', shiftKey: !!mods.shiftKey, altKey: !!mods.altKey,
+        ctrlKey: false, metaKey: false, preventDefault() {}, stopPropagation() {} }) as unknown as React.PointerEvent;
+      tool.onPointerDown?.(ctx, at(points[0]));
+      for (const p of points.slice(1)) tool.onPointerMove?.(ctx, at(p));
+      if (!hold) tool.onPointerUp?.(ctx, at(points[points.length - 1]));
     },
     key(key) {
       if (!tool) throw new Error('no tool picked');
