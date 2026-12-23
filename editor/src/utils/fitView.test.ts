@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxInView, fitTransform, insetsFromRects, keepInPlace, shouldAutoFit, unionBox, type Box, type Size } from './fitView.ts';
+import { boxInView, fitTransform, insetsFromRects, keepInPlace, revealTransform, shouldAutoFit, unionBox, type Box, type Size } from './fitView.ts';
 import type { ViewTransform } from '../state/editorTypes.ts';
 
 /** Screen position (container px) of an SVG point: viewBox `meet` mapping, then the canvas transform. */
@@ -126,5 +126,24 @@ describe('fitting underlays', () => {
     expect(unionBox(a, { x: -1, y: 1, w: 1, h: 4 })).toEqual({ x: -1, y: 0, w: 3, h: 5 });
     expect(unionBox(null, a)).toBe(a);
     expect(unionBox(null, null)).toBeNull();
+  });
+});
+
+describe('revealTransform', () => {
+  const size = { w: 1440, h: 900 }, viewBox: Box = { x: 0, y: 0, w: 144, h: 90 };
+  const insets = { top: 60, right: 0, bottom: 80, left: 440 };
+  const t = { x: 0, y: 0, scale: 1 };
+
+  it('leaves the view alone when the wall shows', () => {
+    expect(revealTransform({ x: 60, y: 30, w: 20, h: 1 }, t, viewBox, size, insets)).toBeNull();
+  });
+
+  it('brings one under a panel or off the canvas to the free middle, at the same zoom', () => {
+    for (const box of [{ x: 10, y: 30, w: 5, h: 1 }, { x: 300, y: -50, w: 5, h: 1 }]) {
+      const next = revealTransform(box, t, viewBox, size, insets)!;
+      expect(next.scale).toBe(1);
+      const m = toScreen({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, viewBox, size, next);
+      expect([m.x, m.y]).toEqual([expect.closeTo((440 + 1440) / 2, 6), expect.closeTo((60 + 820) / 2, 6)]);
+    }
   });
 });

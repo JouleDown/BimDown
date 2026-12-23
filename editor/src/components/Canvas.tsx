@@ -1,3 +1,4 @@
+import { REVEAL_EVENT } from '../utils/fitView.ts';
 import { placeName } from '../model/displayNames.ts';
 import { useRef, useCallback, useEffect, useLayoutEffect, useState, useMemo, useImperativeHandle, forwardRef } from 'react';
 import StairRepetitions2D from './StairRepetitions2D.tsx';
@@ -113,7 +114,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   }, [underlayStore]);
   const {
     transformRef, updateTransform,
-    applyZoomBy, applyZoomToFit, applyZoomToScale, applyZoomToBBox,
+    applyZoomBy, applyZoomToFit, applyZoomToScale, applyZoomToBBox, reveal,
     subscribeTransform,
   } = useCanvasTransform({
     svgRef, containerRef, viewBox, currentLevel: state.currentLevel,
@@ -326,9 +327,18 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       const b = (e as CustomEvent<{ minX: number; minY: number; maxX: number; maxY: number }>).detail;
       if (b) applyZoomToBBox(b.minX, b.minY, b.maxX, b.maxY);
     };
+    // Rows of the layer list: only as far as needed to see it
+    const onReveal = (e: Event) => {
+      const b = (e as CustomEvent<{ minX: number; minY: number; maxX: number; maxY: number }>).detail;
+      if (b) reveal(b.minX, b.minY, b.maxX, b.maxY);
+    };
     window.addEventListener('bimdown:zoom-to', onZoom);
-    return () => window.removeEventListener('bimdown:zoom-to', onZoom);
-  }, [applyZoomToBBox]);
+    window.addEventListener(REVEAL_EVENT, onReveal);
+    return () => {
+      window.removeEventListener('bimdown:zoom-to', onZoom);
+      window.removeEventListener(REVEAL_EVENT, onReveal);
+    };
+  }, [applyZoomToBBox, reveal]);
 
   // ────── KEYBOARD SHORTCUTS ──────
   const onToolKeyDown = useCallback(
