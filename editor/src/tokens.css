@@ -3,6 +3,7 @@
 
    TEXT     three sizes: text-2xs (11) labels, units, shortcuts, notes · text-xs (12) values,
             rows, menus, buttons · text-sm (14) titles of panels and dialogs. Nothing smaller.
+            A panel or section title is sentence case, semibold: no uppercase, no letter spacing.
             A label, its value's unit and a note have the same size: 11.
    COLOUR   text-foreground · text-muted-foreground (secondary). Never thinner with /60 or
             opacity-50: secondary text is 4.5:1 on every surface below, and only a disabled
@@ -78,6 +79,7 @@
   --plan-stair: #6b58de;
   --plan-note: #1d3557;
   --plan-room: #2457b8;
+  --plan-section: #7c3aed;
   --plan-selected: #2563eb;
   --plan-bearing: #4a3728;
   --plan-fill: 100%;
@@ -134,6 +136,7 @@
   --plan-stair: #a99cf5;
   --plan-note: #b4cbec;
   --plan-room: #8fbaff;
+  --plan-section: #b18cff;
   --plan-selected: #6ea0ff;
   --plan-bearing: #e0cdbf;
   --plan-fill: 38%;

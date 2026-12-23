@@ -14,8 +14,8 @@ import { getProjectUnits } from '../utils/units.ts';
 import { nextSectionName } from './sectionsIO.ts';
 import { sectionFrame } from './viewGeometry.ts';
 
-const COLOR = '#7c3aed';
-const ACTIVE = '#0891b2';
+const COLOR = 'var(--plan-section)';
+const ACTIVE = 'var(--primary)';
 /** Screen pixels: the bubble, how far it stands off the end of the line, how near the line a press takes it. */
 const HEAD_R = 9, HEAD_GAP = 6, REACH = 6, TOUCH_REACH = 18;
 /** How far the pointer goes before a press is a drag, px. */
@@ -55,11 +55,13 @@ function SectionMark({ id = '', section, scale, active, selected, preview, touch
   const at = (p: Point, right: number, dir: number) => ({ x: p.x + (f.right.x * right + f.dir.x * dir) * px, y: p.y + (f.right.y * right + f.dir.y * dir) * px });
   const d = (...pts: Point[]) => pts.map(p => `${p.x},${p.y}`).join(' ');
   const ends = [
-    { key: 'start' as const, p: section.start, head: at(section.start, -(HEAD_R + HEAD_GAP), 0) },
-    { key: 'end' as const, p: section.end, head: at(section.end, HEAD_R + HEAD_GAP, 0) },
+    { key: 'start' as const, p: section.start, head: at(section.start, -(HEAD_R + HEAD_GAP), 0), out: at(section.start, -(2 * HEAD_R + HEAD_GAP + 9), 0) },
+    { key: 'end' as const, p: section.end, head: at(section.end, HEAD_R + HEAD_GAP, 0), out: at(section.end, 2 * HEAD_R + HEAD_GAP + 9, 0) },
   ];
   const mid = { x: (section.start.x + section.end.x) / 2, y: (section.start.y + section.end.y) / 2 };
   const flip = at(mid, 0, 22), reach = touch ? TOUCH_REACH : REACH;
+  // A name too long for the bubble stands outside it
+  const named = [...section.name].length > 2;
   const wide = f.length / px > 60;
   return (
     <g opacity={preview ? 0.6 : 1} data-section-mark={id} data-selected={selected || undefined} pointerEvents={part ? undefined : 'none'}
@@ -71,23 +73,24 @@ function SectionMark({ id = '', section, scale, active, selected, preview, touch
           <line x1={section.start.x} y1={section.start.y} x2={section.end.x} y2={section.end.y} stroke="transparent" strokeWidth={2 * reach * px} />
         </g>
       )}
-      {ends.map(({ key, p, head }) => (
+      {ends.map(({ key, p, head, out }) => (
         <g key={key} {...part?.(key)}>
           <line x1={p.x} y1={p.y} x2={head.x} y2={head.y} stroke={color} strokeWidth={1.5 * px} />
           <polygon points={d(at(head, 0, HEAD_R + 8), at(head, HEAD_R * 0.85, HEAD_R * 0.5), at(head, -HEAD_R * 0.85, HEAD_R * 0.5))} fill={color} />
-          <circle cx={head.x} cy={head.y} r={HEAD_R * px} fill="white" stroke={color} strokeWidth={(selected || hover ? 2 : 1.2) * px} />
-          <text x={head.x} y={-head.y} transform="scale(1,-1)" fontSize={11 * px} fontWeight={600} fontFamily="Inter, sans-serif"
-            textAnchor="middle" dominantBaseline="central" fill={color} style={{ userSelect: 'none' }}>
+          <circle cx={head.x} cy={head.y} r={HEAD_R * px} fill="var(--plan-paper)" stroke={color} strokeWidth={(selected || hover ? 2 : 1.2) * px} />
+          <text x={named ? out.x : head.x} y={-(named ? out.y : head.y)} transform="scale(1,-1)" fontSize={11 * px} fontWeight={600} fontFamily="Inter, sans-serif"
+            textAnchor={!named || Math.abs(f.right.x) < 0.5 ? 'middle' : (f.right.x > 0) === (key === 'end') ? 'start' : 'end'} dominantBaseline="central" fill={color}
+            stroke={named ? 'var(--plan-halo)' : undefined} strokeWidth={3 * px} strokeLinejoin="round" paintOrder="stroke" style={{ userSelect: 'none' }}>
             {section.name || '?'}
           </text>
-          {selected && <circle cx={p.x} cy={p.y} r={4.5 * px} fill={color} stroke="white" strokeWidth={1.5 * px} />}
+          {selected && <circle cx={p.x} cy={p.y} r={4.5 * px} fill={color} stroke="var(--plan-paper)" strokeWidth={1.5 * px} />}
           {part && touch && <circle cx={head.x} cy={head.y} r={TOUCH_REACH * px} fill="transparent" />}
         </g>
       ))}
       {selected && part && wide && (
         <g {...part('flip')} data-testid="section-flip">
           <title>{t('views.flip')}</title>
-          <circle cx={flip.x} cy={flip.y} r={(touch ? 18 : 10) * px} fill="#ffffff" fillOpacity={0.95} stroke={color} strokeWidth={px} />
+          <circle cx={flip.x} cy={flip.y} r={(touch ? 18 : 10) * px} fill="var(--plan-paper)" fillOpacity={0.95} stroke={color} strokeWidth={px} />
           <path fill="none" stroke={color} strokeWidth={1.6 * px} strokeLinecap="round" strokeLinejoin="round"
             d={[1, -1].map(s => `M${d(at(flip, 0, 0))} L${d(at(flip, 0, 6 * s))} M${d(at(flip, -2.8, 3 * s))} L${d(at(flip, 0, 6 * s))} L${d(at(flip, 2.8, 3 * s))}`).join(' ')} />
         </g>
