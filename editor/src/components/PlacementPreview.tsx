@@ -3,7 +3,7 @@
  * door with its leaf and swing, a stair with its treads, a device at its size
  * and turn), plus the distances beside it and a line of text at the cursor.
  */
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import type { DrawingState } from '../state/editorTypes.ts';
@@ -13,6 +13,7 @@ import { getElementModule } from '../elements/registry.ts';
 import { useGeometryContext } from '../adapters/svg/context.tsx';
 import { textWidth, metre } from '../annotation/geometry.ts';
 import { formatLength } from '../utils/units.ts';
+import { badgeFit } from './badgeFit.ts';
 
 const C = '#4fc3f7';
 
@@ -57,11 +58,24 @@ function Dimension({ a, b, side, scale, unit }: { a: Point; b: Point; side: 1 | 
 function Note({ at, text, warn, scale, row }: { at: Point; text: string; warn?: boolean; scale: number; row: number }) {
   const fs = 0.85 / scale;
   const x = at.x + 0.8 / scale, y = -at.y + (2.2 + row * 1.6) / scale;
+  // As wide as the font makes it, and kept inside the canvas like a typed value
+  const ref = useRef<SVGGElement>(null);
+  const [fit, setFit] = useState({ em: 0, left: 0, stacked: false });
+  const lines = fit.stacked ? text.split(' · ') : [text];
+  const em = fit.em || Math.max(...lines.map(l => textWidth(l, 1)));
+  const w = (em + 0.8) * fs;
+  useLayoutEffect(() => {
+    const widths = [...ref.current?.querySelectorAll('text') ?? []].map(el => el.getComputedTextLength() / fs);
+    const em = Math.max(0, ...widths);
+    const next = badgeFit(ref.current, x, (fit.stacked ? widths.reduce((a, b) => a + b, 0) + 1 : em) * fs + 0.8 * fs, (em + 0.8) * fs);
+    if (next && (Math.abs(em - fit.em) > 0.01 || Math.abs(next.left - fit.left) > fs * 0.01 || next.stacked !== fit.stacked)) setFit({ em, ...next });
+  });
+  const left = x - fit.left;
   return (
-    <g data-testid="placement-note">
-      <rect x={x} y={y - fs * 1.1} width={textWidth(text, fs) + 0.8 * fs} height={fs * 1.5} rx={fs * 0.3}
+    <g data-testid="placement-note" ref={ref}>
+      <rect x={left} y={y - fs * 1.1} width={w} height={fs * (1.5 + 1.3 * (lines.length - 1))} rx={fs * 0.3}
         fill={warn ? '#7a3e00' : '#0b1724'} fillOpacity={0.88} />
-      <text x={x + fs * 0.4} y={y} fill="#fff" fontSize={fs} fontFamily="Inter, system-ui, sans-serif">{text}</text>
+      {lines.map((l, i) => <text key={i} x={left + fs * 0.4} y={y + i * fs * 1.3} fill="#fff" fontSize={fs} fontFamily="Inter, system-ui, sans-serif">{l}</text>)}
     </g>
   );
 }
