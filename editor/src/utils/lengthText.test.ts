@@ -67,10 +67,15 @@ describe('a typed number', () => {
 
 describe('typing at the cursor', () => {
   const type = (keys: string) => [...keys].reduce<TypedInput | undefined>((t, key) => typedKey({ key } as KeyboardEvent, t).typed, undefined);
-  it('takes units and a decimal comma, and leaves other letters to the shortcuts', () => {
+  it('takes units and a decimal comma, and refuses other letters instead of starting a tool', () => {
     expect([type('200mm')!.length, type('20cm')!.length, type('3.5m')!.length, type('1,2')!.length]).toEqual(['200mm', '20cm', '3.5m', '1,2']);
     expect(parseTypedLength('1,2', 'm')).toBe(1.2);
-    expect(typedKey({ key: 'd' } as KeyboardEvent, type('200')).handled).toBe(false);
+    for (const key of ['d', 'x', 'w', 'V']) expect(typedKey({ key } as KeyboardEvent, type('200')), key).toEqual({ handled: true, typed: type('200') });
+    // Units still work, and a letter is a shortcut while nothing is typed
+    expect([type('3ft')!.length, type('9in')!.length, type('3mm')!.length]).toEqual(['3ft', '9in', '3mm']);
+    expect(typedKey({ key: 'd' } as KeyboardEvent, undefined).handled).toBe(false);
+    expect(typedKey({ key: 'd' } as KeyboardEvent, { length: '', angle: '', field: 'angle' }).handled).toBe(false);
+    expect(typedKey({ key: ' ' } as KeyboardEvent, type('200')).handled).toBe(false);
   });
   it('reads 3500 as millimetres and names the unit', () => {
     expect([parseTypedLength('3500', 'm'), parseTypedLength('3500m', 'm'), parseTypedLength('12', 'm')]).toEqual([3.5, 3500, 12]);

@@ -11,7 +11,7 @@ import { placementTypeForTable } from '../model/elements.ts';
 import { enterModifyTool } from './wallModifyTools.ts';
 import { enterMatchType } from './matchTypeTool.ts';
 import { enterModifyToolFor } from './modifyTools.ts';
-import { typesAtCursor } from './drawingControl.ts';
+import { hasTyped } from './drawingControl.ts';
 import { startRelocate } from './relocateHostedTool.ts';
 import { createGroup, selectAllInstances, selectedGroup, setPinned, ungroup } from '../state/selectionOps.ts';
 import { openDialog, showNotice, toggleShortcuts } from '../state/modifyUi.ts';
@@ -193,7 +193,14 @@ export const SINGLE_KEYS: Shortcut[] = [
 
 const FIRST = new Set(TWO_LETTER.map(s => s.keys[0]));
 const BY_KEYS = new Map(TWO_LETTER.map(s => [s.keys, s]));
-const WINDOW_MS = 1200;
+export const WINDOW_MS = 1200;
+/** First letters of the commands on a selection (MV, CO, RO …). */
+const ON_SELECTION = new Set(TWO_LETTER.filter(s => s.group === 'modify' || s.group === 'select').map(s => s.keys[0]));
+/** How long a letter that takes the view from 3D to the plan waits for a second one. */
+export const firstLetterWait = (key: string, state: Pick<EditorState, 'selectedIds'>): number =>
+  (state.selectedIds.size > 0 && ON_SELECTION.has(key.toUpperCase()) ? WINDOW_MS : 250);
+/** When a key was pressed: a busy page may hear of it late. */
+export const pressedAt = (e: KeyboardEvent): number => performance.timeOrigin + e.timeStamp;
 /** When a two-letter shortcut last ran. */
 export const lastTwoLetter = { at: 0 };
 /** These hide in the plan only. */
@@ -210,7 +217,7 @@ export function createSequence() {
   return {
     onKey(key: string, state: EditorState, now = Date.now()): { shortcut: Shortcut; before: { tool: Tool; selection: Set<string> } } | null {
       const k = key.toUpperCase();
-      if (!/^[A-Z]$/.test(k) || claimedKeys(state).has(k) || typesAtCursor(key, state.drawingState)) { first = null; return null; }
+      if (!/^[A-Z]$/.test(k) || claimedKeys(state).has(k) || hasTyped(state.drawingState)) { first = null; return null; }
       if (first && now - first.at <= WINDOW_MS) {
         const hit = BY_KEYS.get(first.key + k);
         if (hit) {

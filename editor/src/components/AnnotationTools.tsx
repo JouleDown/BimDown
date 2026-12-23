@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { Tool } from '../state/editorTypes.ts';
 import { ANNOTATION_DISCIPLINE } from '../annotation/model.ts';
-import { typesAtCursor } from '../tools/drawingControl.ts';
+import { hasTyped } from '../tools/drawingControl.ts';
 import { annotationToolState, tagAllElements } from '../tools/annotationTools.ts';
 import { Tooltip, TooltipTrigger, TooltipContent } from './ui/tooltip';
 import { Separator } from './ui/separator';
@@ -44,7 +44,7 @@ export default function AnnotationTools() {
     if (state.readonly || state.viewMode !== '2d') return;
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.defaultPrevented || typesAtCursor(e.key, state.drawingState)) return;
+      if (e.defaultPrevented || hasTyped(state.drawingState)) return;
       const entry = ANNOTATION_ENTRIES.find(x => x.shortcut === e.key.toUpperCase());
       if (entry) activate(entry.tool, entry.table);
     };
