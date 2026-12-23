@@ -33,7 +33,7 @@ import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 type Tab = 'systems' | 'check' | 'circuits' | 'clash';
 type MepCurve = LineElement | SpatialLineElement;
 
-const btn = 'shrink-0 whitespace-nowrap cursor-pointer rounded border border-border bg-transparent px-1.5 py-[1px] text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40';
+const btn = 'shrink-0 whitespace-nowrap cursor-pointer rounded-md border border-border bg-transparent h-7 px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40';
 
 export default function MepPanel() {
   const { t } = useTranslation();
@@ -79,12 +79,12 @@ export default function MepPanel() {
       <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pb-1 pt-2">
         {(['systems', 'check', 'circuits', 'clash'] as Tab[]).map(k => (
           <button key={k} type="button" onClick={() => setTab(k)}
-            className={cn('shrink-0 cursor-pointer whitespace-nowrap rounded border-none px-2 py-[2px] text-[10px] font-semibold uppercase tracking-[0.06em]',
+            className={cn('shrink-0 cursor-pointer whitespace-nowrap rounded-md border-none px-2 py-[2px] text-2xs font-semibold uppercase tracking-[0.06em]',
               tab === k ? 'bg-accent text-foreground' : 'bg-transparent text-muted-foreground hover:text-foreground')}>
             {t(`mep.tab.${k}`)}{k === 'check' && warnings.length > 0 ? ` (${warnings.length})` : ''}
           </button>
         ))}
-        <label className="ml-auto flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-[10px] text-muted-foreground">
+        <label className="ml-auto flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap text-2xs text-muted-foreground">
           <input type="checkbox" checked={view.showTags} onChange={e => setMepView({ showTags: e.target.checked })} />
           {t('mep.tags')}
         </label>
@@ -168,14 +168,14 @@ function SystemsTab({ rows, colorOf, readonly, deadEnds, onDeadEnds, vent, onVen
 }) {
   const { t } = useTranslation();
   const view = useMepView();
-  if (rows.length === 0) return <div className="px-2 py-3 text-center text-[10px] text-muted-foreground/70">{t('mep.systems.empty')}</div>;
+  if (rows.length === 0) return <div className="px-2 py-3 text-center text-2xs text-muted-foreground">{t('mep.systems.empty')}</div>;
   const skipped = new Map<string, number>();
   for (const s of vent?.skipped ?? []) skipped.set(s.reason, (skipped.get(s.reason) ?? 0) + 1);
   return (
     <div className="flex flex-col gap-px">
       {!readonly && (
         <div className="flex items-center gap-1 px-1">
-          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-[10px] text-muted-foreground" title={t('mep.systems.deadEndsTip')}>
+          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-2xs text-muted-foreground" title={t('mep.systems.deadEndsTip')}>
             <input type="checkbox" checked={deadEnds} onChange={e => onDeadEnds(e.target.checked)} data-testid="mep-dead-ends" />
             {t('mep.systems.deadEnds')}
           </label>
@@ -183,20 +183,20 @@ function SystemsTab({ rows, colorOf, readonly, deadEnds, onDeadEnds, vent, onVen
         </div>
       )}
       {vent && (
-        <div className="px-1 text-[10px] text-muted-foreground" data-testid="mep-vent-result">
+        <div className="px-1 text-2xs text-muted-foreground" data-testid="mep-vent-result">
           {t('mep.vent.done', { groups: vent.groups.length, n: vent.groups.reduce((s, g) => s + g.fixtures.length, 0) })}
-          {[...skipped].map(([reason, n]) => <span key={reason} className="block text-amber-600">{t(`mep.vent.skip.${reason}`, { n })}</span>)}
+          {[...skipped].map(([reason, n]) => <span key={reason} className="block text-warning">{t(`mep.vent.skip.${reason}`, { n })}</span>)}
         </div>
       )}
       {rows.map(r => (
-        <div key={r.system} className="group rounded px-1.5 py-[3px] text-[11px] text-muted-foreground hover:bg-accent"
+        <div key={r.system} className="group rounded-md px-1.5 py-[3px] text-2xs text-muted-foreground hover:bg-accent"
           onMouseEnter={() => setMepView({ highlight: r.system })} onMouseLeave={() => setMepView({ highlight: null })}>
           <div className="flex items-center gap-1.5">
             <span className="size-3 shrink-0 rounded-sm border border-black/20" style={{ backgroundColor: colorOf(r.system) }} />
             <span className={cn('shrink-0 font-semibold text-foreground', r.system === UNASSIGNED && 'italic text-muted-foreground')}>
               {r.system === UNASSIGNED ? t('mep.systems.unassigned') : r.system}
             </span>
-            <span className="min-w-0 flex-1 truncate text-right tabular-nums text-[9px]">
+            <span className="min-w-0 flex-1 truncate text-right tabular-nums text-2xs">
               {t('mep.systems.summary', { curves: r.curves, length: r.length.toFixed(1), devices: r.devices })}
             </span>
           </div>
@@ -226,20 +226,20 @@ function CheckTab({ problems, fills, readonly, onSelect, onCap, onTransition, on
   const infos = problems.filter(p => p.severity === 'info');
   return (
     <div className="flex flex-col gap-1">
-      <label className="flex cursor-pointer items-center gap-1 px-1 text-[10px] text-muted-foreground">
+      <label className="flex cursor-pointer items-center gap-1 px-1 text-2xs text-muted-foreground">
         <input type="checkbox" checked={view.showProblems} onChange={e => setMepView({ showProblems: e.target.checked, problemMarkers: new Map() })} />
         {t('mep.check.markers')}
       </label>
       {warnings.length === 0 && (
-        <div className="px-2 py-2 text-center text-[10px] text-emerald-600" data-testid="mep-check-clean">{t('mep.check.clean')}</div>
+        <div className="px-2 py-2 text-center text-2xs text-success" data-testid="mep-check-clean">{t('mep.check.clean')}</div>
       )}
       {[...warnings, ...infos].map((p, i) => (
-        <div key={i} className="flex items-start gap-1 rounded px-1.5 py-[2px] text-[10px] hover:bg-accent">
-          <span className={cn('mt-[1px] shrink-0 font-bold', p.severity === 'warning' ? 'text-red-500' : 'text-amber-500')}>!</span>
+        <div key={i} className="flex items-start gap-1 rounded-md px-1.5 py-[2px] text-2xs hover:bg-accent">
+          <span className={cn('mt-[1px] shrink-0 font-bold', p.severity === 'warning' ? 'text-destructive' : 'text-warning')}>!</span>
           <button type="button" className="min-w-0 flex-1 cursor-pointer border-none bg-transparent p-0 text-left text-muted-foreground hover:text-foreground"
             onClick={() => onSelect(p.id)} title={problemText(t, p)}>
             <span className="font-semibold">{t(`mep.problem.${p.code}`)}</span> · {p.id}
-            <span className="block truncate opacity-70">{problemText(t, p)}</span>
+            <span className="block truncate">{problemText(t, p)}</span>
           </button>
           {!readonly && p.code === 'open_end' && (
             <button type="button" className={btn} onClick={() => onCap(p)}>{t('mep.check.cap')}</button>
@@ -254,23 +254,23 @@ function CheckTab({ problems, fills, readonly, onSelect, onCap, onTransition, on
       ))}
       {fills.length > 0 && (
         <div className="mt-1 border-t border-border pt-1" data-testid="mep-tray-fill">
-          <div className="flex items-center gap-1 px-1 text-[10px] font-semibold text-foreground">
+          <div className="flex items-center gap-1 px-1 text-2xs font-semibold text-foreground">
             <span className="flex-1">{t('mep.check.trayFill')}</span>
             <label className="flex items-center gap-1 font-normal text-muted-foreground" title={t('mep.check.trayLimitTip')}>
               {t('mep.check.trayLimit')}
               <NumberInput min={5} max={100} step={5} value={String(view.trayFillLimit)} testId="mep-tray-limit"
                 onCommit={v => setMepView({ trayFillLimit: Number(v) })}
-                className="h-[18px] w-11 rounded border border-border bg-transparent px-1 text-[10px] tabular-nums" />%
+                className="h-7 w-11 rounded-md border border-border bg-transparent px-1 text-2xs tabular-nums" />%
             </label>
           </div>
           {fills.map(f => (
             <button key={f.id} type="button" onClick={() => onSelect(f.id)}
-              className="flex w-full cursor-pointer items-center gap-1.5 rounded border-none bg-transparent px-1.5 py-[2px] text-left text-[10px] text-muted-foreground hover:bg-accent">
+              className="flex w-full cursor-pointer items-center gap-1.5 rounded-md border-none bg-transparent px-1.5 py-[2px] text-left text-2xs text-muted-foreground hover:bg-accent">
               <span className="w-12 shrink-0 font-semibold text-foreground">{f.id}</span>
-              <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded bg-muted">
+              <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-md bg-muted">
                 <span className={cn('block h-full', f.fill > f.limit ? 'bg-red-500' : 'bg-emerald-500')} style={{ width: `${Math.min(100, f.fill)}%` }} />
               </span>
-              <span className={cn('w-24 shrink-0 text-right tabular-nums', f.fill > f.limit && 'text-red-500')}>
+              <span className={cn('w-24 shrink-0 text-right tabular-nums', f.fill > f.limit && 'text-destructive')}>
                 {t('mep.check.trayFillRow', { fill: f.fill.toFixed(1), limit: f.limit, n: f.cables + f.conduits })}
               </span>
             </button>
@@ -303,7 +303,7 @@ function CircuitsTab({ elements, selectedIds, readonly, onCreate, onAssign, onPa
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1 px-1">
-        <label className="flex cursor-pointer items-center gap-1 text-[10px] text-muted-foreground">
+        <label className="flex cursor-pointer items-center gap-1 text-2xs text-muted-foreground">
           <input type="checkbox" checked={view.showCircuits} onChange={e => setMepView({ showCircuits: e.target.checked })} />
           {t('mep.circuits.wiring')}
         </label>
@@ -318,25 +318,25 @@ function CircuitsTab({ elements, selectedIds, readonly, onCreate, onAssign, onPa
           </button>
         )}
       </div>
-      {panels.length === 0 && <div className="px-2 py-2 text-center text-[10px] text-muted-foreground/70">{t('mep.circuits.noPanel')}</div>}
+      {panels.length === 0 && <div className="px-2 py-2 text-center text-2xs text-muted-foreground">{t('mep.circuits.noPanel')}</div>}
       {loads.map(pl => {
         const panelEl = elements.get(pl.panelId);
         const bal = balancePhases(pl.circuits);
         const high = pl.imbalance > 15;
         return (
-          <div key={pl.panelId} className="rounded-lg border border-border px-1.5 py-1" data-testid="mep-panel-load">
-            <div className="flex items-center gap-1 text-[10px]">
+          <div key={pl.panelId} className="rounded-md border border-border px-1.5 py-1" data-testid="mep-panel-load">
+            <div className="flex items-center gap-1 text-2xs">
               <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{panelLabel(panelEl, pl.panelId, drawingLang())}</span>
-              <span className={cn('shrink-0 tabular-nums', high ? 'text-red-500' : 'text-muted-foreground')} data-testid="mep-panel-imbalance">
+              <span className={cn('shrink-0 tabular-nums', high ? 'text-destructive' : 'text-muted-foreground')} data-testid="mep-panel-imbalance">
                 {t('mep.circuits.imbalance', { pct: pl.imbalance.toFixed(1) })}
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-1 text-[9px] tabular-nums text-muted-foreground">
+            <div className="grid grid-cols-3 gap-1 text-2xs tabular-nums text-muted-foreground">
               {(['L1', 'L2', 'L3'] as const).map(ph => <span key={ph}>{ph} {fmtW(pl.perPhase[ph])}</span>)}
             </div>
-            {pl.unassigned > 0 && <div className="text-[9px] text-amber-600">{t('mep.circuits.unassigned', { load: fmtW(pl.unassigned) })}</div>}
+            {pl.unassigned > 0 && <div className="text-2xs text-warning">{t('mep.circuits.unassigned', { load: fmtW(pl.unassigned) })}</div>}
             {!readonly && (
-              <div className="mt-[2px] flex items-center gap-1 text-[9px] text-muted-foreground">
+              <div className="mt-[2px] flex items-center gap-1 text-2xs text-muted-foreground">
                 {bal.changes.size > 0 ? (
                   <>
                     <span className="min-w-0 flex-1 truncate" title={[...bal.changes].map(([id, ph]) => `${pl.circuits.find(c => c.id === id)?.number ?? id} → ${ph}`).join(', ')}>
@@ -356,19 +356,19 @@ function CircuitsTab({ elements, selectedIds, readonly, onCreate, onAssign, onPa
         const panelEl = elements.get(c.panelId);
         const over = c.rating > 0 && c.current > c.rating * 0.8;
         return (
-          <div key={c.id} className="flex items-center gap-1.5 rounded px-1.5 py-[2px] text-[10px] text-muted-foreground hover:bg-accent"
+          <div key={c.id} className="flex items-center gap-1.5 rounded-md px-1.5 py-[2px] text-2xs text-muted-foreground hover:bg-accent"
             onMouseEnter={() => setMepView({ circuit: c.id })} onMouseLeave={() => setMepView({ circuit: null })}>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold text-foreground" title={panelLabel(panelEl, c.panelId, drawingLang())}>
                 {panelLabel(panelEl, c.panelId, drawingLang())} · {c.number}{c.phases.length ? ` · ${c.phases.join('-')}` : ''}
               </span>
-              <span className={cn('block truncate tabular-nums', over && 'text-red-500')} data-testid="mep-circuit-summary">
+              <span className={cn('block truncate tabular-nums', over && 'text-destructive')} data-testid="mep-circuit-summary">
                 {t('mep.circuits.summary', { devices: c.devices.length, load: Math.round(c.load) })}
                 {c.current > 0 ? ` · ${c.current.toFixed(1)} A` : ''}{c.rating ? ` / ${c.rating} A` : ''}
               </span>
             </span>
             {!readonly && (
-              <select className="h-[18px] shrink-0 cursor-pointer rounded border border-border bg-transparent px-0.5 text-[9px] text-muted-foreground"
+              <select className="h-7 shrink-0 cursor-pointer rounded-md border border-border bg-transparent px-0.5 text-2xs text-muted-foreground"
                 value={c.phase} title={t('mep.circuits.phaseTip')} data-testid="mep-circuit-phase"
                 onChange={e => onPatch(new Map([[c.id, { phase: e.target.value, ...(e.target.value === 'L1L2L3' ? { poles: '3' } : e.target.value.length === 4 ? { poles: '2' } : e.target.value ? { poles: '1' } : {}) }]]), 'Circuit phase')}>
                 <option value="">—</option>
@@ -411,7 +411,7 @@ function SelectedRun({ elements, selectedIds, readonly, onApply }: {
   const len = Math.hypot(c.end.x - c.start.x, c.end.y - c.start.y);
   const slope = len > 1e-6 ? (endZ(c, 'end') - endZ(c, 'start')) / len : 0;
   return (
-    <div className="mt-2 rounded-lg border border-border px-2 py-1.5 text-[10px] text-muted-foreground" data-testid="mep-run-info">
+    <div className="mt-2 rounded-md border border-border px-2 py-1.5 text-2xs text-muted-foreground" data-testid="mep-run-info">
       <div className="font-semibold text-foreground">{t('mep.run.title', { id: el.id })}</div>
       <div className="tabular-nums">{t('mep.run.flow', { flow: flow.toFixed(flow < 10 ? 2 : 0) })}
         {hyd ? ` · ${t('mep.run.velocity', { v: hyd.velocity.toFixed(2) })} · ${t('mep.run.friction', { r: hyd.friction.toFixed(hyd.friction < 10 ? 2 : 0) })}` : ''}

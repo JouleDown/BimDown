@@ -17,8 +17,8 @@ import { detectClashes, clashCounts, type Clash, type ClashSeverity } from './cl
 import { buildClashModel } from './clashModel.ts';
 import { clashSectionBox, loadClashSettings, saveClashSettings, setClashView, useClashView, zoomPlanTo, SEVERITY_COLOR } from './clashView.tsx';
 
-const btn = 'cursor-pointer rounded border border-border bg-transparent px-1.5 py-[1px] text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40';
-const input = 'h-5 w-12 rounded border border-input bg-transparent px-1 text-right text-[10px] tabular-nums';
+const btn = 'cursor-pointer rounded-md border border-border bg-transparent h-7 px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40';
+const input = 'h-7 w-14 rounded-md border border-input bg-transparent px-1 text-right text-2xs tabular-nums';
 /** Tolerance and clearance are kept in mm; other units are read as such, 1 m at most. */
 const readMm = (text: string): FieldReading => {
   const r = readLength(text, 'mm');
@@ -81,14 +81,14 @@ export default function ClashTab() {
 
   const row = (c: Clash, i: number) => (
     <button key={i} type="button" onClick={() => pick(c, i)} data-testid="clash-row"
-      className={cn('flex cursor-pointer flex-col items-stretch rounded border-none bg-transparent px-1.5 py-[2px] text-left text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground',
+      className={cn('flex cursor-pointer flex-col items-stretch rounded-md border-none bg-transparent px-1.5 py-[2px] text-left text-2xs text-muted-foreground hover:bg-accent hover:text-foreground',
         view.active === i && 'bg-accent text-foreground')}>
       <span className="truncate">
         <span className="font-semibold text-foreground">{label(c.aTable, c.a, c.aScope)}</span>
-        <span className="px-1 opacity-60">×</span>
+        <span className="px-1">×</span>
         <span className="font-semibold text-foreground">{label(c.bTable, c.b, c.bScope)}</span>
       </span>
-      <span className="flex gap-1.5 tabular-nums opacity-80">
+      <span className="flex gap-1.5 tabular-nums">
         <span>{t(`mep.clash.kind.${c.kind}`)}</span>
         <span>{c.kind === 'clearance' ? t('mep.clash.gap', { mm: mmOf(c.depth) }) : t('mep.clash.depth', { mm: mmOf(c.depth) })}</span>
         {c.systems.length > 0 && <span className="truncate">{c.systems.join(', ')}</span>}
@@ -98,7 +98,7 @@ export default function ClashTab() {
 
   return (
     <div className="flex flex-col gap-1" data-testid="mep-clash-tab">
-      <div className="flex flex-wrap items-center gap-1.5 px-1 text-[10px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-1.5 px-1 text-2xs text-muted-foreground">
         <label className="flex items-center gap-1" title={t('mep.clash.toleranceTip')}>
           {t('mep.clash.tolerance')}
           <NumberInput className={input} value={tolerance} step={5} min={0} max={1000} read={readMm} onCommit={v => update({ tolerance: v })} testId="clash-tolerance" />
@@ -112,19 +112,19 @@ export default function ClashTab() {
         </button>
       </div>
       {clashes && (
-        <label className="flex cursor-pointer items-center gap-1 px-1 text-[10px] text-muted-foreground">
+        <label className="flex cursor-pointer items-center gap-1 px-1 text-2xs text-muted-foreground">
           <input type="checkbox" checked={view.showMarkers} onChange={e => setClashView({ showMarkers: e.target.checked })} />
           {t('mep.clash.markers')}
-          {stale && <span className="ml-auto text-amber-600">{t('mep.clash.stale')}</span>}
+          {stale && <span className="ml-auto text-warning">{t('mep.clash.stale')}</span>}
         </label>
       )}
-      {!clashes && <div className="px-2 py-2 text-center text-[10px] text-muted-foreground/70">{t('mep.clash.hint')}</div>}
+      {!clashes && <div className="px-2 py-2 text-center text-2xs text-muted-foreground">{t('mep.clash.hint')}</div>}
       {clashes && hard === 0 && (
-        <div className="px-2 py-2 text-center text-[10px] text-emerald-600" data-testid="clash-clean">{t('mep.clash.clean')}</div>
+        <div className="px-2 py-2 text-center text-2xs text-success" data-testid="clash-clean">{t('mep.clash.clean')}</div>
       )}
       {clashes && counts && SEVERITIES.filter(s => counts[s] > 0).map(sev => (
         <div key={sev} className="flex flex-col gap-px" data-testid={`clash-group-${sev}`}>
-          <div className="flex items-center gap-1.5 px-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.06em]" style={{ color: SEVERITY_COLOR[sev] }}>
+          <div className="flex items-center gap-1.5 px-1 pt-1 text-2xs font-semibold uppercase tracking-[0.06em]" style={{ color: SEVERITY_COLOR[sev] }}>
             <span className="size-2 rounded-full" style={{ backgroundColor: SEVERITY_COLOR[sev] }} />
             {t(`mep.clash.severity.${sev}`)} ({counts[sev]})
           </div>
@@ -134,7 +134,7 @@ export default function ClashTab() {
       {clashes && minorCount > 0 && (
         <div className="flex flex-col gap-px" data-testid="clash-group-minor">
           <button type="button" onClick={() => setClashView({ showMinor: !view.showMinor })} title={t('mep.clash.minorTip')} aria-expanded={view.showMinor}
-            className="flex cursor-pointer items-center gap-1.5 border-none bg-transparent px-1 pt-1 text-left text-[10px] font-semibold text-muted-foreground hover:text-foreground"
+            className="flex cursor-pointer items-center gap-1.5 border-none bg-transparent px-1 pt-1 text-left text-2xs font-semibold text-muted-foreground hover:text-foreground"
             data-testid="clash-minor-toggle">
             <span className="w-2 text-center">{view.showMinor ? '▾' : '▸'}</span>
             {t('mep.clash.minor', { n: minorCount, mm: view.toleranceMm })}

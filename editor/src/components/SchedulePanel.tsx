@@ -166,39 +166,39 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
       {/* Header: categories + actions */}
       <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-2 py-1.5 max-md:flex-wrap">
         <Icon name="schedule" width={16} height={16} className="text-muted-foreground" />
-        <span className="mr-1 text-[11px] font-semibold">{t('schedule.title')}</span>
+        <span className="mr-1 text-2xs font-semibold">{t('schedule.title')}</span>
         <ToolScroller className="flex-1 max-md:order-1 max-md:basis-full">
           {SCHEDULES.map(c => (
             <button key={c.key} aria-pressed={c.key === catKey}
               ref={c.key === catKey ? showTab : undefined}
-              className={cn('h-6 shrink-0 rounded-md px-2 text-[11px] transition-colors',
-                c.key === catKey ? 'bg-[var(--accent-dim)] font-medium text-[var(--color-accent)]' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}
+              className={cn('h-7 shrink-0 rounded-md px-2 text-2xs transition-colors',
+                c.key === catKey ? 'bg-[var(--accent-dim)] font-medium text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}
               onClick={() => { setCatKey(c.key); setShowColumns(false); }}>
               {t(c.label)}
             </button>
           ))}
         </ToolScroller>
-        <label className="max-md:order-2 flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
+        <label className="max-md:order-2 flex shrink-0 items-center gap-1 text-2xs text-muted-foreground">
           {t('schedule.groupBy')}
-          <select className="h-6 rounded-md border border-input bg-transparent px-1 text-[11px] text-foreground"
+          <select className="h-7 rounded-md border border-input bg-transparent px-1 text-2xs text-foreground"
             value={config.groupBy} onChange={e => setConfig({ groupBy: e.target.value })} data-testid="schedule-group">
             <option value="">{t('schedule.noGrouping')}</option>
             {cat.columns.filter(c => c.kind === 'text').map(c => <option key={c.key} value={c.key}>{t(c.label)}</option>)}
           </select>
         </label>
         {config.groupBy && (
-          <label className="max-md:order-2 flex shrink-0 cursor-pointer items-center gap-1 text-[10px] text-muted-foreground" title={t('schedule.itemizeHint')}>
+          <label className="max-md:order-2 flex shrink-0 cursor-pointer items-center gap-1 text-2xs text-muted-foreground" title={t('schedule.itemizeHint')}>
             <input type="checkbox" checked={config.itemize} onChange={e => setConfig({ itemize: e.target.checked })} data-testid="schedule-itemize" />
             {t('schedule.itemize')}
           </label>
         )}
         <div className="relative shrink-0 max-md:order-2">
-          <button className="h-6 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          <button className="h-7 rounded-md px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
             onClick={() => setShowColumns(v => !v)} data-testid="schedule-columns">{t('schedule.columnsBtn')}</button>
           {showColumns && (
-            <div className="absolute right-0 top-7 z-50 min-w-40 rounded-lg border border-border bg-popover p-1 shadow-lg">
+            <div className="absolute right-0 top-7 z-50 min-w-40 rounded-xl border border-border bg-popover p-1 shadow-lg">
               {cat.columns.map(c => (
-                <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-[11px] hover:bg-accent">
+                <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-2xs hover:bg-accent">
                   <input type="checkbox" checked={config.columns.includes(c.key)}
                     onChange={e => setConfig({ columns: e.target.checked ? cat.columns.map(x => x.key).filter(k => k === c.key || config.columns.includes(k)) : config.columns.filter(k => k !== c.key) })} />
                   {t(c.label)}
@@ -207,17 +207,17 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
             </div>
           )}
         </div>
-        <button className="max-md:order-2 h-6 shrink-0 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={exportCsv} data-testid="schedule-csv">CSV</button>
-        <button className="max-md:order-2 h-6 shrink-0 rounded-md px-2 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { void exportXlsx(); }} data-testid="schedule-xlsx">XLSX</button>
-        <button className="ml-1 max-md:ml-auto flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onClose} title={t('schedule.close')} data-testid="schedule-close">✕</button>
+        <button className="max-md:order-2 h-7 shrink-0 rounded-md px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground" onClick={exportCsv} data-testid="schedule-csv">CSV</button>
+        <button className="max-md:order-2 h-7 shrink-0 rounded-md px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { void exportXlsx(); }} data-testid="schedule-xlsx">XLSX</button>
+        <button className="ml-1 max-md:ml-auto flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onClose} title={t('schedule.close')} data-testid="schedule-close">✕</button>
       </div>
 
       {/* Table */}
       <div className="min-h-0 flex-1 overflow-auto">
         {rows.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground">{t('schedule.empty')}</div>
+          <div className="flex h-full items-center justify-center text-2xs text-muted-foreground">{t('schedule.empty')}</div>
         ) : (
-          <table className="w-full border-collapse text-[11px] tabular-nums" data-testid="schedule-table">
+          <table className="w-full border-collapse text-2xs tabular-nums" data-testid="schedule-table">
             <thead className="sticky top-0 z-10 bg-[var(--panel-bg,var(--background))]">
               <tr>
                 {columns.map((c, i) => (
@@ -264,7 +264,7 @@ function GroupRows({ group, columns, unit, grouped, groupLabel, selected, onSele
     <>
       {grouped && (
         <tr className="bg-foreground/[0.04]">
-          <td colSpan={columns.length} className="px-2 py-1 text-[10px] font-semibold text-foreground/70">{groupLabel} · {group.rows.length}</td>
+          <td colSpan={columns.length} className="px-2 py-1 text-2xs font-semibold text-muted-foreground">{groupLabel} · {group.rows.length}</td>
         </tr>
       )}
       {group.rows.map(r => (
@@ -279,7 +279,7 @@ function GroupRows({ group, columns, unit, grouped, groupLabel, selected, onSele
         </tr>
       ))}
       {grouped && columns.some(c => c.total) && (
-        <tr className="text-foreground/70">
+        <tr className="text-muted-foreground">
           {columns.map((c, i) => (
             <td key={c.key} className={cn('border-b border-border/60 px-2 py-[3px] italic', c.kind === 'text' ? 'text-left' : 'text-right')}>
               {i === 0 ? totalLabel : c.total ? formatCell(group.totals[c.key], c.kind, unit, columnDigits(c, unit)) : ''}

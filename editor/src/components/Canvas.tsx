@@ -682,11 +682,11 @@ function HoverTooltip() {
   const kind = table ? t(`layer.${table}`, { defaultValue: getElementType(raw) }) : getElementType(raw);
   const mark = [el?.attrs.number, placeName(el?.attrs.name ?? '')].filter(Boolean).join(' ');
   return (
-    <div className="pointer-events-none absolute bottom-24 compact:bottom-[var(--bars-bottom)] left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 glass-panel rounded border border-border px-2.5 py-1 text-[11px] font-medium tabular-nums animate-in fade-in slide-in-from-bottom-1 duration-150"
+    <div className="pointer-events-none absolute bottom-24 compact:bottom-[var(--bars-bottom)] left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 glass-panel rounded-xl border border-border px-2.5 py-1 text-2xs font-medium tabular-nums animate-in fade-in slide-in-from-bottom-1 duration-150"
       data-testid="hover-tooltip">
-      <span className={mark ? 'text-[10px] font-normal text-muted-foreground' : ''}>{kind}</span>
+      <span className={mark ? 'text-2xs font-normal text-muted-foreground' : ''}>{kind}</span>
       {mark}
-      {hoverStack.count > 1 && <span className="text-[10px] font-normal text-muted-foreground">· {t('hover.tabNext')}</span>}
+      {hoverStack.count > 1 && <span className="text-2xs font-normal text-muted-foreground">· {t('hover.tabNext')}</span>}
     </div>
   );
 }
@@ -704,7 +704,7 @@ function CanvasEmpty({ loading }: { loading: boolean }) {
   return (
     <div className="text-center text-muted-foreground" role="status" data-testid={loading ? 'model-loading' : 'no-floors'}>
       {loading && <div className="mx-auto mb-3 size-8 animate-spin rounded-full border-2 border-border border-t-[var(--color-accent)]" />}
-      <p className="text-[13px]">{t(loading ? 'view.loadingModel' : 'view.noFloors')}</p>
+      <p className="text-sm">{t(loading ? 'view.loadingModel' : 'view.noFloors')}</p>
     </div>
   );
 }

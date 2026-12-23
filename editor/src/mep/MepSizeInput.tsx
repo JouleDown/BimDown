@@ -96,9 +96,9 @@ function SizeInput({ table, sizeKey, attrs, value, onChange, unit, className, pl
         onKeyDown={onKeyDown}
         title={t('mep.size.tip')}
       />
-      {suffix && <span className="select-none text-[9px] text-muted-foreground">{suffix}</span>}
+      {suffix && <span className="select-none text-2xs text-muted-foreground">{suffix}</span>}
       <Select value={selected ? String(selected.value) : ''} onValueChange={v => { if (v) onChange(String(v)); }}>
-        <SelectTrigger size="sm" className="h-6 w-5 justify-center border-none bg-transparent px-0 [&_svg]:size-3" aria-label={t('mep.size.pick')} title={t('mep.size.pick')}>
+        <SelectTrigger size="sm" className="h-7 w-6 justify-center border-none bg-transparent px-0 [&_svg]:size-3" aria-label={t('mep.size.pick')} title={t('mep.size.pick')}>
           <span className="sr-only">{t('mep.size.pick')}</span>
         </SelectTrigger>
         <SelectContent>

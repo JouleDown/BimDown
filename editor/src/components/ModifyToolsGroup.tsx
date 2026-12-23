@@ -35,10 +35,10 @@ export default function ModifyToolsGroup() {
               <TooltipTrigger
                 data-tool={tool}
                 className={cn(
-                  'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+                  'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none py-1.5 transition-all',
                   active
-                    ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
-                    : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
+                    ? 'bg-[var(--accent-dim)] text-primary'
+                    : 'bg-transparent text-foreground hover:bg-accent',
                 )}
                 onClick={() => {
                   if (active) {
@@ -53,9 +53,9 @@ export default function ModifyToolsGroup() {
               >
                 <span className="relative text-base leading-none">
                   <I size={20} strokeWidth={1.6} />
-                  <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">{key}</kbd>
+                  <kbd className="absolute -top-1 left-[17px] text-2xs leading-none font-normal text-muted-foreground pointer-events-none">{key}</kbd>
                 </span>
-                <span className="whitespace-nowrap text-[9px] leading-none">{t(label)}</span>
+                <span className="whitespace-nowrap text-2xs leading-none">{t(label)}</span>
               </TooltipTrigger>
               <TooltipContent side="top">{t(tip)} ({key})</TooltipContent>
             </Tooltip>
