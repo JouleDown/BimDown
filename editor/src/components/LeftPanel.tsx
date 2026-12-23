@@ -24,6 +24,7 @@ import MepPanel from '../mep/MepPanel.tsx';
 import { resolveMepSystemColor } from '../elements/_mepLineShared.tsx';
 import { formatElevation, getProjectUnits } from '../utils/units.ts';
 import { freeLevelId } from '../state/levelEdits.ts';
+import ViewsList from '../views/ViewsList.tsx';
 import UnderlayPanel from '../underlay/UnderlayPanel.tsx';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
 import { setTempHide, useTempHide } from '../state/tempHide.ts';
@@ -371,6 +372,8 @@ function LeftPanel({
           ))}
         </div>
       </div>
+
+      <ViewsList />
 
       {/* Layers: never squeezed below ~4 rows by the panels under it (MEP view) */}
       <div data-testid="layers-panel" className="glass-panel flex min-h-[7.5rem] shrink flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">

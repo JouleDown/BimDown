@@ -35,12 +35,42 @@ export function setPart<K extends PartKey>(state: EditorState, key: K, value: Pr
   const { views } = state;
   const open = views.open;
   // Close the pane if its section is gone
-  const gone = key === 'sections' && open?.kind === 'section' && !(value as SectionDef[]).some(s => s.id === open.id);
+  const there = (id: string) => key !== 'sections' || (value as SectionDef[]).some(s => s.id === id);
+  const gone = open?.kind === 'section' && !there(open.id);
   return {
     ...state,
     project: { ...state.project, [key]: value },
-    views: { ...views, open: gone ? null : open, ...(save ? { [SAVE_SEQ[key]]: views[SAVE_SEQ[key]] + 1 } : {}) },
+    views: { ...views, open: gone ? null : open, section: views.section && there(views.section) ? views.section : null, ...(save ? { [SAVE_SEQ[key]]: views[SAVE_SEQ[key]] + 1 } : {}) },
   };
+}
+
+const shows = (type: 'plan' | 'section', id: string) => (v: SheetSet['viewports'][number]) => v.type === type && (type === 'plan' ? v.levelId : v.viewId) === id;
+
+/** Set each part and keep what it was. */
+function setParts(state: EditorState, parts: [PartKey, unknown][]): { next: EditorState; edits: PartEdit[] } {
+  const edits = parts.map(([key, after]) => ({ key, before: valueOf(state.project!, key), after }) as PartEdit);
+  return { next: edits.reduce((s, e) => setPart(s, e.key, e.after, true), state), edits };
+}
+
+/** The state without the views of a deleted level or section on the sheets, and the edit that took them away. */
+export function withoutViewports(state: EditorState, type: 'plan' | 'section', id: string): { next: EditorState; edits: PartEdit[] } {
+  const sheets = state.project?.sheets;
+  if (!sheets?.viewports.some(shows(type, id))) return { next: state, edits: [] };
+  return setParts(state, [['sheets', { ...sheets, viewports: sheets.viewports.filter(v => !shows(type, id)(v)) }]]);
+}
+
+/** Delete a section with its views on sheets and the notes drawn on it, in one step. */
+export function removeSection(state: EditorState, id: string): EditorState {
+  const { project } = state;
+  if (!project || state.readonly || !project.sections?.some(s => s.id === id)) return state;
+  const parts: [PartKey, unknown][] = [['sections', project.sections.filter(s => s.id !== id)]];
+  const notes = project.viewAnnotations ?? [];
+  if (notes.some(l => [...l.csvRows.values()].some(r => r.view_id === id))) {
+    parts.push(['viewAnnotations', notes.map(l => ({ ...l, csvRows: new Map([...l.csvRows].filter(([, r]) => r.view_id !== id)) }))]);
+  }
+  const a = setParts(state, parts), b = withoutViewports(a.next, 'section', id);
+  const [part, ...also] = [...a.edits, ...b.edits];
+  return { ...b.next, history: pushCommand(state.history, { ...createCommand('Delete section', new Map(), new Map()), part, also }) };
 }
 
 /** A user's edit of a part: set, saved and pushed as one undo step. */
@@ -58,12 +88,14 @@ export function editPart<K extends PartKey>(state: EditorState, key: K, value: P
 
 /** Take a part's edit back, or do it again; once others changed the model, only what the step changed itself. */
 export function stepPart(state: EditorState, cmd: EditCommand, undo: boolean): EditorState {
-  if (!state.project || !cmd.part) return state;
-  const p = cmd.part;
-  const from = undo ? p.after : p.before, to = undo ? p.before : p.after;
-  const now = valueOf(state.project, p.key);
-  return setPart(state, p.key, stepValue(p.key, now, from, to, !!cmd.external) as ProjectParts[typeof p.key], true);
+  if (!state.project) return state;
+  return partsOf(cmd).reduce((s, p) => {
+    const from = undo ? p.after : p.before, to = undo ? p.before : p.after;
+    return setPart(s, p.key, stepValue(p.key, valueOf(s.project!, p.key), from, to, !!cmd.external) as ProjectParts[typeof p.key], true);
+  }, state);
 }
+
+const partsOf = (cmd: EditCommand): PartEdit[] => [...(cmd.part ? [cmd.part] : []), ...cmd.also ?? []];
 
 function stepValue(key: PartKey, now: unknown, from: unknown, to: unknown, external: boolean): unknown {
   switch (key) {
@@ -100,8 +132,11 @@ const isSameNote = (a: CsvRow, b: CsvRow) => near(PLACE.map(k => a[k] && (Number
 
 /** How many rows a step has left as others have made them. */
 export function rowsLeft(state: EditorState, cmd: EditCommand, undo: boolean): number {
-  const p = cmd.part;
-  if (!p || !state.project || p.key === 'metadata' || p.key === 'viewAnnotations') return 0;
+  return partsOf(cmd).reduce((n, p) => n + partRowsLeft(state, p, undo), 0);
+}
+
+function partRowsLeft(state: EditorState, p: PartEdit, undo: boolean): number {
+  if (!state.project || p.key === 'metadata' || p.key === 'viewAnnotations') return 0;
   const lists = (v: unknown) => (Array.isArray(v) ? [v] : [(v as SheetSet).sheets, (v as SheetSet).viewports]) as { id: string }[][];
   const [from, to] = [undo ? p.after : p.before, undo ? p.before : p.after].map(lists) as [{ id: string }[][], { id: string }[][]];
   return lists(valueOf(state.project, p.key)).reduce((n, rows, i) => n + rows.filter(r => {

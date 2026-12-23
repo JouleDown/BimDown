@@ -1,13 +1,13 @@
 import type { EditorState } from '../state/editorTypes.ts';
 import type { ViewsAction } from './viewTypes.ts';
-import { editPart, setPart } from '../state/projectParts.ts';
+import { editPart, removeSection, setPart } from '../state/projectParts.ts';
 
 /** Reads of these files again (without `persist`): someone else's change. */
 export const PART_ACTIONS = new Set<string>(['UPDATE_SECTIONS', 'UPDATE_SHEETS', 'UPDATE_VIEW_ANNOTATIONS', 'UPDATE_METADATA']);
 
 const VIEW_ACTIONS = new Set<string>([
   'OPEN_VIEW', 'TOGGLE_VIEW_PANE_MAX', 'SET_SECTION_BOX', 'SET_PLAN_CUT',
-  'SET_ABOVE_CUT_STYLE', 'TOGGLE_RCP', 'UPDATE_SECTIONS',
+  'SET_ABOVE_CUT_STYLE', 'TOGGLE_RCP', 'UPDATE_SECTIONS', 'REMOVE_SECTION', 'SELECT_SECTION',
   'SET_PLAN_SCALE', 'UPDATE_SHEETS', 'UPDATE_VIEW_ANNOTATIONS', 'UPDATE_METADATA', 'SET_NUMBERING',
 ]);
 
@@ -42,6 +42,10 @@ export function viewsReducer(state: EditorState, action: ViewsAction): EditorSta
       return { ...state, views: { ...views, rcp: !views.rcp } };
     case 'UPDATE_SECTIONS':
       return action.persist ? editPart(state, 'sections', action.sections, 'Edit sections') : setPart(state, 'sections', action.sections, false);
+    case 'REMOVE_SECTION':
+      return removeSection(state, action.id);
+    case 'SELECT_SECTION':
+      return { ...state, selectedIds: new Set(), editMode: false, views: { ...views, section: action.id } };
     case 'SET_PLAN_SCALE':
       return action.scale > 0 ? { ...state, views: { ...views, planScale: action.scale } } : state;
     case 'UPDATE_SHEETS':

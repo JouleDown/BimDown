@@ -14,7 +14,7 @@ const ViewDrawing = retryableLazy(() => import('./ViewDrawing.tsx'));
 
 const DIRS: ElevationDir[] = ['north', 'south', 'east', 'west'];
 
-const BTN = 'flex h-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent px-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
+const BTN = 'flex h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent px-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
 
 /** Docked pane (right side of the canvas) showing the open elevation or section. */
 export default function ViewPane() {
@@ -24,8 +24,8 @@ export default function ViewPane() {
   const dispatch = useEditorDispatch();
   const [width, setWidth] = useState(() => Math.round(Math.min(720, Math.max(380, window.innerWidth * 0.42))));
   const resize = useRef<{ x: number; w: number } | null>(null);
-  // 3D (interactive ortho model) or 2D drawing (vector line work + annotations)
-  const [mode, setMode] = useState<'3d' | 'drawing'>('3d');
+  // Lines (the drawing, with notes and dimensions) or solid (the model itself)
+  const [mode, setMode] = useState<'3d' | 'drawing'>('drawing');
   const open = views.open;
   const phone = usePhoneLayout();
   if (!open) return null;
@@ -63,11 +63,11 @@ export default function ViewPane() {
         />
       )}
       <div className="glass-panel flex shrink-0 items-center gap-1 border-b border-[var(--panel-border)] px-2 py-1 phone:flex-wrap">
-        <span className="phone:flex-1 truncate px-1 text-[11px] font-semibold" data-testid="view-pane-title">{title}</span>
+        <span className="phone:flex-1 truncate px-1 text-sm font-semibold" data-testid="view-pane-title">{title}</span>
         {open.kind === 'elevation' && (
           <div className="ml-1 flex items-center gap-0.5 phone:order-2">
             {DIRS.map(d => (
-              <button key={d} className={cn(BTN, 'w-7 font-semibold', open.dir === d && 'bg-[var(--accent-dim)] text-[var(--color-accent)]')}
+              <button key={d} className={cn(BTN, open.dir === d && 'bg-[var(--accent-dim)] font-medium text-primary')}
                 title={t(`views.dir.${d}`)}
                 onClick={() => dispatch({ type: 'OPEN_VIEW', view: { kind: 'elevation', dir: d } })}>
                 {t(`views.dirShort.${d}`)}
@@ -79,18 +79,18 @@ export default function ViewPane() {
           <div className="ml-1 flex items-center gap-1 phone:order-2">
             <input
               key={section.id}
-              className="h-6 w-16 rounded-md border border-transparent bg-transparent px-1 text-[11px] hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)]"
+              className="h-7 w-16 rounded-md border border-transparent bg-transparent px-1 text-xs hover:bg-[var(--bg-input)] focus-visible:border-primary"
               defaultValue={section.name}
               title={t('views.sectionName')}
               onBlur={e => { const name = e.target.value.trim(); if (name !== section.name) updateSection({ ...section, name }); }}
               onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
             />
-            <label className="flex items-center gap-0.5 text-[10px] text-muted-foreground" title={t('views.depthTitle')}>
+            <label className="flex items-center gap-0.5 text-2xs text-muted-foreground" title={t('views.depthTitle')}>
               {t('views.depth')}
               <LengthInput
                 key={section.id} unit={unit} allowEmpty min={0} step={0.5}
                 limit={{ positive: true, min: 0.001 * unitsPerMetreOf(unit), pointBelow: 100 }}
-                className="h-6 w-14 rounded-md border border-transparent bg-transparent px-1 text-right text-[11px] tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)]"
+                className="h-7 w-14 rounded-md border border-transparent bg-transparent px-1 text-right text-xs tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-primary"
                 value={section.depth === undefined ? '' : String(section.depth)}
                 placeholder="∞" testId="section-depth"
                 onCommit={v => updateSection({ ...section, depth: v === '' ? undefined : Number(v) })}
@@ -103,9 +103,9 @@ export default function ViewPane() {
             </button>
           </div>
         )}
-        <div className="ml-2 flex items-center phone:order-2 rounded-md border border-border p-0.5" title={t('views.modeTitle')}>
-          {(['3d', 'drawing'] as const).map(m => (
-            <button key={m} className={cn('h-5 cursor-pointer rounded border-none px-1.5 text-[10px]', mode === m ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]' : 'bg-transparent text-muted-foreground')}
+        <div className="ml-2 flex items-center phone:order-2 rounded-md border border-border px-0.5 h-7 shrink-0 pointer-coarse:h-10" title={t('views.modeTitle')}>
+          {(['drawing', '3d'] as const).map(m => (
+            <button key={m} className={cn('h-6 cursor-pointer rounded-sm border-none px-2 text-xs pointer-coarse:h-9', mode === m ? 'bg-[var(--accent-dim)] text-primary' : 'bg-transparent text-muted-foreground')}
               data-testid={`view-mode-${m}`} onClick={() => setMode(m)}>
               {t(m === '3d' ? 'views.mode3d' : 'views.modeDrawing')}
             </button>

@@ -41,6 +41,8 @@ export interface EditCommand {
   underlay?: UnderlayEdit;
   /** Set for edits of what the project keeps beside its elements: sections, sheets … (element maps are then empty). */
   part?: import('../state/projectParts.ts').PartEdit;
+  /** Other parts that went with it: the views on sheets of a deleted section or level, the notes of a section. */
+  also?: import('../state/projectParts.ts').PartEdit[];
   /** Someone else changed the model since: undo / redo touch only what the step changed (model/rebase.ts). */
   external?: boolean;
 }

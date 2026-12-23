@@ -44,7 +44,7 @@ import { regenerateBeamSystem, touchedBeamSystems } from '../model/beamSystem.ts
 import { initialViewsState } from '../views/viewTypes.ts';
 import { applyStairConsistency, stairsTouchedBy } from '../model/stairElements.ts';
 import { isViewsAction, PART_ACTIONS, viewsReducer } from '../views/viewsReducer.ts';
-import { editPart, stepPart } from './projectParts.ts';
+import { editPart, stepPart, withoutViewports } from './projectParts.ts';
 import { dimensionChain, slideDimension } from '../annotation/chain.ts';
 import { expandCopySet, cloneElements } from '../model/copySet.ts';
 import { transformElements, translation } from '../model/transform.ts';
@@ -870,7 +870,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       if (state.viewMode === '3d' && toolNeeds2D(tool)) state = { ...applyViewMode(state, '2d'), backTo3D: true };
       else if (state.backTo3D && tool === 'select') state = applyViewMode(state, '3d');
       return {
-        ...state,
+        ...noSection(state),
         activeTool: tool,
         previousTool: state.activeTool,
         // A tool's hover candidate (tag, trim) must not outlive the tool.
@@ -931,13 +931,13 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
           if (removing) next.delete(id);
           else next.add(id);
         }
-        return { ...state, selectedIds: next, editMode: false };
+        return { ...noSection(state), selectedIds: next, editMode: false };
       }
-      return { ...state, selectedIds: new Set(ids), editMode: false };
+      return { ...noSection(state), selectedIds: new Set(ids), editMode: false };
     }
 
     case 'CLEAR_SELECTION':
-      return { ...state, selectedIds: new Set(), activeFilter: null, editMode: false };
+      return { ...noSection(state), selectedIds: new Set(), activeFilter: null, editMode: false };
 
     case 'SET_HOVER':
       return state.hoveredId === action.id ? state : { ...state, hoveredId: action.id };
@@ -2055,6 +2055,9 @@ function joinEditedGroup(state: EditorState, el: CanonicalElement): CanonicalEle
   return { ...el, attrs: { ...el.attrs, group_id: ge.groupId } };
 }
 
+/** What is picked is no section line any more. */
+const noSection = (state: EditorState): EditorState => (state.views.section ? { ...state, views: { ...state.views, section: null } } : state);
+
 /** Selection ids widened to whole model group instances (row + members) and dimension chains, each on its own level. */
 function expandGroupSelection(state: EditorState, ids: string[]): string[] {
   const out = new Set<string>();
@@ -2115,8 +2118,14 @@ function applyLevelSnapshot(state: EditorState, snap: LevelSnapshot): EditorStat
 
 function pushLevelCommand(state: EditorState, description: string, before: LevelSnapshot, after: LevelSnapshot): EditorState {
   const cmd: EditCommand = { ...createCommand(description, new Map(), new Map()), level: { before, after } };
-  const done = after.floor === null ? withKept(applyLevelSnapshot(state, after), cmd, keptWithout(state, after.levelId)) : { next: applyLevelSnapshot(state, after), cmd };
+  const done = after.floor === null ? withoutLevelViews(withKept(applyLevelSnapshot(state, after), cmd, keptWithout(state, after.levelId)), after.levelId) : { next: applyLevelSnapshot(state, after), cmd };
   return { ...done.next, history: pushCommand(state.history, done.cmd) };
+}
+
+/** A deleted level's plans leave the sheets with it. */
+function withoutLevelViews(done: { next: EditorState; cmd: EditCommand }, levelId: string): { next: EditorState; cmd: EditCommand } {
+  const { next, edits } = withoutViewports(done.next, 'plan', levelId);
+  return { next, cmd: { ...done.cmd, also: edits.length > 0 ? edits : undefined } };
 }
 
 /** The snapshot `to` of a level step, on the levels as they are now (stepLevels). */
@@ -2139,7 +2148,7 @@ function stepLevel(state: EditorState, cmd: EditCommand, undo: boolean): { next:
   const step: EditCommand = { ...cmd, level: undo ? { before, after: now } : { before: now, after } };
   const had = state.project?.levels.some(l => l.id === to.levelId), has = next.project?.levels.some(l => l.id === to.levelId);
   if (after.floor !== null || had === has) return { next, cmd: step };
-  return undo ? { next: undoKept(next, cmd), cmd: step } : withKept(next, step, keptWithout(state, to.levelId));
+  return undo ? { next: stepPart(undoKept(next, cmd), cmd, true), cmd: step } : withoutLevelViews(withKept(next, step, keptWithout(state, to.levelId)), to.levelId);
 }
 
 /** Several undos can land before the store reads them: queue, don't overwrite. */

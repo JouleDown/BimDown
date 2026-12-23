@@ -48,7 +48,7 @@ import { useUnderlayStore } from '../underlay/UnderlayContext.tsx';
 
 import { computeBounds } from '../model/elements.ts';
 import { elementOf, isGlobalId } from '../model/globalHosts.ts';
-import SectionMarks2D from '../views/SectionMarks2D.tsx';
+import SectionMarks2D, { sectionAt } from '../views/SectionMarks2D.tsx';
 import { escapeTool } from '../tools/drawingControl.ts';
 import { usePointerReplay } from '../hooks/usePointerReplay.ts';
 
@@ -296,6 +296,12 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       },
       tap(p) {
         if (!selecting()) { drawing.tapBox(p); return; }
+        const mark = sectionAt(p.x, p.y);
+        if (mark) {
+          if (!stateRef.current.readonly) globalDispatch({ type: 'SELECT_SECTION', id: mark.id });
+          if (mark.head) globalDispatch({ type: 'OPEN_VIEW', view: { kind: 'section', id: mark.id } });
+          return;
+        }
         const hit = pickNear(ctx, p.x, p.y);
         globalDispatch(hit ? { type: 'SELECT', ids: [hit.pick.sid] } : { type: 'CLEAR_SELECTION' });
       },
@@ -599,7 +605,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
           return handles;
         })()}
 
-        <SectionMarks2D scale={scale} />
+        <SectionMarks2D scale={scale} ctx={toolCtx} />
         <UnderlayToolOverlay scale={scale} />
 
         <ClashMarkers2D scale={scale} />
