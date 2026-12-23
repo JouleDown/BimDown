@@ -77,7 +77,7 @@ export default function ClashTab() {
   const minorCount = clashes ? clashes.filter(c => c.minor).length : 0;
   const hard = clashes ? clashes.length - minorCount : 0;
   const mmOf = (v: number) => Math.round((v / upm) * 1000);
-  const label = (table: string, id: string, scope?: string) => `${t(`layer.${table}`)} ${id}${scope ? ` (${t('mep.clash.above')})` : ''}`;
+  const label = (table: string, id: string, scope?: string) => `${t(`layer.${table}`)} ${id}${scope ? t('mep.clash.above') : ''}`;
 
   const row = (c: Clash, i: number) => (
     <button key={i} type="button" onClick={() => pick(c, i)} data-testid="clash-row"
@@ -128,7 +128,7 @@ export default function ClashTab() {
         <div key={sev} className="flex flex-col gap-px" data-testid={`clash-group-${sev}`}>
           <div className="flex items-center gap-1.5 px-1 pt-1 text-2xs font-semibold text-foreground">
             <span className="size-2 rounded-full" style={{ backgroundColor: SEVERITY_COLOR[sev] }} />
-            {t(`mep.clash.severity.${sev}`)} ({counts[sev]})
+            {t(`mep.clash.severity.${sev}`)} <span className="font-normal tabular-nums text-muted-foreground">{counts[sev]}</span>
           </div>
           {clashes.map((c, i) => c.minor || c.severity !== sev ? null : row(c, i))}
         </div>

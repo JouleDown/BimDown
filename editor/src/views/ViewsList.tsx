@@ -4,6 +4,8 @@ import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { showNotice } from '../state/modifyUi.ts';
 import { keyText } from '../utils/keyText.ts';
 import { cn } from '../lib/utils';
+import PanelHead from '../components/PanelHead.tsx';
+import { useFolded } from '../hooks/useFolded.ts';
 import type { ElevationDir, OpenView } from './viewTypes.ts';
 
 const DIRS: ElevationDir[] = ['north', 'south', 'east', 'west'];
@@ -14,6 +16,7 @@ export default function ViewsList() {
   const { t } = useTranslation();
   const { project, readonly, views, activeTool } = useEditorState();
   const dispatch = useEditorDispatch();
+  const [folded, toggle] = useFolded('views');
   const sections = project?.sections ?? [];
   const row = (view: OpenView, open: boolean) => ({
     'aria-pressed': open,
@@ -21,17 +24,16 @@ export default function ViewsList() {
   });
   return (
     <div data-testid="views-list" className="glass-panel flex min-h-0 max-h-[30%] shrink-0 flex-col rounded-xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
-      <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
-        <span className="truncate whitespace-nowrap text-2xs font-semibold text-muted-foreground">{t('views.list')}</span>
+      <PanelHead title={t('views.list')} folded={folded} onToggle={toggle}>
         {!readonly && (
-          <button className={cn('-my-1.5 -mr-1.5 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none', activeTool === 'draw_section' ? on : off)}
+          <button className={cn('-mr-0.5 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none', activeTool === 'draw_section' ? on : off)}
             data-testid="new-section" title={t('views.newSection')} aria-label={t('views.newSection')}
             onClick={() => dispatch({ type: 'SET_TOOL', tool: activeTool === 'draw_section' ? 'select' : 'draw_section' })}>
             <Plus size={14} />
           </button>
         )}
-      </div>
-      <div className="flex min-h-0 flex-col gap-px overflow-y-auto px-2 pb-2">
+      </PanelHead>
+      {!folded && <div className="flex min-h-0 flex-col gap-px overflow-y-auto px-2 pb-2">
         <div className="grid grid-cols-4 gap-px">
           {DIRS.map(d => {
             const open = views.open?.kind === 'elevation' && views.open.dir === d;
@@ -64,7 +66,7 @@ export default function ViewsList() {
             </div>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react';
 import type { Clash, Vec3 } from './clash.ts';
 import type { SectionBoxBounds } from '../views/viewTypes.ts';
 import { useCoreEditorState } from '../state/EditorContext.tsx';
+import { useMepPage } from './mepView.ts';
 
 export interface ClashViewState {
   /** Level the results belong to, and the document they were computed from (edits since make them stale). */
@@ -89,7 +90,9 @@ export const SEVERITY_COLOR: Record<Clash['severity'], string> = { high: '#dc262
 export function ClashMarkers2D({ scale }: { scale: number }) {
   const view = useClashView();
   const { currentLevel } = useCoreEditorState();
-  if (!view.showMarkers || !view.clashes || view.level !== currentLevel) return null;
+  // The check page puts its own marks on the plan
+  const checking = useMepPage() === 'check';
+  if (checking || !view.showMarkers || !view.clashes || view.level !== currentLevel) return null;
   // ~9 px radius on screen; the canvas draws 15 px per model unit at scale 1.
   const r = 9 / (15 * Math.max(scale, 1e-3 / metre()));
   return (

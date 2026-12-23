@@ -37,6 +37,8 @@ import { idOnLevel, toElementId } from '../model/ids.ts';
 import { FIELD_INPUT, FIELD_SELECT } from './fieldClasses.ts';
 import { curtainGridValues } from '../elements/curtainWallLayout.ts';
 import { ElementWarnings } from './WarningsPanel.tsx';
+import MepPanel, { MepTabs } from '../mep/MepPanel.tsx';
+import { useMepPage } from '../mep/mepView.ts';
 
 interface RightPanelProps {
   selectedData: Map<string, { tableName: string; discipline: string; csv: CsvRow }>;
@@ -48,12 +50,21 @@ interface RightPanelProps {
 
 export default function RightPanel({ selectedData, levels, readonly, onClose }: RightPanelProps) {
   const { t } = useTranslation();
+  // The MEP view has more pages than the properties; its tabs hold the way out
+  const mep = useEditorState().activeDiscipline === 'mep';
+  const mepPage = useMepPage(), page = mep ? mepPage : 'properties';
 
   return (
     <div data-testid="properties-card" className="glass-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)] compact:flex-initial phone:absolute phone:inset-x-3 phone:bottom-3 phone:z-50 phone:max-h-1/2">
-      {selectedData.size > 0
-        ? <PropertiesContent selectedData={selectedData} levels={levels} readonly={readonly} onClose={onClose} />
-        : <NothingSelected onClose={onClose} />}
+      {mep && (
+        <div className="flex h-10 shrink-0 items-center border-b border-border/50 pl-1.5 pr-1 pointer-coarse:h-12">
+          <MepTabs />
+          {onClose && <PanelClose onClick={onClose} />}
+        </div>
+      )}
+      {page !== 'properties' ? <MepPanel page={page} />
+        : selectedData.size > 0 ? <PropertiesContent selectedData={selectedData} levels={levels} readonly={readonly} onClose={onClose} tabbed={mep} />
+        : <NothingSelected onClose={mep ? undefined : onClose} />}
       {/* A phone's sheet: where the thumb is */}
       {onClose && <Button data-testid="properties-done" className="m-1.5 hidden h-10 shrink-0 self-end px-5 phone:flex" onClick={onClose}>{t('panel.done')}</Button>}
     </div>
@@ -98,7 +109,7 @@ function NothingSelected({ onClose }: { onClose?: () => void }) {
 
 const MEP_RUN_TABLES = new Set(['duct', 'pipe', 'conduit', 'cable_tray']);
 
-function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClose?: () => void; selectedData: Map<string, { tableName: string; discipline: string; csv: CsvRow }>; levels: Level[]; readonly?: boolean }) {
+function PropertiesContent({ selectedData, levels, readonly, onClose, tabbed }: { onClose?: () => void; /** The way out is beside the tabs over it. */ tabbed?: boolean; selectedData: Map<string, { tableName: string; discipline: string; csv: CsvRow }>; levels: Level[]; readonly?: boolean }) {
   const { t, i18n } = useTranslation();
   const dispatch = useEditorDispatch();
   const state = useEditorState();
@@ -168,7 +179,9 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
       own.splice(0, own.length, ...own.flatMap(at));
     }
     // The slopes of one roof are in its edge table (RoofEdgesPanel), a slab's arrow in SlabSlopePanel; their raw text is for the file
-    const inTable = (key: string) => key === 'slope_arrow' || firstData.tableName === 'roof' && (key === 'edge_slopes' || (key === 'profile' && csv.roof_type !== 'extrusion') || (key === 'slope' && isSingleSelection));
+    // A node of the runs is an accessory or a fitting
+    const notThis = firstData.tableName === 'mep_node' && !mixedTables ? (csv.kind ? 'fitting' : 'kind') : '';
+    const inTable = (key: string) => key === notThis || key === 'slope_arrow' || firstData.tableName === 'roof' && (key === 'edge_slopes' || (key === 'profile' && csv.roof_type !== 'extrusion') || (key === 'slope' && isSingleSelection));
     return own.filter(f => !inTable(f.key)).filter(f => f.key === 'height' && spans || (!mixedTables || shared(f.key)) && !hideMep(f.key)).map(f => {
       return withOptions(f, { levels, mepSystems: state.project?.mepSystems, tables: [...tables], csv, language: i18n.language, t });
     });
@@ -222,7 +235,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
             </span>
           )}
         </div>
-        <PanelClose className="absolute right-1.5 top-2.5 pointer-coarse:right-0 pointer-coarse:top-0.5" onClick={onClose ?? (() => dispatch({ type: 'CLEAR_SELECTION' }))} />
+        {!(tabbed && onClose) && <PanelClose className="absolute right-1.5 top-2.5 pointer-coarse:right-0 pointer-coarse:top-0.5" onClick={onClose ?? (() => dispatch({ type: 'CLEAR_SELECTION' }))} />}
         {!editableSelection && !readonly && (
           <div className="mt-1 text-2xs text-muted-foreground" data-testid="prop-global">{t('notice.globalElement')}</div>
         )}

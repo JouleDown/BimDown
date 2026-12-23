@@ -47,6 +47,10 @@ function MepSystemForm({ onClose, onConfirm, initial, existing = [] }: MepSystem
     if (preset && !touched.discipline) setDiscipline(preset.discipline);
   };
 
+  // One code, one system: elements find theirs by it
+  const code = systemType.trim().toUpperCase();
+  const taken = code ? existing.find(s => s.id !== initial?.id && s.system_type.trim().toUpperCase() === code) : undefined;
+
   const isEdit = !!initial;
   const dialogTitle = isEdit
     ? t('dialog.editMepSystem', 'Edit MEP System')
@@ -56,11 +60,10 @@ function MepSystemForm({ onClose, onConfirm, initial, existing = [] }: MepSystem
     : t('dialog.add', 'Add');
 
   const handleSubmit = () => {
-    const trimmedType = systemType.trim().toUpperCase();
-    if (!trimmedType) return false;
+    if (!code || taken) return false;
     onConfirm({
       id: initial?.id ?? '',  // caller assigns when adding
-      system_type: trimmedType,
+      system_type: code,
       name: initial?.name ? typedText(name.trim(), shownName, initial.name) : name.trim(),
       color,
       discipline,
@@ -68,9 +71,10 @@ function MepSystemForm({ onClose, onConfirm, initial, existing = [] }: MepSystem
   };
 
   return (
-    <FormDialog title={dialogTitle} okLabel={dialogConfirm} okDisabled={!systemType.trim()} onSubmit={handleSubmit} onClose={onClose} testId="mep-system-dialog" bodyClassName="flex flex-col gap-3">
+    <FormDialog title={dialogTitle} okLabel={dialogConfirm} okDisabled={!code || !!taken} onSubmit={handleSubmit} onClose={onClose} testId="mep-system-dialog" bodyClassName="flex flex-col gap-3">
       <Field label={t('dialog.mepSystem.code', 'System Code')}>
-        <Input className="uppercase" value={systemType} onChange={e => changeCode(e.target.value)} placeholder="CHWS" />
+        <Input className="uppercase" value={systemType} onChange={e => changeCode(e.target.value)} placeholder="CHWS" aria-invalid={!!taken || undefined} />
+        {taken && <span role="alert" className="mt-1 block text-2xs text-destructive" data-testid="mep-code-taken">{t('dialog.mepSystem.taken', { code, name: systemLabel(taken) || code })}</span>}
       </Field>
       <Field label={t('dialog.name', 'Name')}>
         <Input value={name} onChange={e => { setName(e.target.value); setTouched(v => ({ ...v, name: true })); }} placeholder={drawingLang(i18n.language) === 'zh' ? '冷冻水供水' : 'Chilled Water Supply'} />

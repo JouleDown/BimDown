@@ -38,6 +38,8 @@ export interface ModelWarning {
   /** i18n key and params. */
   text: string;
   params: Record<string, string | number>;
+  /** How many faults each of `ids` has (open pipe ends). */
+  each?: Record<string, number>;
   /** Where to look (model units), when the elements' bounds aren't enough. */
   at?: Point;
 }
@@ -170,15 +172,16 @@ export function levelWarnings(
   }
 
   // MEP connectivity: one row per problem kind, with every element it concerns
-  const mepByCode = new Map<string, string[]>();
+  const mepByCode = new Map<string, Record<string, number>>();
   for (const p of checkDocument(elements, opts.project ? externalMep(opts.project, lv) : undefined)) {
     if (p.severity !== 'warning') continue;
-    const list = mepByCode.get(p.code);
-    if (list) { if (!list.includes(p.id)) list.push(p.id); }
-    else mepByCode.set(p.code, [p.id]);
+    const each = mepByCode.get(p.code) ?? {};
+    each[p.id] = (each[p.id] ?? 0) + 1;
+    mepByCode.set(p.code, each);
   }
-  for (const [code, ids] of mepByCode) {
-    out.push({ key: `mep:${lv}:${code}`, kind: 'mep', levelId: lv, ids, text: 'warnings.mep', params: { code, count: ids.length } });
+  for (const [code, each] of mepByCode) {
+    const ids = Object.keys(each);
+    out.push({ key: `mep:${lv}:${code}`, kind: 'mep', levelId: lv, ids, each, text: 'warnings.mep', params: { code, count: ids.length } });
   }
   return out;
 }

@@ -15,6 +15,7 @@ import { toElementId } from '../model/ids.ts';
 import { cn } from '../lib/utils';
 import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { getProjectUnits } from '../utils/units.ts';
+import { isRouteTool } from '../mep/routeTool.ts';
 import { useEscCloses } from '../hooks/useEscCloses.ts';
 
 /** Event a host app (or the top bar) fires to open/close the warnings panel. */
@@ -39,8 +40,11 @@ export function useModelWarnings(state: EditorState): ModelWarning[] {
   const { i18n } = useTranslation(); // level names in the texts
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const warnings = useMemo(() => [...model, ...meshIssueWarnings(project)], [model, meshVersion, project]);
+  // A run being drawn has open ends by nature: they are looked at when the tool is put away
+  const drawing = isRouteTool(state);
   useEffect(() => {
     if (!project) { publish([]); return; }
+    if (drawing) return;
     const timer = setTimeout(() => {
       try {
         publish(projectWarnings(project, metre(), doc?.levelId, doc?.elements));
@@ -49,7 +53,7 @@ export function useModelWarnings(state: EditorState): ModelWarning[] {
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [project, doc, state.documentVersion, i18n.language]);
+  }, [project, doc, state.documentVersion, i18n.language, drawing]);
   return warnings;
 }
 
@@ -130,7 +134,8 @@ export function ElementWarnings({ id }: { id: string }) {
   const text = (w: ModelWarning) => (w.kind === 'redundant_room' && w.ids[0] === raw
     ? t('warnings.room', { other: w.params.other })
     : w.kind === 'unbounded_room' ? t('warnings.roomUnbounded')
-    : t(w.text, w.kind === 'mep' ? { ...w.params, problem: t(`mep.problem.${w.params.code}`) } : warningParams(w)));
+    // (the element's own ends and ports, not those of the whole level)
+    : t(w.text, w.kind === 'mep' ? { count: w.each?.[raw] ?? 1, problem: t(`mep.problem.${w.params.code}`) } : warningParams(w)));
   return (
     <div className="mx-3 my-1.5 flex flex-col gap-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1" data-testid="element-warnings">
       {mine.map(w => (

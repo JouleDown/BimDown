@@ -291,6 +291,8 @@ export interface SizeSystemOpts {
   taken?: TakenIds;
   /** For new transition nodes. */
   levelId?: string;
+  /** Told how many runs have a size to take (0: nothing flows through any). */
+  count?: (runs: number) => void;
 }
 
 /**
@@ -363,6 +365,7 @@ export function sizeSystem(elements: ReadonlyMap<string, CanonicalElement>, syst
     if (c.attrs.size_x === v.sx && (round || c.attrs.size_y === v.sy)) continue;
     resized.push({ ...c, strokeWidth: parseFloat(v.sx), attrs: { ...c.attrs, size_x: v.sx, size_y: v.sy } } as MepCurve);
   }
+  o.count?.(sized.size);
   if (!o.taken) return resized;
   // Where a resized run meets a device port of another size: a stub at the port size.
   const live = new Map(elements);

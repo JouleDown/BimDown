@@ -7,6 +7,8 @@ import { keyText } from '../utils/keyText.ts';
 import { formatLength, getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { NumberInput, readNumberField } from '../components/NumberInput.tsx';
 import { cn } from '../lib/utils';
+import PanelHead from '../components/PanelHead.tsx';
+import { useFolded } from '../hooks/useFolded.ts';
 import { useUnderlaySnapshot, useUnderlayStore } from './UnderlayContext.tsx';
 import { assetKey, type AssetState, type UnderlayMode } from './store.ts';
 import { underlayKind, type Underlay } from './types.ts';
@@ -23,6 +25,9 @@ export default function UnderlayPanel() {
   const snap = useUnderlaySnapshot();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
+  const none = !snap.importing && !snap.underlays.some(u => u.levelId === state.currentLevel);
+  // Ducts and pipes are drawn into a building that stands: an empty list makes room for their systems
+  const [folded, toggle] = useFolded(state.activeDiscipline === 'mep' ? 'underlays-mep' : 'underlays', none && state.activeDiscipline === 'mep');
   if (!store || state.viewMode !== '2d') return null;
 
   const editable = !state.readonly;
@@ -37,11 +42,10 @@ export default function UnderlayPanel() {
 
   return (
     <div data-tour="underlays" className="glass-panel flex shrink-0 max-h-[45%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
-      <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
-        <span className="text-2xs font-semibold text-muted-foreground">{t('underlay.title')}</span>
+      <PanelHead title={t('underlay.title')} folded={folded} onToggle={toggle}>
         {editable && store.canEdit && (
           <button
-            className="-my-1.5 -mr-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+            className="-mr-0.5 flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
             onClick={() => pickUnderlayFile()}
             disabled={snap.importing}
             title={t('underlay.import')}
@@ -50,8 +54,8 @@ export default function UnderlayPanel() {
             <Plus size={12} />
           </button>
         )}
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
+      </PanelHead>
+      {!folded && <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
         {snap.importing && <div className="px-2 py-1 text-2xs text-muted-foreground">{t('underlay.importing')}</div>}
         {items.length === 0 && !snap.importing && (
           <button
@@ -83,7 +87,7 @@ export default function UnderlayPanel() {
             onStart={kind => start(kind, selected.id)}
           />
         )}
-      </div>
+      </div>}
     </div>
   );
 }

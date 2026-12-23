@@ -1,25 +1,21 @@
 import { metre } from '../annotation/geometry.ts';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useTouchText } from '../hooks/useTouchText.ts';
-import type { Level, ProjectUnit, SystemDef } from '../types.ts';
+import type { Level, ProjectUnit } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { LayerGroup } from '../state/editorTypes.ts';
 import { STRUCTURE_IN_ARCH_TABLES } from '../state/selectors.ts';
-import { MoreHorizontal, Plus, X } from 'lucide-react';
+import { MoreHorizontal, Plus } from 'lucide-react';
 import { ScrollArea } from './ui/scroll-area';
 import { Icon } from './Icons.tsx';
 import { cn } from '../lib/utils';
 import LayerElementList from './LayerElementList.tsx';
 import AddLevelDialog from './AddLevelDialog.tsx';
 import ConfirmDialog from './ConfirmDialog.tsx';
-import MepSystemDialog from './MepSystemDialog.tsx';
-import MepSystemPresetsDialog from './MepSystemPresetsDialog.tsx';
-import { usedSystemCodes } from '../mep/systemPresets.ts';
-import { collectLevels } from '../schedule/quantities.ts';
-import MepPanel from '../mep/MepPanel.tsx';
-import { resolveMepSystemColor } from '../elements/_mepLineShared.tsx';
+import SystemsPanel from '../mep/SystemsPanel.tsx';
+import PanelHead from './PanelHead.tsx';
+import { useFolded } from '../hooks/useFolded.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { freeLevelId } from '../state/levelEdits.ts';
 import { nextLevelName } from '../state/typicalFloors.ts';
@@ -33,7 +29,7 @@ import { useTempHideText } from './TempHideFrame.tsx';
 import { copyToLevels } from '../state/clipboardCommands.ts';
 import { keyText } from '../utils/keyText.ts';
 import { keptWithout } from '../state/removeLevel.ts';
-import { levelLabel, typedLevelName, systemLabel } from '../model/displayNames.ts';
+import { levelLabel, typedLevelName } from '../model/displayNames.ts';
 
 interface LeftPanelProps {
   levels: Level[];
@@ -166,65 +162,25 @@ function LeftPanel({
   visibleLayers,
 }: LeftPanelProps) {
   const { t } = useTranslation();
-  const tt = useTouchText();
   const dispatch = useEditorDispatch();
   const editorState = useEditorState();
-  const { activeDiscipline, selectedIds, readonly, project, hiddenLayers } = editorState;
+  const { activeDiscipline, selectedIds, readonly, hiddenLayers } = editorState;
   const tempHide = useTempHide();
   const tempHideText = useTempHideText(tempHide);
   const projectUnit = getProjectUnits(editorState);
-  const mepSystems: SystemDef[] = project?.mepSystems ?? [];
   const deleteMessage = (level: Level) => {
     const { count, stairs } = keptWithout(editorState, level.id);
     return [t('dialog.deleteLevelMessage', { name: levelLabel(t, level), undo: keyText('⌘Z') }),
       count > 0 && t('dialog.deleteLevelKept', { count }), stairs > 0 && t('dialog.deleteLevelStairs', { count: stairs })].filter(Boolean).join(' ');
   };
+  const [layersFolded, foldLayers] = useFolded('layers');
   const [showAddLevel, setShowAddLevel] = useState(false);
   const [expandedLayer, setExpandedLayer] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; level: Level } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Level | null>(null);
-  /** When non-null, opens the MEP system dialog. `null` slot is the add path;
-   *  passing an existing SystemDef opens it in edit mode. */
-  const [mepSystemDialog, setMepSystemDialog] = useState<{ open: boolean; initial?: SystemDef }>({ open: false });
-  /** System library picker; holds the system codes the model uses while open. */
-  const [presetCodes, setPresetCodes] = useState<Set<string> | null>(null);
-  const openPresets = () => {
-    if (!project) return;
-    const { levels, global } = collectLevels(project, editorState.document?.levelId, editorState.document?.elements);
-    setPresetCodes(usedSystemCodes([...global, ...levels.flatMap(l => l.elements)]));
-  };
-
-  // An undo step, saved by EditorShell
-  const saveMepSystems = (next: SystemDef[]) => dispatch({ type: 'UPDATE_MEP_SYSTEMS', mepSystems: next });
-
-  const handleMepSystemSubmit = (system: SystemDef) => {
-    if (system.id) {
-      // Edit: replace by id.
-      saveMepSystems(mepSystems.map(s => s.id === system.id ? system : s));
-    } else {
-      // Add: generate the next sys-N id.
-      const existing = new Set(mepSystems.map(s => s.id));
-      let n = 1;
-      while (existing.has(`sys-${n}`)) n++;
-      saveMepSystems([...mepSystems, { ...system, id: `sys-${n}` }]);
-    }
-  };
-
-  const handleMepSystemDelete = (id: string) => {
-    const gone = mepSystems.find(s => s.id === id);
-    if (!gone) return;
-    saveMepSystems(mepSystems.filter(s => s !== gone));
-    showNotice('notice.deleted', { what: gone.name || gone.system_type, undo: keyText('⌘Z') });
-  };
 
   /** What the Add level dialog offers: the default name after the highest */
   const newLevel = { id: '', name: nextLevelName(levels) };
-
-  // The systems legend is relevant when the user is working in MEP, OR when
-  // any system has already been defined (so other disciplines can still see
-  // the legend's colors as reference). Read-only sessions still see the
-  // legend; the add/edit/delete affordances are gated on !readonly below.
-  const showMepSystemsPanel = activeDiscipline === 'mep' || mepSystems.length > 0;
 
   const currentGroupLayers = (() => {
     let layers: typeof layerGroups[0]['layers'];
@@ -281,10 +237,8 @@ function LeftPanel({
       <ViewsList />
 
       {/* Layers: never squeezed below ~4 rows by the panels under it (MEP view) */}
-      <div data-testid="layers-panel" className="glass-panel flex min-h-[7.5rem] shrink-[20] flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
-        <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
-          <span className="whitespace-nowrap text-2xs font-semibold text-muted-foreground">{t('panel.layers')}</span>
-        </div>
+      <div data-testid="layers-panel" className={cn('glass-panel flex shrink-[20] flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]', layersFolded || currentGroupLayers.length === 0 ? 'min-h-9' : 'min-h-[7.5rem]')}>
+        <PanelHead title={t('panel.layers')} folded={layersFolded} onToggle={foldLayers} />
         {(tempHide || hiddenHere.length > 0) && (
           <div className="mx-2 mb-1 flex shrink-0 flex-col gap-1 rounded-md bg-accent/60 px-2 py-1 text-2xs text-muted-foreground" data-testid="hidden-content">
             {hiddenHere.length > 0 && (
@@ -294,8 +248,9 @@ function LeftPanel({
             {tempHide && <HiddenRow text={tempHideText} action={t('tempHide.restore')} onClick={() => setTempHide(null)} />}
           </div>
         )}
-        <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
+        {!layersFolded && <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
           <div className="mb-1">
+            {currentGroupLayers.length === 0 && <p className="px-2 py-1 text-2xs text-muted-foreground" data-testid="layers-none">{t('panel.layersNone')}</p>}
             {currentGroupLayers.map(layer => {
               const key = `${layer.discipline}/${layer.tableName}`;
               const style = LAYER_STYLES[layer.tableName];
@@ -335,112 +290,12 @@ function LeftPanel({
                 );
               })}
             </div>
-        </ScrollArea>
+        </ScrollArea>}
       </div>
 
       <UnderlayPanel />
 
-      {/* MEP Systems Legend + editor. Header "+" adds a new system; each row
-          has hover-revealed edit / delete actions. */}
-      {showMepSystemsPanel && (
-        <div className="glass-panel flex min-h-[5rem] shrink max-h-[30%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
-          <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
-            <span className="whitespace-nowrap text-2xs font-semibold text-muted-foreground">
-              {t('panel.mepSystems', 'MEP Systems')}
-            </span>
-            <div className="flex items-center gap-1">
-              <span className="text-2xs text-muted-foreground tabular-nums">{mepSystems.length}</span>
-              {!readonly && (
-                <button
-                  className="-my-1.5 flex h-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent px-1.5 text-2xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  onClick={openPresets}
-                  title={t('panel.mepSystem.presetsHint')}
-                  data-testid="mep-system-presets-open"
-                >
-                  {t('panel.mepSystem.presets')}
-                </button>
-              )}
-              {!readonly && (
-                <button
-                  className="-my-1.5 -mr-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  onClick={() => setMepSystemDialog({ open: true })}
-                  title={t('panel.addMepSystem', 'Add system')}
-                >
-                  <Plus size={14} aria-hidden />
-                </button>
-              )}
-            </div>
-          </div>
-          <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
-            {mepSystems.length === 0 ? (
-              <div className="px-2 py-3 text-center text-2xs text-muted-foreground">
-                {tt('panel.mepSystem.empty')}
-                {!readonly && (
-                  <button type="button" className="mt-1 block w-full cursor-pointer border-none bg-transparent p-0 text-2xs text-primary hover:underline"
-                    onClick={openPresets}>{t('panel.mepSystem.addPresets')}</button>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-px">
-                {mepSystems.map(sys => {
-                  const color = resolveMepSystemColor(sys.system_type, sys.color);
-                  const label = systemLabel(sys) || sys.id;
-                  return (
-                    <div
-                      key={sys.id || `${sys.system_type}-${sys.name}`}
-                      className="group flex items-center gap-2 rounded-md px-2 py-[3px] text-2xs text-muted-foreground hover:bg-accent"
-                      title={sys.discipline ? `${label} · ${t(`mepDiscipline.${sys.discipline}`, sys.discipline)}` : label}
-                    >
-                      <span
-                        className="size-3 shrink-0 rounded-sm border border-black/20"
-                        style={{ backgroundColor: color }}
-                      />
-                      <button
-                        type="button"
-                        className="flex-1 truncate text-left bg-transparent border-none p-0 cursor-pointer text-inherit hover:text-foreground"
-                        onClick={() => !readonly && setMepSystemDialog({ open: true, initial: sys })}
-                        disabled={readonly}
-                      >
-                        {label}
-                      </button>
-                      <span className="shrink-0 text-2xs uppercase tracking-[0.05em] text-muted-foreground tabular-nums">
-                        {sys.system_type}
-                      </span>
-                      {!readonly && (
-                        <button
-                          type="button"
-                          className="shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive cursor-pointer bg-transparent border-none p-0 text-2xs leading-none"
-                          onClick={(e) => { e.stopPropagation(); handleMepSystemDelete(sys.id); }}
-                          title={t('panel.mepSystem.delete', 'Delete system')}
-                        >
-                          <X size={14} aria-hidden />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </ScrollArea>
-        </div>
-      )}
-
-      {activeDiscipline === 'mep' && <MepPanel />}
-
-      <MepSystemDialog
-        open={mepSystemDialog.open}
-        initial={mepSystemDialog.initial}
-        onClose={() => setMepSystemDialog({ open: false })}
-        onConfirm={handleMepSystemSubmit}
-        existing={mepSystems}
-      />
-      <MepSystemPresetsDialog
-        open={presetCodes !== null}
-        onClose={() => setPresetCodes(null)}
-        existing={mepSystems}
-        usedCodes={presetCodes ?? new Set()}
-        onAdd={rows => saveMepSystems([...mepSystems, ...rows])}
-      />
+      <SystemsPanel />
 
       {/* Add Level Dialog */}
       <AddLevelDialog

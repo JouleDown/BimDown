@@ -1,4 +1,4 @@
-import { Info, Menu, X } from 'lucide-react';
+import { Info, ListChecks, Menu, X } from 'lucide-react';
 import { StartView, viewReaders } from '../state/keptView.ts';
 import { hasModelContent } from '../state/startViewMode.ts';
 import { liveProject } from '../state/liveProject.ts';
@@ -29,6 +29,8 @@ import { ROOM_3D_EVENT } from '../utils/fitView.ts';
 import { useSideColumns } from '../hooks/useSideColumns.ts';
 import DrawingHints from './DrawingHints.tsx';
 import MepOverlay from '../mep/MepOverlay.tsx';
+import MepViewFrame from '../mep/MepViewFrame.tsx';
+import { setMepView, useMepPage } from '../mep/mepView.ts';
 import SelectionActions from './SelectionActions.tsx';
 import EmptyLevel from './EmptyLevel.tsx';
 import EmptyStart from './EmptyStart.tsx';
@@ -87,8 +89,10 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   // Phone: the side panels are drawers. One closes when a tool starts or its selection is gone.
   const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
   const hasSelection = state.selectedIds.size > 0;
+  // The MEP lists (check, circuits, clashes) stay in the properties column whatever is selected
+  const mep = state.activeDiscipline === 'mep', mepList = useMepPage() !== 'properties' && mep;
   useEffect(() => { if (phone) setDrawer(null); }, [phone, state.activeTool, state.views.open]);
-  useEffect(() => { if (phone && !hasSelection) setDrawer(d => (d === 'right' ? null : d)); }, [phone, hasSelection]);
+  useEffect(() => { if (phone && !hasSelection && !mepList) setDrawer(d => (d === 'right' ? null : d)); }, [phone, hasSelection, mepList]);
 
   // The columns on the right (utils/sideColumns.ts). In a wide window the properties keep their
   // place while nothing is selected: selecting something then covers no part of the drawing.
@@ -96,7 +100,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   const side = !!sidePanel;
   // An open elevation or section takes its share of what the panels leave, the plan has the rest
   const paneOpen = !phone && !!state.views.open && !state.views.paneMaximized;
-  const columns = useSideColumns(shellRef, { narrow: compact, hasSelection, persistent: !compact && !state.readonly, closable: !state.readonly, side, pane: paneOpen });
+  const columns = useSideColumns(shellRef, { narrow: compact, hasSelection: hasSelection || mepList, persistent: !compact && (!state.readonly || mep), closable: !state.readonly, side, pane: paneOpen });
   const [paneShare, setPaneShare] = useState(0.5);
   const pane = layoutPane(columns.width, columns, paneShare);
   const folded = !phone && (paneOpen ? pane.foldLeft : columns.foldLeft);
@@ -298,12 +302,17 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
           <div className="absolute left-[var(--bars-left)] top-[var(--bars-top)] z-30 flex flex-col gap-1">
             <DrawerButton label={t('panel.floorsLayers')} testId="open-floors" onClick={() => setDrawer('left')}><Menu size={16} aria-hidden /></DrawerButton>
             {hasSelection && <DrawerButton label={t('panel.properties')} testId="open-properties" onClick={() => setDrawer('right')}><Info size={16} aria-hidden /></DrawerButton>}
+            {!hasSelection && mep && <MepListsButton onOpen={() => setDrawer('right')} />}
           </div>
         )}
         {folded && (
           <div className="absolute left-3 top-[var(--bars-top)] z-40" style={leftOver ? { left: 'calc(var(--spacing) * 52 + 20px)' } : undefined}>
             <DrawerButton label={t(leftOver ? 'panel.close' : 'panel.floorsLayers')} testId="open-floors" onClick={() => setLeftOver(o => !o)}>{leftOver ? <X size={16} aria-hidden /> : <Menu size={16} aria-hidden />}</DrawerButton>
           </div>
+        )}
+        {/* A narrow window has the properties only of what is selected: the MEP lists open from here */}
+        {!phone && compact && mep && !hasSelection && !columns.open.properties && (
+          <div className="absolute right-[var(--free-right)] top-[var(--bars-top)] z-30"><MepListsButton onOpen={() => columns.setPropertiesOpen(true)} /></div>
         )}
         {/* Closed, the properties leave a button where they were */}
         {!phone && !columns.wanted && (hasSelection || !compact) && !state.readonly && (
@@ -343,6 +352,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
             viewMemory={planViewRef}
           />
         )}
+        <MepViewFrame />
         {emptyStart && <EmptyStart>{emptyStart}</EmptyStart>}
         {/* Elevation / section pane docked over the right of the canvas */}
         <ViewPane width={pane.width} onResize={w => setPaneShare(paneShareOf(columns.width, columns, w))} />
@@ -386,7 +396,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
         {!state.readonly && !docked && <div data-canvas-overlay="bottom" aria-hidden className="pointer-events-none invisible absolute bottom-[80px] left-1/2 h-10 w-px" />}
         {!state.readonly && <UnderlayFileInput />}
         {phone && drawer === 'right' && (
-          <RightPanel selectedData={selectedData} levels={state.project?.levels ?? []} readonly={state.readonly} onClose={() => setDrawer(null)} />
+          <RightPanel selectedData={selectedData} levels={state.project?.levels ?? []} readonly={state.readonly} onClose={() => { setDrawer(null); if (mepList) setMepView({ page: 'properties' }); }} />
         )}
         {/* One tree for every window size: the chat keeps its text and its run when the window changes */}
         {(side || (!phone && columns.open.properties)) && (
@@ -402,7 +412,11 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
               <SideColumn key="properties" id="properties" width={columns.widths.properties} onResize={columns.resize}
                 className={columns.stacked ? (side ? 'relative max-h-1/2' : 'relative max-h-full') : 'relative'}>
                 <RightPanel selectedData={selectedData} levels={state.project?.levels ?? []} readonly={state.readonly}
-                  onClose={state.readonly ? undefined : () => columns.setPropertiesOpen(false)} />
+                  onClose={state.readonly ? undefined : () => {
+                    // In a narrow window a list closes; the next selection still shows its properties
+                    if (compact && mepList && !hasSelection) setMepView({ page: 'properties' });
+                    else columns.setPropertiesOpen(false);
+                  }} />
               </SideColumn>
             )}
           </div>
@@ -423,6 +437,11 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
     </UnderlayProvider>
     </HostProjectName.Provider>
   );
+}
+
+function MepListsButton({ onOpen }: { onOpen: () => void }) {
+  const { t } = useTranslation();
+  return <DrawerButton label={t('mep.lists')} testId="open-mep-lists" onClick={() => { setMepView({ page: 'check' }); onOpen(); }}><ListChecks size={16} aria-hidden /></DrawerButton>;
 }
 
 function DrawerButton({ label, testId, onClick, children }: { label: string; testId: string; onClick: () => void; children: ReactNode }) {

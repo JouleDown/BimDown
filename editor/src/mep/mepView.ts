@@ -9,7 +9,11 @@ import { useSyncExternalStore } from 'react';
 
 export interface ProblemMarker { x: number; y: number; severity: 'warning' | 'info' }
 
+/** What the properties column shows in the MEP view. */
+export type MepPage = 'properties' | 'check' | 'circuits' | 'clash';
+
 export interface MepViewState {
+  page: MepPage;
   /** system_type to isolate: other MEP elements are ghosted. */
   isolate: string | null;
   /** system_type to highlight (hover in the system browser). */
@@ -29,6 +33,7 @@ export interface MepViewState {
 }
 
 let state: MepViewState = {
+  page: 'properties',
   isolate: null,
   highlight: null,
   showProblems: false,
@@ -57,6 +62,12 @@ export function subscribeMepView(fn: () => void): () => void {
 
 export function useMepView(): MepViewState {
   return useSyncExternalStore(subscribeMepView, getMepView, getMepView);
+}
+
+const getPage = () => state.page;
+/** The page alone: hovering a system draws nothing anew here. */
+export function useMepPage(): MepPage {
+  return useSyncExternalStore(subscribeMepView, getPage, getPage);
 }
 
 /** System browser key of MEP elements without a system_type ("Unassigned"). */
