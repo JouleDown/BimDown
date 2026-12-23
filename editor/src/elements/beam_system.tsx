@@ -53,7 +53,7 @@ export const beamSystemModule: ElementModule<BeamSystemFacts> = {
   },
 
   draw2D(facts, drawCtx): ReactNode {
-    const stroke = drawCtx.selected ? '#3a7bff' : (drawCtx.hovered ? '#06b6d4' : '#8d6e63');
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : (drawCtx.hovered ? '#06b6d4' : 'var(--plan-structure)');
     const a = (facts.direction * Math.PI) / 180;
     const c = facts.center, r = 0.8 * metre();
     const p1 = { x: c.x - Math.cos(a) * r, y: c.y - Math.sin(a) * r }, p2 = { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };

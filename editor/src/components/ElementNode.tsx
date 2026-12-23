@@ -22,8 +22,8 @@ export function pruneCache(_currentIds: Set<string>): void {
 
 interface ElementNodeProps {
   element: CanonicalElement;
-  /** Room labels: 'only' (the label pass over furniture) or 'none' (the room layer, when that pass draws them). */
-  labels?: 'only' | 'none';
+  /** Rooms without their name: the plan draws those over everything (PlanLabels). */
+  noLabel?: boolean;
 }
 
 interface ElementNodeBodyProps {
@@ -41,13 +41,13 @@ interface ElementNodeBodyProps {
   annotationScale: number;
   /** Display unit, for elements that write a measure on the plan. */
   unit: string;
-  labels?: 'only' | 'none';
+  noLabel?: boolean;
 }
 
 /** Renders one canonical element through its registered ElementModule.
  *  Wrapper reads selection state; the memoized body skips re-render unless
  *  the element itself, its surroundings, its selection, or its hover changes. */
-export function ElementNode({ element, labels }: ElementNodeProps) {
+export function ElementNode({ element, noLabel }: ElementNodeProps) {
   const { selectedRawIds, hoveredRawId } = useSelectionState();
   const core = useCoreEditorState();
   const unit = useDisplayUnit(getProjectUnits(core));
@@ -84,13 +84,13 @@ export function ElementNode({ element, labels }: ElementNodeProps) {
       display={display}
       annotationScale={isAnnotationTable(element.tableName) ? core.views.planScale : 0}
       unit={isAnnotationTable(element.tableName) || element.tableName === 'space' ? unit : ''}
-      labels={labels}
+      noLabel={noLabel}
     />
   );
 }
 
 // annotationScale and unit are only memo keys: the modules read them from their stores
-const ElementNodeBody = React.memo(function ElementNodeBody({ element, ctx, selected, hovered, hostSelected, hostHovered, mepToolActive, showNumbers, gridBubblesBothEnds, display, labels }: ElementNodeBodyProps) {
+const ElementNodeBody = React.memo(function ElementNodeBody({ element, ctx, selected, hovered, hostSelected, hostHovered, mepToolActive, showNumbers, gridBubblesBothEnds, display, noLabel }: ElementNodeBodyProps) {
   if (display === 'hidden' && !selected) return null;
   if (!ctx) return null;
   const mod = getElementModule(element.tableName);
@@ -108,7 +108,7 @@ const ElementNodeBody = React.memo(function ElementNodeBody({ element, ctx, sele
     mepToolActive,
     showNumbers,
     gridBubblesBothEnds,
-    labels,
+    noLabel,
   };
   const result = mod.draw2D(facts, drawCtx);
   if (result === null || result === undefined) return null;

@@ -20,8 +20,8 @@ export interface DimensionFacts {
   broken: boolean;
 }
 
-export const DIM_INK = '#1d3557';
-const SELECTED = '#3a7bff';
+export const DIM_INK = 'var(--plan-note)';
+const SELECTED = 'var(--plan-selected)';
 
 /** Witness line from a measured point to the dimension line, with a small gap and overshoot. */
 function witness(p: Point, d: Point, m: number): [Point, Point] | null {
@@ -111,7 +111,7 @@ export const dimensionModule: ElementModule<DimensionFacts> = {
         <g transform={`translate(${f.textAt.x},${f.textAt.y}) scale(1,-1) rotate(${-f.angle})`}>
           <text x={0} y={0} textAnchor="middle" dominantBaseline="central" fontSize={fontSize}
             fontFamily="Inter, sans-serif" fontWeight={500} fill={ink} data-id={f.id}
-            style={{ paintOrder: 'stroke' }} stroke="white" strokeWidth={0.06 * m} strokeLinejoin="round">
+            style={{ paintOrder: 'stroke' }} stroke="var(--plan-halo)" strokeWidth={0.06 * m} strokeLinejoin="round">
             {f.label}
           </text>
         </g>

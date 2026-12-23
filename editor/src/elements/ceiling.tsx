@@ -48,7 +48,7 @@ export const ceilingModule: ElementModule<SlabFacts> = {
 
   draw2D(facts, drawCtx): ReactNode {
     // Light gray dashed outline for plan view (ceiling is overhead).
-    const stroke = drawCtx.selected ? '#3a7bff' : '#b0bec5';
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : '#b0bec5';
     return slabDraw2D(facts, 'rgba(176,190,197,0.04)', stroke);
   },
 

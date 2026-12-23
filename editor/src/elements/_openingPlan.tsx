@@ -8,8 +8,8 @@ import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { Point } from '../model/elements.ts';
 
-const INK = '#1a1a2e';
-const SELECTED = '#3a7bff';
+const INK = 'var(--plan-ink)';
+const SELECTED = 'var(--plan-selected)';
 
 const add = (p: Point, v: Point, t = 1): Point => ({ x: p.x + v.x * t, y: p.y + v.y * t });
 const sub = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y });
@@ -57,7 +57,7 @@ export function doorPlan2D(f: DoorPlanInput, selected: boolean): ReactNode {
     const tip = add(h, leafN, width);
     const a = unit(sub(toward, hinge));
     const closed = add(h, a, width);
-    parts.push(<polygon key={`l${k}`} className="pen-med" points={pts([h, tip, add(tip, a, leafT), add(h, a, leafT)])} fill="#ffffff" stroke={ink} strokeWidth={0.02 * metre()} />);
+    parts.push(<polygon key={`l${k}`} className="pen-med" points={pts([h, tip, add(tip, a, leafT), add(h, a, leafT)])} fill="var(--plan-paper)" stroke={ink} strokeWidth={0.02 * metre()} />);
     parts.push(<path key={`a${k}`} className="pen-thin" d={arcPath(h, tip, closed)} fill="none" stroke={ink} strokeWidth={0.012 * metre()} />);
     hit.push(<path key={`h${k}`} d={`${arcPath(h, tip, closed)} L${h.x},${h.y} Z`} fill="transparent" stroke="none" />);
   };
@@ -71,7 +71,7 @@ export function doorPlan2D(f: DoorPlanInput, selected: boolean): ReactNode {
       const p = W * 0.55, off = t / 6;
       const panel = (a: Point, b: Point, o: number, k: number) => {
         const a1 = add(a, n, o - leafT / 2), b1 = add(b, n, o - leafT / 2);
-        parts.push(<polygon key={`p${k}`} className="pen-med" points={pts([a1, b1, add(b1, n, leafT), add(a1, n, leafT)])} fill="#ffffff" stroke={ink} strokeWidth={0.02 * metre()} />);
+        parts.push(<polygon key={`p${k}`} className="pen-med" points={pts([a1, b1, add(b1, n, leafT), add(a1, n, leafT)])} fill="var(--plan-paper)" stroke={ink} strokeWidth={0.02 * metre()} />);
       };
       panel(f.start, add(f.start, u, p), off, 0);
       panel(add(f.end, u, -p), f.end, -off, 1);
@@ -119,7 +119,7 @@ export function windowPlan2D(f: OpeningPlanInput & { operation: string }, select
   return (
     <>
       {/* Opening: white, outlined by the wall faces and the jambs */}
-      <polygon className="pen-thin" points={pts(frame)} fill="#ffffff" stroke={ink} strokeWidth={0.012 * metre()} />
+      <polygon className="pen-thin" points={pts(frame)} fill="var(--plan-paper)" stroke={ink} strokeWidth={0.012 * metre()} />
       {glass.map(([a, b], i) => (
         <line key={i} className="pen-hair" x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={ink} strokeWidth={0.008 * metre()} />
       ))}

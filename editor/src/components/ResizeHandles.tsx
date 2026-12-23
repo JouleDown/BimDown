@@ -444,13 +444,13 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
           <g data-testid="bend-handle" style={{ cursor: 'crosshair' }}>
             <title>{t('handle.bend')}</title>
             <circle cx={bend.x + aside.x} cy={bend.y + aside.y} r={(touch ? 16 : 9) * px}
-              fill="#ffffff" fillOpacity={0.92} stroke="#3a7bff" strokeWidth={px}
+              fill="#ffffff" fillOpacity={0.92} stroke="var(--plan-selected)" strokeWidth={px}
               onPointerDown={handleDrag((x, y) => {
                 const newArc = arcFromMidpoint(start, end, { x: x - aside.x, y: y - aside.y });
                 dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, changes: { arc: newArc }, wallJoins: joinsRef.current });
               }, { bends: true })}
             />
-            <path pointerEvents="none" fill="none" stroke="#3a7bff" strokeWidth={1.6} strokeLinecap="round"
+            <path pointerEvents="none" fill="none" stroke="var(--plan-selected)" strokeWidth={1.6} strokeLinecap="round"
               transform={`translate(${bend.x + aside.x} ${bend.y + aside.y}) rotate(${Math.atan2(u.y, u.x) * 180 / Math.PI}) scale(${touch ? 1.6 * px : px})`}
               d="M-5,-2.5 Q0,6.5 5,-2.5" />
           </g>

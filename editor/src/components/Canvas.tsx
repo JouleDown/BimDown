@@ -16,6 +16,7 @@ import { useCanvasTransform, type PlanView } from '../hooks/useCanvasTransform.t
 import { useWheel } from '../hooks/useWheel.ts';
 import { useCanvasKeyboard } from '../hooks/useCanvasKeyboard.ts';
 import SVGLayers from './SVGLayers.tsx';
+import PlanLabels from './PlanLabels.tsx';
 import SelectionOverlay, { HoverOutline } from './SelectionOverlay.tsx';
 import WallFlipArrows from './WallFlipArrows.tsx';
 import TempHideFrame from './TempHideFrame.tsx';
@@ -312,6 +313,8 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     return subscribeTransform(apply);
   }, [subscribeTransform, transformRef, upm, viewBox]);
 
+  const pxPerUnit = useCallback(() => transformRef.current.scale * uiScaleRef.current * 15, [transformRef]);
+
   // Zoom to fit from the ZF shortcut
   useEffect(() => {
     const onFit = () => applyZoomToFit();
@@ -559,6 +562,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
         <SVGLayers layers={layers} activeFilter={activeFilter} activeDiscipline={activeDiscipline} />
         {/* Multi-storey stairs of lower levels repeating on this one */}
         <StairRepetitions2D />
+        <PlanLabels layers={layers} activeFilter={activeFilter} activeDiscipline={activeDiscipline} pxPerUnit={pxPerUnit} subscribeTransform={subscribeTransform} />
 
         {/* Lightweight overlays — only re-render when scale or selection changes */}
         <HoverOutline svgRef={svgRef} scale={scale} />

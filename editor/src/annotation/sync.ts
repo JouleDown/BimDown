@@ -20,6 +20,7 @@
 import type { EditorState, EditorAction } from '../state/editorTypes.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import { pushedCommand } from '../model/history.ts';
+import { shownAt } from './shownAt.ts';
 import { isAnnotationTable, isTagPinned, syncAnnotationAttrs, fmtCoord, type TagElement } from './model.ts';
 import { parseRef, resolveDimension, resolveRefPoint, tagDefaultPosition, sub, add, len, dot, type Lookup } from './geometry.ts';
 
@@ -120,7 +121,8 @@ export function annotationPatches(
         const moved = sub(cur.position, base);
         // Moved together with its host by the same amount → still follows it
         if (len(moved) > EPS && !near(moved, hostDelta)) {
-          const pinned: TagElement = { ...cur, attrs: { ...cur.attrs, x: fmtCoord(cur.position.x), y: fmtCoord(cur.position.y) } };
+          const at = add(cur.position, shownAt.get(cur.id) ?? { x: 0, y: 0 });
+          const pinned: TagElement = { ...cur, position: at, attrs: { ...cur.attrs, x: fmtCoord(at.x), y: fmtCoord(at.y) } };
           delete pinned.tagBase;
           cur = pinned;
         }

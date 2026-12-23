@@ -200,8 +200,8 @@ export const roofModule: ElementModule<RoofFacts> = {
   },
 
   draw2D(facts, drawCtx): ReactNode {
-    const stroke = drawCtx.selected ? '#3a7bff' : '#8d6e63';
-    const lineColor = drawCtx.selected ? '#3a7bff' : '#5d4037';
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : 'var(--plan-structure)';
+    const lineColor = drawCtx.selected ? 'var(--plan-selected)' : 'var(--plan-structure)';
     const points = facts.vertices.map(v => `${v.x},${v.y}`).join(' ');
     const arrows = roofArrows(facts.solution);
     const fontSize = 0.22 * metre();
@@ -253,13 +253,13 @@ export const roofModule: ElementModule<RoofFacts> = {
           const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
           const nx = ((b.y - a.y) / len) * orient, ny = (-(b.x - a.x) / len) * orient;
           const at = { x: (a.x + b.x) / 2 + nx * 0.3 * metre(), y: (a.y + b.y) / 2 + ny * 0.3 * metre() };
-          return label(at, String(i + 1), `e${i}`, facts.edgeSlopes[i] > 0 ? '#3a7bff' : '#9e9e9e', 700);
+          return label(at, String(i + 1), `e${i}`, facts.edgeSlopes[i] > 0 ? 'var(--plan-selected)' : '#9e9e9e', 700);
         })}
         {facts.holes.map((hole, i) => (
           <polygon
             key={`hole${i}`}
             points={hole.map(v => `${v.x},${v.y}`).join(' ')}
-            fill="white"
+            fill="var(--plan-paper)"
             stroke={stroke}
             strokeWidth={0.02 * metre()}
             strokeDasharray={dash(0.05, 0.03)}

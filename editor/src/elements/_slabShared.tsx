@@ -176,7 +176,7 @@ export function slabDraw2D(facts: SlabFacts, fill: string, stroke: string): Reac
         <polygon
           key={i}
           points={hole.map(v => `${v.x},${v.y}`).join(' ')}
-          fill="white"
+          fill="var(--plan-paper)"
           stroke={stroke}
           strokeWidth={0.02 * metre()}
           strokeDasharray={dash(0.05, 0.03)}

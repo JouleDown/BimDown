@@ -65,6 +65,23 @@
   --shadow-panel: 0 4px 24px rgba(0, 0, 0, 0.08);
   --glass-bg: rgba(255, 255, 255, 0.97);
   --dropdown-bg: #ffffff;
+
+  /* The plan on screen (PDF and sheets have their own inks): cut lines and openings,
+     what they are filled with, furniture and railings, structure, stairs, notes and
+     tags, room names. --plan-fill: how much of a material's light colour shows. */
+  --plan-ink: #1a1a2e;
+  --plan-paper: #ffffff;
+  --plan-halo: #ffffffb3;
+  --plan-soft: #5b6470;
+  --plan-column: #4d4d4d;
+  --plan-structure: #6d4c41;
+  --plan-stair: #6b58de;
+  --plan-note: #1d3557;
+  --plan-room: #2457b8;
+  --plan-selected: #2563eb;
+  --plan-bearing: #4a3728;
+  --plan-fill: 100%;
+  --plan-ground: #8d99a8;
 }
 
 .dark {
@@ -107,6 +124,20 @@
   --shadow-panel: 0 4px 24px rgba(0, 0, 0, 0.4);
   --glass-bg: rgba(30, 30, 30, 0.97);
   --dropdown-bg: #222222;
+
+  --plan-ink: #dfe3ea;
+  --plan-paper: #26292e;
+  --plan-halo: #1a1a1ab3;
+  --plan-soft: #97a1ad;
+  --plan-column: #9aa1ab;
+  --plan-structure: #c4a08f;
+  --plan-stair: #a99cf5;
+  --plan-note: #b4cbec;
+  --plan-room: #8fbaff;
+  --plan-selected: #6ea0ff;
+  --plan-bearing: #e0cdbf;
+  --plan-fill: 38%;
+  --plan-ground: #4a4f57;
 }
 
 @theme inline {

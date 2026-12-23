@@ -3,6 +3,7 @@
  * Each module imports these helpers and provides its own table key, defaults,
  * 2D style, and material.
  */
+import { inTheme } from './_ink.ts';
 import type { ReactNode } from 'react';
 import { Shape, ExtrudeGeometry, type BufferGeometry } from 'three';
 import type { GeometryContext } from './archetypes.ts';
@@ -587,7 +588,7 @@ function wallLayers2D(facts: LineWallFacts): ReactNode {
         if (!c) return [];
         return (cuts.length ? cutChord(c, start, end, b.hi, cuts) : [c]).map(([p, q], ci) => (
           <line key={`b${si}-${bi}-${ci}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y}
-            className="pen-hair" stroke="#4b5563" strokeWidth={0.006 * metre()} data-id={facts.id} />
+            className="pen-hair" stroke="var(--plan-soft)" strokeWidth={0.006 * metre()} data-id={facts.id} />
         ));
       }))}
     </g>
@@ -782,8 +783,8 @@ function cutOpenings(body: BufferGeometry, facts: LineWallFacts, footprint: Poin
 
 export function wallFillFor(material: string): string {
   const m = (material || '').toLowerCase();
-  if (m.includes('concrete')) return '#d4d4d4';
-  if (m.includes('metal') || m.includes('steel')) return '#e8e8e8';
-  if (m.includes('wood') || m.includes('clt')) return '#d8c0a0';
-  return '#f0f0f0';
+  if (m.includes('concrete')) return inTheme('#d4d4d4');
+  if (m.includes('metal') || m.includes('steel')) return inTheme('#e8e8e8');
+  if (m.includes('wood') || m.includes('clt')) return inTheme('#d8c0a0');
+  return inTheme('#f0f0f0');
 }
