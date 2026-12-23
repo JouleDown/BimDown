@@ -1,5 +1,5 @@
 import { metre } from '../annotation/geometry.ts';
-import { memo, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Level, ProjectUnit } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
@@ -23,6 +23,7 @@ import { LengthInput } from './LengthInput.tsx';
 import ViewsList from '../views/ViewsList.tsx';
 import UnderlayPanel from '../underlay/UnderlayPanel.tsx';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
+import { topFirst } from '../model/levelOrder.ts';
 import { DropdownMenuItem, MenuAt } from './ui/dropdown-menu';
 import { applyTempHide, setTempHide, useTempHide } from '../state/tempHide.ts';
 import { useTempHideText } from './TempHideFrame.tsx';
@@ -95,7 +96,7 @@ function LevelRow({ level, above, current, readonly, unit, onMenu }: {
       showNotice(above > 0 ? 'notice.levelMovedAbove' : 'notice.levelMoved', { name, at: formatElevation(to, unit), count: above });
     };
     return (
-      <div className={cn('flex items-center justify-between gap-2 rounded-md border px-2 py-px text-2xs', color)}
+      <div aria-current={current || undefined} className={cn('flex items-center justify-between gap-2 rounded-md border px-2 py-px text-2xs', color)}
         ref={el => { const input = el?.querySelector('input'); if (input && !el!.contains(document.activeElement)) { input.focus(); input.select(); } }}
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMoving(false); }}
         onKeyDown={e => {
@@ -113,6 +114,7 @@ function LevelRow({ level, above, current, readonly, unit, onMenu }: {
     <div className="group relative flex">
       <button
         className={cn('flex min-w-0 flex-1 items-center justify-between rounded-md px-2 py-[5px] text-2xs transition-all', 'border cursor-pointer text-left', color)}
+        aria-current={current || undefined}
         onClick={() => dispatch({ type: 'SET_LEVEL', levelId: level.id })}
         onDoubleClick={() => { if (!readonly) setRenaming(true); }}
         onContextMenu={e => {
@@ -179,6 +181,24 @@ function LeftPanel({
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; level: Level } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Level | null>(null);
 
+  // The open level is always in view: also a new one, and when the list gets shorter
+  const levelList = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = levelList.current;
+    if (!list) return;
+    const show = () => {
+      const row = list.querySelector('[aria-current]'), box = list.getBoundingClientRect(), r = row?.getBoundingClientRect();
+      if (!r) return;
+      if (r.top < box.top) list.scrollTop -= box.top - r.top;
+      else if (r.bottom > box.bottom) list.scrollTop += r.bottom - box.bottom + 8;
+    };
+    show();
+    if (typeof ResizeObserver === 'undefined') return;
+    const sizes = new ResizeObserver(show);
+    sizes.observe(list);
+    return () => sizes.disconnect();
+  }, [currentLevel, levels]);
+
   /** What the Add level dialog offers: the default name after the highest */
   const newLevel = { id: '', name: nextLevelName(levels) };
 
@@ -227,8 +247,8 @@ function LeftPanel({
             </button>
           )}
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2">
-          {levels.map(level => (
+        <div ref={levelList} data-testid="level-list" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2">
+          {topFirst(levels).map(level => (
             <LevelRow key={level.id} level={level} above={levels.filter(l => l.elevation > level.elevation).length} current={currentLevel === level.id} readonly={readonly}
               unit={projectUnit}
               onMenu={(x, y) => setContextMenu({ x, y, level })} />

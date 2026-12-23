@@ -1,6 +1,7 @@
 import { useEditorState } from '../state/EditorContext.tsx';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { useTranslation } from 'react-i18next';
+import { topFirst } from '../model/levelOrder.ts';
 import { levelLabel } from '../model/displayNames.ts';
 
 interface LevelSelectProps {
@@ -16,7 +17,6 @@ export function LevelSelect({ value, onValueChange, triggerClassName, size }: Le
   const state = useEditorState();
   const levels = state.project?.levels ?? [];
   const current = levels.find(l => l.id === value);
-  const sorted = [...levels].sort((a, b) => a.elevation - b.elevation);
 
   return (
     <Select value={value} onValueChange={(v) => { if (v) onValueChange(v); }}>
@@ -24,7 +24,7 @@ export function LevelSelect({ value, onValueChange, triggerClassName, size }: Le
         <span className="truncate">{current ? levelLabel(t, current) : value}</span>
       </SelectTrigger>
       <SelectContent>
-        {sorted.map(l => (
+        {topFirst(levels).map(l => (
           <SelectItem key={l.id} value={l.id}>
             {levelLabel(t, l)}
           </SelectItem>

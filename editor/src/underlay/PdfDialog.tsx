@@ -5,6 +5,7 @@ import { Button } from '../components/ui/button';
 import { Field, FormDialog } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
+import { topFirst } from '../model/levelOrder.ts';
 import { levelLabel } from '../model/displayNames.ts';
 import { displayUnitOf } from '../utils/displayUnit.ts';
 import { getProjectUnits, readNumber } from '../utils/units.ts';
@@ -91,7 +92,7 @@ function PdfForm({ pdf }: { pdf: PendingPdf }) {
                 </SelectTrigger>
                 <SelectContent align="end">
                   <SelectItem value="">{none}</SelectItem>
-                  {levels.filter(l => !on.includes(l)).map(l => <SelectItem key={l.id} value={l.id}>{levelLabel(t, l)}</SelectItem>)}
+                  {topFirst(levels).filter(l => !on.includes(l)).map(l => <SelectItem key={l.id} value={l.id}>{levelLabel(t, l)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>;

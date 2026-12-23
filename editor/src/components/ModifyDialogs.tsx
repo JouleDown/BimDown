@@ -28,10 +28,14 @@ import { MAX_COPIES, storeyHeight, typicalFloors } from '../state/typicalFloors.
 import { NumberInput } from './NumberInput.tsx';
 import { idOnLevel } from '../model/ids.ts';
 import { cn } from '../lib/utils';
+import { topFirst } from '../model/levelOrder.ts';
 import { layerLabel, levelLabel, typedLevelName } from '../model/displayNames.ts';
 
 const LINK = 'cursor-pointer rounded-md border-none bg-transparent p-0 text-2xs text-primary hover:underline';
 const ROW = 'flex items-center gap-2 rounded-md px-2 py-1.5 text-xs pointer-coarse:py-2.5';
+
+/** A long list opens where the open level is. */
+const inView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
 
 /** "L2", "L2 to Roof". */
 function levelRange(t: TFunction, ls: Level[]): string {
@@ -44,7 +48,7 @@ function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () =
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const unit = getProjectUnits(state);
-  const levels = [...(state.project?.levels ?? [])].reverse();
+  const levels = topFirst(state.project?.levels ?? []);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [roofOnTop, setRoofOnTop] = useState(true);
   const toggle = (id: string) => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -72,7 +76,7 @@ function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () =
         {levels.map(l => {
           const disabled = mode === 'copy' && l.id === state.currentLevel;
           return (
-            <label key={l.id} className={cn(ROW, disabled ? 'opacity-40' : 'cursor-pointer hover:bg-accent')}>
+            <label key={l.id} ref={l.id === state.currentLevel ? inView : undefined} className={cn(ROW, disabled ? 'opacity-40' : 'cursor-pointer hover:bg-accent')}>
               <input type="checkbox" disabled={disabled} checked={picked.has(l.id)} onChange={() => toggle(l.id)} data-level={l.id} />
               <span className="flex-1">{levelLabel(t, l)}</span>
               <span className="text-2xs tabular-nums text-muted-foreground">{formatElevation(l.elevation, unit)}</span>

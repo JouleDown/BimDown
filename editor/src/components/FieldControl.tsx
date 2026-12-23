@@ -12,6 +12,7 @@ import { shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import { NON_NEGATIVE_FIELDS, POSITIVE_FIELDS } from '../geometry/modelChecks.ts';
 import { FIELD_INPUT, FIELD_SELECT, FIELD_UNIT } from './fieldClasses.ts';
 import { NumberField } from './LengthInput.tsx';
+import { topFirst } from '../model/levelOrder.ts';
 import { TextInput, TextLinesInput } from './TextInput.tsx';
 import { noteToTyped, typedToNote } from './TextNoteInput.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
@@ -26,7 +27,7 @@ const NEEDED_FIELDS = new Set(['thickness', 'width', 'height', 'size_x', 'positi
 export function withOptions(f: PropertyField, { levels, mepSystems, tables, csv, language, t }: {
   levels: Level[]; mepSystems?: SystemDef[]; tables: string[]; csv: CsvRow; language: string; t: ReturnType<typeof useTranslation>['t'];
 }): PropertyField {
-  if (f.key === 'top_level_id' || f.key === 'base_level_id') return { ...f, options: levels.map(l => ({ value: l.id, label: levelLabel(t, l) })) };
+  if (f.key === 'top_level_id' || f.key === 'base_level_id') return { ...f, options: topFirst(levels).map(l => ({ value: l.id, label: levelLabel(t, l) })) };
   if (f.key === 'system_type') {
     const options = (mepSystems ?? []).filter(s => tables.every(tb => systemFitsTable(s, tb))).map(s => ({ value: s.system_type, label: systemLabel(s) }));
     if (options.length > 0) return { ...f, options };

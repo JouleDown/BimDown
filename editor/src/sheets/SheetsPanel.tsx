@@ -7,6 +7,7 @@
  * global/sheet.csv + sheet_viewport.csv; title-block project fields to
  * project_metadata.json. Export: the set as one PDF, or one DXF per sheet.
  */
+import { topFirst } from '../model/levelOrder.ts';
 import { Plus, X } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -219,7 +220,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   const here = built.find(l => l.id === state.currentLevel) ?? built[0];
   const allLabel = t(missing.length < built.length ? 'sheets.newRest' : 'sheets.newAll', { count: missing.length });
   const palette: { group: string; items: { spec: ViewSpec; label: string; testId: string }[] }[] = [
-    { group: t('sheets.plans'), items: levels.map(l => ({
+    { group: t('sheets.plans'), items: topFirst(levels).map(l => ({
       spec: { type: 'plan', levelId: l.id, viewId: '', schedule: '', discipline: 'architecture' },
       label: planTitle(lang, 'architecture', levelNameIn(l, lang)), testId: `palette-plan-${l.id}`,
     })) },

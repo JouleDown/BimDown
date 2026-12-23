@@ -3,6 +3,7 @@
  * with live warnings), the risers of every run, the multi-storey top level and
  * the automatic railings on either side.
  */
+import { topFirst } from '../model/levelOrder.ts';
 import { takenIds } from '../model/takenIds.ts';
 import { Label } from '../components/ui/label';
 import { levelLabel } from '../model/displayNames.ts';
@@ -189,7 +190,7 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NONE}>{t('stair.multistoryNone')}</SelectItem>
-            {above.map(l => <SelectItem key={l.id} value={l.id}>{levelLabel(t, l)}</SelectItem>)}
+            {topFirst(above).map(l => <SelectItem key={l.id} value={l.id}>{levelLabel(t, l)}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
@@ -292,7 +293,7 @@ export function useStairItems(): BarItem[] {
     { id: 'repeat', label: t('stair.repeatTo'), short: t('stair.repeatTo'), changed: !!multistory, control: place => (
       <BarSelect place={place} value={multistory || NONE} title={t('stair.multistoryTip')} testId="stair-draw-multistory"
         onChange={v => set({ multistory_top_level_id: v === NONE ? '' : v })}
-        options={[{ value: NONE, label: t('stair.multistoryNone') }, ...above.map(l => ({ value: l.id, label: levelLabel(t, l) }))]} />
+        options={[{ value: NONE, label: t('stair.multistoryNone') }, ...topFirst(above).map(l => ({ value: l.id, label: levelLabel(t, l) }))]} />
     ) },
   ];
 }
