@@ -455,6 +455,11 @@
   "input.tooLongForWall": "所在的墙只有 {{max}} 长",
   "input.tooHighForWall": "到墙顶只有 {{max}} 高",
   "input.notSize": "请输入尺寸，例如 200、DN65、20cm 或 2-1/2\"",
+  "input.notLengthFeet": "请输入长度，例如 6'-6 1/2\"、6.5 或 18\"",
+  "input.notZero": "不能为 0",
+  "input.notApplied": "此图元不能用这个值，没有改动",
+  "input.riserFits": "此高度正好是 {{count}} 级，每级 {{value}}",
+  "input.notSizeInches": "请输入尺寸，例如 6、2-1/2\" 或 DN65",
   "input.readAs": "已读作 {{typed}}，即 {{value}}",
 
   "draw.tooltip": "绘制{{name}}",

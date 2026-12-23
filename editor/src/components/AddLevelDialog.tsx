@@ -1,3 +1,4 @@
+import { holdsDraft } from '../utils/typing.ts';
 import { Label } from './ui/label';
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -40,7 +41,7 @@ export default function AddLevelDialog({ open, onClose, onConfirm, defaultName, 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || holdsDraft(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
       onClose();

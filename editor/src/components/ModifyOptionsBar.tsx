@@ -98,7 +98,7 @@ export default function ModifyOptionsBar() {
             <>
               <span className="text-[11px] text-muted-foreground">{t('modify.angle')}</span>
               <NumberInput className={fieldClass} value={String(o.arrayAngle)} step={15} min={-360} max={360}
-                onCommit={v => { if (Number(v) !== 0) setModifyOptions({ arrayAngle: Number(v) }); }} />
+                onCommit={v => { if (Number(v) === 0) return { key: 'input.notZero' }; setModifyOptions({ arrayAngle: Number(v) }); }} />
               <span className="text-[9px] text-muted-foreground select-none">°</span>
             </>
           )}

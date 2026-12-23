@@ -3,7 +3,8 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import i18next from 'i18next';
 import { exportUnitOf, setDisplayUnit, toShown } from './displayUnit.ts';
 import { formatElevation, formatLength } from './units.ts';
-import { lengthLimitOf, readLengthField, typedUnit } from './lengthText.ts';
+import { LAYER_LIMIT, WALL_LENGTH_LIMIT, lengthLimitOf, readLengthField, typedUnit } from './lengthText.ts';
+import { editDimension } from '../annotation/geometry.ts';
 import { parseTypedLength, typedKey } from '../tools/typedInput.ts';
 import { readNumberField } from '../components/NumberInput.tsx';
 import type { TypedInput } from '../state/editorTypes.ts';
@@ -107,6 +108,46 @@ describe('typing at the cursor', () => {
     expect([value('15', lengthLimitOf('foundation', 'thickness', 'm', 'pile')), value('15000', lengthLimitOf('foundation', 'thickness', 'm', 'pile'))]).toEqual([[15, 'input.readAs'], [15, undefined]]);
     setDisplayUnit('m');
     expect([value('5'), value('2'), value('200')]).toEqual(['input.tooLarge', [2, undefined], [0.2, 'input.readAs']]);
+  });
+  it('a layer of 0.24 is 240 mm, thin ones are typed with their unit', () => {
+    setDisplayUnit('mm');
+    const layer = LAYER_LIMIT(1);
+    expect([value('0.24', layer), value('0.2mm', layer), value('1.5', layer), value('5', layer), value('200', layer)])
+      .toEqual([[0.24, 'input.readAs'], [0.0002, undefined], [0.0015, undefined], [0.005, undefined], [0.2, undefined]]);
+  });
+  it('a wall length in the mm of a wall, or metres', () => {
+    setDisplayUnit('mm');
+    const length = WALL_LENGTH_LIMIT(1);
+    expect(['6.5', '7.25', '1,2', '5', '12'].map(s => value(s, length))).toEqual([6.5, 7.25, 1.2, 5, 12].map(v => [v, 'input.readAs']));
+    expect([value('6500', length), value('20mm', length), value('0', length)]).toEqual([[6.5, undefined], 'input.tooSmall', 'input.positive']);
+  });
+  it('the box shows all that is stored', () => {
+    setDisplayUnit('mm');
+    expect(['0.00024', '0.2405', '0.006667', '8'].map(v => toShown(v, 'm'))).toEqual(['0.24', '240.5', '6.667', '8000']);
+    setDisplayUnit('ft');
+    expect(['0.0002', '0.3048', '2.4384'].map(v => Number(toShown(v, 'm')))).toEqual([0.000656, 1, 8]);
+  });
+  it('a refusal speaks of what was meant', () => {
+    setDisplayUnit('mm');
+    const said = (raw: string, table: string, key: string) => { const r = readLengthField(raw, 'm', lengthLimitOf(table, key, 'm')); return 'error' in r ? [r.error.key, r.error.values?.max ?? r.error.values?.min] : r.value; };
+    expect([said('6.5', 'wall', 'thickness'), said('6.5', 'column', 'size_x'), said('6', 'column', 'size_x')])
+      .toEqual([['input.tooLarge', '2000 mm'], ['input.tooLarge', '2000 mm'], ['input.tooSmall', '10 mm']]);
+  });
+  it('an edit box of a dimension hides nothing', () => {
+    setDisplayUnit('ft');
+    expect([editDimension(0.4572, 'm'), editDimension(0.0002, 'm')]).toEqual([`1'-6"`, '0.000656']);
+    setDisplayUnit('m');
+    expect([editDimension(6.5, 'm'), editDimension(6.66667, 'm')]).toEqual(['6.50', '6.66667']);
+  });
+  it('hints follow the unit shown', () => {
+    setDisplayUnit('ft');
+    expect(value('abc')).toBe('input.notLengthFeet');
+    expect(value(`1'-6 1/2"`, {})).toEqual([expect.closeTo(0.46990, 5), undefined]);
+    expect(value('6 1/2', {})).toEqual([expect.closeTo(6.5 * 0.3048, 5), undefined]);
+  });
+  it('a fraction of an inch can be typed at the cursor; the space bar otherwise pans', () => {
+    expect(type(`1'-6 1/2"`)!.length).toBe(`1'-6 1/2"`);
+    expect(typedKey({ key: ' ' } as KeyboardEvent, type('200')).handled).toBe(false);
   });
   it('Enter does nothing on half a number', () => {
     expect(typedKey({ key: 'Enter' } as KeyboardEvent, { length: '1.2.3', angle: '45', field: 'length' }).commit).toBe(false);

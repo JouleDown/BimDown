@@ -21,6 +21,10 @@ describe('MEP sizes', () => {
     expect(sizeFieldText('duct', 'size_x', { shape: 'rect' }, '0.35', 'm')).toBe('350');
     expect(sizeFieldText('duct', 'size_y', { shape: 'rect' }, '250', 'mm')).toBe('250');
     expect(sizeToDisplay(1, 'ft')).toBe(12);
+    // The box never shows another size than the stored one
+    expect(['0.24', '0.0065', '0.0603'].map(v => sizeFieldText('pipe', 'size_x', {}, v, 'm'))).toEqual(['Ø240', 'Ø6.5', 'Ø60.3']);
+    expect(sizeFieldText('duct', 'size_x', { shape: 'rect' }, '0.01234', 'm')).toBe('12.34');
+    expect([sizeFieldText('pipe', 'size_x', {}, '0.02', 'ft'), sizeFieldText('pipe', 'size_x', {}, String(2.5 / 12), 'ft')]).toEqual(['Ø0.24"', '2-1/2"']);
   });
 
   it('parse typed sizes back to project units', () => {
@@ -45,7 +49,7 @@ describe('MEP sizes', () => {
     expect(feet('65mm')).toBeCloseTo(picked, 4);
     expect(feet('de110')).toBeCloseTo(0.11 / 0.3048, 4);
     expect(sizeFieldText('pipe', 'size_x', {}, String(feet('DN65')), 'ft')).toBe('2-1/2"');
-    expect([feet('6'), feet('2-1/2'), feet('DN65"')]).toEqual([0.5, 0.20833, 'input.notSize']);
+    expect([feet('6'), feet('2-1/2'), feet('DN65"')]).toEqual([0.5, 0.208333, 'input.notSize']);
   });
 
   it('offer the standard series by table, shape and material', () => {

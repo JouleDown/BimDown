@@ -14,3 +14,6 @@ export function usesKey(target: EventTarget | null, key: string): boolean {
   const el = target as HTMLInputElement | null;
   return el?.tagName === 'INPUT' && !isTyping(el) && (key === ' ' || key.startsWith('Arrow'));
 }
+
+/** Esc belongs to the box: it holds typed text to take back before a dialog closes. */
+export const holdsDraft = (target: EventTarget | null): boolean => target instanceof HTMLElement && target.dataset.draft !== undefined;

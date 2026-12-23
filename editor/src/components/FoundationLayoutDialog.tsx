@@ -1,3 +1,4 @@
+import { holdsDraft } from '../utils/typing.ts';
 import { takenIds } from '../model/takenIds.ts';
 import { Label } from './ui/label';
 import { useEffect, useMemo, useState } from 'react';
@@ -71,7 +72,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
   // Esc closes (the canvas keeps focus while the dialog is open)
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !holdsDraft(e.target)) { e.preventDefault(); e.stopPropagation(); onClose(); } };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [open, onClose]);

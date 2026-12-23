@@ -386,6 +386,7 @@ function PropertyRow({
         ) : f.type === 'readonly' || !editable ? (
           <span className="truncate px-1.5 text-right text-[11px] tabular-nums text-foreground/70">
             {value !== '' ? (f.unit === 'm' ? toShown(value, projectUnit, f.kind) : value) : <span className="text-muted-foreground/40">{mixed ? mixedLabel : <>&mdash;</>}</span>}
+            {value !== '' && f.type === 'readonly' && f.unit === 'm' && <span className="ml-1 select-none text-[9px] text-muted-foreground/60">{renderedUnit}</span>}
           </span>
         ) : f.type === 'select' && f.options ? (
           <Select value={value} onValueChange={(v) => { if (v) onChange(f.key, v); }}>

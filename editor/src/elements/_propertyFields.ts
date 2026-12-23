@@ -80,10 +80,10 @@ export const PROPERTY_FIELD_DEFS: Record<string, PropertyField> = {
   beam_system_id:  { key: 'beam_system_id',  label: 'Beam System',     type: 'readonly', group: 'relationships' },
 
   // Geometry — readonly computed
-  length:          { key: 'length',          label: 'Length',          type: 'readonly', group: 'geometry' },
+  length:          { key: 'length',          label: 'Length',          type: 'readonly', unit: 'm', group: 'geometry' },
   area:            { key: 'area',            label: 'Area',            type: 'readonly', group: 'geometry' },
-  x:               { key: 'x',               label: 'X',               type: 'readonly', group: 'geometry' },
-  y:               { key: 'y',               label: 'Y',               type: 'readonly', group: 'geometry' },
+  x:               { key: 'x',               label: 'X',               type: 'readonly', unit: 'm', group: 'geometry' },
+  y:               { key: 'y',               label: 'Y',               type: 'readonly', unit: 'm', group: 'geometry' },
 
   // Material
   material:        { key: 'material',        label: 'Material',        type: 'select', options: MATERIAL_OPTIONS, group: 'material' },

@@ -23,7 +23,7 @@ const input = 'h-5 w-12 rounded border border-input bg-transparent px-1 text-rig
 const readMm = (text: string): FieldReading => {
   const r = readLength(text, 'mm');
   if (!r) return { error: { key: 'input.notNumber' } };
-  const mm = Math.round(convertLength(r.value, r.unit, 'mm') * 10) / 10;
+  const mm = Math.round(convertLength(r.value, r.unit, 'mm') * 1000) / 1000;
   if (mm < 0) return { error: { key: 'input.notNegative' } };
   if (mm > 1000) return { error: { key: 'input.tooLarge', values: { max: '1000 mm' } } };
   return { value: String(mm), shown: String(mm) };

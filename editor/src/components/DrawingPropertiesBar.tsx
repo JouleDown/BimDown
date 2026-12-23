@@ -165,7 +165,7 @@ export default function DrawingPropertiesBar() {
             <div className="flex items-center gap-1">
               <NumberField unit={f.unit === 'm' ? projectUnit : undefined}
                 kind={f.kind}
-                className={`${fieldInputClass} w-[60px] text-right`}
+                className={`${fieldInputClass} w-[68px] text-right`}
                 value={attrs[f.key] ?? ''}
                 onCommit={v => handleChange(f.key, v)}
                 limit={f.unit === 'm' ? lengthLimitOf(target.tableName, f.key, projectUnit, attrs.kind) : { positive: POSITIVE_FIELDS.has(f.key) }}

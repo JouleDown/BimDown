@@ -18,7 +18,10 @@ const NUMBER_CHAR = /^[0-9.,\-'"]$/;
 const WITH_UNIT = /^-?[\d.,]*\d[.,]?(m|mm|c|cm|f|ft|i|in)$/i;
 
 /** `key` goes on the value typed so far (`cur`): a digit, a mark, or a letter of a unit. */
-export const typesInto = (cur: string, key: string): boolean => NUMBER_CHAR.test(key) || (key.length === 1 && WITH_UNIT.test(cur + key));
+export const typesInto = (cur: string, key: string): boolean => NUMBER_CHAR.test(key)
+  // The fraction of 1'-6 1/2"; elsewhere the space bar still pans
+  || (key === '/' && /\d$/.test(cur)) || (key === ' ' && cur.includes("'") && !cur.endsWith(' '))
+  || (key.length === 1 && WITH_UNIT.test(cur + key));
 
 export interface TypedKeyResult {
   /** The key was consumed. */

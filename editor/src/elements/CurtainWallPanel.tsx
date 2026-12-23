@@ -19,6 +19,7 @@ import { cn } from '../lib/utils';
 import {
   DEFAULT_MULLION, DEFAULT_SOLID_MATERIAL, PANEL_KINDS, curtainGrid, insertGridLine, moveGridLine,
   remapDoorNumbers, removeGridLine, setPanelKinds, uniformGrid, type GridAxis, type PanelKind,
+  MIN_CELL,
 } from './curtainWallLayout.ts';
 import { doorNumberSource } from '../state/numbering.ts';
 
@@ -111,7 +112,7 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
           {lines.map((v, i) => (
             <div key={`${axis}${i}`} className="flex items-center">
               <LengthInput unit={unit} className={INPUT} value={String(Number(v.toFixed(6)))} disabled={!editable} testId={`cw-${axis}-line-${i}`}
-                limit={{ positive: true, max: axis === 'v' ? length : height }}
+                limit={{ min: Math.min(v, b[i] + MIN_CELL), max: Math.max(v, b[i + 2] - MIN_CELL), positive: true, pointBelow: 100 }}
                 onCommit={val => apply(moveGridLine(grid, axis, i, parseFloat(val)))} />
               <button type="button" className="inline-flex size-4 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30"
                 title={t('cw.remove')} aria-label={t('cw.remove')} disabled={!editable}

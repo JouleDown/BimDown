@@ -31,8 +31,11 @@ export type LengthReading = { value: number; note?: FieldMessage } | { error: Fi
 
 /** Text of a length for messages: `200 mm`, `0.2 m`. */
 export function lengthText(value: number, from: ProjectUnit, to: ProjectUnit): string {
-  return `${Number(convertLength(value, from, to).toPrecision(6))} ${to}`;
+  return `${Number(convertLength(value, from, to).toPrecision(to === 'ft' || to === 'in' ? 4 : 6))} ${to}`;
 }
+
+/** What to say to a text that is no length, with examples in the unit shown. */
+export const notLengthKey = (project: ProjectUnit): string => (/^(ft|in)$/.test(displayUnitOf(project)) ? 'input.notLengthFeet' : 'input.notLength');
 
 /** A bare number this large can't be metres: 3500 is millimetres. */
 const NOT_METRES = 1000;
@@ -47,7 +50,7 @@ export const notMillimetres = (r: TypedLength, below: number) => !!r.point && Ma
 export function readLengthField(raw: string, project: ProjectUnit, limit: LengthLimit = {}, kind?: LengthKind, exact = false): LengthReading {
   const shown = displayUnitOf(project, kind);
   const read = readLength(raw, shown);
-  if (!read) return { error: { key: 'input.notLength' } };
+  if (!read) return { error: { key: notLengthKey(project) } };
   const over = (v: number) => limit.max !== undefined && Math.abs(v) > limit.max * (1 + 1e-9);
   const under = (v: number) => limit.min !== undefined && v < limit.min * (1 - 1e-9);
   const refused = (v: number) => over(v) || under(v) || (!!limit.positive && v <= 0);
@@ -61,6 +64,11 @@ export function readLengthField(raw: string, project: ProjectUnit, limit: Length
     if (absurd && !tooBig && !refused(alt)) {
       return { value: alt, note: { key: 'input.readAs', values: { typed: `${read.value} ${other}`, value: lengthText(alt, project, shown) } } };
     }
+  }
+  // 6.5 meant metres, and that is more than the field takes
+  if (read.bare && !exact && shown === 'mm' && notMillimetres(read, limit.pointBelow ?? 10) && under(value) && value > 0) {
+    const most = Math.min(limit.max ?? Infinity, limit.asMetres ?? Infinity);
+    if (convertLength(read.value, 'm', project) > most) return { error: { key: limit.tooLarge && most === limit.max ? limit.tooLarge : 'input.tooLarge', values: { max: lengthText(most, project, shown) } } };
   }
   if (limit.positive && value <= 0) return { error: { key: 'input.positive' } };
   if (under(value)) return { error: limit.min === 0 ? { key: 'input.notNegative' } : { key: 'input.tooSmall', values: { min: lengthText(limit.min!, project, shown) } } };
@@ -102,6 +110,10 @@ const AS_METRES: Record<string, number> = {
   'beam/size_x': 2, 'brace/size_x': 2, 'brace/size_y': 2,
   'stair/width': 5, 'stair_run/width': 5, 'ramp/width': 10, 'door/width': 6, 'door/height': 6, 'railing/height': 3, 'furniture/height': 3,
 };
+/** A layer of a type, by model units per metre: 0.24 is 240 mm; whole numbers and 1.5 are mm, a 0.2 mm membrane is typed with its unit. */
+export const LAYER_LIMIT = (upm: number): LengthLimit => ({ positive: true, min: 0.0001 * upm, max: upm, pointBelow: 1, noWhole: true });
+/** The length of a wall: under 50 mm it is a typing slip, metres. */
+export const WALL_LENGTH_LIMIT = (upm: number): LengthLimit => ({ positive: true, min: 0.05 * upm, pointBelow: 100, asMetres: 100 * upm });
 const OPENINGS = new Set(['door', 'window', 'opening']);
 /** Main sizes and spacings: never under a centimetre, so 1.5 in a mm box is metres. */
 const MAIN = new Set(['width', 'length', 'height', 'size_x', 'size_y', 'spacing', 'u_spacing', 'v_spacing']);

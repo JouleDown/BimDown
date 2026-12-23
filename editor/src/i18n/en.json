@@ -455,6 +455,11 @@
   "input.tooLongForWall": "The wall is only {{max}} long",
   "input.tooHighForWall": "Only {{max}} fits under the top of the wall",
   "input.notSize": "Type a size, like 200, DN65, 20cm or 2-1/2\"",
+  "input.notLengthFeet": "Type a length, like 6'-6 1/2\", 6.5 or 18\"",
+  "input.notZero": "Can't be 0",
+  "input.notApplied": "This element can't take that value, nothing changed",
+  "input.riserFits": "{{count}} risers of {{value}} fill this height",
+  "input.notSizeInches": "Type a size, like 6, 2-1/2\" or DN65",
   "input.readAs": "Read as {{typed}} = {{value}}",
 
   "draw.tooltip": "Draw {{name}}",
