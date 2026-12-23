@@ -56,7 +56,7 @@ describe('new elements', () => {
     expect([wall!.id, door!.id, door!.hostId]).toEqual(['w-3', 'd-3', 'w-3']);
     h.dispatch({ type: 'SELECT', ids: ['lv-1:w-3'] });
     pasteAligned(h.state, h.dispatch, clipboardFromSelection(h.state)!, { levels: ['lv-2'] });
-    h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', level: { id: 'lv-9', number: '9', name: 'L9', elevation: 9 } });
+    h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', copies: [{ id: 'lv-9', number: '9', name: 'L9', elevation: 9 }] });
     expect([...levelElements(h.state, 'lv-2').keys(), ...levelElements(h.state, 'lv-9').keys()].sort()).toEqual(['d-3', 'd-3', 'w-3', 'w-3']);
   });
 });

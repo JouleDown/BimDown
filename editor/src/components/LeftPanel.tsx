@@ -2,7 +2,7 @@ import { metre } from '../annotation/geometry.ts';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTouchText } from '../hooks/useTouchText.ts';
-import type { Level, SystemDef } from '../types.ts';
+import type { Level, ProjectUnit, SystemDef } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { LayerGroup } from '../state/editorTypes.ts';
@@ -20,8 +20,10 @@ import { usedSystemCodes } from '../mep/systemPresets.ts';
 import { collectLevels } from '../schedule/quantities.ts';
 import MepPanel from '../mep/MepPanel.tsx';
 import { resolveMepSystemColor } from '../elements/_mepLineShared.tsx';
-import { formatElevation, getProjectUnits } from '../utils/units.ts';
+import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { freeLevelId } from '../state/levelEdits.ts';
+import { nextLevelName } from '../state/typicalFloors.ts';
+import { LengthInput } from './LengthInput.tsx';
 import ViewsList from '../views/ViewsList.tsx';
 import UnderlayPanel from '../underlay/UnderlayPanel.tsx';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
@@ -58,14 +60,15 @@ function LevelContextMenu({
   );
 }
 
-/** A level: click opens it, double-click renames it, right-click or "…" for the rest. */
-function LevelRow({ level, current, readonly, elevation, onMenu }: {
-  level: Level; current: boolean; readonly: boolean; elevation: string; onMenu: (x: number, y: number) => void;
+/** A level: click opens it, double-click renames it, a click on the open one's elevation (a double-click on any) edits that; right-click or "…" for the rest. */
+function LevelRow({ level, above, current, readonly, unit, onMenu }: {
+  level: Level; /** How many levels are above it. */ above: number; current: boolean; readonly: boolean; unit: ProjectUnit; onMenu: (x: number, y: number) => void;
 }) {
   const { t } = useTranslation();
   const dispatch = useEditorDispatch();
   const [renaming, setRenaming] = useState(false);
-  const name = levelLabel(t, level);
+  const [moving, setMoving] = useState(false);
+  const name = levelLabel(t, level), elevation = formatElevation(level.elevation, unit);
   const color = current
     ? 'border-primary bg-[var(--accent-dim)] font-medium text-primary'
     : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground';
@@ -87,6 +90,29 @@ function LevelRow({ level, current, readonly, elevation, onMenu }: {
         }} />
     );
   }
+  if (moving) {
+    // As in the dialog, the levels above keep their storey heights
+    const move = (v: string) => {
+      const to = parseFloat(v);
+      if (!Number.isFinite(to) || to === level.elevation) return;
+      dispatch({ type: 'RENAME_LEVEL', levelId: level.id, name: level.name ?? '', number: level.number, elevation: to, moveAbove: true });
+      showNotice(above > 0 ? 'notice.levelMovedAbove' : 'notice.levelMoved', { name, at: formatElevation(to, unit), count: above });
+    };
+    return (
+      <div className={cn('flex items-center justify-between gap-2 rounded-md border px-2 py-px text-2xs', color)}
+        ref={el => { const input = el?.querySelector('input'); if (input && !el!.contains(document.activeElement)) { input.focus(); input.select(); } }}
+        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setMoving(false); }}
+        onKeyDown={e => {
+          if (e.key === 'Escape') { e.stopPropagation(); setMoving(false); }
+          if (e.key === 'Enter' && !e.currentTarget.querySelector('[aria-invalid="true"]')) setMoving(false);
+        }}>
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <LengthInput unit={unit} kind="elevation" step={0.1} value={String(level.elevation)} onCommit={move} testId="level-elevation-inline"
+          className="h-6 w-20 rounded-sm bg-background px-1 text-right text-2xs text-foreground" />
+        <span className="shrink-0 text-muted-foreground">{shownUnitLabel(unit, 'elevation')}</span>
+      </div>
+    );
+  }
   return (
     <div className="group relative flex">
       <button
@@ -100,7 +126,10 @@ function LevelRow({ level, current, readonly, elevation, onMenu }: {
         title={`${name} (${elevation})`}
       >
         <span className="flex-1 truncate">{name}</span>
-        <span className={cn('ml-2 text-2xs tabular-nums text-muted-foreground', !readonly && 'group-hover:invisible group-focus-within:invisible pointer-coarse:visible! pointer-coarse:mr-10')}>
+        <span data-testid="level-elevation-text" title={readonly ? undefined : t('levels.editElevation')}
+          className={cn('ml-2 rounded-sm px-0.5 text-2xs tabular-nums text-muted-foreground', !readonly && 'transition-[margin] group-hover:mr-6 group-focus-within:mr-6 pointer-coarse:mr-10', !readonly && current && 'cursor-text hover:bg-foreground/10 hover:text-foreground')}
+          onClick={e => { if (!readonly && current) { e.stopPropagation(); setMoving(true); } }}
+          onDoubleClick={e => { if (!readonly) { e.stopPropagation(); setMoving(true); } }}>
           {elevation}
         </span>
       </button>
@@ -188,12 +217,8 @@ function LeftPanel({
     showNotice('notice.deleted', { what: gone.name || gone.system_type, undo: keyText('⌘Z') });
   };
 
-  /** What the Add level dialog offers: the first free default name */
-  const newLevel = (() => {
-    let n = 1;
-    while (levels.some(l => l.name === `Level ${n}`)) n++;
-    return { id: '', name: `Level ${n}` };
-  })();
+  /** What the Add level dialog offers: the default name after the highest */
+  const newLevel = { id: '', name: nextLevelName(levels) };
 
   // The systems legend is relevant when the user is working in MEP, OR when
   // any system has already been defined (so other disciplines can still see
@@ -246,8 +271,8 @@ function LeftPanel({
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2">
           {levels.map(level => (
-            <LevelRow key={level.id} level={level} current={currentLevel === level.id} readonly={readonly}
-              elevation={formatElevation(level.elevation, projectUnit)}
+            <LevelRow key={level.id} level={level} above={levels.filter(l => l.elevation > level.elevation).length} current={currentLevel === level.id} readonly={readonly}
+              unit={projectUnit}
               onMenu={(x, y) => setContextMenu({ x, y, level })} />
           ))}
         </div>

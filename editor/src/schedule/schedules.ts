@@ -67,7 +67,7 @@ export interface ScheduleRow {
   table: string;
   values: Record<string, string | number | undefined>;
   /** Rows a collapsed (non-itemized) group row stands for. */
-  members?: { sid: string; levelId: string }[];
+  members?: { sid: string; id: string; levelId: string; table: string }[];
 }
 
 const C = (key: string, label: string, kind: ColumnKind, defaultOn = true, total = false): ScheduleColumn => ({ key, label, kind, defaultOn, total });
@@ -431,7 +431,7 @@ export function collapseGroups(groups: RowGroup[], columns: ScheduleColumn[]): R
       const v = first.values[c.key];
       values[c.key] = g.rows.every(r => r.values[c.key] === v) ? v : undefined;
     }
-    return { ...first, values, members: g.rows.map(r => ({ sid: r.sid, levelId: r.levelId })) };
+    return { ...first, values, members: g.rows.map(r => ({ sid: r.sid, id: r.id, levelId: r.levelId, table: r.table })) };
   });
   return [{ key: '', rows, totals: totalsOf(rows, columns) }];
 }
@@ -445,6 +445,12 @@ export function scheduleGroups(rows: ScheduleRow[], columns: ScheduleColumn[], g
   if (itemize || !groupBy) return groups;
   const [g] = collapseGroups(groups, columns);
   return [{ ...g, rows: sortRows(g.rows, sort) }];
+}
+
+/** Rows with `query` in one of the columns, as shown. */
+export function searchRows(rows: ScheduleRow[], columns: ScheduleColumn[], query: string, unit: ProjectUnit): ScheduleRow[] {
+  const q = query.trim().toLowerCase();
+  return q ? rows.filter(r => columns.some(c => formatCell(r.values[c.key], c.kind, unit, columnDigits(c, unit)).toLowerCase().includes(q))) : rows;
 }
 
 /** Decimals for a column in `unit` (undefined = the kind's default). */

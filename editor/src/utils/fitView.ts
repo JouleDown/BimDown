@@ -62,11 +62,12 @@ export function fitTransform(content: Box, viewBox: Box, size: Size, insets: Ins
 /**
  * The viewBox follows the model's extent, so it changes when content is added
  * from outside (an AI agent writing files). Return the transform that keeps
- * everything on screen exactly where it was under the old viewBox.
+ * everything on screen exactly where it was under the old viewBox, or in a
+ * canvas of another size (its top left corner stays).
  */
-export function keepInPlace(t: ViewTransform, from: Box, to: Box, size: Size): ViewTransform {
+export function keepInPlace(t: ViewTransform, from: Box, to: Box, size: Size, toSize: Size = size): ViewTransform {
   const a = viewBoxMapping(from, size);
-  const b = viewBoxMapping(to, size);
+  const b = viewBoxMapping(to, toSize);
   const scale = (t.scale * a.s) / b.s;
   return {
     x: t.x + t.scale * (a.ox - from.x * a.s) - scale * (b.ox - to.x * b.s),

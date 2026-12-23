@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import '../elements/registerAll.ts';
+import i18n from 'i18next';
 import { duplicateNumbers } from './modelWarnings.ts';
 import { loadProject } from '../utils/loader.ts';
 import { memoryDataSource, fc } from '../test/memoryDataSource.ts';
@@ -36,6 +37,12 @@ describe('unique numbers (N1, N5)', () => {
       ['W101', 2, ['wn-1']],
     ]);
     expect(w[1].params.levels).toBe('L1, L2');
+  });
+
+  it('names the levels as the floor list does', async () => {
+    const project = await loadProject(memoryDataSource({ ...files(), 'global/level.csv': 'id,number,name,elevation\nlv-1,1,Ground Floor,0\nlv-2,2,Level 2,3\n' }));
+    await i18n.init({ lng: 'zh', resources: {} });
+    try { expect(duplicateNumbers(project)[1].params.levels).toBe('首层、2 层'); } finally { await i18n.changeLanguage('en'); }
   });
 
   it('door panels keep their marks per cell; new door panels take the next door number', () => {

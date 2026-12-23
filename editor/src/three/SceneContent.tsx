@@ -1,3 +1,4 @@
+import { viewReaders } from '../state/keptView.ts';
 import { metre } from '../annotation/geometry.ts';
 import { useRef, useEffect, useMemo, useCallback, useState, Suspense } from 'react';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
@@ -45,8 +46,8 @@ function ViewControls3D({ controlsRef }: { controlsRef: React.RefObject<OrbitCon
   );
 }
 
-/** Where the 3D camera was when the view was left (2D), and in which model. */
-export interface View3D { model: string; position: Vec3; target: Vec3; shift?: { x: number; y: number } }
+/** Where the 3D camera was when the view was left (2D), and in which model (none: whichever opens). */
+export interface View3D { model?: string; position: Vec3; target: Vec3; shift?: { x: number; y: number } }
 
 /**
  * Frames the model: orbit target at the centre of the rendered floors, camera
@@ -94,7 +95,7 @@ function CameraFit({ modelRef, memory }: { modelRef: React.RefObject<Group | nul
   useEffect(() => {
     if (fittedFor.current === modelName) return;
     const left = memory?.current;
-    if (left?.model === modelName && controls) {
+    if (left && (left.model === undefined || left.model === modelName) && controls) {
       controls.target.set(...left.target);
       camera.position.set(...left.position);
       if (left.shift) shift.current = left.shift;
@@ -103,8 +104,14 @@ function CameraFit({ modelRef, memory }: { modelRef: React.RefObject<Group | nul
     } else if (fit()) fittedFor.current = modelName;
   }, [fit, modelName, memory, controls, camera]);
 
-  useEffect(() => () => {
-    if (memory && controls && fittedFor.current) memory.current = { model: fittedFor.current, position: camera.position.toArray(), target: controls.target.toArray(), shift: shift.current };
+  useEffect(() => {
+    const read = (): View3D | null => (controls && fittedFor.current
+      ? { model: fittedFor.current, position: camera.position.toArray(), target: controls.target.toArray(), shift: shift.current } : null);
+    viewReaders.camera = read;
+    return () => {
+      if (viewReaders.camera === read) viewReaders.camera = undefined;
+      if (memory) memory.current = read() ?? memory.current;
+    };
   }, [memory, controls, camera]);
 
   // The canvas changes size, or the 3D view comes back: the shift stays the same number of px

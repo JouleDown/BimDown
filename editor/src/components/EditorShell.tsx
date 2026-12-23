@@ -1,7 +1,10 @@
 import { Info, Menu, X } from 'lucide-react';
+import { StartView, viewReaders } from '../state/keptView.ts';
+import { hasModelContent } from '../state/startViewMode.ts';
+import { liveProject } from '../state/liveProject.ts';
 import { setNamesSource } from '../model/displayNames.ts';
 import { useDisplayUnit } from '../utils/displayUnit.ts';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch, WhileSettled } from '../state/EditorContext.tsx';
 import { getProcessedLayers, getProcessedLayersFromDocument, getComputedViewBox, getLayerGroups, getSelectedElementData } from '../state/selectors.ts';
@@ -27,6 +30,7 @@ import { useSideColumns } from '../hooks/useSideColumns.ts';
 import DrawingHints from './DrawingHints.tsx';
 import MepOverlay from '../mep/MepOverlay.tsx';
 import SelectionActions from './SelectionActions.tsx';
+import EmptyLevel from './EmptyLevel.tsx';
 import EmptyStart from './EmptyStart.tsx';
 import { retryableLazy } from './retryableLazy.tsx';
 import { HostProjectName } from '../state/projectName.ts';
@@ -101,6 +105,8 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   useEffect(() => { setLeftOver(false); }, [folded, state.views.open]);
   const free = {
     '--free-left': `${phone || (folded && !leftOver) ? 12 : 232}px`,
+    // The button of the folded levels lies in the corner of that room
+    '--fold': folded ? '44px' : '0px',
     '--free-right': `${phone ? 12 : columns.right + (paneOpen ? pane.width + COLUMN_GAP : 0)}px`,
     '--columns-right': `${phone ? 12 : columns.right}px`,
   } as CSSProperties;
@@ -221,8 +227,17 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
 
   // Canvas ref for view toolbar integration
   const canvasRef = useRef<CanvasHandle>(null);
-  const planViewRef = useRef<PlanView | null>(null);
-  const view3DRef = useRef<View3D | null>(null);
+  const startView = useContext(StartView);
+  const planViewRef = useRef<PlanView | null>(startView?.plan ?? null);
+  const view3DRef = useRef<View3D | null>(startView?.camera ?? null);
+  useEffect(() => {
+    const read = () => {
+      const { viewMode: mode, currentLevel: level, activeDiscipline: discipline } = stateRef.current;
+      return hasModelContent(liveProject(stateRef.current)?.project) ? { mode, level, discipline } : null;
+    };
+    viewReaders.shell = read;
+    return () => { if (viewReaders.shell === read) viewReaders.shell = undefined; };
+  }, []);
   const [canvasScale, setCanvasScale] = useState(1);
   const handleZoomToFit2D = useCallback(() => canvasRef.current?.zoomToFit(), []);
   const handleZoomToFit3D = useCallback(() => window.dispatchEvent(new Event('zoom-to-fit-3d')), []);
@@ -271,11 +286,13 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
     return () => clearInterval(id);
   }, []);
 
+  const schedule = showSchedule && !showSheets && <SchedulePanel onClose={() => setShowSchedule(false)} />;
+
   return (
     <HostProjectName.Provider value={projectName}>
     <UnderlayProvider>
-    <div ref={shellRef} className="relative h-full w-full" style={free}>
-      <div className="relative h-full overflow-hidden">
+    <div ref={shellRef} className="relative flex h-full w-full flex-col" style={free}>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
         {/* Buttons that open the side panels as drawers */}
         {phone && !drawer && (
           <div className="absolute left-[var(--bars-left)] top-[var(--bars-top)] z-30 flex flex-col gap-1">
@@ -342,6 +359,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
         <SelectSide.Provider value="top">
         <div className={docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents'}>
           {!(tight && hasStarted(state)) && <DrawingHints />}
+          <EmptyLevel />
           <UnderlayHint />
           <ModifyHost covered={showSheets} />
           {!state.readonly && <MepOverlay />}
@@ -364,8 +382,8 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
           {!state.readonly && <WhileSettled><FloatingToolbar activeDiscipline={activeDiscipline} /></WhileSettled>}
         </div>
         {!state.readonly && <SaveNotice />}
-        {/* Room zoom-to-fit keeps for a tool's options (two rows), so that starting one covers nothing */}
-        {!state.readonly && !docked && <div data-canvas-overlay="bottom" aria-hidden className="pointer-events-none invisible absolute bottom-[80px] left-1/2 h-18 w-px" />}
+        {/* Room zoom-to-fit keeps for a tool's options, so that starting one covers nothing */}
+        {!state.readonly && !docked && <div data-canvas-overlay="bottom" aria-hidden className="pointer-events-none invisible absolute bottom-[80px] left-1/2 h-10 w-px" />}
         {!state.readonly && <UnderlayFileInput />}
         {phone && drawer === 'right' && (
           <RightPanel selectedData={selectedData} levels={state.project?.levels ?? []} readonly={state.readonly} onClose={() => setDrawer(null)} />
@@ -389,7 +407,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
             )}
           </div>
         )}
-        {showSchedule && <SchedulePanel onClose={() => setShowSchedule(false)} />}
+        {phone && schedule}
         {showWarnings && <WarningsPanel warnings={warnings} onClose={() => setShowWarnings(false)} />}
         {showSheets && (
           <Suspense fallback={null}>
@@ -399,6 +417,8 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
         <CalibrateDialog />
         <PdfDialog />
       </div>
+      {/* Under the canvas, which keeps its bars and panels above it */}
+      {!phone && schedule}
     </div>
     </UnderlayProvider>
     </HostProjectName.Provider>

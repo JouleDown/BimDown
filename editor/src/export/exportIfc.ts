@@ -1017,7 +1017,7 @@ class Exporter {
       type = 'IfcBuildingElementProxy'; tail = [S.IfcElementCompositionEnum.ELEMENT];
     }
     const rec = this.product({
-      scope, el, type, geom: { solids }, styles, objectType: r.params.variant ? `${r.family.id}:${r.params.variant}` : r.family.id,
+      scope, el, type, geom: { solids, frame: frameAt(v3(f.position.x, f.position.y, f.baseY)) }, styles, objectType: r.params.variant ? `${r.family.id}:${r.params.variant}` : r.family.id,
       name: el.attrs.number || r.family.en, tail,
     });
     this.pset(rec, 'BimDown_Component', {

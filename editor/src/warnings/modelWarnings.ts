@@ -7,7 +7,7 @@
  * the CLI's), MEP from the connectivity check (mep/mepCheck.ts, also the
  * CLI's). Messages are i18n keys + params.
  */
-import { placeName } from '../model/displayNames.ts';
+import { levelNameIn, placeName } from '../model/displayNames.ts';
 import type { CanonicalElement, LineElement, Point, PolygonElement } from '../model/elements.ts';
 import type { LayerData, Level, ProjectData } from '../types.ts';
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
@@ -23,6 +23,7 @@ import { STAIR_PART_TABLES } from '../model/stairElements.ts';
 import { checkDocument, externalMep } from '../mep/mepModel.ts';
 import { globalLinesOnLevel, parseLevelLayers } from '../model/globalHosts.ts';
 import { edgeDistance, pileEdgeMin } from '../model/foundationLayout.ts';
+import { drawingLang } from '../export/drawing/labels.ts';
 import { foundationKind } from '../elements/foundation.tsx';
 
 export type WarningKind = 'no_host' | 'insert_overlap' | 'wall_overlap' | 'redundant_room' | 'unbounded_room' | 'stair' | 'duplicate_number' | 'duplicate_id' | 'mesh' | 'pile_edge' | 'mep';
@@ -83,7 +84,7 @@ export function levelWarnings(
   // (grids are in every document)
   const own = [...elements.values()].filter(el => el.tableName !== 'grid');
   for (const [id, from] of ambiguousRefs(own.map(el => ({ ...el.attrs, ...(el.hostId ? { host_id: el.hostId } : {}), id: el.id })), new Set(own.map(el => el.id)), globalIds)) {
-    out.push({ key: `duplicate_id:${lv}:global:${id}`, kind: 'duplicate_id', levelId: lv, ids: [id, ...from], text: 'warnings.idInGlobal', params: { id, level: level.name || lv, count: from.length } });
+    out.push({ key: `duplicate_id:${lv}:global:${id}`, kind: 'duplicate_id', levelId: lv, ids: [id, ...from], text: 'warnings.idInGlobal', params: { id, level: levelNameIn(level), count: from.length } });
   }
   const levelGlobals = (opts.global ?? []).filter((e): e is LineElement => e.geometry === 'line');
   const ctx = buildGeometryContext({ level, allLevels: levels, allElements: elements as Map<string, CanonicalElement>, unitsPerMetre: upm, levelGlobals });
@@ -253,6 +254,9 @@ export function duplicateIds(project: ProjectData): ModelWarning[] {
 /** Number groups checked for duplicates project-wide: doors (with curtain wall door panels), windows, rooms. */
 const NUMBER_GROUPS: Record<string, string> = { door: 'door', curtain_wall: 'door', window: 'window', space: 'space' };
 
+/** Key of the warning that an element's number is used twice. */
+export const duplicateKey = (table: string, number: string) => `duplicate_number:${NUMBER_GROUPS[table]}:${number}`;
+
 /**
  * Marks used twice in the project (Revit "Elements have duplicate Number /
  * Mark values"): one warning per duplicated number, on the level of its
@@ -284,10 +288,10 @@ export function duplicateNumbers(project: ProjectData, liveLevel?: string, live?
     const [group, number] = k.split('|');
     const levelId = holders[0].levelId;
     const ids = [...new Set(holders.filter(h => h.levelId === levelId).map(h => h.id))];
-    const levels = [...new Set(holders.map(h => project.levels.find(l => l.id === h.levelId)?.name ?? h.levelId))];
+    const levels = [...new Set(holders.map(h => levelNameIn(project.levels.find(l => l.id === h.levelId) ?? { id: h.levelId })))];
     out.push({
       key: `duplicate_number:${group}:${number}`, kind: 'duplicate_number', levelId, ids,
-      text: 'warnings.duplicateNumber', params: { number, count: holders.length, levels: levels.join(', ') },
+      text: 'warnings.duplicateNumber', params: { number, count: holders.length, levels: levels.join(drawingLang() === 'zh' ? '、' : ', ') },
     });
   }
   return out;

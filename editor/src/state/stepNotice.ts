@@ -38,7 +38,10 @@ export function stepLabel(t: T, cmd: EditCommand): string {
   const named = (op: Op, kind: string, name?: string) => t(`undo.${op}`, { what: [kind, name].filter(Boolean).join(' ') });
   const levels = (before: Level[], after: Level[]) => {
     const d = diffRow(before, after);
-    return d ? t(`undo.${d.op}`, { what: t('undo.level', { name: levelLabel(t, d.row), defaultValue: d.row.name }) }) : '';
+    if (!d) return '';
+    // (typical floors come several at a time)
+    const n = after.length - before.length, name = levelLabel(t, d.row);
+    return t(`undo.${d.op}`, { what: t('undo.level', { name: n > 1 ? `${name} × ${n}` : name, defaultValue: d.row.name }) });
   };
   if (cmd.level) return levels(cmd.level.before.levels, cmd.level.after.levels);
   if (cmd.multi?.levels) return levels(cmd.multi.levels.before, cmd.multi.levels.after);

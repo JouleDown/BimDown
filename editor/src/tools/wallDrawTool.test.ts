@@ -6,7 +6,7 @@ import type { ToolContext } from './types.ts';
 import type { LineElement } from '../model/elements.ts';
 import type { SnapType } from '../utils/snap.ts';
 import { createDocument } from '../model/document.ts';
-import { wallDrawTool, WALL_OPT } from './wallDrawTool.ts';
+import { forMode, wallDrawTool, withNewOptions, WALL_OPT } from './wallDrawTool.ts';
 import { relocateTool } from './relocateTool.ts';
 import { splitTool, trimCornerTool } from './wallModifyTools.ts';
 import { createHarness } from '../test/authorHarness.ts';
@@ -49,6 +49,27 @@ function harness(attrs: Record<string, string> = {}) {
       .map(w => [w.id, [+w.start.x.toFixed(3), +w.start.y.toFixed(3)], [+w.end.x.toFixed(3), +w.end.y.toFixed(3)]]),
   };
 }
+
+describe('a setting changed in the middle of a wall', () => {
+  const at = { points: [{ x: 0, y: 0 }], cursor: { x: 4, y: 3 }, chain: { path: [{ x: 0, y: 0 }], ids: [], through: [] } };
+  const state = (attrs: Record<string, string>, ds: NonNullable<EditorState['drawingState']> = at) => ({ ...initialState, transform: undefined, drawingTarget: { tableName: 'wall', discipline: '' }, drawingAttrs: { thickness: '0.2', __offset: '0', __loc_line: 'center', ...attrs }, drawingState: ds }) as unknown as Parameters<typeof withNewOptions>[0];
+
+  it('shows at once, from the same start', () => {
+    const plain = withNewOptions(state({}))!;
+    expect(plain.points).toEqual(at.points);
+    expect(plain.ghost).toEqual([{ start: { x: 0, y: 0 }, end: { x: 4, y: 3 } }]);
+    const shifted = withNewOptions(state({ __offset: '1' }))!.ghost!;
+    expect(Math.hypot(shifted[0].start.x, shifted[0].start.y)).toBeCloseTo(1, 6);
+    expect(withNewOptions(state({ [WALL_OPT.mode]: 'rect' }))!.ghost).toHaveLength(4);
+    expect(withNewOptions(state({}, { points: [], cursor: null }))).toBeNull();
+  });
+
+  it('another way of drawing goes on from the same point', () => {
+    expect(forMode({ ...at, arcEnd: { x: 1, y: 1 } }, 'rect')).toEqual({ points: at.points, cursor: at.cursor, chain: at.chain });
+    expect(forMode(at, 'pick').points).toEqual([]);
+    expect(forMode(null, 'line').points).toEqual([]);
+  });
+});
 
 describe('wall chain drawing', () => {
   it('draws a closed 10 × 8 m house from typed lengths with two clicks', () => {

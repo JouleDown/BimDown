@@ -4,6 +4,7 @@ import { editorReducer, initialState } from './editorReducer.ts';
 import { syncAnnotations } from '../annotation/sync.ts';
 import { toElementId } from '../model/ids.ts';
 import { loadViewModePref, saveViewModePref } from './startViewMode.ts';
+import { StartView, type KeptView } from './keptView.ts';
 
 /** Selection-only slice — changes here do NOT trigger re-renders in document consumers. */
 interface SelectionState {
@@ -48,10 +49,13 @@ export function unsavedMutationKeys(state: Pick<EditorState, 'mutationLog' | 'mu
   return { keys, seq: Math.max(after, state.mutationSeq ?? 0) };
 }
 
-/** `viewModeKey`: names the model so the 2D / 3D view the user picks is remembered for it. */
-export function EditorProvider({ children, readonly, viewModeKey }: { children: ReactNode; readonly?: boolean; viewModeKey?: string }) {
+/**
+ * `viewModeKey`: names the model so the 2D / 3D view the user picks is remembered for it.
+ * `startView`: open it as it was looked at elsewhere (keptView.ts).
+ */
+export function EditorProvider({ children, readonly, viewModeKey, startView }: { children: ReactNode; readonly?: boolean; viewModeKey?: string; startView?: KeptView | null }) {
   const [state, dispatch] = useReducer(rootReducer, viewModeKey, key => ({
-    ...initialState, readonly: readonly ?? false, viewModePref: loadViewModePref(key),
+    ...initialState, readonly: readonly ?? false, viewModePref: startView?.mode ?? loadViewModePref(key), startAt: startView ?? undefined,
   }));
   useEffect(() => { saveViewModePref(viewModeKey, state.viewModePref ?? null); }, [viewModeKey, state.viewModePref]);
 
@@ -91,6 +95,7 @@ export function EditorProvider({ children, readonly, viewModeKey }: { children: 
   const fullState = fullRef.current;
 
   return (
+    <StartView.Provider value={startView ?? null}>
     <DispatchContext.Provider value={dispatch}>
       <StateContext.Provider value={fullState}>
         <CoreStateContext.Provider value={coreState}>
@@ -100,6 +105,7 @@ export function EditorProvider({ children, readonly, viewModeKey }: { children: 
         </CoreStateContext.Provider>
       </StateContext.Provider>
     </DispatchContext.Provider>
+    </StartView.Provider>
   );
 }
 

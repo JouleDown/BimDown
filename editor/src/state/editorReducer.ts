@@ -34,7 +34,7 @@ import { pickStartDiscipline, pickStartLevel } from './startLevel.ts';
 import { hasModelContent, startViewMode, toolNeeds2D } from './startViewMode.ts';
 import { applyMoveJoins, applyReshapeJoins, findWallJoins, rehostChildren, wallLength } from '../geometry/wallJoins.ts';
 import { countTypeUsage, reresolveElements, reresolveProject, retypeElements } from './typeEdits.ts';
-import { EMPTY_CATALOG, reresolveTypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
+import { EMPTY_CATALOG, reresolveTypeAttrs, resolveTypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
 import { withDefaultDrawingType } from '../model/types/drawingType.ts';
 import { loadViewOptions, saveViewOptions } from './viewOptions.ts';
 import { followColumnMoves } from '../model/framingCascade.ts';
@@ -650,14 +650,14 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
 
       let currentLevel = '';
       let visibleLayers = new Set<string>();
-      let activeDiscipline: string | null = pickStartDiscipline(project);
+      let activeDiscipline: string | null = (!state.project && state.startAt?.discipline) || pickStartDiscipline(project);
 
       if (keepLevel) {
         currentLevel = state.currentLevel;
         visibleLayers = withNewLayers(state.visibleLayers, state.project?.floors, project.floors);
         activeDiscipline = state.activeDiscipline;
       } else if (project.floors.size > 0) {
-        const startId = pickStartLevel(project) || project.levels.find(l => project.floors.has(l.id))?.id;
+        const startId = (state.startAt && project.floors.has(state.startAt.level) ? state.startAt.level : null) || pickStartLevel(project) || project.levels.find(l => project.floors.has(l.id))?.id;
         if (startId) {
           currentLevel = startId;
           const floor = project.floors.get(startId);
@@ -1339,6 +1339,13 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const rawId = toElementId(action.id);
       const el = state.document.elements.get(rawId);
       if (!el) return state;
+      // Emptied, a parameter of the type is the type's again, as it is when the file is read
+      const emptied = Object.keys(action.attrs).filter(k => action.attrs[k] === '');
+      if (emptied.length > 0) {
+        const own = resolveTypeAttrs(el.tableName, { ...el.attrs, ...action.attrs }, state.project?.types);
+        const back = emptied.filter(k => own[k]);
+        if (back.length > 0) return editorReducer(state, { ...action, attrs: { ...action.attrs, ...Object.fromEntries(back.map(k => [k, own[k]])) } });
+      }
       // Module rules may add dependent attrs (e.g. furniture sizes follow a new family).
       const ruled = getElementModule(el.tableName)?.attrChangeRules?.(el.attrs, action.attrs);
       if (ruled && Object.keys(ruled).some(k => !(k in action.attrs))) {
@@ -1755,22 +1762,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       return { ...state, drawingState: action.state };
 
     case 'SET_DRAWING_TARGET': {
-      let attrs: Record<string, string> = {};
-      if (action.target) {
-        attrs = getDefaultDrawingAttrs(action.target.tableName, state.currentLevel, state.project?.levels, action.target.variantId);
-        // Modules opt in to sequential defaults / other tool-activation
-        // auto-fills via `autoFillOnPlace`. Counts existing elements of this
-        // table so each placement bumps the next default value.
-        if (state.document) {
-          Object.assign(attrs, autoFillFor(action.target.tableName, state.document.elements));
-          const defaults = getElementModule(action.target.tableName)?.placementDefaults?.({
-            elements: state.document.elements, levels: state.project?.levels ?? [], levelId: state.currentLevel,
-            variantId: action.target.variantId,
-          });
-          if (defaults) Object.assign(attrs, defaults);
-        }
-        attrs = withDefaultDrawingType(action.target.tableName, attrs, state.project?.types);
-      }
+      const attrs = action.target ? startingAttrs(state, action.target) : {};
       return { ...state, drawingTarget: action.target, drawingAttrs: attrs };
     }
 
@@ -1861,9 +1853,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
 
     case 'DUPLICATE_LEVEL': {
       if (!state.project || !state.project.levels.some(l => l.id === action.levelId)) return state;
-      const levels = [...state.project.levels, action.level].sort((a, b) => a.elevation - b.elevation);
+      const levels = [...(action.others ?? state.project.levels), ...action.copies].sort((a, b) => a.elevation - b.elevation);
       const missed: Missed[] = [];
-      const next = pushMultiLevel(state, 'Duplicate level', duplicateLevelPatches(state, action.levelId, action.level, missed), levels);
+      const next = pushMultiLevel(state, 'Duplicate level', duplicateLevelPatches(state, action.levelId, action.copies, levels, missed), levels);
       return missed.length > 0 ? refuse(next, 'notice.insertsLeftOut') : next;
     }
 
@@ -2220,6 +2212,19 @@ function stepLevel(state: EditorState, cmd: EditCommand, undo: boolean): { next:
 function queueUnderlayReplay(state: EditorState, edit: UnderlayEdit): EditorState['underlayReplay'] {
   const seq = (state.underlayReplay?.seq ?? 0) + 1;
   return { seq, edits: [...(state.underlayReplay?.edits ?? []).slice(-99), { ...edit, seq }] };
+}
+
+/** What a drawing tool starts with: the defaults, what the open model suggests and the type used last. */
+export function startingAttrs(state: Pick<EditorState, 'currentLevel' | 'project' | 'document'>, { tableName, variantId }: { tableName: string; variantId?: string }): Record<string, string> {
+  const levels = state.project?.levels;
+  const attrs = getDefaultDrawingAttrs(tableName, state.currentLevel, levels, variantId);
+  if (state.document) {
+    const { elements } = state.document;
+    // Modules opt in to sequential defaults: each placement bumps the next value
+    Object.assign(attrs, autoFillFor(tableName, elements),
+      getElementModule(tableName)?.placementDefaults?.({ elements, levels: levels ?? [], levelId: state.currentLevel, variantId }));
+  }
+  return withDefaultDrawingType(tableName, attrs, state.project?.types);
 }
 
 /** A module's `autoFillOnPlace` defaults for the next placement of `tableName`. */

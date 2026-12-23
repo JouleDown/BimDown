@@ -283,6 +283,8 @@ export interface PlacedViewport {
 
 export interface ComposedSheet {
   sheet: SheetDef;
+  /** Its name, or without one what its views are called. */
+  name: string;
   frame: SheetFrame;
   /** Border and title block (paper items). */
   items: DrawItem[];
@@ -481,7 +483,7 @@ function legendTable(vp: ViewportDef, lang: DrawingLang, systems: LegendEntry[],
 }
 
 /** Title block strip: revision, project, client, address, sheet name, scale / date / drawn / checked, number, north arrow, brand. */
-function titleStrip(sheet: SheetDef, F: SheetFrame, ctx: ComposeContext, scaleText: string): Paper {
+function titleStrip(sheet: SheetDef, name: string, F: SheetFrame, ctx: ComposeContext, scaleText: string): Paper {
   const p = new Paper();
   const { k, strip: S } = F;
   const lang = ctx.lang;
@@ -530,7 +532,7 @@ function titleStrip(sheet: SheetDef, F: SheetFrame, ctx: ComposeContext, scaleTe
   // Sheet name
   cell(22 * k, (_yb, yt) => {
     caption(x0, yt, lab('drawing.sheetName'));
-    wrapText(sheet.name || sheet.number, 4.2 * k, inner, 2).forEach((l, i) => p.text(text, { x: x0 + pad, y: yt - 10 * k - i * 6 * k }, l, 4.2 * k, { bold: true, maxW: inner }));
+    wrapText(name || sheet.number, 4.2 * k, inner, 2).forEach((l, i) => p.text(text, { x: x0 + pad, y: yt - 10 * k - i * 6 * k }, l, 4.2 * k, { bold: true, maxW: inner }));
   });
   // Project block: name + number, client, address
   const projectName = ctx.projectName || meta.project_name || '';
@@ -562,6 +564,12 @@ function titleStrip(sheet: SheetDef, F: SheetFrame, ctx: ComposeContext, scaleTe
     p.text(text, { x: c2 + pad, y: ty }, sheet.revisionNote, 2.2 * k, { maxW: x1 - c2 - 2 * pad });
   });
   return p;
+}
+
+/** A sheet nobody named is called after its views: the drawings, or its tables when it has no drawing. */
+function sheetNameOf(viewports: PlacedViewport[], lang: DrawingLang): string {
+  const drawn = viewports.filter(v => v.vp.type !== 'schedule' && v.vp.type !== 'legend');
+  return [...new Set((drawn.length ? drawn : viewports).map(v => v.title))].slice(0, 4).join(lang === 'zh' ? '、' : ', ');
 }
 
 /** Compose one sheet. `drawings` caches the model views (share one per project state). */
@@ -619,9 +627,10 @@ export function composeSheet(sheet: SheetDef, set: SheetSet, drawings: SheetDraw
   // Keep the sheet's viewport order
   viewports.sort((a, b) => own.indexOf(a.vp) - own.indexOf(b.vp));
 
+  const name = sheet.name || sheetNameOf(viewports, ctx.lang);
   const scales = new Set(viewports.filter(v => v.drawing).map(v => v.vp.scale));
   const scaleText = scales.size === 1 ? `1:${[...scales][0]}` : scales.size === 0 ? '' : drawingLabel(ctx.lang, 'drawing.asIndicated');
-  const tb = titleStrip(sheet, F, ctx, scaleText);
+  const tb = titleStrip(sheet, name, F, ctx, scaleText);
   const border = new Paper();
   border.rect(SHEET_LAYERS.frame, F.frame, { weight: 0.5 });
   const layers = new Map([...border.layers, ...tb.layers]);
@@ -633,7 +642,7 @@ export function composeSheet(sheet: SheetDef, set: SheetSet, drawings: SheetDraw
     const x1 = Math.max(v.rect.x + v.rect.w, b?.maxX ?? -Infinity), y1 = Math.max(v.rect.y + v.rect.h, b?.maxY ?? -Infinity);
     return x0 < fr.x - 0.5 || y0 < fr.y - 0.5 || x1 > fr.x + fr.w + 0.5 || y1 > fr.y + fr.h + 0.5;
   }).map(v => v.vp.id);
-  return { sheet, frame: F, items: [...border.items, ...tb.items], layers, viewports, outside, overlaps: viewportOverlaps(viewports), clipped };
+  return { sheet, name, frame: F, items: [...border.items, ...tb.items], layers, viewports, outside, overlaps: viewportOverlaps(viewports), clipped };
 }
 
 function intersect(a: Rect, b: Rect): Rect | null {
@@ -643,7 +652,7 @@ function intersect(a: Rect, b: Rect): Rect | null {
 }
 
 /** Paper extent of a viewport with its title. */
-function extentOf(v: PlacedViewport): Rect {
+export function extentOf(v: PlacedViewport): Rect {
   const b = itemsBounds(v.titleItems);
   if (!b) return v.rect;
   const x0 = Math.min(v.rect.x, b.minX), y0 = Math.min(v.rect.y, b.minY);

@@ -20,10 +20,13 @@ interface TypeSelectProps {
   disabled?: boolean;
   /** Several elements with different types are selected. */
   mixed?: boolean;
+  /** A list that comes up open. */
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** Revit-style type picker ("Type: Basic Wall 200"): the types that fit `instanceTable`, plus "No type". */
-export function TypeSelect({ instanceTable, value, onChange, triggerClassName, size, disabled, mixed }: TypeSelectProps) {
+export function TypeSelect({ instanceTable, value, onChange, triggerClassName, size, disabled, mixed, defaultOpen, onOpenChange }: TypeSelectProps) {
   const { t } = useTranslation();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
@@ -44,7 +47,7 @@ export function TypeSelect({ instanceTable, value, onChange, triggerClassName, s
     onChange(v === NO_TYPE ? '' : v);
   };
   return (
-    <Select value={mixed ? '' : value || NO_TYPE} onValueChange={v => { if (v) pick(v); }} disabled={disabled}>
+    <Select value={mixed ? '' : value || NO_TYPE} onValueChange={v => { if (v) pick(v); }} disabled={disabled} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
       <SelectTrigger size={size} className={triggerClassName} data-testid="type-select" title={label}>
         <span className="truncate">{label}</span>
       </SelectTrigger>

@@ -19,6 +19,13 @@ describe('freeSpot: a label at the cursor', () => {
     ['at the edge of the canvas over the bars', 600, 890, { x: 614, y: 848 }],
   ])('%s', (_, x, y, spot) => { expect(at(x, y)).toEqual(spot); });
 
+  it('beside the pointer at the height of the hint it goes below the hint', () => {
+    const hint = { side: 'top', rect: rect(400, 64, 1000, 115) };
+    const p = { x: 600, y: 85 };
+    const s = freeSpot({ ...room, covers: [...room.covers, hint] }, W, H, [105, 43].flatMap(y => [p.x + 14, p.x - 14 - W].map(x => ({ x, y }))));
+    expect(s).toEqual({ x: 614, y: 123 });
+  });
+
   it('with no side free it moves into the free part', () => {
     const s = freeSpot(room, W, H, [{ x: 1200, y: 400 }]);
     expect(s).toEqual({ x: 1180 - 8 - W, y: 400 });

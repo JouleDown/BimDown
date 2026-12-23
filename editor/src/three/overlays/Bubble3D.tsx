@@ -14,6 +14,7 @@ const world = new Vector3();
 export function Bubble3D({ position: [x, y, z], text }: { position: [number, number, number]; text: string }) {
   const canvas = useThree(s => s.gl.domElement);
   const invalidate = useThree(s => s.invalidate);
+  const viewSize = useThree(s => s.size);
   const ref = useRef<HTMLDivElement | null>(null);
   const placed = useRef('');
   /** Measured when it changes, not each frame. */
@@ -32,6 +33,13 @@ export function Bubble3D({ position: [x, y, z], text }: { position: [number, num
     const stop = onRoomChange(measure);
     return () => { stop(); el.remove(); ref.current = null; };
   }, [canvas, invalidate]);
+
+  // (a window made narrower changes the view, not the panels)
+  useLayoutEffect(() => {
+    room.current = roomOf(canvas);
+    placed.current = '';
+    invalidate();
+  }, [canvas, viewSize, invalidate]);
 
   useLayoutEffect(() => {
     const el = ref.current;

@@ -1,23 +1,20 @@
-import { Label } from './ui/label';
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState } from '../state/EditorContext.tsx';
 import { TextInput } from './TextInput.tsx';
-import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
-import { SnapButton } from './SnapSettingsPanel.tsx';
-import { Separator } from './ui/separator';
+import OptionsBar, { BarSelect, BOX, type BarItem, type Place } from './OptionsBar.tsx';
+import { useSnapItem } from './SnapSettingsPanel.tsx';
 import { Icon } from './Icons.tsx';
 import {
-  getGridDrawOptions, nextGridLabel, setGridDrawOptions, subscribeGridDrawOptions, type GridLabelScheme,
+  GRID_DEFAULTS, getGridDrawOptions, nextGridLabel, setGridDrawOptions, subscribeGridDrawOptions, type GridLabelScheme,
 } from '../tools/drawGridTool.ts';
-
-const fieldClass = 'h-7 rounded-md border-input bg-transparent px-2 text-2xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
 /** Options bar of the grid tool: label sequence (by direction, numbers, letters) and the next label. */
 export default function GridDrawOptionsBar() {
   const { t } = useTranslation();
   const state = useEditorState();
   const o = useSyncExternalStore(subscribeGridDrawOptions, getGridDrawOptions, getGridDrawOptions);
+  const snap = useSnapItem();
   const names = state.grids.map(g => g.number);
   const preview = o.scheme === 'auto'
     ? `${nextGridLabel(names, 'numbers')} / ${nextGridLabel(names, 'letters')}`
@@ -31,36 +28,17 @@ export default function GridDrawOptionsBar() {
     { value: 'vertical', label: t('gridTool.numbersOn.vertical') },
     { value: 'horizontal', label: t('gridTool.numbersOn.horizontal') },
   ];
-  return (
-    <div data-testid="grid-options"
-      data-dock
-      data-canvas-overlay="bottom" className="options-bar absolute bottom-[80px] mid-free z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap glass-panel rounded-xl border border-border px-3 py-[5px] shadow-[var(--shadow-panel)]">
-      <span className="flex shrink-0 items-center gap-1.5 text-2xs font-semibold text-foreground select-none">
-        <Icon name="grid" width={20} height={20} /> {t('display.Grids')}
-      </span>
-      <Separator orientation="vertical" className="h-4" />
-      <Label className="text-2xs text-muted-foreground">{t('gridTool.labels')}</Label>
-      <Select value={o.scheme} onValueChange={v => { if (v) setGridDrawOptions({ scheme: v as GridLabelScheme }); }}>
-        <SelectTrigger size="sm" className={`${fieldClass} min-w-28 gap-1`} data-testid="grid-scheme">
-          <span>{schemes.find(s => s.value === o.scheme)?.label}</span>
-        </SelectTrigger>
-        <SelectContent>{schemes.map(s => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
-      </Select>
-      {o.scheme === 'auto' && (
-        <>
-          <Label className="text-2xs text-muted-foreground">{t('gridTool.numbersOn')}</Label>
-          <Select value={o.numbersOn} onValueChange={v => { if (v) setGridDrawOptions({ numbersOn: v as 'vertical' | 'horizontal' }); }}>
-            <SelectTrigger size="sm" className={`${fieldClass} min-w-20 gap-1`} data-testid="grid-numbers-on">
-              <span>{directions.find(d => d.value === o.numbersOn)?.label}</span>
-            </SelectTrigger>
-            <SelectContent>{directions.map(d => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}</SelectContent>
-          </Select>
-        </>
-      )}
-      <Label className="text-2xs text-muted-foreground">{t('gridTool.next')}</Label>
-      <TextInput className={`${fieldClass} w-20`} value={o.next} placeholder={preview} data-testid="grid-next"
-        onCommit={next => setGridDrawOptions({ next })} />
-      <SnapButton />
-    </div>
-  );
+  const items: BarItem[] = [
+    { id: 'scheme', label: t('gridTool.labels'), short: t('gridTool.labels'), row: true, changed: o.scheme !== GRID_DEFAULTS.scheme, control: place => (
+      <BarSelect place={place} value={o.scheme} options={schemes} testId="grid-scheme" title={t('gridTool.labels')} onChange={v => setGridDrawOptions({ scheme: v as GridLabelScheme })} />
+    ) },
+    { id: 'next', label: t('gridTool.next'), short: t('gridTool.next'), row: true, changed: !!o.next, control: () => (
+      <TextInput className={`${BOX} w-16`} value={o.next} placeholder={preview} data-testid="grid-next" onCommit={next => setGridDrawOptions({ next })} />
+    ) },
+    ...(o.scheme === 'auto' ? [{ id: 'numbers_on', label: t('gridTool.numbersOn'), short: t('gridTool.numbersOn'), row: true, changed: o.numbersOn !== GRID_DEFAULTS.numbersOn, control: (place: Place) => (
+      <BarSelect place={place} value={o.numbersOn} options={directions} testId="grid-numbers-on" title={t('gridTool.numbersOn')} onChange={v => setGridDrawOptions({ numbersOn: v as 'vertical' | 'horizontal' })} />
+    ) }] : []),
+    ...(snap ? [snap] : []),
+  ];
+  return <OptionsBar tool="grid" testId="grid-options" name={t('display.Grids')} icon={<Icon name="grid" width={20} height={20} />} items={items} />;
 }

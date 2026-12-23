@@ -6,25 +6,19 @@ import type { Level, CsvRow } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { getElementModule } from '../elements/registry.ts';
-import { PROPERTY_FIELD_DEFS, PROPERTY_GROUPS, isCount, type PropertyField } from '../elements/_propertyFields.ts';
-import { MepSizeInput, isMepSizeField } from '../mep/MepSizeInput.tsx';
-import { systemFitsTable } from '../model/mepTopology.ts';
+import { PROPERTY_FIELD_DEFS, PROPERTY_GROUPS, type PropertyField } from '../elements/_propertyFields.ts';
 import { textNoteSize } from '../annotation/model.ts';
 import { paper } from '../annotation/geometry.ts';
-import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
+import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import type { ProjectUnit } from '../types.ts';
-import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from './ui/collapsible';
 import { Button } from './ui/button';
 import { Icon } from './Icons.tsx';
 import { ChevronRight, Pencil, RotateCcw, X } from 'lucide-react';
+import { FieldControl, limitOfField, withOptions } from './FieldControl.tsx';
 import { LevelSelect } from './LevelSelect.tsx';
-import { NumberField } from './LengthInput.tsx';
-import { TextInput, TextLinesInput } from './TextInput.tsx';
-import { noteToTyped, typedToNote } from './TextNoteInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
 import type { LengthLimit } from '../utils/lengthText.ts';
-import { fieldLimit } from '../model/fieldLimits.ts';
 import { ScrollArea } from './ui/scroll-area';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
 import { cn } from '../lib/utils';
@@ -38,12 +32,11 @@ import { GLOBAL_SPAN_FIELDS, globalBaseLevel } from '../state/globalElements.ts'
 import { isGlobalId } from '../model/globalHosts.ts';
 import { selectedElsewhere } from '../state/selectionOps.ts';
 import ModulePropertyPanel from './ModulePropertyPanel.tsx';
-import { levelLabel, systemLabel, placeName, typedText, groupLabel } from '../model/displayNames.ts';
+import { levelLabel, placeName, typedText, groupLabel } from '../model/displayNames.ts';
 import { idOnLevel, toElementId } from '../model/ids.ts';
-import { FIELD_INPUT, FIELD_SELECT, FIELD_UNIT } from './fieldClasses.ts';
+import { FIELD_INPUT, FIELD_SELECT } from './fieldClasses.ts';
 import { curtainGridValues } from '../elements/curtainWallLayout.ts';
 import { ElementWarnings } from './WarningsPanel.tsx';
-import { NON_NEGATIVE_FIELDS, POSITIVE_FIELDS } from '../geometry/modelChecks.ts';
 
 interface RightPanelProps {
   selectedData: Map<string, { tableName: string; discipline: string; csv: CsvRow }>;
@@ -162,15 +155,6 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
     if (!mod) return [];
     // Mixed tables: only the fields every selected type has.
     const shared = (key: string) => [...tables].every(tb => getElementModule(tb)?.propertyFields.some(f => f.key === key));
-    const levelOptions = levels.map(l => ({ value: l.id, label: levelLabel(t, l) }));
-    // Inject dynamic options at render time. Level + MEP system definitions
-    // live in project state, not in the static element module. For MEP line
-    // tables (duct / pipe / etc.) filter to the disciplines that make sense
-    // for that table. When no matching systems exist we leave the field as a
-    // plain text input rather than showing an empty dropdown.
-    const systemOptions = (state.project?.mepSystems ?? [])
-      .filter(s => [...tables].every(tb => systemFitsTable(s, tb)))
-      .map(s => ({ value: s.system_type, label: systemLabel(s) }));
     // MEP runs: their ends carry the heights (no empty Base Offset); a round section has no Size Y
     const mepRun = [...tables].every(tb => MEP_RUN_TABLES.has(tb));
     const hideMep = (key: string) => mepRun && ((key === 'base_offset' && !(csv.base_offset ?? '').trim())
@@ -186,20 +170,12 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
     // The slopes of one roof are in its edge table (RoofEdgesPanel), a slab's arrow in SlabSlopePanel; their raw text is for the file
     const inTable = (key: string) => key === 'slope_arrow' || firstData.tableName === 'roof' && (key === 'edge_slopes' || (key === 'profile' && csv.roof_type !== 'extrusion') || (key === 'slope' && isSingleSelection));
     return own.filter(f => !inTable(f.key)).filter(f => f.key === 'height' && spans || (!mixedTables || shared(f.key)) && !hideMep(f.key)).map(f => {
-      if (f.key === 'top_level_id' || f.key === 'base_level_id') return { ...f, options: levelOptions };
-      if (f.key === 'system_type' && systemOptions.length > 0) return { ...f, options: systemOptions };
-      if (f.optionsFor) return { ...f, options: f.optionsFor(csv, i18n.language) };
-      return f;
+      return withOptions(f, { levels, mepSystems: state.project?.mepSystems, tables: [...tables], csv, language: i18n.language, t });
     });
   })();
 
-  /** A field takes what every selected element can (a door: its own wall). */
-  const limitOf = (f: PropertyField): LengthLimit | undefined => {
-    if (f.type !== 'number') return undefined;
-    if (f.unit !== 'm') return POSITIVE_FIELDS.has(f.key) ? { positive: true } : undefined;
-    const elements = [...selectedData.keys()].flatMap(sid => state.document?.elements.get(idOnLevel(sid, state.document.levelId)) ?? []);
-    return fieldLimit(f.key, [...tables], elements, state, projectUnit);
-  };
+  const limitOf = (f: PropertyField) => limitOfField(f, [...tables],
+    [...selectedData.keys()].flatMap(sid => state.document?.elements.get(idOnLevel(sid, state.document.levelId)) ?? []), state, projectUnit);
 
   const grouped: { labelKey: string; fields: PropertyField[] }[] = [];
   const fieldsByGroup = new Map<string, PropertyField[]>();
@@ -376,9 +352,6 @@ function commonValues(rows: CsvRow[]): CsvRow {
 
 // ─── Property Row ────────────────────────────────────────────────────────────
 
-/** Without these an element has no size: an emptied box takes its value back. */
-const NEEDED_FIELDS = new Set(['thickness', 'width', 'height', 'size_x', 'position', 'step_count']);
-
 function PropertyRow({
   field: f,
   value,
@@ -447,64 +420,9 @@ function PropertyRow({
             {value !== '' ? (f.unit === 'm' ? toShown(value, projectUnit, f.kind) : f.key === 'top_level_id' ? f.options?.find(o => o.value === value)?.label ?? value : value) : <span className="text-muted-foreground">{mixed ? mixedLabel : <>&mdash;</>}</span>}
             {value !== '' && f.type === 'readonly' && f.unit === 'm' && <span className="ml-1 select-none text-2xs text-muted-foreground">{renderedUnit}</span>}
           </span>
-        ) : f.type === 'select' && f.options ? (
-          <Select value={value} onValueChange={(v) => { if (v) onChange(f.key, v); }}>
-            <SelectTrigger className={FIELD_SELECT}>
-              <span className="truncate">{(() => {
-                if (mixed) return <span className="text-muted-foreground">{mixedLabel}</span>;
-                const o = f.options!.find(o => o.value === value);
-                // system_type labels are user-defined project names, not i18n keys.
-                const labelOf = (lbl: string) => f.key === 'system_type' ? lbl : t(`option.${lbl}`, lbl);
-                return o ? labelOf(o.label) : value;
-              })()}</span>
-            </SelectTrigger>
-            <SelectContent>
-              {!f.options.some(o => o.value === value) && value && (
-                <SelectItem value={value}>{value}</SelectItem>
-              )}
-              {f.options.map(o => (
-                <SelectItem key={o.value} value={o.value}>{f.key === 'system_type' ? o.label : t(`option.${o.label}`, o.label)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : isMepSizeField(table, f.key) && !mixed ? (
-          <MepSizeInput table={table!} sizeKey={f.key} attrs={rowAttrs ?? {}} value={value} unit={projectUnit}
-            onChange={v => onChange(f.key, v)} className={FIELD_INPUT} />
-        ) : f.type === 'number' ? (
-          <>
-            <NumberField unit={f.unit === 'm' ? projectUnit : undefined}
-              kind={f.kind}
-              className={FIELD_INPUT}
-              // An unset offset is 0 (base / top / height offsets), shown as such
-              value={value === '' && !mixed && /_offset$/.test(f.key) ? '0' : value}
-              onCommit={v => onChange(f.key, v)}
-              allowEmpty={!NEEDED_FIELDS.has(f.key)}
-              limit={limit}
-              integer={isCount(f)}
-              testId={`prop-${f.key}`}
-              placeholder={mixed ? mixedLabel : undefined}
-              step={f.step}
-              min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min ?? (NON_NEGATIVE_FIELDS.has(f.key) ? 0 : undefined)}
-              max={f.max}
-            />
-            <span className={FIELD_UNIT}>{renderedUnit ?? ''}</span>
-          </>
-        ) : table === 'text_note' && f.key === 'text' && !mixed ? (
-          <TextLinesInput
-            className={FIELD_INPUT}
-            aria-label={label}
-            value={noteToTyped(value)}
-            onCommit={v => onChange(f.key, typedToNote(v))}
-            data-testid={`prop-${f.key}`}
-          />
         ) : (
-          <TextInput
-            className={FIELD_INPUT}
-            value={value}
-            placeholder={mixed ? mixedLabel : undefined}
-            onCommit={v => onChange(f.key, v)}
-            data-testid={`prop-${f.key}`}
-          />
+          <FieldControl field={f} label={label} value={value} mixed={mixed} onChange={v => onChange(f.key, v)} projectUnit={projectUnit}
+            table={table} rowAttrs={rowAttrs} limit={limit} />
         )}
       </div>
     </div>

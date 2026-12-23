@@ -38,12 +38,15 @@ export const sectionLinesCovered = (): boolean => covers('editor', 'plan', 'mark
 /** The key is not for the plan: somebody types, a layer is open, or what is picked cannot be seen. */
 export const notForPlan = (target: EventTarget | null): boolean => isTyping(target) || planCovered();
 
+/** The bars that start a tool or change the selection. */
+const TOOL_BARS = '[data-bar]:not([data-tour=topbar], [data-tour=viewbar])';
+
 /**
  * The focused control uses this key itself, not the canvas. A checkbox, radio or
- * slider: Space and the arrows. Any control of a panel: Tab, to go to the next
- * one. `tabbed`: the focus came here with Tab, so Space and the arrows are its
- * own too, and Tab leaves a bar as well (after a click on a tool it still walks
- * through the elements under the pointer).
+ * slider: Space and the arrows. Any control of a panel, the top bar or the view
+ * bar: Tab, to go to the next one. `tabbed`: the focus came here with Tab, so
+ * Space and the arrows are its own too, and Tab leaves the bars with tools as
+ * well (after a click on a tool it walks through the elements under the pointer).
  */
 export function usesKey(target: EventTarget | null, key: string, tabbed = false): boolean {
   const el = target as HTMLInputElement | null;
@@ -51,7 +54,7 @@ export function usesKey(target: EventTarget | null, key: string, tabbed = false)
   if (!presses && key !== 'Tab') return false;
   if (presses && el?.tagName === 'INPUT' && !inTextBox(el)) return true;
   if (!el?.closest?.('button, a[href], input, select, textarea, [tabindex]')) return false;
-  return tabbed || (key === 'Tab' && !el.closest('[data-bar]'));
+  return tabbed || (key === 'Tab' && !el.closest(TOOL_BARS));
 }
 
 /** Esc belongs to the box: it holds typed text to take back before a dialog closes. */

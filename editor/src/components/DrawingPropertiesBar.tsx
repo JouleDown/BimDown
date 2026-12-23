@@ -1,14 +1,9 @@
 import { systemLabel } from '../model/displayNames.ts';
-import { Label } from './ui/label';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { VERTICAL, spanHeight, withHeight } from '../schedule/quantities.ts';
-import { getDrawingFields, type DrawingField } from '../model/drawingSchema.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { TextInput } from './TextInput.tsx';
-import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
-import { Button } from './ui/button';
-import { Separator } from './ui/separator';
 import { Icon } from './Icons.tsx';
 import { LevelSelect } from './LevelSelect.tsx';
 import { MepSizeInput, isMepSizeField } from '../mep/MepSizeInput.tsx';
@@ -21,23 +16,24 @@ import { lengthLimitOf } from '../utils/lengthText.ts';
 import { isCount } from '../elements/_propertyFields.ts';
 import { POSITIVE_FIELDS } from '../geometry/modelChecks.ts';
 import { MODIFY_BAR_TOOLS } from './ModifyOptionsBar.tsx';
-import { cn } from '../lib/utils.ts';
-import { isWallDrawTable } from '../tools/wallDrawTool.ts';
-import WallDrawOptionsBar from './WallDrawOptionsBar.tsx';
-import { SnapButton, SnapOnlyBar } from './SnapSettingsPanel.tsx';
 import GridDrawOptionsBar from './GridDrawOptionsBar.tsx';
-import { useState } from 'react';
-import { Pencil, X } from 'lucide-react';
 import { TypeSelect } from './TypeSelect.tsx';
+import { getDrawingFields, type DrawingField } from '../model/drawingSchema.ts';
+import { isWallDrawTable, withNewOptions } from '../tools/wallDrawTool.ts';
+import { useLayoutEffect, useMemo, useState } from 'react';
+import { startingAttrs } from '../state/editorReducer.ts';
+import { useWallItems } from './WallDrawOptionsBar.tsx';
+import { SnapOnlyBar, useSnapItem } from './SnapSettingsPanel.tsx';
+import { useStairItems } from '../elements/StairPropertyPanel.tsx';
+import { useMepItems } from '../mep/MepOverlay.tsx';
+import OptionsBar, { BarSelect, BarToggle, BOX, boxClass, type BarItem, type Place } from './OptionsBar.tsx';
+import { rowOf, sameValue, SPEAKS } from './barRow.ts';
 import EditTypeDialog from './EditTypeDialog.tsx';
 import { findType, isTypedTable, typeParamKeys } from '../model/types/catalog.ts';
 import { drawingAttrsForType, rememberDrawingType } from '../model/types/drawingType.ts';
 import { TagAllButton } from './AnnotationTools.tsx';
 import { rampSpan } from '../geometry/rampSlope.ts';
 import { RampDrawSlope, drawnRun } from './RampSlopePanel.tsx';
-import { StairDrawHint } from '../elements/StairPropertyPanel.tsx';
-
-const fieldInputClass = 'h-7 rounded-md border-input bg-transparent px-2 text-2xs tabular-nums focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
 const HEIGHT: DrawingField = { key: 'height', label: 'Height', type: 'number', unit: 'm', min: 0.1, step: 0.1 };
 const SPAN_FIELDS = new Set(['base_offset', 'top_level_id', 'height']);
@@ -52,6 +48,18 @@ export default function DrawingPropertiesBar() {
   const [typeDialogOpen, setTypeDialogOpen] = useState(false);
 
   const target = state.drawingTarget;
+  // What the tool started with, for the mark on what was changed since. (Not anew for every element drawn.)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const started = useMemo(() => (target ? startingAttrs(state, target) : {}), [target, state.currentLevel]);
+  const wallItems = useWallItems(), stairItems = useStairItems(), mepItems = useMepItems(), snap = useSnapItem();
+
+  // A setting changed in the middle of a wall shows at once, not when the pointer moves next
+  useLayoutEffect(() => {
+    const next = state.activeTool === 'draw_line' && isWallDrawTable(state.drawingTarget?.tableName) && withNewOptions(state);
+    if (next) dispatch({ type: 'SET_DRAWING_STATE', state: next });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.drawingAttrs]);
+
   if (!target) return state.activeTool === 'draw_grid' ? <GridDrawOptionsBar /> : state.viewMode === '2d' && MODIFY_BAR_TOOLS.has(state.activeTool) ? null : <SnapOnlyBar />;
 
   const levels = state.project?.levels ?? [];
@@ -123,139 +131,88 @@ export default function DrawingPropertiesBar() {
     dispatch({ type: 'SET_DRAWING_STATE', state: null });
   };
 
+  // As the tool started, with the type picked since
+  const start = drawingAttrsForType(target.tableName, started, drawingTypeId, types);
+  const startSpan = base && spanHeight({ attrs: start }, base, levels);
+  const changed = (key: string) => key === 'height' && span !== undefined ? !sameValue(String(span), String(startSpan)) : !sameValue(attrs[key], start[key]);
+
+  const fieldItem = (f: DrawingField): BarItem => {
+    const label = t(`field.${f.label}`, f.label), isLength = f.type === 'number' && f.unit === 'm';
+    const mepSize = isMepSizeField(target.tableName, f.key);
+    const unit = mepSize ? undefined : isLength ? shownUnitLabel(projectUnit, f.kind) : f.unit;
+    return {
+      id: f.key, label, unit, changed: changed(f.key),
+      short: f.type === 'select' && f.options?.length && SPEAKS.has(f.key) ? undefined : t(`drawing.short.${f.label}`, label),
+      // Lengths all have the unit of the screen; heights over zero, angles and slopes have their own
+      unitInRow: !!f.unit && (!isLength || f.kind === 'elevation'),
+      control: place => fieldControl(f, place, unit ? `${label} (${unit})` : label, label),
+    };
+  };
+
+  const fieldControl = (f: DrawingField, place: Place, title: string, label: string) => {
+    const value = attrs[f.key] ?? '', set = (v: string) => handleChange(f.key, v);
+    if (f.key === 'top_level_id') return <LevelSelect value={value} onValueChange={set} size="sm" triggerClassName={`${BOX} gap-1 ${place === 'more' ? 'w-full' : 'min-w-16 max-w-32'}`} />;
+    if (f.type === 'select' && f.options) {
+      // System names are the project's own, not ours to translate
+      return <BarSelect place={place} value={value} title={label} onChange={set} testId={`draw-${f.key}`}
+        options={f.options.map(o => ({ value: o.value, label: f.key === 'system_type' ? o.label : t(`option.${o.label}`, o.label) }))} />;
+    }
+    if (isMepSizeField(target.tableName, f.key)) {
+      return <MepSizeInput table={target.tableName} sizeKey={f.key} attrs={attrs} value={value} unit={projectUnit} onChange={set} className={boxClass(place)} bare={place === 'row'} />;
+    }
+    if (f.type !== 'number') return <TextInput className={`${BOX} ${place === 'more' ? 'w-full' : 'w-28'}`} value={value} title={title} onCommit={set} data-testid={`draw-${f.key}`} />;
+    // Left empty, a ramp ends as high as 1:12 takes it: the height shown there
+    const auto = f.key === 'end_z' && target.tableName === 'ramp';
+    return (
+      <NumberField unit={f.unit === 'm' ? projectUnit : undefined} kind={f.kind} className={boxClass(place, isCount(f) ? 'w-10' : undefined)} title={title}
+        value={value} onCommit={set} integer={isCount(f)} testId={`draw-${f.key}`} step={f.step}
+        limit={f.unit === 'm' ? lengthLimitOf(target.tableName, f.key, projectUnit, attrs.kind) : { positive: POSITIVE_FIELDS.has(f.key) }}
+        allowEmpty={auto || GRID_COUNT.has(f.key)}
+        placeholder={auto && rampEnd !== null ? String(rampEnd) : GRID_COUNT.has(f.key) ? t('stair.calc.auto') : undefined}
+        min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min} max={f.max} />
+    );
+  };
+
+  const items: BarItem[] = fields.map(fieldItem);
+  if (typed) {
+    const none = !findType(types, drawingTypeId);
+    items.unshift(
+      { id: 'type', label: t('type.label'), gives: { min: 88, wide: 144 }, control: () => (
+        <div className="flex min-w-0 items-center" data-testid="drawing-type">
+          <TypeSelect instanceTable={target.tableName} value={drawingTypeId} onChange={id => pickType(id)} size="sm" triggerClassName={`${BOX} w-36 min-w-0 shrink gap-1 pr-1.5`} />
+        </div>
+      ) },
+      { id: 'edit_type', label: t('type.label'), control: () => (
+        <button type="button" disabled={none} title={none ? t('type.editNone') : undefined} data-testid="drawing-type-edit" onClick={() => setTypeDialogOpen(true)}
+          className="h-7 cursor-pointer rounded-md px-2 text-xs text-primary hover:bg-accent disabled:cursor-default disabled:opacity-40">{t('type.edit')}</button>
+      ) },
+    );
+  }
+  if (isWallDrawTable(target.tableName) && state.activeTool === 'draw_line') items.push(...wallItems);
+  if (supportsVertical) {
+    items.push({ id: 'vertical', label: t('drawing.vertical'), changed: verticalOn, control: () => (
+      <BarToggle on={verticalOn} onChange={toggleVertical} label={t('drawing.vertical')} title={t(verticalOn ? 'drawing.verticalOn' : 'drawing.verticalOff')} />
+    ) });
+  }
+  if (target.tableName === 'ramp') items.push({ id: 'ramp_slope', label: t('field.Slope'), short: t('field.Slope'), control: () => <RampDrawSlope /> });
+  if (target.tableName === 'tag') items.push({ id: 'tag_all', label: t('annot.tagAll'), control: () => <TagAllButton /> });
+  if (target.tableName === 'stair' && target.variantId !== 'sketch') items.push(...stairItems);
+  items.push(...mepItems);
+
+  const row = rowOf(target.tableName, target.variantId), at = new Map(row.map((id, i) => [id, i]));
+  const ordered = [
+    ...items.filter(i => at.has(i.id)).sort((a, b) => at.get(a.id)! - at.get(b.id)!).map(i => ({ ...i, row: true })),
+    ...(snap ? [snap] : []),
+    ...items.filter(i => !at.has(i.id)).sort((a, b) => Number(b.id === 'edit_type') - Number(a.id === 'edit_type')),
+  ];
   return (
-    <div
-      data-dock
-      data-canvas-overlay="bottom" className="options-bar absolute bottom-[80px] mid-free z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap glass-panel rounded-xl border border-border px-3 py-[5px] shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-1.5 duration-200"
-    >
-      <span className="flex shrink-0 items-center gap-1.5 text-2xs font-semibold text-foreground select-none">
-        <Icon name={variant?.iconName ?? target.tableName} width={20} height={20} /> {variant ? t(variant.label) : style ? t(`display.${style.displayName}`) : target.tableName}
-      </span>
-      <Separator orientation="vertical" className="h-4" />
+    <OptionsBar tool={`${target.tableName}:${target.variantId ?? ''}`} items={ordered}
+      icon={<Icon name={variant?.iconName ?? target.tableName} width={20} height={20} />}
+      name={variant ? t(variant.label) : style ? t(`display.${style.displayName}`) : target.tableName}>
       {typed && (
-        <div className="flex items-center gap-1" data-testid="drawing-type">
-          <Label className="text-2xs text-muted-foreground">{t('type.label')}</Label>
-          <TypeSelect
-            instanceTable={target.tableName}
-            value={drawingTypeId}
-            onChange={id => pickType(id)}
-            size="sm"
-            triggerClassName={`${fieldInputClass} min-w-28 max-w-56 gap-1`}
-          />
-          <Button variant="ghost" size="icon-xs" className="size-[22px] text-muted-foreground"
-            title={t(findType(types, drawingTypeId) ? 'type.edit' : 'type.editNone')} aria-label={t('type.edit')} disabled={!findType(types, drawingTypeId)} onClick={() => setTypeDialogOpen(true)}>
-            <Pencil className="size-3" />
-          </Button>
-          <EditTypeDialog
-            open={typeDialogOpen}
-            instanceTable={target.tableName}
-            typeId={drawingTypeId}
-            onClose={() => setTypeDialogOpen(false)}
-            onApplied={(id, catalog) => pickType(id, catalog)}
-          />
-        </div>
+        <EditTypeDialog open={typeDialogOpen} instanceTable={target.tableName} typeId={drawingTypeId}
+          onClose={() => setTypeDialogOpen(false)} onApplied={(id, catalog) => pickType(id, catalog)} />
       )}
-      {fields.map(f => (
-        <div key={f.key} className="flex items-center gap-1.5">
-          <Label className="text-2xs text-muted-foreground">{t(`field.${f.label}`, f.label)}</Label>
-          {f.key === 'top_level_id' ? (
-            <LevelSelect
-              value={attrs[f.key] ?? ''}
-              onValueChange={(v) => handleChange(f.key, v)}
-              size="sm"
-              triggerClassName={`${fieldInputClass} min-w-16 gap-1`}
-            />
-          ) : f.type === 'select' && f.options ? (
-            <Select
-              value={attrs[f.key] ?? ''}
-              onValueChange={(v) => { if (v) handleChange(f.key, v); }}
-            >
-              <SelectTrigger size="sm" className={`${fieldInputClass} min-w-16 gap-1`}>
-                <span className="truncate">{(() => {
-                  const o = f.options!.find(o => o.value === (attrs[f.key] ?? ''));
-                  // system_type labels are user-defined project names, not i18n keys.
-                  const labelOf = (lbl: string) => f.key === 'system_type' ? lbl : t(`option.${lbl}`, lbl);
-                  return o ? labelOf(o.label) : attrs[f.key] ?? '';
-                })()}</span>
-              </SelectTrigger>
-              <SelectContent>
-                {f.options.map(o => (
-                  <SelectItem key={o.value} value={o.value}>{f.key === 'system_type' ? o.label : t(`option.${o.label}`, o.label)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : isMepSizeField(target.tableName, f.key) ? (
-            <MepSizeInput table={target.tableName} sizeKey={f.key} attrs={attrs} value={attrs[f.key] ?? ''} unit={projectUnit}
-              onChange={v => handleChange(f.key, v)} className={`${fieldInputClass} w-[60px]`} />
-          ) : f.type === 'number' ? (
-            <div className="flex items-center gap-1">
-              <NumberField unit={f.unit === 'm' ? projectUnit : undefined}
-                kind={f.kind}
-                className={`${fieldInputClass} w-[68px] text-right`}
-                value={attrs[f.key] ?? ''}
-                onCommit={v => handleChange(f.key, v)}
-                limit={f.unit === 'm' ? lengthLimitOf(target.tableName, f.key, projectUnit, attrs.kind) : { positive: POSITIVE_FIELDS.has(f.key) }}
-                integer={isCount(f)}
-                testId={`draw-${f.key}`}
-                step={f.step}
-                // Left empty, a ramp ends as high as 1:12 takes it: the height shown there
-                allowEmpty={(f.key === 'end_z' && target.tableName === 'ramp') || GRID_COUNT.has(f.key)}
-                placeholder={rampEnd !== null && f.key === 'end_z' ? String(rampEnd) : GRID_COUNT.has(f.key) ? t('stair.calc.auto') : undefined}
-                min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min}
-                max={f.max}
-              />
-              {f.unit && <span className="text-2xs text-muted-foreground select-none">{f.unit === 'm' ? shownUnitLabel(projectUnit, f.kind) : f.unit}</span>}
-            </div>
-          ) : (
-            <TextInput
-              className={`${fieldInputClass} w-20`}
-              value={attrs[f.key] ?? ''}
-              onCommit={v => handleChange(f.key, v)}
-            />
-          )}
-        </div>
-      ))}
-      {isWallDrawTable(target.tableName) && state.activeTool === 'draw_line' && (
-        <WallDrawOptionsBar fieldClass={fieldInputClass} unit={projectUnit} />
-      )}
-      {supportsVertical && (
-        <>
-          <Separator orientation="vertical" className="h-4" />
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn(
-              'h-7 rounded-md px-2 text-2xs font-medium',
-              verticalOn
-                ? 'bg-[var(--accent-dim)] text-primary hover:text-primary'
-                : 'text-muted-foreground',
-            )}
-            onClick={toggleVertical}
-            title={verticalOn ? t('drawing.verticalOn', 'Vertical mode — single click places a vertical pipe') : t('drawing.verticalOff', 'Switch to single-click vertical placement')}
-            aria-pressed={verticalOn}
-          >
-            {t('drawing.vertical', 'Vertical')}
-          </Button>
-        </>
-      )}
-      {target.tableName === 'ramp' && <RampDrawSlope />}
-      {target.tableName === 'tag' && <TagAllButton />}
-      {target.tableName === 'stair' && target.variantId !== 'sketch' && <StairDrawHint />}
-      <SnapButton />
-      <Separator orientation="vertical" className="h-4" />
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="size-[22px] text-muted-foreground pointer-coarse:hidden"
-        onClick={() => {
-          dispatch({ type: 'SET_TOOL', tool: 'select' });
-          dispatch({ type: 'SET_DRAWING_TARGET', target: null });
-          dispatch({ type: 'SET_DRAWING_STATE', state: null });
-        }}
-        title="Cancel (Esc)"
-      >
-        <X size={14} aria-hidden />
-      </Button>
-    </div>
+    </OptionsBar>
   );
 }

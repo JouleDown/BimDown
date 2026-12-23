@@ -76,7 +76,7 @@ function hash(bytes: Uint8Array): string {
 }
 
 /** Plan heading of a product's placement (degrees CCW, 0.01° steps). */
-function heading(ctx: ImportContext, id: number): number {
+export function heading(ctx: ImportContext, id: number): number {
   const m = ctx.model.productMatrix(id);
   if (!m || Math.hypot(m[0], m[1]) < 1e-6) return 0;
   const deg = Math.round((Math.atan2(m[1], m[0]) * 180) / Math.PI * 100) / 100;

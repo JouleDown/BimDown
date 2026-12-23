@@ -33,6 +33,8 @@ export { showNotice } from './state/modifyUi.ts';
 export { startWallTool } from './tools/startDrawing.ts';
 export { hasModelContent } from './state/startViewMode.ts';
 export { liveProject } from './state/liveProject.ts';
+export { currentView } from './state/keptView.ts';
+export type { KeptView } from './state/keptView.ts';
 export { TooltipProvider } from './components/ui/tooltip.tsx';
 
 // Export functions (lazy-loaded internally). They resolve to the downloaded file's

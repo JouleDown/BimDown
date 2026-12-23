@@ -28,7 +28,7 @@ export interface ModifyOptions {
 
 const KEY = 'bimdown-modify-options';
 
-const DEFAULTS: ModifyOptions = {
+export const MODIFY_DEFAULTS: ModifyOptions = {
   rotateCopy: false,
   mirrorCopy: true,
   mirrorMode: 'pick',
@@ -45,9 +45,9 @@ const DEFAULTS: ModifyOptions = {
 function load(): ModifyOptions {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) return { ...MODIFY_DEFAULTS, ...JSON.parse(raw) };
   } catch { /* unavailable storage */ }
-  return { ...DEFAULTS };
+  return { ...MODIFY_DEFAULTS };
 }
 
 let options: ModifyOptions = load();

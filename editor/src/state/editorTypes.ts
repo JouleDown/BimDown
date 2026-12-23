@@ -38,6 +38,8 @@ export interface EditorState {
   viewMode: ViewMode;
   /** The view the user picked for this model (TopBar), remembered per model; null = automatic. */
   viewModePref?: ViewMode | null;
+  /** The level and discipline the model opens on, when it was looked at elsewhere before (keptView.ts). */
+  startAt?: { level: string; discipline: string | null };
   /** The plan is open only for a tool picked in 3D: 3D returns when the tool ends. */
   backTo3D?: boolean;
   floor3DMode: Floor3DMode;
@@ -276,7 +278,8 @@ export type EditorAction =
   /** `moveAbove`: every higher level shifts by the same elevation change. */
   | { type: 'RENAME_LEVEL'; levelId: string; name: string; elevation: number; number?: string; moveAbove?: boolean }
   /** Copy everything on a level to a new level (one undo step). */
-  | { type: 'DUPLICATE_LEVEL'; levelId: string; level: Level }
+  /** `others`: the levels there are, as they will be (moved up, counting on); unchanged without it. */
+  | { type: 'DUPLICATE_LEVEL'; levelId: string; copies: Level[]; others?: Level[] }
   /** Copy selected elements (raw or selection ids on the open level) to other levels, same plan place. */
   /** `roofOnTop`: floor slabs copied to the top level become roof slabs. */
   | { type: 'COPY_TO_LEVELS'; ids: string[]; levelIds: string[]; roofOnTop?: boolean }

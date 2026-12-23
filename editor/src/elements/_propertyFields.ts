@@ -119,8 +119,8 @@ export const PROPERTY_FIELD_DEFS: Record<string, PropertyField> = {
   flexible:        { key: 'flexible',        label: 'Flexible',        type: 'select', options: BOOLEAN_OPTIONS, group: 'geometry' },
 
   // Curtain wall
-  u_grid_count:    { key: 'u_grid_count',    label: 'U Grids',         type: 'number', min: 0, step: 1, group: 'curtain_wall' },
-  v_grid_count:    { key: 'v_grid_count',    label: 'V Grids',         type: 'number', min: 0, step: 1, group: 'curtain_wall' },
+  u_grid_count:    { key: 'u_grid_count',    label: 'U Grids',         type: 'number', min: 1, step: 1, group: 'curtain_wall' },
+  v_grid_count:    { key: 'v_grid_count',    label: 'V Grids',         type: 'number', min: 1, step: 1, group: 'curtain_wall' },
   u_spacing:       { key: 'u_spacing',       label: 'U Spacing',       type: 'number', unit: 'm', min: 0.1, step: 0.1, group: 'curtain_wall' },
   v_spacing:       { key: 'v_spacing',       label: 'V Spacing',       type: 'number', unit: 'm', min: 0.1, step: 0.1, group: 'curtain_wall' },
   panel_count:     { key: 'panel_count',     label: 'Panel Count',     type: 'readonly', group: 'curtain_wall' },
