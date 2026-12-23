@@ -1,3 +1,4 @@
+import { typeLabel } from '../model/displayNames.ts';
 import { holdsDraft } from '../utils/typing.ts';
 import { takenIds } from '../model/takenIds.ts';
 import { Label } from './ui/label';
@@ -152,10 +153,10 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
             <Label className={LABEL}>{t('type.label')}</Label>
             <Select value={typeId} onValueChange={x => { if (x) { if (x === CUSTOM) setTypeId(CUSTOM); else applyType(x); } }}>
               <SelectTrigger size="sm" className={cn(CELL, 'justify-between')} data-testid="fdn-type">
-                <span className="truncate">{types.find(x => x.id === typeId)?.name ?? t('fdn.custom')}</span>
+                <span className="truncate">{(chosen => (chosen ? typeLabel(t, chosen) : t('fdn.custom')))(types.find(x => x.id === typeId))}</span>
               </SelectTrigger>
               <SelectContent>
-                {types.map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
+                {types.map(x => <SelectItem key={x.id} value={x.id}>{typeLabel(t, x)}</SelectItem>)}
                 <SelectItem value={CUSTOM}>{t('fdn.custom')}</SelectItem>
               </SelectContent>
             </Select>

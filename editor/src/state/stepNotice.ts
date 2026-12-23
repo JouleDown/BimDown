@@ -3,7 +3,7 @@ import type { CanonicalElement } from '../model/elements.ts';
 import type { EditCommand } from '../model/history.ts';
 import type { Level } from '../types.ts';
 import type { SheetSet } from '../sheets/sheetTypes.ts';
-import { levelLabel } from '../model/displayNames.ts';
+import { levelLabel, systemLabel } from '../model/displayNames.ts';
 import type { EditorState } from './editorTypes.ts';
 
 type T = (key: string, options?: Record<string, unknown>) => string;
@@ -58,7 +58,7 @@ export function stepLabel(t: T, cmd: EditCommand): string {
     if (p.key === 'metadata') return t('undo.change', { what: t('undo.projectInfo') });
     if (p.key === 'viewAnnotations') return t('undo.change', { what: t('undo.viewAnnotation') });
     if (p.key === 'sections') { const d = diffRow(p.before, p.after); return d ? named(d.op, t('undo.section'), d.row.name) : ''; }
-    if (p.key === 'mepSystems') { const d = diffRow(p.before, p.after); return d ? named(d.op, t('undo.system'), d.row.name || d.row.system_type) : ''; }
+    if (p.key === 'mepSystems') { const d = diffRow(p.before, p.after); return d ? named(d.op, t('undo.system'), systemLabel(d.row)) : ''; }
     const [before, after] = [p.before, p.after] as SheetSet[];
     const sheet = diffRow(before.sheets, after.sheets);
     if (sheet) return named(sheet.op, t('undo.sheet'), sheet.row.number);

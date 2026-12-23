@@ -13,7 +13,7 @@
  */
 import { metre } from '../../annotation/geometry.ts';
 import '../../elements/registerAll.ts';
-import { levelNameIn } from '../../model/displayNames.ts';
+import { levelNameIn, placeName, systemLabel } from '../../model/displayNames.ts';
 import type { ProjectData, GridData, Level, ProjectUnit } from '../../types.ts';
 import type { CanonicalElement, LineElement, Point, PolygonElement } from '../../model/elements.ts';
 import { parseLevelLayers, globalLinesOnLevel, isGlobalLineTable } from '../../model/globalHosts.ts';
@@ -631,7 +631,7 @@ function drawSpace(env: DrawEnv, el: CanonicalElement, f: SpaceFacts) {
     area = f.redundantOf ? drawingLabel(src.lang, 'space.redundant') : formatArea(roomAreas(f.vertices, walls, src.upm).area, src.unit);
   }
   // Placed once everything else is drawn (roomLabels.ts)
-  env.rooms.push({ anchor: f.anchor, boundary: f.kind === 'polygon' ? f.vertices ?? null : null, name: f.name, number: f.number, area, halftone: e.halftone });
+  env.rooms.push({ anchor: f.anchor, boundary: f.kind === 'polygon' ? f.vertices ?? null : null, name: placeName(f.name, src.lang), number: f.number, area, halftone: e.halftone });
 }
 
 /** Draw the room labels clear of what is drawn (and `also`); returns their boxes. */
@@ -726,7 +726,7 @@ function systemColor(env: DrawEnv, systemType: string, fallback: string): string
     const def = env.src.input.project.mepSystems.find(s => s.system_type === sys || s.id === sys);
     const color = resolveMepSystemColor(sys, def?.color);
     first ??= color;
-    if (!env.legend.has(sys)) env.legend.set(sys, { label: def?.name && def.name !== sys ? `${sys} ${def.name}` : sys, color });
+    if (!env.legend.has(sys)) env.legend.set(sys, { label: def?.name && def.name !== sys ? `${sys} ${systemLabel(def, env.src.lang)}` : sys, color });
   }
   return first!;
 }

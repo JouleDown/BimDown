@@ -4,7 +4,7 @@
  * Schedule view: rows across all levels, sorting, grouping with subtotals,
  * totals, CSV text.
  */
-import { levelNameIn } from '../model/displayNames.ts';
+import { levelNameIn, placeName, typeNameIn } from '../model/displayNames.ts';
 import type { GeometryContext } from '../elements/archetypes.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
@@ -189,12 +189,13 @@ function kindLabel(el: CanonicalElement, lang: DrawingLang): string {
 }
 
 /** A hosted element's host as people name it: mark and type ("W12 · Brick cavity"), id only as a fallback. */
-function hostLabel(el: CanonicalElement, context: CanonicalElement[], types: TypeCatalog | undefined): string {
+function hostLabel(el: CanonicalElement, context: CanonicalElement[], types: TypeCatalog | undefined, lang: DrawingLang): string {
   const hid = el.attrs.host_id || el.hostId || '';
   if (!hid) return '';
   const host = context.find(e => e.id === hid);
   if (!host) return hid;
-  const parts = [host.attrs.number, typeOfElement(host, types)?.name].filter(Boolean);
+  const type = typeOfElement(host, types);
+  const parts = [host.attrs.number, type && typeNameIn(type, lang)].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : hid;
 }
 
@@ -205,9 +206,10 @@ function rowValues(el: CanonicalElement, level: Level, q: ElementQuantities, uni
     const n = parseFloat(v ?? '');
     return Number.isFinite(n) ? n : undefined;
   };
+  const type = typeOfElement(el, types);
   return {
     number: a.number ?? '',
-    name: a.name ?? '',
+    name: placeName(a.name ?? '', lang),
     level: levelNameIn(level, lang),
     category: displayName(el.tableName),
     material: materialLabel(a.material, lang),
@@ -223,9 +225,9 @@ function rowValues(el: CanonicalElement, level: Level, q: ElementQuantities, uni
     system_type: a.system_type ?? '',
     type: a.equipment_type || a.terminal_type || a.type || a.family || '',
     kind: kindLabel(el, lang),
-    type_name: typeOfElement(el, types)?.name ?? '',
+    type_name: type ? typeNameIn(type, lang) : '',
     grade: a.material_grade ?? '',
-    host: hostLabel(el, context, types),
+    host: hostLabel(el, context, types, lang),
     weight: q.weight,
     insulation: num(a.insulation_thickness) || undefined,
     length: q.length,
@@ -243,7 +245,7 @@ interface LevelRoom { label: string; poly: { x: number; y: number }[] }
 /** The level's rooms with their outline (smallest first, so a nested room wins). */
 const GLOBAL_LINES = new Set(['wall', 'structure_wall', 'curtain_wall', 'room_separator']);
 
-function levelRooms(elements: CanonicalElement[], context: CanonicalElement[]): LevelRoom[] {
+function levelRooms(elements: CanonicalElement[], context: CanonicalElement[], lang: DrawingLang): LevelRoom[] {
   const walls = boundaryWalls(context);
   const out: (LevelRoom & { area: number })[] = [];
   for (const el of elements) {
@@ -252,7 +254,7 @@ function levelRooms(elements: CanonicalElement[], context: CanonicalElement[]): 
     if (!poly) continue;
     let a = 0;
     for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a += p.x * q.y - q.x * p.y; }
-    out.push({ label: [el.attrs.number, el.attrs.name].filter(Boolean).join(' ') || el.id, poly, area: Math.abs(a) / 2 });
+    out.push({ label: [el.attrs.number, placeName(el.attrs.name ?? '', lang)].filter(Boolean).join(' ') || el.id, poly, area: Math.abs(a) / 2 });
   }
   return out.sort((x, y) => x.area - y.area);
 }
@@ -290,7 +292,7 @@ export function scheduleRows(
   const mepValues = mepValueFn(unit, lang);
   const rooms = (levelId: string, elements: CanonicalElement[], context: CanonicalElement[]) => {
     let r = roomCache.get(levelId);
-    if (!r) roomCache.set(levelId, r = levelRooms(elements, context));
+    if (!r) roomCache.set(levelId, r = levelRooms(elements, context, lang));
     return r;
   };
   const upm = unitsPerMetreOf(unit);
@@ -348,7 +350,8 @@ function curtainDoorRows(elements: CanonicalElement[], level: Level, levels: Lev
     const doors = curtainDoors(curtainGrid(el.attrs, q.length, q.height), el.attrs.door_numbers);
     const base = rowValues(el, level, {}, unit, displayName, lang, types, context);
     // Type: the curtain wall's type (the door panel belongs to it); host: the curtain wall
-    const typeName = typeOfElement(el, types)?.name || displayName('curtain_wall');
+    const type = typeOfElement(el, types);
+    const typeName = (type && typeNameIn(type, lang)) || displayName('curtain_wall');
     const host = el.attrs.number || displayName('curtain_wall');
     doors.forEach((d, i) => {
       out.push({

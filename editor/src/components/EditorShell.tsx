@@ -1,3 +1,4 @@
+import { setNamesSource } from '../model/displayNames.ts';
 import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -134,6 +135,7 @@ export default function EditorShell({ paddingRight = 0, emptyStart, projectName 
   // Everything below reads the display unit while rendering
   useDisplayUnit(projectUnit);
   setAnnotationUnits(projectUnit);
+  setNamesSource(state.project?.metadata.source);
   setAnnotationScale(state.views.planScale);
 
   const stateRef = useRef(state);

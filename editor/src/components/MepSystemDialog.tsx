@@ -1,3 +1,4 @@
+import { systemLabel, typedText } from '../model/displayNames.ts';
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
@@ -26,7 +27,9 @@ interface MepSystemDialogProps {
 export default function MepSystemDialog({ open, onClose, onConfirm, initial, existing = [] }: MepSystemDialogProps) {
   const { t, i18n } = useTranslation();
   const initialColor = () => initial?.color || (initial ? defaultSystemColor(initial.system_type, existing) : defaultSystemColor('', existing));
-  const [name, setName] = useState(initial?.name ?? '');
+  /** Kept as stored when it is left as shown. */
+  const shownName = initial?.name ? systemLabel(initial) : '';
+  const [name, setName] = useState(shownName);
   const [systemType, setSystemType] = useState(initial?.system_type ?? '');
   const [color, setColor] = useState(initialColor);
   const [discipline, setDiscipline] = useState(initial?.discipline || 'hvac');
@@ -36,7 +39,7 @@ export default function MepSystemDialog({ open, onClose, onConfirm, initial, exi
 
   useEffect(() => {
     if (open) {
-      setName(initial?.name ?? '');
+      setName(shownName);
       setSystemType(initial?.system_type ?? '');
       setColor(initialColor());
       setDiscipline(initial?.discipline || 'hvac');
@@ -72,7 +75,7 @@ export default function MepSystemDialog({ open, onClose, onConfirm, initial, exi
     onConfirm({
       id: initial?.id ?? '',  // caller assigns when adding
       system_type: trimmedType,
-      name: name.trim(),
+      name: initial?.name ? typedText(name.trim(), shownName, initial.name) : name.trim(),
       color,
       discipline,
     });

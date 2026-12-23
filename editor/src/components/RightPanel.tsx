@@ -33,7 +33,7 @@ import { GLOBAL_SPAN_FIELDS, globalBaseLevel } from '../state/globalElements.ts'
 import { isGlobalId } from '../model/globalHosts.ts';
 import { selectedElsewhere } from '../state/selectionOps.ts';
 import ModulePropertyPanel from './ModulePropertyPanel.tsx';
-import { levelLabel } from '../model/displayNames.ts';
+import { levelLabel, systemLabel, placeName, typedText, groupLabel } from '../model/displayNames.ts';
 import { idOnLevel, toElementId } from '../model/ids.ts';
 import { ElementWarnings } from './WarningsPanel.tsx';
 import { NON_NEGATIVE_FIELDS, POSITIVE_FIELDS } from '../geometry/modelChecks.ts';
@@ -95,7 +95,11 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
   // (of those only the base and the top)
   const editable = (key: string) => editableSelection || (ofBuilding === selectedData.size && elsewhere === 0 && GLOBAL_SPAN_FIELDS.has(key));
 
+  /** Names the app or an example gave, in the UI language; typing the shown one again keeps the stored one. */
+  const shownName = (name = '') => (firstData.tableName === 'model_group' ? groupLabel(t, name) : placeName(name));
+
   const handleChange = (key: string, value: string) => {
+    if (key === 'name' && csv.name) value = typedText(value, shownName(csv.name), csv.name);
     if (isSingleSelection) dispatch({ type: 'UPDATE_ATTRS', id: firstId, attrs: { [key]: value } });
     else dispatch({ type: 'UPDATE_ATTRS_MANY', ids: [...selectedData.keys()], attrs: { [key]: value } });
   };
@@ -122,7 +126,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
     // plain text input rather than showing an empty dropdown.
     const systemOptions = (state.project?.mepSystems ?? [])
       .filter(s => [...tables].every(tb => systemFitsTable(s, tb)))
-      .map(s => ({ value: s.system_type, label: s.name || s.system_type }));
+      .map(s => ({ value: s.system_type, label: systemLabel(s) }));
     // MEP runs: their ends carry the heights (no empty Base Offset); a round section has no Size Y
     const mepRun = [...tables].every(tb => MEP_RUN_TABLES.has(tb));
     const hideMep = (key: string) => mepRun && ((key === 'base_offset' && !(csv.base_offset ?? '').trim())
@@ -189,7 +193,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
           {isSingleSelection && (
             // The mark people use; the file id only as a fallback (full id on hover)
             <span className="shrink-0 rounded bg-[var(--bg-input)] px-1.5 py-0.5 text-[9px] text-muted-foreground tabular-nums" title={firstId} data-testid="selection-mark">
-              {csv.number || csv.name || toElementId(firstId)}
+              {csv.number || shownName(csv.name) || toElementId(firstId)}
             </span>
           )}
         </div>
@@ -232,7 +236,9 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
           />
           {!readonly && (
             <Button variant="ghost" size="icon-xs" className="size-5 shrink-0 text-muted-foreground"
-              title={t('type.edit')} aria-label={t('type.edit')} data-testid="edit-type"
+              title={t(elementType ? 'type.edit' : 'type.editNone')} aria-label={t('type.edit')} data-testid="edit-type"
+              // Without a type there is none to edit: opening another would change its walls
+              disabled={!elementType}
               onClick={() => setTypeDialogOpen(true)}>
               <Pencil className="size-3" />
             </Button>
@@ -285,7 +291,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
                       <PropertyRow
                         key={f.key}
                         field={f}
-                        value={csv[f.key] || (f.key === 'base_level_id' && isSingleSelection ? globalBaseLevel(csv, levels)?.id : '') || ''}
+                        value={(f.key === 'name' && shownName(csv.name)) || csv[f.key] || (f.key === 'base_level_id' && isSingleSelection ? globalBaseLevel(csv, levels)?.id : '') || ''}
                         editable={!readonly && editable(f.key) && f.type !== 'readonly'}
                         mixed={!isSingleSelection && csv[f.key] === undefined && [...selectedData.values()].some(d => (d.csv[f.key] ?? '') !== '')}
                         typeState={isSingleSelection ? typeParamState(firstData.tableName, csv, f.key, types) : null}

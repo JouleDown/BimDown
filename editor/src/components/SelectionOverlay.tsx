@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+import { groupLabel } from '../model/displayNames.ts';
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import type { DocumentState } from '../model/document.ts';
 import type { ProjectData } from '../types.ts';
@@ -43,6 +45,7 @@ export default React.memo(function SelectionOverlay({ document, project, selecte
 });
 
 function GroupFrame({ group, elements, px }: { group: CanonicalElement; elements: ReadonlyMap<string, CanonicalElement>; px: number }) {
+  const { t } = useTranslation();
   const b = groupBox(group.id, elements);
   if (!b) return null;
   const pad = 6 * px;
@@ -51,7 +54,7 @@ function GroupFrame({ group, elements, px }: { group: CanonicalElement; elements
       <rect x={b.x0 - pad} y={b.y0 - pad} width={b.x1 - b.x0 + 2 * pad} height={b.y1 - b.y0 + 2 * pad} stroke={GROUP_INK} strokeWidth={px} />
       {group.attrs.name && (
         <text x={b.x0 - pad} y={-(b.y1 + pad) - 5 * px} transform="scale(1,-1)" fontSize={11 * px} fontFamily="Inter, sans-serif"
-          fill={GROUP_INK} stroke="none">{group.attrs.name}</text>
+          fill={GROUP_INK} stroke="none">{groupLabel(t, group.attrs.name)}</text>
       )}
     </g>
   );

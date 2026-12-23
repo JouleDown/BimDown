@@ -10,6 +10,7 @@
  *   <id>:left/right wall face left/right of start→end (offset by thickness/2)
  *   <id>:center     centre
  */
+import { placeName } from '../model/displayNames.ts';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
 import { convertLength, unitsPerMetreOf } from '../utils/units.ts';
@@ -297,7 +298,7 @@ export function sizeText(el: CanonicalElement, unit?: ProjectUnit): string {
 export function tagLines(host: CanonicalElement, content: string | undefined, roomArea: number | null, unit?: ProjectUnit): string[] {
   const a = host.attrs;
   const number = (a.number ?? '').trim();
-  const name = (a.name ?? '').trim();
+  const name = placeName((a.name ?? '').trim());
   const area = roomArea !== null && roomArea > 0 ? (unit ? formatArea(roomArea, unit) : showArea(roomArea)) : '';
   switch (content || 'auto') {
     case 'number': return [number || host.id];

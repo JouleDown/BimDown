@@ -1,3 +1,4 @@
+import { systemLabel } from '../model/displayNames.ts';
 import { Label } from './ui/label';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -26,7 +27,7 @@ import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { TypeSelect } from './TypeSelect.tsx';
 import EditTypeDialog from './EditTypeDialog.tsx';
-import { isTypedTable, typeParamKeys } from '../model/types/catalog.ts';
+import { findType, isTypedTable, typeParamKeys } from '../model/types/catalog.ts';
 import { drawingAttrsForType, rememberDrawingType } from '../model/types/drawingType.ts';
 import { TagAllButton } from './AnnotationTools.tsx';
 import { StairDrawHint } from '../elements/StairPropertyPanel.tsx';
@@ -49,7 +50,7 @@ export default function DrawingPropertiesBar() {
   // degrades to a text input rather than showing an empty dropdown.
   const systemOptions = (state.project?.mepSystems ?? [])
     .filter(s => systemFitsTable(s, target.tableName))
-    .map(s => ({ value: s.system_type, label: s.name || s.system_type }));
+    .map(s => ({ value: s.system_type, label: systemLabel(s) }));
   const typed = isTypedTable(target.tableName);
   const drawingTypeId = state.drawingAttrs.type_id ?? '';
   // With a type picked, its parameters come from the type (Edit Type changes them).
@@ -118,7 +119,7 @@ export default function DrawingPropertiesBar() {
             triggerClassName={`${fieldInputClass} min-w-28 max-w-56 gap-1`}
           />
           <Button variant="ghost" size="icon-xs" className="size-[22px] text-muted-foreground"
-            title={t('type.edit')} aria-label={t('type.edit')} onClick={() => setTypeDialogOpen(true)}>
+            title={t(findType(types, drawingTypeId) ? 'type.edit' : 'type.editNone')} aria-label={t('type.edit')} disabled={!findType(types, drawingTypeId)} onClick={() => setTypeDialogOpen(true)}>
             <Pencil className="size-3" />
           </Button>
           <EditTypeDialog

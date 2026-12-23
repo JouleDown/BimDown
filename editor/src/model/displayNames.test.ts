@@ -6,7 +6,8 @@ import { planTitle } from '../export/drawing/labels.ts';
 import { buildPlanDrawing } from '../export/drawing/plan.ts';
 import { SCHEDULES, scheduleRows } from '../schedule/schedules.ts';
 import { levelLines } from '../views/viewGeometry.ts';
-import { levelNameIn, typedLevelName } from './displayNames.ts';
+import { builtInText, groupLabel, levelNameIn, placeName, setNamesSource, systemLabel, typeNameIn, typedLevelName, typedText } from './displayNames.ts';
+import { starterTypes } from './types/starter.ts';
 
 describe('a level has one name in a language', () => {
   it('floor list, plan title, schedules and elevations agree', async () => {
@@ -31,5 +32,37 @@ describe('a level has one name in a language', () => {
     expect(typedLevelName(t, level, '首层')).toBe('Ground Floor');
     expect(typedLevelName(t, level, '  ')).toBe('Ground Floor');
     expect(typedLevelName(t, level, ' 大堂 ')).toBe('大堂');
+  });
+});
+
+describe('texts the app wrote are shown in Chinese, the stored ones stay', () => {
+  it('starter types: names, descriptions and layers', () => {
+    const same = /^(XPS|PIR|EPS 100)$/;
+    for (const t of starterTypes()) {
+      expect(typeNameIn(t, 'zh'), t.id).toMatch(/[\u4e00-\u9fff]/);
+      expect(typeNameIn(t, 'en')).toBe(t.name);
+      for (const text of [t.description, ...t.layers.map(l => l.name)].filter(x => x && !same.test(x)))
+        expect(builtInText(text, 'zh'), text).toMatch(/[\u4e00-\u9fff]/);
+    }
+    expect(typeNameIn({ id: 'wt-concrete-200', name: 'My wall' }, 'zh')).toBe('My wall');
+  });
+
+  it('library systems and default groups', () => {
+    expect(systemLabel({ system_type: 'CHWS', name: 'Chilled Water Supply' }, 'zh')).toBe('冷冻水供水');
+    expect(systemLabel({ system_type: 'CHWS', name: 'North loop' }, 'zh')).toBe('North loop');
+    const t = ((k: string) => (k === 'group.name' ? '组' : k)) as Parameters<typeof groupLabel>[0];
+    expect([groupLabel(t, 'Group 2'), groupLabel(t, 'Core')]).toEqual(['组 2', 'Core']);
+  });
+
+  it('room names only in the example buildings: a room someone called Kitchen stays Kitchen', () => {
+    setNamesSource(undefined);
+    expect(placeName('Kitchen', 'zh')).toBe('Kitchen');
+    setNamesSource('IFC (Duplex_A_20110907.ifc, Duplex_MEP_20110907.ifc) via bimdown import-ifc');
+    expect([placeName('Kitchen', 'zh'), placeName('Kitchen', 'en'), placeName('Sauna', 'zh')]).toEqual(['厨房', 'Kitchen', 'Sauna']);
+    setNamesSource(undefined);
+  });
+
+  it('a shown name left as it is keeps the stored one', () => {
+    expect([typedText('厨房', '厨房', 'Kitchen'), typedText('餐厅', '厨房', 'Kitchen')]).toEqual(['Kitchen', '餐厅']);
   });
 });

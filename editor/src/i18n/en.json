@@ -1731,5 +1731,12 @@
   "shortcut.zoomSelection": "Zoom to selection",
   "shortcut.axisLock": "Drag along one axis only",
   "hint.zoom": "Click to zoom in · Alt+click to zoom out · Esc or V to go back",
-  "hint.zoom.touch": "Tap to zoom in"
+  "hint.zoom.touch": "Tap to zoom in",
+  "starterType.fdt-pad-1500": "Pad 1500 x 1500 x 500",
+  "starterType.fdt-pad-2000": "Pad 2000 x 2000 x 600",
+  "starterType.fdt-pad-2500": "Pad 2500 x 2500 x 700",
+  "starterType.fdt-strip-800": "Strip 800 x 400",
+  "starterType.fdt-pile-600": "Bored pile 600 x 15 m",
+  "starterType.fdt-cap-1000": "Pile cap 1000",
+  "type.editNone": "Choose a type first"
 }

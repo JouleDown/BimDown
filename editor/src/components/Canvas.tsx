@@ -1,3 +1,4 @@
+import { placeName } from '../model/displayNames.ts';
 import { useRef, useCallback, useEffect, useLayoutEffect, useState, useMemo, useImperativeHandle, forwardRef } from 'react';
 import StairRepetitions2D from './StairRepetitions2D.tsx';
 import { useCoreEditorState, useSelectionState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -665,7 +666,7 @@ function HoverTooltip() {
   const el = elementOf(hoveredId, doc, project);
   const table = el?.tableName ?? REVERSE_PREFIX_MAP[raw.replace(/-\d+$/, '')];
   const kind = table ? t(`layer.${table}`, { defaultValue: getElementType(raw) }) : getElementType(raw);
-  const mark = [el?.attrs.number, el?.attrs.name].filter(Boolean).join(' ');
+  const mark = [el?.attrs.number, placeName(el?.attrs.name ?? '')].filter(Boolean).join(' ');
   return (
     <div className="pointer-events-none absolute bottom-24 compact:bottom-[var(--bars-bottom)] left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 glass-panel rounded border border-border px-2.5 py-1 text-[11px] font-medium tabular-nums animate-in fade-in slide-in-from-bottom-1 duration-150"
       data-testid="hover-tooltip">

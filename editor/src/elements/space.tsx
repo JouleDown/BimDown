@@ -1,3 +1,4 @@
+import { placeName } from '../model/displayNames.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext, SelectionHandle } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -166,7 +167,7 @@ export const spaceModule: ElementModule<SpaceFacts> = {
     }
     const { x, y } = facts.anchor;
     // Revit room tag style: the name big, the number small under it, then the area
-    const big = facts.name || facts.number;
+    const big = placeName(facts.name) || facts.number;
     const small = facts.name ? facts.number : '';
     const areaY = y - NAME_LABEL_OFFSET * metre() - (small ? 0.3 * metre() : 0);
     const label = (text: string, ty: number, size: number, weight: number, fill: string) => (

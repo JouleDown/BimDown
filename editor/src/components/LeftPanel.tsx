@@ -31,7 +31,7 @@ import { useTempHideText } from './TempHideFrame.tsx';
 import { copyToLevels } from '../state/clipboardCommands.ts';
 import { keyText } from '../utils/keyText.ts';
 import { keptWithout } from '../state/removeLevel.ts';
-import { levelLabel, typedLevelName } from '../model/displayNames.ts';
+import { levelLabel, typedLevelName, systemLabel } from '../model/displayNames.ts';
 
 interface LeftPanelProps {
   levels: Level[];
@@ -481,7 +481,7 @@ function LeftPanel({
               <div className="flex flex-col gap-px">
                 {mepSystems.map(sys => {
                   const color = resolveMepSystemColor(sys.system_type, sys.color);
-                  const label = sys.name || sys.id || sys.system_type;
+                  const label = systemLabel(sys) || sys.id;
                   return (
                     <div
                       key={sys.id || `${sys.system_type}-${sys.name}`}

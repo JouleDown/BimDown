@@ -1731,5 +1731,12 @@
   "shortcut.zoomSelection": "缩放至选中",
   "shortcut.axisLock": "拖动时只沿水平或竖直方向",
   "hint.zoom": "点击放大 · Alt+点击缩小 · 按 Esc 或 V 返回",
-  "hint.zoom.touch": "点按放大"
+  "hint.zoom.touch": "点按放大",
+  "starterType.fdt-pad-1500": "独立基础 1500 x 1500 x 500",
+  "starterType.fdt-pad-2000": "独立基础 2000 x 2000 x 600",
+  "starterType.fdt-pad-2500": "独立基础 2500 x 2500 x 700",
+  "starterType.fdt-strip-800": "条形基础 800 x 400",
+  "starterType.fdt-pile-600": "灌注桩 600，长 15 m",
+  "starterType.fdt-cap-1000": "承台 1000",
+  "type.editNone": "先选一个类型"
 }

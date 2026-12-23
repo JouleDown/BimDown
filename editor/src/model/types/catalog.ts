@@ -349,9 +349,9 @@ export function nextLayerIds(catalog: TypeCatalog, count: number, extra: string[
 }
 
 /** A copy of `t` with a fresh id, layer ids and a "<name> 2"-style name. */
-export function duplicateType(catalog: TypeCatalog, t: ElementType): ElementType {
+/** `base`: the name the copy's comes from (the one the user sees). */
+export function duplicateType(catalog: TypeCatalog, t: ElementType, base = t.name): ElementType {
   const names = new Set(catalog.types.filter(x => x.table === t.table).map(x => x.name));
-  const base = t.name;
   let n = 2;
   while (names.has(`${base} ${n}`)) n++;
   const layerIds = nextLayerIds(catalog, t.layers.length);
