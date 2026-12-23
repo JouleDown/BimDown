@@ -15,6 +15,8 @@ import { collectWallOpenings } from '../elements/_lineWallShared.tsx';
 import { resolveHeight } from '../three/utils/elementTo3D.ts';
 import { ambiguousRefs, insertOverlaps, wallOverlaps, type CheckInsert, type CheckWall } from '../geometry/modelChecks.ts';
 import { getSpaceFaceGraph, findSpaceBoundary, BOUNDARY_TABLES } from '../geometry/spaceBoundary.ts';
+import { annotationUnits, metre } from '../annotation/geometry.ts';
+import { formatLength } from '../utils/units.ts';
 import { redundantRooms } from '../annotation/rooms.ts';
 import { assembleStair, hostRefOf, stairCalc, stairRepetitions, STAIR_LIMITS, type StairCheck } from '../geometry/stair.ts';
 import { STAIR_PART_TABLES } from '../model/stairElements.ts';
@@ -39,17 +41,24 @@ export interface ModelWarning {
   at?: Point;
 }
 
-const mm = (m: number) => `${Math.round(m * 1000)} mm`;
+/** Lengths of a stair warning are in metres until shown (`warningParams`). */
+const STAIR_LENGTHS = ['value', 'min', 'max'];
+
+/** A warning's params for its text, lengths in the unit on screen. */
+export function warningParams(w: Pick<ModelWarning, 'kind' | 'params'>): Record<string, string | number> {
+  if (w.kind !== 'stair') return w.params;
+  return Object.fromEntries(Object.entries(w.params).map(([k, v]) => [k, STAIR_LENGTHS.includes(k) ? formatLength(Number(v) * metre(), annotationUnits()) : v]));
+}
 
 /** Stair check failure → i18n key + params (stair.calc.*Warn, shared with the stair panel). */
-export function stairCheckMessage(c: StairCheck): { text: string; params: Record<string, string> } {
+export function stairCheckMessage(c: StairCheck): { text: string; params: Record<string, number> } {
   const L = STAIR_LIMITS;
   switch (c.key) {
-    case 'riser': return { text: 'stair.calc.riserWarn', params: { value: mm(c.value), min: mm(L.riserMin), max: mm(L.riserMax) } };
-    case 'going': return { text: 'stair.calc.goingWarn', params: { value: mm(c.value), min: mm(L.goingMin) } };
-    case 'blondel': return { text: 'stair.calc.blondelWarn', params: { value: mm(c.value), min: mm(L.blondelMin), max: mm(L.blondelMax) } };
-    case 'width': return { text: 'stair.calc.widthWarn', params: { value: mm(c.value), min: mm(L.widthMin) } };
-    case 'landing': return { text: 'stair.calc.landingWarn', params: { value: mm(c.value) } };
+    case 'riser': return { text: 'stair.calc.riserWarn', params: { value: c.value, min: L.riserMin, max: L.riserMax } };
+    case 'going': return { text: 'stair.calc.goingWarn', params: { value: c.value, min: L.goingMin } };
+    case 'blondel': return { text: 'stair.calc.blondelWarn', params: { value: c.value, min: L.blondelMin, max: L.blondelMax } };
+    case 'width': return { text: 'stair.calc.widthWarn', params: { value: c.value, min: L.widthMin } };
+    case 'landing': return { text: 'stair.calc.landingWarn', params: { value: c.value } };
   }
 }
 

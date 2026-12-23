@@ -9,8 +9,10 @@
  * count, as the editor has always read it), which wins over `*_spacing`;
  * nothing set → 3 cells.
  */
-import type { Point } from '../model/elements.ts';
-import type { EmbedCircle } from '../geometry/curtainEmbed.ts';
+import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
+import type { Level } from '../types.ts';
+import { embedCircle, type EmbedCircle } from '../geometry/curtainEmbed.ts';
+import { resolveHeight } from '../three/utils/elementTo3D.ts';
 import { metre } from '../annotation/geometry.ts';
 
 export const PANEL_KINDS = ['glass', 'solid', 'door', 'double_door', 'empty'] as const;
@@ -19,6 +21,7 @@ export type GridAxis = 'v' | 'u';
 
 const EPS = 1e-3;
 const DEFAULT_CELLS = 3;
+const DEFAULT_HEIGHT = 3.0;
 /** Smallest cell the editor lets a grid edit create. */
 export const MIN_CELL = 0.05;
 
@@ -136,6 +139,44 @@ export function curtainGrid(attrs: Record<string, string>, length: number, heigh
     explicitV: (attrs.v_grids ?? '').trim() !== '',
     explicitU: (attrs.u_grids ?? '').trim() !== '',
   };
+}
+
+/** The grid of a curtain wall on `levelId`. */
+export function curtainGridOf(el: CanonicalElement, levels: readonly Level[], levelId: string | null | undefined): { grid: CurtainGrid; length: number; height: number } | null {
+  if (el.geometry !== 'line' && el.geometry !== 'spatial_line') return null;
+  const arc = 'arc' in el && el.arc ? embedCircle(el as LineElement) : null;
+  const length = arc ? arc.r * Math.abs(arc.sweep) : Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y);
+  if (length < EPS * metre()) return null;
+  const base = levels.find(l => l.id === levelId)?.elevation ?? 0;
+  const { height } = resolveHeight(el.attrs, base, new Map(levels.map(l => [l.id, l.elevation])), DEFAULT_HEIGHT * metre());
+  return { grid: curtainGrid(el.attrs, length, height), length, height };
+}
+
+/** A place or distance in the grid as text, to 0.1 mm (a third of a wall has no end of digits). */
+export const shownPlace = (v: number) => String(Number((Math.round((v / metre()) * 1e4) / 1e4 * metre()).toFixed(6)));
+
+/** Rows, columns and spacing as they stand: a typed count or typed lines win over the spacing. Lines at uneven distances have no spacing. */
+export function curtainGridValues(el: CanonicalElement, levels: readonly Level[], levelId: string | null | undefined): Record<string, string> {
+  const g = curtainGridOf(el, levels, levelId)?.grid;
+  if (!g) return {};
+  const axis = (a: GridAxis, b: number[]) => {
+    const ruled = !!((el.attrs[`${a}_grids`] ?? '').trim() || (el.attrs[`${a}_grid_count`] ?? '').trim() || !(parseFloat(el.attrs[`${a}_spacing`] ?? '') > 0));
+    const cells = b.slice(1).map((x, i) => x - b[i]);
+    const even = Math.max(...cells) - Math.min(...cells) <= 2 * EPS * metre();
+    return { [`${a}_grid_count`]: String(cells.length), ...(ruled ? { [`${a}_spacing`]: even ? shownPlace(cells[0]) : '' } : {}) };
+  };
+  return { ...axis('v', g.xs), ...axis('u', g.ys) };
+}
+
+/** What was set last rules: a spacing takes the place of the count and typed lines, a count that of typed lines. */
+export function curtainAttrRules(prev: Record<string, string>, changes: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const a of ['u', 'v']) {
+    const spacing = (parseFloat(changes[`${a}_spacing`] ?? '') || 0) > 0, count = `${a}_grid_count` in changes;
+    if (spacing && !count && prev[`${a}_grid_count`]) out[`${a}_grid_count`] = '';
+    if ((spacing || count) && prev[`${a}_grids`] && !(`${a}_grids` in changes)) out[`${a}_grids`] = '';
+  }
+  return out;
 }
 
 // ─── Grid edits (attr patches) ───────────────────────────────────────────────

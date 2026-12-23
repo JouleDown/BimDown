@@ -8,11 +8,13 @@ import { elementBounds } from '../schedule/quantities.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
 import type { CanonicalElement } from '../model/elements.ts';
 import { metre } from '../annotation/geometry.ts';
-import { projectWarnings, type ModelWarning, type WarningKind } from '../warnings/modelWarnings.ts';
+import { projectWarnings, warningParams, type ModelWarning, type WarningKind } from '../warnings/modelWarnings.ts';
 import { meshIssueWarnings, meshIssuesVersion, subscribeMeshIssues } from '../three/meshIssues.ts';
 import { ZOOM_TO_EVENT } from './SchedulePanel.tsx';
 import { toElementId } from '../model/ids.ts';
 import { cn } from '../lib/utils';
+import { useDisplayUnit } from '../utils/displayUnit.ts';
+import { getProjectUnits } from '../utils/units.ts';
 import { useEscCloses } from '../hooks/useEscCloses.ts';
 
 /** Event a host app (or the top bar) fires to open/close the warnings panel. */
@@ -112,12 +114,13 @@ export function ElementWarnings({ id }: { id: string }) {
   const state = useEditorState();
   const all = useSyncExternalStore(subscribe, () => current);
   const raw = toElementId(id);
-  const mine = all.filter(w => w.levelId === state.currentLevel && w.ids.includes(raw));
+  // (a stair's failed checks are in its calculator, right below)
+  const mine = all.filter(w => w.kind !== 'stair' && w.levelId === state.currentLevel && w.ids.includes(raw));
   if (mine.length === 0) return null;
   const text = (w: ModelWarning) => (w.kind === 'redundant_room' && w.ids[0] === raw
     ? t('warnings.room', { other: w.params.other })
     : w.kind === 'unbounded_room' ? t('warnings.roomUnbounded')
-    : t(w.text, w.kind === 'mep' ? { ...w.params, problem: t(`mep.problem.${w.params.code}`) } : w.params));
+    : t(w.text, w.kind === 'mep' ? { ...w.params, problem: t(`mep.problem.${w.params.code}`) } : warningParams(w)));
   return (
     <div className="mx-3 my-1.5 flex flex-col gap-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1" data-testid="element-warnings">
       {mine.map(w => (
@@ -208,8 +211,9 @@ export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWa
     return next;
   });
 
+  useDisplayUnit(getProjectUnits(state)); // the texts have lengths
   const text = (w: ModelWarning) => {
-    const params = w.kind === 'mep' ? { ...w.params, problem: t(`mep.problem.${w.params.code}`) } : w.params;
+    const params = w.kind === 'mep' ? { ...w.params, problem: t(`mep.problem.${w.params.code}`) } : warningParams(w);
     return t(w.text, params);
   };
 

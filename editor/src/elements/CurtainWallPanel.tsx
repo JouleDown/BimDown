@@ -17,14 +17,13 @@ import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { MATERIAL_OPTIONS, SHAPE_OPTIONS } from './_options.ts';
 import { cn } from '../lib/utils';
 import {
-  DEFAULT_MULLION, DEFAULT_SOLID_MATERIAL, PANEL_KINDS, curtainGrid, insertGridLine, moveGridLine,
+  DEFAULT_MULLION, DEFAULT_SOLID_MATERIAL, PANEL_KINDS, curtainGrid, curtainGridOf, shownPlace, insertGridLine, moveGridLine,
   remapDoorNumbers, removeGridLine, setPanelKinds, uniformGrid, type GridAxis, type PanelKind,
   MIN_CELL,
 } from './curtainWallLayout.ts';
 import { doorNumberSource } from '../state/numbering.ts';
 import { metre } from '../annotation/geometry.ts';
 
-const DEFAULT_HEIGHT = 3.0;
 const DIAGRAM_W = 200;
 const DIAGRAM_MAX_H = 150;
 
@@ -48,16 +47,9 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
 
   const levels = state.project?.levels ?? [];
   const attrs = element.attrs;
-  const length = element.geometry === 'line' || element.geometry === 'spatial_line'
-    ? Math.hypot(element.end.x - element.start.x, element.end.y - element.start.y) : 0;
-  const height = useMemo(() => {
-    const base = levels.find(l => l.id === state.currentLevel)?.elevation ?? 0;
-    const top = levels.find(l => l.id === attrs.top_level_id)?.elevation;
-    if (top === undefined) return DEFAULT_HEIGHT * metre();
-    return Math.max(0.01 * metre(), top + (parseFloat(attrs.top_offset || '0') || 0) - (base + (parseFloat(attrs.base_offset || '0') || 0)));
-  }, [levels, state.currentLevel, attrs.top_level_id, attrs.top_offset, attrs.base_offset]);
-  const grid = useMemo(() => curtainGrid(attrs, length, height), [attrs, length, height]);
-  if (length < 0.001 * metre()) return null;
+  const wall = useMemo(() => curtainGridOf(element, levels, state.currentLevel), [element, levels, state.currentLevel]);
+  if (!wall) return null;
+  const { grid, length, height } = wall;
 
   const cols = grid.xs.length - 1, rows = grid.ys.length - 1;
   const cells = selected.filter(c => c.col < cols && c.row < rows);
@@ -112,7 +104,7 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
         <div className="flex flex-wrap gap-1">
           {lines.map((v, i) => (
             <div key={`${axis}${i}`} className="flex items-center">
-              <LengthInput unit={unit} className={INPUT} value={String(Number(v.toFixed(6)))} disabled={!editable} testId={`cw-${axis}-line-${i}`}
+              <LengthInput unit={unit} className={INPUT} value={shownPlace(v)} disabled={!editable} testId={`cw-${axis}-line-${i}`}
                 limit={{ min: Math.min(v, b[i] + MIN_CELL * metre()), max: Math.max(v, b[i + 2] - MIN_CELL * metre()), positive: true, pointBelow: 100 }}
                 onCommit={val => apply(moveGridLine(grid, axis, i, parseFloat(val)))} />
               <button type="button" className="inline-flex size-7 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30"

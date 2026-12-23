@@ -69,7 +69,7 @@ function paramMeta(typeTable: string, key: string): ParamMeta {
     case 'vt': return { label: 'type.vt', kind: 'number', step: 0.01, min: 0, max: 1 };
     case 'u_spacing': return { label: 'field.U Spacing', kind: 'length', step: 0.1, min: 0.1 };
     case 'v_spacing': return { label: 'field.V Spacing', kind: 'length', step: 0.1, min: 0.1 };
-    case 'panel_material': return { label: 'field.Panel Material', kind: 'text' };
+    case 'panel_material': return { label: 'field.Panel Material', kind: 'select', options: MATERIAL_OPTIONS };
     case 'mullion_width': return { label: 'cw.mullionWidth', kind: 'length', step: 0.005, min: 0.005 };
     case 'mullion_depth': return { label: 'cw.mullionDepth', kind: 'length', step: 0.005, min: 0.005 };
     case 'mullion_profile': return { label: 'cw.mullionProfile', kind: 'select', options: SHAPE_OPTIONS };

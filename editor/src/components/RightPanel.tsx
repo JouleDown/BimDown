@@ -40,6 +40,7 @@ import { selectedElsewhere } from '../state/selectionOps.ts';
 import ModulePropertyPanel from './ModulePropertyPanel.tsx';
 import { levelLabel, systemLabel, placeName, typedText, groupLabel } from '../model/displayNames.ts';
 import { idOnLevel, toElementId } from '../model/ids.ts';
+import { curtainGridValues } from '../elements/curtainWallLayout.ts';
 import { ElementWarnings } from './WarningsPanel.tsx';
 import { NON_NEGATIVE_FIELDS, POSITIVE_FIELDS } from '../geometry/modelChecks.ts';
 
@@ -158,6 +159,10 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
   const typeId = selectedTypeIds.size === 1 ? [...selectedTypeIds][0] : '';
   const elementType = findType(types, typeId);
 
+  // A curtain wall's rows, columns and spacing as they stand, whichever of its fields rules them
+  const curtain = isSingleSelection && firstData.tableName === 'curtain_wall' ? state.document?.elements.get(idOnLevel(firstId, state.document.levelId)) : undefined;
+  const shownCsv: CsvRow = curtain ? { ...csv, ...curtainGridValues(curtain, levels, state.currentLevel) } : csv;
+
   const fields = (() => {
     const mod = getElementModule(firstData.tableName);
     if (!mod) return [];
@@ -184,8 +189,8 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
           : f.key === 'top_offset' && top ? [{ ...top, group: 'geometry' }, f] : [f]);
       own.splice(0, own.length, ...own.flatMap(at));
     }
-    // The slopes of one roof are in its edge table (RoofEdgesPanel); their raw text is for the file
-    const inTable = (key: string) => firstData.tableName === 'roof' && (key === 'edge_slopes' || (key === 'profile' && csv.roof_type !== 'extrusion') || (key === 'slope' && isSingleSelection));
+    // The slopes of one roof are in its edge table (RoofEdgesPanel), a slab's arrow in SlabSlopePanel; their raw text is for the file
+    const inTable = (key: string) => key === 'slope_arrow' || firstData.tableName === 'roof' && (key === 'edge_slopes' || (key === 'profile' && csv.roof_type !== 'extrusion') || (key === 'slope' && isSingleSelection));
     return own.filter(f => !inTable(f.key)).filter(f => f.key === 'height' && spans || (!mixedTables || shared(f.key)) && !hideMep(f.key)).map(f => {
       if (f.key === 'top_level_id' || f.key === 'base_level_id') return { ...f, options: levelOptions };
       if (f.key === 'system_type' && systemOptions.length > 0) return { ...f, options: systemOptions };
@@ -338,10 +343,10 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
                       <PropertyRow
                         key={f.key}
                         field={f}
-                        value={(f.key === 'name' && shownName(csv.name)) || csv[f.key] || (f.key === 'paper_size' && isSingleSelection && firstData.tableName === 'text_note' ? String(Math.round(textNoteSize(csv) / paper(1) * 10) / 10) : '') || (f.key === 'base_level_id' && isSingleSelection ? globalBaseLevel(csv, levels)?.id : '') || ''}
+                        value={(f.key === 'name' && shownName(csv.name)) || shownCsv[f.key] || (f.key === 'paper_size' && isSingleSelection && firstData.tableName === 'text_note' ? String(Math.round(textNoteSize(csv) / paper(1) * 10) / 10) : '') || (f.key === 'base_level_id' && isSingleSelection ? globalBaseLevel(csv, levels)?.id : '') || ''}
                         editable={!readonly && editable(f.key) && f.type !== 'readonly'}
                         mixed={!isSingleSelection && csv[f.key] === undefined && rows.some(r => (r[f.key] ?? '') !== '')}
-                        typeState={isSingleSelection ? typeParamState(firstData.tableName, csv, f.key, types) : null}
+                        typeState={isSingleSelection ? typeParamState(firstData.tableName, shownCsv, f.key, types) : null}
                         onResetToType={elementType ? () => handleChange(f.key, typeValues(elementType)[f.key] ?? '') : undefined}
                         onChange={handleChange}
                         projectUnit={projectUnit}

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import './registerAll.ts';
 import { curtainWallModule, type CurtainWallFacts } from './curtain_wall.tsx';
 import {
-  curtainCorners, curtainGrid, curtainWallPieces, doorSwings, formatPanels, gridLines, insertGridLine,
+  curtainAttrRules, curtainCorners, curtainGrid, curtainGridValues, curtainWallPieces, doorSwings, formatPanels, gridLines, insertGridLine,
   moveGridLine, mullionSpec, parsePanels, cellKinds, planStripRuns, removeGridLine, setPanelKinds, uniformGrid,
   type CornerWall,
 } from './curtainWallLayout.ts';
@@ -198,3 +198,22 @@ describe('arc curtain wall', () => {
   });
 });
 
+
+describe('what the panel says of the grid', () => {
+  const levels = [{ id: 'lv-1', number: '1', name: '1', elevation: 0 }, { id: 'lv-2', number: '2', name: '2', elevation: 3 }];
+  const wall = (attrs: Record<string, string>) => ({
+    id: 'cw-1', tableName: 'curtain_wall', discipline: 'architecture', geometry: 'line', strokeWidth: 0.05,
+    start: { x: 0, y: 0 }, end: { x: 16, y: 0 }, attrs: { top_level_id: 'lv-2', u_spacing: '1.5', v_spacing: '1.5', ...attrs },
+  }) as unknown as LineElement;
+
+  it('a count wins over the spacing, and the spacing shown is the one that stands', () => {
+    expect(curtainGridValues(wall({ u_grid_count: '3', v_grid_count: '3' }), levels, 'lv-1')).toEqual({ v_grid_count: '3', v_spacing: '5.3333', u_grid_count: '3', u_spacing: '1' });
+    expect(curtainGridValues(wall({ v_grids: '2;9', u_grid_count: '' }), levels, 'lv-1')).toEqual({ v_grid_count: '3', v_spacing: '', u_grid_count: '2' });
+  });
+
+  it('without a count the spacing rules; one typed later takes the place of count and lines', () => {
+    expect(curtainGridValues(wall({}), levels, 'lv-1')).toEqual({ v_grid_count: '11', u_grid_count: '2' });
+    expect(curtainAttrRules({ v_grid_count: '3', v_grids: '2;9', u_grid_count: '3' }, { v_spacing: '1.2' })).toEqual({ v_grid_count: '', v_grids: '' });
+    expect(curtainAttrRules({ v_grids: '2;9' }, { v_grid_count: '4' })).toEqual({ v_grids: '' });
+  });
+});

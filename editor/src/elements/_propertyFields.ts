@@ -124,7 +124,7 @@ export const PROPERTY_FIELD_DEFS: Record<string, PropertyField> = {
   u_spacing:       { key: 'u_spacing',       label: 'U Spacing',       type: 'number', unit: 'm', min: 0.1, step: 0.1, group: 'curtain_wall' },
   v_spacing:       { key: 'v_spacing',       label: 'V Spacing',       type: 'number', unit: 'm', min: 0.1, step: 0.1, group: 'curtain_wall' },
   panel_count:     { key: 'panel_count',     label: 'Panel Count',     type: 'readonly', group: 'curtain_wall' },
-  panel_material:  { key: 'panel_material',  label: 'Panel Material',  type: 'text',   group: 'curtain_wall' },
+  panel_material:  { key: 'panel_material',  label: 'Panel Material',  type: 'select', options: MATERIAL_OPTIONS, group: 'curtain_wall' },
 
   // Roof
   roof_type:       { key: 'roof_type',       label: 'Roof Type',       type: 'select', options: ROOF_TYPE_OPTIONS, group: 'roof' },
