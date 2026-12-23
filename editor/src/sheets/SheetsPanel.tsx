@@ -7,10 +7,10 @@
  * global/sheet.csv + sheet_viewport.csv; title-block project fields to
  * project_metadata.json. Export: the set as one PDF, or one DXF per sheet.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
-import { useProjectName, useProjectTitle } from '../state/projectName.ts';
+import { PROJECT_FIELDS, useProjectName, useProjectTitle } from '../state/projectName.ts';
 import { SCHEDULES } from '../schedule/schedules.ts';
 import { drawingLang, planTitle } from '../export/drawing/labels.ts';
 import { composeSheet, placeViewport, SheetDrawings, type PlacedViewport } from '../export/drawing/sheetCompose.ts';
@@ -18,6 +18,8 @@ import { exportSheetSetPdf, exportSheetSetDxf } from '../export/exportSheets.ts'
 import type { DrawingDiscipline } from '../export/drawing/types.ts';
 import { levelNameIn } from '../model/displayNames.ts';
 import { hasPlan } from '../export/drawing/plan.ts';
+import { openDialog } from '../state/modifyUi.ts';
+import { isTyping } from '../utils/typing.ts';
 import ConfirmDialog from '../components/ConfirmDialog.tsx';
 import { cn } from '../lib/utils';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
@@ -135,7 +137,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (target.closest('input, textarea, select')) return;
+      if (isTyping(target) || target.closest('input, select')) return;
       if (e.key === 'Escape') { if (selectedVp) setSelectedVp(null); else onClose(); e.stopPropagation(); }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedVp && !readonly) { e.preventDefault(); e.stopPropagation(); removeVp(selectedVp); }
     };
@@ -268,12 +270,16 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
           )}
 
           <div className="mt-1 flex flex-col gap-1.5 border-t border-border/60 pt-2" data-testid="project-info">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('sheets.project')}</span>
-            {(['project_name', 'project_number', 'client', 'address'] as const).map(key => (
-              <TextField key={key} label={t(`sheets.${key === 'project_name' ? 'projectName' : key === 'project_number' ? 'projectNumber' : key}`)}
-                value={project.metadata[key] ?? ''} disabled={readonly} testId={`meta-${key}`} placeholder={key === 'project_name' ? projectTitle : undefined}
-                onCommit={v => dispatch({ type: 'UPDATE_METADATA', fields: { [key]: v }, persist: true })} />
-            ))}
+            <div className="flex items-center justify-between">
+              <span className="text-2xs font-semibold text-muted-foreground">{t('sheets.project')}</span>
+              <button className={BTN} onClick={() => openDialog({ kind: 'projectSettings' })} data-testid="project-info-edit">{t(readonly ? 'projectSettings.view' : 'projectSettings.edit')}</button>
+            </div>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
+              {PROJECT_FIELDS.map(([key, label]) => {
+                const value = project.metadata[key] || (key === 'project_name' ? projectTitle : '');
+                return <Fragment key={key}><dt className="text-2xs leading-4 text-muted-foreground">{t(label)}</dt><dd className="truncate" title={value} data-testid={`info-${key}`}>{value || '–'}</dd></Fragment>;
+              })}
+            </dl>
           </div>
         </div>
 

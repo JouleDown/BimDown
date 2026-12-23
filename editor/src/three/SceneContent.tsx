@@ -12,6 +12,7 @@ import { computeBounds } from '../model/elements.ts';
 import { elementOf } from '../model/globalHosts.ts';
 import { sameData } from '../utils/sameData.ts';
 import { useCameraMoves } from './hooks/useCameraMoves.ts';
+import { useToken } from '../hooks/useToken.ts';
 import { groundUnder, type Ground } from './ground.ts';
 import { useToolContext3D } from './hooks/useToolContext3D.ts';
 import { useInteraction3D } from './hooks/useInteraction3D.ts';
@@ -359,9 +360,10 @@ function useGround(modelRef: React.RefObject<Group | null>, zRange: [number, num
 
 /** Ground grid + the plane the shadows fall on. */
 function GroundPlane({ ground: { x, y, z, size, cell } }: { ground: Ground }) {
+  const color = useToken('--plan-ground', '#d3d8df');
   return (
     <group position={[x, y, z]}>
-      <gridHelper args={[size, size / cell, '#c8cdd3', '#d8dce2']} raycast={() => null} />
+      <gridHelper args={[size, size / cell, color, color]} raycast={() => null} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -cell / 40, 0]} receiveShadow raycast={() => null}>
         <planeGeometry args={[size * 3, size * 3]} />
         <shadowMaterial opacity={0.2} depthWrite={false} />

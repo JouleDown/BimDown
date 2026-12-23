@@ -1,4 +1,5 @@
 import { metre } from '../annotation/geometry.ts';
+import { inTheme } from './_ink.ts';
 import type { ReactNode } from 'react';
 import { ExtrudeGeometry } from 'three';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
@@ -22,7 +23,7 @@ function structuralColumnFill(material: string): string {
   const m = (material || '').toLowerCase();
   if (m.includes('steel') || m.includes('metal')) return '#3d5266';
   if (m.includes('wood') || m.includes('clt')) return '#8a6a45';
-  return '#4d4d4d';
+  return 'var(--plan-column)';
 }
 
 function columnFill(material: string): string {
@@ -102,7 +103,7 @@ function buildColumnModule(table: string, defaults: Record<string, string>, laye
     },
 
     draw2D(facts, drawCtx): ReactNode {
-      const stroke = drawCtx.selected ? '#3a7bff' : (drawCtx.hovered ? '#06b6d4' : '#333');
+      const stroke = drawCtx.selected ? 'var(--plan-selected)' : (drawCtx.hovered ? '#06b6d4' : 'var(--plan-ink)');
       const transform = `translate(${facts.position.x},${facts.position.y}) rotate(${facts.rotationDeg})`;
       const { family, params } = facts.section;
       const bb = family.bbox(params);
@@ -110,7 +111,7 @@ function buildColumnModule(table: string, defaults: Record<string, string>, laye
       const hh = bb.d / 2;
       const tag = drawCtx.showNumbers && facts.number ? (
         <PlanTag x={facts.position.x + Math.max(hw, hh) + 0.25 * metre()} y={facts.position.y + Math.max(hw, hh) + 0.15 * metre()}
-          text={facts.number} color={structural ? '#333' : '#555'} />
+          text={facts.number} color="var(--plan-ink)" />
       ) : null;
 
       // Structural columns are cut by the plan: a solid section, the real outline
@@ -134,7 +135,7 @@ function buildColumnModule(table: string, defaults: Record<string, string>, laye
         );
       }
 
-      const fill = columnFill(facts.material);
+      const fill = inTheme(columnFill(facts.material));
       // Round: ellipse + X (inscribed in ellipse).
       if (family.id === 'round') {
         const xx = hw * Math.SQRT1_2 * CROSS_MARGIN;

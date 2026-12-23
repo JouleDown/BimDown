@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, FileImage, FileText, Lock, LockOpen, Move, PenTool, Plus, RotateCw, Ruler, Trash2 } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
+import { showNotice } from '../state/modifyUi.ts';
+import { keyText } from '../utils/keyText.ts';
 import { formatLength, getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { NumberInput, readNumberField } from '../components/NumberInput.tsx';
 import { cn } from '../lib/utils';
@@ -12,7 +14,7 @@ import { ratioOfScale, withoutOne } from './pdfScale.ts';
 import { normalizeDeg } from './transform.ts';
 import { pickUnderlayFile } from './UnderlayFileInput.tsx';
 
-const ICON_BTN = 'flex size-6 shrink-0 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent';
+const ICON_BTN = 'flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent';
 
 /** "Underlays" card of the left panel: import, list, and the selected underlay's settings. */
 export default function UnderlayPanel() {
@@ -36,10 +38,10 @@ export default function UnderlayPanel() {
   return (
     <div data-tour="underlays" className="glass-panel flex shrink-0 max-h-[45%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
       <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('underlay.title')}</span>
+        <span className="text-2xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('underlay.title')}</span>
         {editable && store.canEdit && (
           <button
-            className="flex size-4 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+            className="-my-1.5 -mr-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
             onClick={() => pickUnderlayFile()}
             disabled={snap.importing}
             title={t('underlay.import')}
@@ -50,10 +52,10 @@ export default function UnderlayPanel() {
         )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
-        {snap.importing && <div className="px-2 py-1 text-[10px] text-muted-foreground">{t('underlay.importing')}</div>}
+        {snap.importing && <div className="px-2 py-1 text-2xs text-muted-foreground">{t('underlay.importing')}</div>}
         {items.length === 0 && !snap.importing && (
           <button
-            className="cursor-pointer rounded border border-dashed border-border bg-transparent px-2 py-2 text-center text-[10px] leading-snug text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="cursor-pointer rounded-md border border-dashed border-border bg-transparent px-2 py-2 text-center text-2xs leading-snug text-muted-foreground hover:bg-accent hover:text-foreground"
             onClick={() => pickUnderlayFile()}
             disabled={!store.canEdit}
           >
@@ -100,16 +102,16 @@ function UnderlayRow({ u, asset, selected, editable, onSelect, onToggle }: {
   return (
     <div
       className={cn(
-        'group flex items-center gap-1 rounded px-1.5 py-[3px] text-[11px]',
-        selected ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]' : 'text-muted-foreground hover:bg-accent',
+        'group flex items-center gap-1 rounded-sm px-1.5 py-[3px] text-2xs',
+        selected ? 'bg-[var(--accent-dim)] text-primary' : 'text-muted-foreground hover:bg-accent',
         !u.visible && 'opacity-50',
       )}
     >
       <button className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-none bg-transparent p-0 text-left text-inherit" onClick={onSelect} title={u.file}>
         <KindIcon size={12} className="shrink-0" />
         <span className="truncate">{u.name || u.file}</span>
-        {asset?.status === 'loading' && <span className="shrink-0 text-[9px] text-muted-foreground">…</span>}
-        {asset?.status === 'error' && <span className="shrink-0 text-[9px] text-red-400" title={asset.message}>!</span>}
+        {asset?.status === 'loading' && <span className="shrink-0 text-2xs text-muted-foreground">…</span>}
+        {asset?.status === 'error' && <span className="shrink-0 text-2xs text-destructive" title={asset.message}>!</span>}
       </button>
       {editable && (
         <button className={ICON_BTN} onClick={() => onToggle({ locked: !u.locked })} title={t(u.locked ? 'underlay.unlock' : 'underlay.lock')}>
@@ -149,9 +151,9 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
   const modeBtn = (kind: UnderlayMode['kind'], Icon: typeof Ruler, label: string) => (
     <button
       className={cn(
-        'flex flex-1 cursor-pointer flex-col items-center gap-0.5 rounded border px-1 py-1 text-[9px] transition-colors disabled:cursor-default disabled:opacity-35',
+        'flex flex-1 cursor-pointer flex-col items-center gap-0.5 rounded-md border px-1 py-1 text-2xs transition-colors disabled:cursor-default disabled:opacity-35',
         mode?.kind === kind
-          ? 'border-[var(--color-accent)] bg-[var(--accent-dim)] text-[var(--color-accent)]'
+          ? 'border-primary bg-[var(--accent-dim)] text-primary'
           : 'border-border bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
       )}
       disabled={!canTransform}
@@ -164,13 +166,13 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
   );
 
   return (
-    <div className="mt-1 flex flex-col gap-2 rounded-lg border border-border/60 px-2 py-2 text-[10px] text-muted-foreground">
+    <div className="mt-1 flex flex-col gap-2 rounded-md border border-border/60 px-2 py-2 text-2xs text-muted-foreground">
       {asset?.status === 'error' && (
         <>
-          <div className="break-words text-red-400">{t(asset.missing ? 'underlay.missing' : 'underlay.loadError', { file: u.file.split('/').pop() })}</div>
+          <div className="break-words text-destructive">{t(asset.missing ? 'underlay.missing' : 'underlay.loadError', { file: u.file.split('/').pop() })}</div>
           {editable && store.canEdit && (
             <button
-              className="cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-[10px] text-foreground hover:bg-accent"
+              className="cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-2xs text-foreground hover:bg-accent"
               onClick={() => pickUnderlayFile(u.id)}
               data-testid="underlay-choose-again"
             >
@@ -208,7 +210,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
             value={String(Math.round(u.rotation * 1e4) / 1e4)}
             step={0.5}
             onCommit={v => store.setRotation(u.id, normalizeDeg(Number(v)))}
-            className="h-6 flex-1 text-[10px]"
+            className="h-7 flex-1 text-2xs"
             testId="underlay-angle"
           /><span>°</span></>
         ) : (
@@ -225,7 +227,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
               value={String(Number(ratioOfScale(u.scale, unitsPerMetreOf(unit)).toPrecision(5)))}
               read={text => readNumberField(withoutOne(text), { positive: true })}
               onCommit={v => store.setRatio(u.id, Number(v))}
-              className="h-6 flex-1 text-[10px]"
+              className="h-7 flex-1 text-2xs"
               testId="underlay-ratio"
             />
           ) : <span className="tabular-nums">{Number(ratioOfScale(u.scale, unitsPerMetreOf(unit)).toPrecision(5))}</span>}
@@ -258,7 +260,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
       )}
       {pageCount > 1 && editable && store.canEdit && (
         <button
-          className="cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-[10px] text-foreground hover:bg-accent"
+          className="cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-2xs text-foreground hover:bg-accent"
           onClick={() => { void store.addPages(u.id); }}
           data-testid="underlay-add-pages"
         >
@@ -271,7 +273,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
           <span className="mb-0.5">{t('underlay.layers')}</span>
           <div className="max-h-32 overflow-y-auto">
             {dxfLayers.map(l => (
-              <label key={l.name} className="flex cursor-pointer items-center gap-1.5 rounded px-1 py-[2px] hover:bg-accent">
+              <label key={l.name} className="flex cursor-pointer items-center gap-1.5 rounded-md px-1 py-[2px] hover:bg-accent">
                 <input
                   type="checkbox"
                   checked={!hidden.has(l.name)}
@@ -282,7 +284,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
                 />
                 <span className="size-2 shrink-0 rounded-sm" style={{ backgroundColor: l.color }} />
                 <span className="truncate">{l.name}</span>
-                <span className="ml-auto shrink-0 text-[9px] tabular-nums opacity-60">{l.count}</span>
+                <span className="ml-auto shrink-0 text-2xs tabular-nums">{l.count}</span>
               </label>
             ))}
           </div>
@@ -291,8 +293,8 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
 
       {editable && (
         <button
-          className="flex cursor-pointer items-center justify-center gap-1 rounded border border-border bg-transparent px-2 py-1 text-[10px] text-red-400 hover:bg-accent"
-          onClick={() => { if (window.confirm(t('underlay.deleteConfirm'))) store.remove(u.id); }}
+          className="flex cursor-pointer items-center justify-center gap-1 rounded-md border border-border bg-transparent px-2 py-1 text-2xs text-destructive hover:bg-accent"
+          onClick={() => { store.remove(u.id); showNotice('notice.deleted', { what: u.name, undo: keyText('⌘Z') }); }}
           data-testid="underlay-delete"
         >
           <Trash2 size={11} /> {t('underlay.delete')}

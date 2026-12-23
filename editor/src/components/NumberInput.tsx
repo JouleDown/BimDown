@@ -122,6 +122,8 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
     return true;
   };
   const { draft, focused, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, commit);
+  // No scroll hint in a dialog or popover: an open tooltip would take the Esc that closes it
+  const [inLayer, setInLayer] = useState(false);
 
   useEffect(() => {
     if (!message || message.error) return;
@@ -174,7 +176,7 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
   };
 
   return (
-    <Tooltip open={!!message || (focused && !touch)}>
+    <Tooltip open={!!message || (focused && !touch && !inLayer)}>
       <TooltipTrigger
         render={
           <Input
@@ -192,7 +194,7 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
             data-testid={testId}
             onChange={e => { stepped.current = false; clearTimeout(timer.current); setMessage(null); setDraft(e.target.value); }}
             onKeyDown={handleKeyDown}
-            onFocus={onFocus}
+            onFocus={e => { setInLayer(!!e.currentTarget.closest('[role=dialog]')); onFocus(); }}
             onBlur={onBlur}
           />
         }

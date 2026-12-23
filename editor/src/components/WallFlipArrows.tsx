@@ -49,8 +49,8 @@ export default function WallFlipArrows({ document, selectedIds, scale }: {
               if (patches.size > 0) dispatch({ type: 'APPLY_PATCH', description: 'Flip wall', patches });
             }}>
             <title>{t('ctx.flipWall')}</title>
-            <circle cx={c.x} cy={c.y} r={9 * s} fill="#ffffff" fillOpacity={0.92} stroke="#3a7bff" strokeWidth={1 * s} />
-            <path d={d} fill="none" stroke="#3a7bff" strokeWidth={1.6 * s} strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx={c.x} cy={c.y} r={9 * s} fill="#ffffff" fillOpacity={0.92} stroke="var(--plan-selected)" strokeWidth={1 * s} />
+            <path d={d} fill="none" stroke="var(--plan-selected)" strokeWidth={1.6 * s} strokeLinecap="round" strokeLinejoin="round" />
           </g>
         );
       })}

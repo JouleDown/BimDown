@@ -18,7 +18,7 @@ import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import type { Level } from '../types.ts';
 import { levelLabel } from '../model/displayNames.ts';
-import { isTyping } from '../utils/typing.ts';
+import { isTyping, topLayer } from '../utils/typing.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import { DRAW_TOOL_SHORTCUTS } from './FloatingToolbar.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
@@ -122,6 +122,7 @@ function useShortcuts(stateRef: React.MutableRefObject<EditorState>, dispatch: R
     };
     const onKey = (e: KeyboardEvent) => {
       if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) quiet();
+      if (e.key === '?' && topLayer()?.getAttribute('data-testid') === 'shortcuts-panel') { toggleShortcuts(); return; }
       if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const s = stateRef.current;
       if (e.key === '?') { e.preventDefault(); e.stopImmediatePropagation(); toggleShortcuts(); seq.reset(); return; }
@@ -175,7 +176,7 @@ function PendingLetter() {
   useLayoutEffect(place, [letter]);
   if (!letter) return null;
   return createPortal(
-    <div ref={ref} data-testid="pending-letter" className="pointer-events-none fixed top-0 left-0 z-50 rounded border border-[#4fc3f7] bg-[#0b1724]/85 px-1.5 py-0.5 font-mono text-[13px] leading-none text-white">{letter}…</div>,
+    <div ref={ref} data-testid="pending-letter" className="pointer-events-none fixed top-0 left-0 z-50 rounded-sm border border-[#4fc3f7] bg-[#0b1724]/85 px-1.5 py-0.5 font-mono text-sm leading-none text-white">{letter}…</div>,
     document.body,
   );
 }
@@ -190,10 +191,10 @@ function GroupEditBar() {
   const sel = selectedElements(state);
   const canAdd = sel.some(e => e.attrs.group_id !== ge.groupId);
   const canRemove = sel.some(e => e.attrs.group_id === ge.groupId);
-  const btn = 'flex h-7 cursor-pointer items-center gap-1 rounded-md border-none px-2 text-[11px] transition-colors';
+  const btn = 'flex h-7 cursor-pointer items-center gap-1 rounded-md border-none px-2 text-2xs transition-colors';
   return (
     <div data-testid="group-edit-bar" data-dock className="absolute top-16 left-1/2 z-30 mt-10 flex -translate-x-1/2 items-center gap-2 rounded-[10px] border border-[#2f9e44] bg-card/95 px-3 py-1 shadow-[var(--shadow-panel)]">
-      <span className="text-[11px] font-medium text-[#2f9e44]">{t('group.editing', { name })}</span>
+      <span className="text-2xs font-medium text-[#2f9e44]">{t('group.editing', { name })}</span>
       <button type="button" disabled={!canAdd} className={`${btn} bg-transparent text-muted-foreground hover:bg-accent disabled:opacity-40`} onClick={() => addToEditedGroup(state, dispatch)}>{t('group.add')}</button>
       <button type="button" disabled={!canRemove} className={`${btn} bg-transparent text-muted-foreground hover:bg-accent disabled:opacity-40`} onClick={() => removeFromEditedGroup(state, dispatch)}>{t('group.remove')}</button>
       <button type="button" data-testid="group-finish" className={`${btn} bg-[#2f9e44] text-white hover:opacity-90`} onClick={() => dispatch({ type: 'FINISH_GROUP_EDIT' })}><Check size={13} />{t('group.finish')}</button>
@@ -213,7 +214,7 @@ function Notice() {
   }, [n, t]);
   if (!n) return null;
   return (
-    <div data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute bottom-[124px] left-1/2 z-50 -translate-x-1/2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-[11px] text-foreground shadow-[var(--shadow-panel)]">
+    <div data-testid="modify-notice" data-dock="text" className="pointer-events-none absolute bottom-[124px] left-1/2 z-50 -translate-x-1/2 rounded-xl border border-border bg-card/95 px-3 py-1.5 text-2xs text-foreground shadow-[var(--shadow-panel)]">
       {t(n.key, n.values)}
     </div>
   );

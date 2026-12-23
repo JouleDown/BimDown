@@ -12,6 +12,7 @@ import { meshIssueWarnings, meshIssuesVersion, subscribeMeshIssues } from '../th
 import { ZOOM_TO_EVENT } from './SchedulePanel.tsx';
 import { toElementId } from '../model/ids.ts';
 import { cn } from '../lib/utils';
+import { useEscCloses } from '../hooks/useEscCloses.ts';
 
 /** Event a host app (or the top bar) fires to open/close the warnings panel. */
 export const WARNINGS_TOGGLE_EVENT = 'bimdown:toggle-warnings';
@@ -117,9 +118,9 @@ export function ElementWarnings({ id }: { id: string }) {
     : w.kind === 'unbounded_room' ? t('warnings.roomUnbounded')
     : t(w.text, w.kind === 'mep' ? { ...w.params, problem: t(`mep.problem.${w.params.code}`) } : w.params));
   return (
-    <div className="mx-3 my-1.5 flex flex-col gap-0.5 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1" data-testid="element-warnings">
+    <div className="mx-3 my-1.5 flex flex-col gap-0.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1" data-testid="element-warnings">
       {mine.map(w => (
-        <div key={w.key} className="flex items-start gap-1.5 text-[10px] text-amber-700 dark:text-amber-400">
+        <div key={w.key} className="flex items-start gap-1.5 text-2xs text-warning">
           <WarnIcon className="mt-[1px] size-3 shrink-0" />
           <span>{text(w)}</span>
         </div>
@@ -135,6 +136,7 @@ export function ElementWarnings({ id }: { id: string }) {
  */
 export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWarning[]; onClose: () => void }) {
   const { t } = useTranslation();
+  useEscCloses(onClose);
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -214,18 +216,18 @@ export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWa
     <div data-testid="warnings-panel" data-canvas-overlay="right"
       className="absolute right-3 top-[var(--bars-top)] z-40 flex max-h-[60%] w-[360px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden glass-panel rounded-xl border border-border shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-top-2 duration-200">
       <div className="flex shrink-0 items-center gap-1.5 border-b border-border/60 px-2.5 py-1.5">
-        <WarnIcon className="text-amber-500" />
-        <span className="flex-1 text-[11px] font-semibold">{t('warnings.title')}</span>
-        <span className="text-[10px] tabular-nums text-muted-foreground">{t('warnings.count', { count: warnings.length })}</span>
-        <button className="ml-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+        <WarnIcon className="text-warning" />
+        <span className="flex-1 text-2xs font-semibold">{t('warnings.title')}</span>
+        <span className="text-2xs tabular-nums text-muted-foreground">{t('warnings.count', { count: warnings.length })}</span>
+        <button className="ml-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
           onClick={onClose} title={t('warnings.close')} data-testid="warnings-close">✕</button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto py-1">
         {warnings.length === 0 ? (
-          <div className="px-3 py-4 text-center text-[11px] text-emerald-600" data-testid="warnings-clean">{t('warnings.none')}</div>
+          <div className="px-3 py-4 text-center text-2xs text-success" data-testid="warnings-clean">{t('warnings.none')}</div>
         ) : groups.map(g => (
           <div key={g.kind} data-kind={g.kind}>
-            <button className="flex w-full items-center gap-1.5 px-2.5 py-1 text-left text-[10px] font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
+            <button className="flex w-full items-center gap-1.5 px-2.5 py-1 text-left text-2xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
               onClick={() => toggle(g.kind)}>
               <span className="w-2.5">{collapsed.has(g.kind) ? '▸' : '▾'}</span>
               <span className="flex-1">{t(`warnings.kind.${g.kind}`)}</span>
@@ -233,12 +235,12 @@ export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWa
             </button>
             {!collapsed.has(g.kind) && g.rows.map(w => (
               <button key={w.key} data-testid="warning-row"
-                className={cn('flex w-full items-start gap-1.5 px-2.5 py-1 pl-6 text-left text-[11px] hover:bg-accent',
+                className={cn('flex w-full items-start gap-1.5 px-2.5 py-1 pl-6 text-left text-2xs hover:bg-accent',
                   w.ids.some(id => state.selectedIds.has(`${w.levelId}:${id}`)) && 'bg-[var(--accent-dim)]')}
                 onClick={() => open(w)} title={t('warnings.zoomTip')}>
                 <span className="mt-[5px] size-1.5 shrink-0 rounded-full bg-amber-500" />
                 <span className="min-w-0 flex-1">{text(w)}</span>
-                <span className="shrink-0 text-[10px] text-muted-foreground">{levelName(w.levelId)}</span>
+                <span className="shrink-0 text-2xs text-muted-foreground">{levelName(w.levelId)}</span>
               </button>
             ))}
           </div>

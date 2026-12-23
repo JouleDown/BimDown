@@ -200,7 +200,7 @@ export const connectorModule: ElementModule<ConnectorFacts> = {
     if (!visible) return null;
 
     const highlight = drawCtx.selected || drawCtx.hovered;
-    const stroke = highlight ? '#3a7bff' : facts.color;
+    const stroke = highlight ? 'var(--plan-selected)' : facts.color;
     const fill = facts.isConnected ? facts.color : 'transparent';
     // 1.5× radius when hovered to telegraph the drag-affordance.
     const baseRadius = highlight ? CONNECTOR_RING_RADIUS * metre() * 1.5 : CONNECTOR_RING_RADIUS * metre();
