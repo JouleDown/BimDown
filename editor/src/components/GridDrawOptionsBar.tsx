@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useEditorState } from '../state/EditorContext.tsx';
 import { TextInput } from './TextInput.tsx';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
+import { SnapButton } from './SnapSettingsPanel.tsx';
 import { Separator } from './ui/separator';
 import { Icon } from './Icons.tsx';
 import {
@@ -59,6 +60,7 @@ export default function GridDrawOptionsBar() {
       <Label className="text-[10px] text-muted-foreground">{t('gridTool.next')}</Label>
       <TextInput className={`${fieldClass} w-20`} value={o.next} placeholder={preview} data-testid="grid-next"
         onCommit={next => setGridDrawOptions({ next })} />
+      <SnapButton />
     </div>
   );
 }

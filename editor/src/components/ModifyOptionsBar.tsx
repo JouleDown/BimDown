@@ -11,6 +11,7 @@ import { pickRotateCenter } from '../tools/modifyTools.ts';
 import { NumberInput } from './NumberInput.tsx';
 import { LengthInput } from './LengthInput.tsx';
 import { lengthLimitOf, typedUnit } from '../utils/lengthText.ts';
+import { SnapButton, usesSnaps } from './SnapSettingsPanel.tsx';
 import { Separator } from './ui/separator';
 import { getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { cn } from '../lib/utils.ts';
@@ -20,7 +21,8 @@ const chip = 'flex h-7 items-center rounded-md px-2 text-[11px] transition-color
 const on = 'bg-[var(--accent-dim)] text-[var(--color-accent)]';
 const off = 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground';
 
-const TOOLS = new Set(['rotate', 'mirror', 'array', 'align', 'offset', 'paste']);
+/** Tools with their options in this bar. */
+export const MODIFY_BAR_TOOLS = new Set(['rotate', 'mirror', 'array', 'align', 'offset', 'paste']);
 
 function Toggle({ checked, onChange, label, testId }: { checked: boolean; onChange: (v: boolean) => void; label: string; testId?: string }) {
   return (
@@ -37,7 +39,7 @@ export default function ModifyOptionsBar() {
   const dispatch = useEditorDispatch();
   const o = useModifyOptions();
   const tool = state.activeTool;
-  if (!TOOLS.has(tool) || state.viewMode !== '2d') return null;
+  if (!MODIFY_BAR_TOOLS.has(tool) || state.viewMode !== '2d') return null;
   const ds = state.drawingState;
   const typed = ds?.typed?.length;
   const unit = getProjectUnits(state);
@@ -121,6 +123,7 @@ export default function ModifyOptionsBar() {
         <span className="text-[11px] text-muted-foreground pointer-coarse:hidden">{t(tool === 'align' ? (ds?.pick ? 'hint.align2' : 'hint.align') : 'hint.paste')}</span>
       )}
       {tool === 'paste' && <Toggle checked={o.renumberCopies} onChange={v => setModifyOptions({ renumberCopies: v })} label={t('modify.renumber')} testId="renumber-copies" />}
+      {usesSnaps(state) && <SnapButton />}
     </div>
   );
 }

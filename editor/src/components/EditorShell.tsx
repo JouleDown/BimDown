@@ -318,8 +318,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
         {emptyStart && <EmptyStart>{emptyStart}</EmptyStart>}
         {/* Elevation / section pane docked over the right of the canvas */}
         <ViewPane width={pane.width} onResize={w => setPaneShare(paneShareOf(columns.width, columns, w))} />
-        {/* Hide the top discipline bar while the snap panel occupies the same slot. */}
-        {!(snapping && !docked) && <WhileSettled><TopBar warningCount={warnings.length} /></WhileSettled>}
+        <WhileSettled><TopBar warningCount={warnings.length} /></WhileSettled>
         {/* Selection actions dock under the view bar, away from the model, so
             they never cover the element next to the selection (a shift-click
             there used to hit Copy) */}
@@ -334,7 +333,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
           <UnderlayHint />
           <ModifyHost covered={showSheets} />
           {!state.readonly && <MepOverlay />}
-          {!state.readonly && (!drawBar || snapOpen) && <SnapSettingsPanel />}
+          {drawBar && snapOpen && <SnapSettingsPanel />}
           {!state.readonly && (!tight || optionsOpen) && <DrawingPropertiesBar />}
           {drawBar && !short && <TouchDrawBar snapOpen={snapOpen} onToggleSnap={() => setSnapOpen(o => !o)} />}
         </div>

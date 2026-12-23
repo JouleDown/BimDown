@@ -18,9 +18,11 @@ import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units
 import { lengthLimitOf } from '../utils/lengthText.ts';
 import { isCount } from '../elements/_propertyFields.ts';
 import { POSITIVE_FIELDS } from '../geometry/modelChecks.ts';
+import { MODIFY_BAR_TOOLS } from './ModifyOptionsBar.tsx';
 import { cn } from '../lib/utils.ts';
 import { isWallDrawTable } from '../tools/wallDrawTool.ts';
 import WallDrawOptionsBar from './WallDrawOptionsBar.tsx';
+import { SnapButton, SnapOnlyBar } from './SnapSettingsPanel.tsx';
 import GridDrawOptionsBar from './GridDrawOptionsBar.tsx';
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
@@ -40,7 +42,7 @@ export default function DrawingPropertiesBar() {
   const [typeDialogOpen, setTypeDialogOpen] = useState(false);
 
   const target = state.drawingTarget;
-  if (!target) return state.activeTool === 'draw_grid' ? <GridDrawOptionsBar /> : null;
+  if (!target) return state.activeTool === 'draw_grid' ? <GridDrawOptionsBar /> : state.viewMode === '2d' && MODIFY_BAR_TOOLS.has(state.activeTool) ? null : <SnapOnlyBar />;
 
   const levels = state.project?.levels ?? [];
   // Inject project-level mep_system options at render time, filtered to the
@@ -62,7 +64,7 @@ export default function DrawingPropertiesBar() {
         ? { ...f, options: systemOptions }
         : f.optionsFor ? { ...f, options: f.optionsFor(state.drawingAttrs, i18n.language) } : f,
     );
-  if (fields.length === 0 && !typed) return null;
+  if (fields.length === 0 && !typed) return <SnapOnlyBar />;
 
   const projectUnit = getProjectUnits(state);
 
@@ -213,6 +215,7 @@ export default function DrawingPropertiesBar() {
       )}
       {target.tableName === 'tag' && <TagAllButton />}
       {target.tableName === 'stair' && target.variantId !== 'sketch' && <StairDrawHint />}
+      <SnapButton />
       <Separator orientation="vertical" className="h-4" />
       <Button
         variant="ghost"
