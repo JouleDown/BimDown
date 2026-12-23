@@ -1,0 +1,144 @@
+/* The look of the editor and the web app: the one place for text sizes, colours,
+   heights and corner radii. Both index.css files import it.
+
+   TEXT     three sizes: text-2xs (11) labels, units, shortcuts, notes · text-xs (12) values,
+            rows, menus, buttons · text-sm (14) titles of panels and dialogs. Nothing smaller.
+            A label, its value's unit and a note have the same size: 11.
+   COLOUR   text-foreground · text-muted-foreground (secondary). Never thinner with /60 or
+            opacity-50: secondary text is 4.5:1 on every surface below, and only a disabled
+            control is fainter. Icons that work are text-foreground, disabled ones opacity-40.
+            text-destructive, text-warning, text-success: no text-amber-600, text-red-500 …
+            The accent as text or line: text-primary. As a fill: bg-primary with
+            text-primary-foreground (not text-white: in dark the accent is light).
+   HEIGHT   h-7 (28) in panels, bars and dialogs' rows · h-8 (32) the top bar and a dialog's
+            own buttons · h-12 (48) the tool bar. An icon button is size-7 or size-8, never
+            smaller to click, whatever the icon. Touch sizes come from editor.css.
+   RADIUS   rounded-md (6) buttons, fields, rows, menu items · rounded-xl (12) panels, bars,
+            menus, dialogs · rounded-sm (4) only marks under 20 px: checkbox, key, badge. */
+
+:root {
+  --radius: 0.375rem;
+  --background: #f5f5f5;
+  --foreground: #171717;
+  --card: #ffffff;
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
+  --primary: #0e7490;
+  --primary-foreground: #ffffff;
+  --secondary: #e5e5e5;
+  --secondary-foreground: #171717;
+  --muted: #e5e5e5;
+  --muted-foreground: #5f5f5f;
+  --accent: #e5e7eb;
+  --accent-foreground: #171717;
+  --destructive: #c81e1e;
+  --destructive-foreground: #ffffff;
+  --warning: #9a4708;
+  --success: #12703a;
+  --border: #d4d4d4;
+  --input: #e5e5e5;
+  --ring: #0e7490;
+
+  /* Names from before, for var(--…) in styles; in new code use the classes above */
+  --bg-canvas: #e8ecf1;
+  --bg-panel: #ffffff;
+  --bg-panel-dark: #f5f5f5;
+  --bg-hover: #e5e5e5;
+  --bg-active: #0e749018;
+  --bg-input: #e5e5e5;
+  --border-subtle: #d4d4d4;
+  --text-primary: var(--foreground);
+  --text-bright: var(--foreground);
+  --text-secondary: #525252;
+  --text-muted: var(--muted-foreground);
+  --text-dim: var(--muted-foreground);
+  --color-accent: var(--primary);
+  --accent-hover: #0891b2;
+  --accent-dim: #0e749018;
+  --selection: #0e7490;
+  --panel-width: 240px;
+  --transition: 120ms ease;
+  --panel-border: #d4d4d4;
+  --panel-bg: #f0f0f0;
+  --panel-bg-hover: #e5e5e5;
+  --shadow-panel: 0 4px 24px rgba(0, 0, 0, 0.08);
+  --glass-bg: rgba(255, 255, 255, 0.97);
+  --dropdown-bg: #ffffff;
+}
+
+.dark {
+  --background: #1a1a1a;
+  --foreground: #f0f0f0;
+  --card: #2c2c2c;
+  --card-foreground: #f0f0f0;
+  --popover: #2c2c2c;
+  --popover-foreground: #f0f0f0;
+  --primary: #45bbd6;
+  --primary-foreground: #06232b;
+  --secondary: #383838;
+  --secondary-foreground: #f0f0f0;
+  --muted: #333333;
+  --muted-foreground: #adadad;
+  --accent: #3a3a3a;
+  --accent-foreground: #f0f0f0;
+  --destructive: #fa8585;
+  --destructive-foreground: #2b0a0a;
+  --warning: #fbbf24;
+  --success: #4ade80;
+  --border: #404040;
+  --input: #404040;
+  --ring: #45bbd6;
+
+  --bg-canvas: #1a1a1a;
+  --bg-panel: #2c2c2c;
+  --bg-panel-dark: #252525;
+  --bg-hover: #3a3a3a;
+  --bg-active: #45bbd622;
+  --bg-input: #383838;
+  --border-subtle: #383838;
+  --text-secondary: #bdbdbd;
+  --accent-hover: #67cbe1;
+  --accent-dim: #45bbd62b;
+  --selection: #45bbd6;
+  --panel-border: #383838;
+  --panel-bg: #1e1e1e;
+  --panel-bg-hover: #2a2a2a;
+  --shadow-panel: 0 4px 24px rgba(0, 0, 0, 0.4);
+  --glass-bg: rgba(30, 30, 30, 0.97);
+  --dropdown-bg: #222222;
+}
+
+@theme inline {
+  --spacing: 4px;
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --font-sans: 'Inter', -apple-system, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
+}

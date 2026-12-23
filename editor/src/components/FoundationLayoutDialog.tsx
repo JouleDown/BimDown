@@ -202,7 +202,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
           <div className="ml-auto flex gap-2">
             <button type="button" className={BTN} onClick={onClose}>{t('dialog.cancel')}</button>
             <button type="button" disabled={count === 0 || (!!edge && edge.outside > 0)} onClick={ok} data-testid="fdn-ok"
-              className="rounded-md bg-[var(--color-accent)] px-3 py-1.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50">{t('type.ok')}</button>
+              className="rounded-md bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">{t('type.ok')}</button>
           </div>
         </div>
       </div>

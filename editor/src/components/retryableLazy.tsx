@@ -67,7 +67,7 @@ function DownloadFailed({ onRetry, onClose }: { onRetry: () => void; onClose?: (
               {t('panel.close')}
             </button>
           )}
-          <button type="button" onClick={onRetry} data-testid="download-retry" className="cursor-pointer rounded-md border-none bg-[var(--color-accent)] px-3 py-1 text-xs font-medium text-white hover:opacity-90 pointer-coarse:min-h-11">
+          <button type="button" onClick={onRetry} data-testid="download-retry" className="cursor-pointer rounded-md border-none bg-primary px-3 py-1 text-xs font-medium text-primary-foreground hover:opacity-90 pointer-coarse:min-h-11">
             {t('download.retry')}
           </button>
         </div>

@@ -96,7 +96,7 @@ export default function MepSystemPresetsDialog({ open, onClose, existing, usedCo
             {t('dialog.cancel', 'Cancel')}
           </button>
           <button type="button" onClick={submit} disabled={picked.size === 0} data-testid="mep-system-presets-add"
-            className="cursor-pointer rounded border-none bg-[var(--color-accent)] px-3 py-1.5 text-[11px] font-medium text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+            className="cursor-pointer rounded border-none bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
             {t('dialog.mepSystemPresets.add', { count: picked.size })}
           </button>
         </div>

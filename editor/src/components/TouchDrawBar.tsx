@@ -111,7 +111,7 @@ function BarButton({ label, testId, primary, on, onClick, children }: {
   return (
     <button type="button" data-testid={testId} aria-pressed={on} onClick={onClick}
       className={cn('flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none px-1.5 text-[10px] leading-none whitespace-nowrap',
-        primary ? 'bg-[var(--color-accent)] text-white' : on ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]' : 'bg-transparent text-foreground')}>
+        primary ? 'bg-primary text-primary-foreground' : on ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]' : 'bg-transparent text-foreground')}>
       {children}
       {label}
     </button>

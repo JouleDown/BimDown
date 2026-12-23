@@ -138,7 +138,7 @@ function CalibrateForm({ measured }: { measured: number }) {
               {suggested && (
                 <button
                   type="button"
-                  className="cursor-pointer rounded border-none bg-[var(--color-accent)] px-2 py-1 text-[11px] font-medium text-white hover:opacity-90"
+                  className="cursor-pointer rounded border-none bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
                   onClick={() => store.applyCalibration(convertLength(length.value, suggested, projectUnit))}
                   data-testid="underlay-calibrate-suggested"
                 >
@@ -168,7 +168,7 @@ function CalibrateForm({ measured }: { measured: number }) {
             type="submit"
             disabled={distance === null || warned}
             className={cn(
-              'cursor-pointer rounded border-none bg-[var(--color-accent)] px-3 py-1.5 text-[11px] font-medium text-white transition-colors hover:opacity-90',
+              'cursor-pointer rounded border-none bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground transition-colors hover:opacity-90',
               (distance === null || warned) && 'cursor-default opacity-40',
             )}
           >
