@@ -5,7 +5,8 @@
  * a part bumps its save counter, on which EditorShell writes its file.
  */
 import type { CsvRow, LayerData, ProjectData, ProjectMetadata, SystemDef } from '../types.ts';
-import type { SheetSet } from '../sheets/sheetTypes.ts';
+import { isUntouched } from '../sheets/sheetsIO.ts';
+import type { SheetDef, SheetSet } from '../sheets/sheetTypes.ts';
 import type { SectionDef, ViewsState } from '../views/viewTypes.ts';
 import { createCommand, pushCommand, type EditCommand } from '../model/history.ts';
 import { applyChange, near, rebaseList, rebaseStep } from '../model/rebase.ts';
@@ -56,7 +57,11 @@ function setParts(state: EditorState, parts: [PartKey, unknown][]): { next: Edit
 export function withoutViewports(state: EditorState, type: 'plan' | 'section', id: string): { next: EditorState; edits: PartEdit[] } {
   const sheets = state.project?.sheets;
   if (!sheets?.viewports.some(shows(type, id))) return { next: state, edits: [] };
-  return setParts(state, [['sheets', { ...sheets, viewports: sheets.viewports.filter(v => !shows(type, id)(v)) }]]);
+  const viewports = sheets.viewports.filter(v => !shows(type, id)(v));
+  // A sheet that held nothing but a deleted level's plans goes too, unless the user has put something of their own on it
+  const emptied = (s: SheetDef) => type === 'plan' && sheets.viewports.some(v => v.sheetId === s.id) && !viewports.some(v => v.sheetId === s.id);
+  const stay = sheets.sheets.filter(s => !emptied(s));
+  return setParts(state, [['sheets', { ...sheets, sheets: sheets.sheets.filter(s => !emptied(s) || !isUntouched(s, stay)), viewports }]]);
 }
 
 /** Delete a section with its views on sheets and the notes drawn on it, in one step. */

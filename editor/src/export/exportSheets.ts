@@ -69,6 +69,9 @@ export async function buildSheetSetPdf(project: ProjectData, modelName: string, 
 
 const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'sheet';
 
+/** The file of the whole set, in the language of its sheets. */
+export const setName = (modelName: string, opts: SheetExportOptions, end: string) => `${safeName(modelName)}-${drawingLang(opts.lang) === 'zh' ? '图纸' : 'sheets'}${end}`;
+
 /** One DXF per sheet (paper mm): `[file name, content]`. */
 export function buildSheetDxfFiles(project: ProjectData, modelName: string, opts: SheetExportOptions = {}): [string, string][] {
   return composeSheets(project, opts).map(c => {
@@ -81,7 +84,7 @@ export function buildSheetDxfFiles(project: ProjectData, modelName: string, opts
 export async function exportSheetSetPdf(project: ProjectData, modelName: string, opts: SheetExportOptions = {}): Promise<string | null> {
   const r = await buildSheetSetPdf(project, modelName, opts);
   if (!r) return null;
-  return triggerDownload(new Blob([r.bytes], { type: 'application/pdf' }), `${safeName(modelName)}-sheets.pdf`);
+  return triggerDownload(new Blob([r.bytes], { type: 'application/pdf' }), setName(modelName, opts, '.pdf'));
 }
 
 export async function exportSheetSetDxf(project: ProjectData, modelName: string, opts: SheetExportOptions = {}): Promise<string | null> {
@@ -93,5 +96,5 @@ export async function exportSheetSetDxf(project: ProjectData, modelName: string,
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   for (const [name, content] of files) zip.file(name, content);
-  return triggerDownload(await zip.generateAsync({ type: 'blob' }), `${safeName(modelName)}-sheets-dxf.zip`);
+  return triggerDownload(await zip.generateAsync({ type: 'blob' }), setName(modelName, opts, '-dxf.zip'));
 }

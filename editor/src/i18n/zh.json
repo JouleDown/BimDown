@@ -1118,6 +1118,7 @@
   "sheets.zoomFit": "适应窗口",
   "sheets.rendering": "正在生成视图…",
   "sheets.uncrop": "恢复整个视图",
+  "sheets.badDay": "{{text}} 不是有效日期，请按 2026-03-15 的格式填写。",
   "views.planScale": "视图比例",
   "views.planScaleTitle": "注释文字、标记和尺寸按此出图比例显示",
   "views.mode3d": "实体",
