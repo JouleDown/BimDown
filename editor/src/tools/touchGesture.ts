@@ -22,6 +22,8 @@ export const SLOP_PX = 10;
 export const LIFT_PX = 52;
 /** A press held longer than this isn't a tap that selects. */
 const TAP_MS = 500;
+/** Two taps this soon after each other, and this near (px), are a double tap. */
+const DOUBLE_MS = 350, DOUBLE_PX = 24;
 
 export interface TouchHost {
   /** What a finger pressed at `p` does. */
@@ -39,6 +41,8 @@ export interface TouchHost {
   dragCancel(): void;
   /** A tap that isn't placing a point. */
   tap(p: Pt): void;
+  /** After the second of two taps on one spot. */
+  doubleTap?(p: Pt): void;
   /** Move the view by (dx, dy) px, then scale it by `zoom` around `mid`. */
   view(dx: number, dy: number, zoom: number, mid: Pt): void;
 }
@@ -53,6 +57,7 @@ export class TouchGesture {
   private start: Pt = { x: 0, y: 0 };
   private startedAt = 0;
   private moved = false;
+  private lastTap: { p: Pt; at: number } | null = null;
 
   constructor(host: TouchHost) {
     this.host = host;
@@ -114,7 +119,12 @@ export class TouchGesture {
     this.mode = 'done';
     if (mode === 'point') this.host.place(this.target(p));
     else if (mode === 'drag' && this.moved) this.host.dragEnd(p);
-    else if ((mode === 'drag' || mode === 'pan') && !this.moved && time - this.startedAt < TAP_MS) this.host.tap(this.start);
+    else if ((mode === 'drag' || mode === 'pan') && !this.moved && time - this.startedAt < TAP_MS) {
+      const last = this.lastTap, again = !!last && time - last.at < DOUBLE_MS && dist(last.p, this.start) < DOUBLE_PX;
+      this.lastTap = again ? null : { p: this.start, at: time };
+      this.host.tap(this.start);
+      if (again) this.host.doubleTap?.(this.start);
+    }
   }
 
   /** The browser took the touch away, or a long press opened a menu. */
