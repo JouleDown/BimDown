@@ -26,6 +26,8 @@ export type { TypeCatalog, ElementType, TypeLayer, ResolvedLayer } from './model
 export { levelLabel } from './model/displayNames.ts';
 export { default as EditorShell } from './components/EditorShell.tsx';
 export type { EditorState, EditorAction } from './state/editorTypes.ts';
+// A short message over the canvas, by i18n key
+export { showNotice } from './state/modifyUi.ts';
 export { startWallTool } from './tools/startDrawing.ts';
 export { hasModelContent } from './state/startViewMode.ts';
 export { liveProject } from './state/liveProject.ts';
