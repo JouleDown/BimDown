@@ -17,6 +17,8 @@ interface NumberInputProps {
   value: string;
   /** Gets the value once, on Enter or when the box is left; never a half-typed one. May return what to say about it. */
   onCommit: (value: string) => FieldMessage | void;
+  /** Follows the typing, for a preview: what the text would hand over, null while there is none that will do. */
+  onDraft?: (value: string | null) => void;
   /** An emptied box hands over ''; without it, it takes its value back. */
   allowEmpty?: boolean;
   /** Whole numbers only (counts). */
@@ -83,7 +85,7 @@ export function formatForDisplay(raw: string): string {
  * the model gets one value per edit, so one undo step. A text it can't take
  * stays in the box on Enter with the reason under it.
  */
-export function NumberInput({ value, onCommit, allowEmpty, integer, positive, min, max, step = 1, read, disabled, title, testId, className, placeholder }: NumberInputProps) {
+export function NumberInput({ value, onCommit, onDraft, allowEmpty, integer, positive, min, max, step = 1, read, disabled, title, testId, className, placeholder }: NumberInputProps) {
   const { t } = useTranslation();
   const touch = useTouchInput();
   const ref = useRef<HTMLInputElement>(null);
@@ -122,6 +124,11 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
     return true;
   };
   const { draft, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, commit);
+
+  const told = useRef(onDraft);
+  useEffect(() => { told.current = onDraft; });
+  const drafted = onDraft && draft?.trim() ? reading(draft.trim(), false) : null, wouldBe = drafted && 'value' in drafted ? drafted.value : null;
+  useEffect(() => { told.current?.(wouldBe); }, [wouldBe]);
 
   useEffect(() => {
     if (!message || message.error) return;
