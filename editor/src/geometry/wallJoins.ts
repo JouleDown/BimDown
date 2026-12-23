@@ -134,6 +134,14 @@ export function findWallJoins(
   return joins;
 }
 
+/** Whether a corner or tee is still closed with its driver as `w` now is and the other wall where it was. */
+export function staysJoined(w: LineLike, join: WallJoin, other: LineLike): boolean {
+  if (join.kind === 'abut') return true; // (dragged away it detaches)
+  const p = endPoint(other, join.otherEnd!);
+  if (join.kind === 'corner') return dist(endPoint(w, join.driverEnd!), p) <= END_TOL;
+  return !!onBody(w, p) || dist(w.start, p) <= END_TOL || dist(w.end, p) <= END_TOL;
+}
+
 /** Ids a join cascade may touch (followers plus every hosted child of a driver
  *  or follower) — tools snapshot these for the undo entry. */
 export function joinAffectedIds(

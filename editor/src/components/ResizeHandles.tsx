@@ -202,6 +202,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
         target.removeEventListener('pointermove', moveHandler);
         target.removeEventListener('pointerup', upHandler);
         window.removeEventListener('pointerdown', takeBack, true);
+        window.removeEventListener('keydown', onKey, true);
         target.removeEventListener('pointercancel', takeBack);
       };
       // A second finger, or the browser taking the touch away: the drag never happened
@@ -210,6 +211,13 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
         if (moved) dispatch({ type: 'CANCEL_PREVIEW' });
         beforeRef.current = null;
         onSnap?.(null);
+      };
+
+      const onKey = (ke: KeyboardEvent) => {
+        if (ke.key !== 'Escape' && !((ke.ctrlKey || ke.metaKey) && ke.key.toLowerCase() === 'z')) return;
+        ke.preventDefault();
+        ke.stopPropagation();
+        takeBack();
       };
 
       const upHandler = () => {
@@ -289,6 +297,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
 
       target.addEventListener('pointermove', moveHandler);
       target.addEventListener('pointerup', upHandler);
+      window.addEventListener('keydown', onKey, true);
       if (byTouch) {
         window.addEventListener('pointerdown', takeBack, true);
         target.addEventListener('pointercancel', takeBack);
@@ -454,13 +463,15 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
             onPointerDown={handleDrag((x, y) => {
               // Project dragged point back to local space to compute new size
               const opposite = corners[(i + 2) % 4];
-              const newW = Math.max(Math.abs(x - opposite.x), 0.05);
-              const newH = Math.max(Math.abs(y - opposite.y), 0.05);
+              const dx = x - opposite.x, dy = y - opposite.y;
+              const newW = Math.max(Math.abs(dx * cos + dy * sin), 0.05);
+              const newH = Math.max(Math.abs(dy * cos - dx * sin), 0.05);
               const centerX = (x + opposite.x) / 2;
               const centerY = (y + opposite.y) / 2;
               dispatch({
                 type: 'RESIZE_ELEMENT',
                 id: element.id,
+                preview: true,
                 changes: {
                   position: { x: centerX, y: centerY },
                   width: newW,

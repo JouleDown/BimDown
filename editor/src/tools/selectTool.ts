@@ -201,6 +201,12 @@ export const selectTool: ToolHandler = {
   cursor: 'default',
 
   onKeyDown(ctx: ToolContext, e: KeyboardEvent) {
+    // Esc (or an undo) in the middle of a drag: it never happened
+    if (gesture.isMoving && (e.key === 'Escape' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'))) {
+      this.onPointerCancel?.(ctx);
+      e.preventDefault();
+      return true;
+    }
     if (e.key !== 'Tab' || e.ctrlKey || e.metaKey || e.altKey) return false;
     if (!cycleUnderPointer(ctx, e.shiftKey)) return false;
     e.preventDefault();
