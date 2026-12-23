@@ -7,6 +7,7 @@ import type { EditorAction } from '../state/editorTypes.ts';
 import { createMemoryDataSource } from '../dataSources/memory.ts';
 import { localToWorld } from './transform.ts';
 import { UnderlayStore } from './store.ts';
+import { currentNotice } from '../state/modifyUi.ts';
 import { queuedDataSource } from '../utils/saveQueue.ts';
 
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -84,6 +85,20 @@ describe('underlay undo', () => {
     s.dispatch({ type: 'UNDO' });
     s.dispatch({ type: 'UNDO' });
     expect(s.store.getSnapshot().underlays).toEqual([theirs]);
+    expect(currentNotice()).toBe('notice.othersKept');
+  });
+
+  it('says so when a deleted one cannot come back', async () => {
+    const s = await setup();
+    s.store.flush();
+    await tick();
+    const path = 'global/underlay.csv', csv = (await s.mem.dataSource.fetchText(path))!;
+    s.store.remove(s.u.id);
+    await tick();
+    await s.mem.dataSource.saveFile(path, csv.replaceAll('plan', 'theirs'));
+    await s.store.load();
+    s.dispatch({ type: 'UNDO' });
+    expect([s.store.getSnapshot().underlays.map(u => u.name), currentNotice()]).toEqual([['theirs'], 'notice.underlayNotBack']);
   });
 
   it('an import is the step before what is done to it while it is still being written', async () => {

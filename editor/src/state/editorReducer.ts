@@ -53,6 +53,7 @@ import {
   redoMulti, settledDocument, stepLevels, stepPatch, undoMulti, withGrids, type LevelPatches,
 } from './levelEdits.ts';
 import { editGlobalSpan, GLOBAL_SPAN_FIELDS, inGlobal, moveGlobal, skipsLevels, stepGlobal, withoutLost } from './globalElements.ts';
+import { isNamed, keptWithout, undoKept, withKept } from './removeLevel.ts';
 import { insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
 import { metre } from '../annotation/geometry.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
@@ -2111,13 +2112,16 @@ function applyLevelSnapshot(state: EditorState, snap: LevelSnapshot): EditorStat
 
 function pushLevelCommand(state: EditorState, description: string, before: LevelSnapshot, after: LevelSnapshot): EditorState {
   const cmd: EditCommand = { ...createCommand(description, new Map(), new Map()), level: { before, after } };
-  return { ...applyLevelSnapshot(state, after), history: pushCommand(state.history, cmd) };
+  const done = after.floor === null ? withKept(applyLevelSnapshot(state, after), cmd, keptWithout(state, after.levelId)) : { next: applyLevelSnapshot(state, after), cmd };
+  return { ...done.next, history: pushCommand(state.history, done.cmd) };
 }
 
 /** The snapshot `to` of a level step, on the levels as they are now (stepLevels). */
 function stepSnapshot(state: EditorState, cmd: EditCommand, from: LevelSnapshot, to: LevelSnapshot): LevelSnapshot {
   if (!state.project) return to;
-  const levels = stepLevels(state, cmd, from.levels, to.levels);
+  // (a level added here stays once others have made something that starts or ends at it)
+  const added = to.floor === null && !cmd.level!.before.levels.some(l => l.id === to.levelId);
+  const levels = cmd.external && added && isNamed(state, to.levelId) ? state.project.levels : stepLevels(state, cmd, from.levels, to.levels);
   const there = state.project.levels.some(l => l.id === to.levelId), stays = levels.some(l => l.id === to.levelId);
   // Not removed after all, or back already: its content stays as it is
   return { levels, levelId: to.levelId, ...(there === stays ? {} : { floor: to.floor }) };
@@ -2128,10 +2132,11 @@ function stepLevel(state: EditorState, cmd: EditCommand, undo: boolean): { next:
   const { before, after } = cmd.level!;
   const [from, to] = undo ? [after, before] : [before, after];
   const now = from.floor ? { ...from, floor: currentFloor(state, from.levelId) ?? from.floor } : from;
-  return {
-    next: applyLevelSnapshot(state, stepSnapshot(state, cmd, from, to)),
-    cmd: { ...cmd, level: undo ? { before, after: now } : { before: now, after } },
-  };
+  const next = applyLevelSnapshot(state, stepSnapshot(state, cmd, from, to));
+  const step: EditCommand = { ...cmd, level: undo ? { before, after: now } : { before: now, after } };
+  const had = state.project?.levels.some(l => l.id === to.levelId), has = next.project?.levels.some(l => l.id === to.levelId);
+  if (after.floor !== null || had === has) return { next, cmd: step };
+  return undo ? { next: undoKept(next, cmd), cmd: step } : withKept(next, step, keptWithout(state, to.levelId));
 }
 
 /** Several undos can land before the store reads them: queue, don't overwrite. */

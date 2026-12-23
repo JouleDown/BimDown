@@ -38,7 +38,7 @@ export function globalBaseLevel(attrs: Record<string, string>, levels: readonly 
   return levels.find(l => l.id === attrs.base_level_id) ?? byElevation(levels)[0];
 }
 
-const globalElements = (project: ProjectData | null) => new Map((project?.globalLayers ?? []).flatMap(l => parseLayer(l)).map(el => [el.id, el]));
+export const globalElements = (project: ProjectData | null) => new Map((project?.globalLayers ?? []).flatMap(l => parseLayer(l)).map(el => [el.id, el]));
 
 /** The project with an element put among the multi-storey ones of global/, or taken out (a layer left empty stays, to be saved as such). */
 export function inGlobal(project: ProjectData, element: CanonicalElement, there: boolean): ProjectData {
@@ -95,7 +95,8 @@ const standsOn = (el: CanonicalElement, levels: readonly Level[]) => {
 
 /** A step without the moves to or from global/ of what others have replaced, moved or built on since: those stay as they are. */
 export function withoutLost(state: EditorState, cmd: EditCommand, undo: boolean): EditCommand {
-  if (!cmd.external || !state.project || !(cmd.toGlobal || cmd.fromGlobal)) return cmd;
+  // (a deleted level that comes back moves nothing)
+  if (!cmd.external || !state.project || cmd.level || !(cmd.toGlobal || cmd.fromGlobal)) return cmd;
   const { from, to } = sidesInGlobal(cmd, undo);
   const now = globalElements(state.project);
   const floors = [...(cmd.multi?.floors ?? (cmd.levelId ? [[cmd.levelId, cmd] as const] : []))];

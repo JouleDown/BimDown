@@ -183,8 +183,9 @@ export function useProjectSaving(): void {
           removedLevelFiles.current.delete(id);
           const newer = new Set(writtenSinceRemoval.current.get(id));
           writtenSinceRemoval.current.delete(id);
-          if (!files) return;
-          await restoreLevelFiles(ds, files);
+          // (someone else deleted its folder: there is nothing to put back but what the level holds)
+          if (!files) for (const l of stateRef.current.project?.floors.get(id)?.layers ?? []) newer.add(`${l.discipline}/${l.tableName}`);
+          else await restoreLevelFiles(ds, files);
           if (newer.size > 0) saveLevelLayers.current(id, newer);
         });
     }

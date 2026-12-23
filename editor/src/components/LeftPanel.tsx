@@ -29,6 +29,7 @@ import { setTempHide, useTempHide } from '../state/tempHide.ts';
 import { useTempHideText } from './TempHideFrame.tsx';
 import { copyToLevels } from '../state/clipboardCommands.ts';
 import { keyText } from '../utils/keyText.ts';
+import { keptWithout } from '../state/removeLevel.ts';
 import { levelLabel, typedLevelName } from '../model/displayNames.ts';
 
 interface LeftPanelProps {
@@ -264,6 +265,11 @@ function LeftPanel({
   const tempHideText = useTempHideText(tempHide);
   const projectUnit = getProjectUnits(editorState);
   const mepSystems: SystemDef[] = project?.mepSystems ?? [];
+  const deleteMessage = (level: Level) => {
+    const { count, stairs } = keptWithout(editorState, level.id);
+    return [t('dialog.deleteLevelMessage', { name: levelLabel(t, level), undo: keyText('⌘Z') }),
+      count > 0 && t('dialog.deleteLevelKept', { count }), stairs > 0 && t('dialog.deleteLevelStairs', { count: stairs })].filter(Boolean).join(' ');
+  };
   const [showAddLevel, setShowAddLevel] = useState(false);
   const [expandedLayer, setExpandedLayer] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; level: Level } | null>(null);
@@ -551,7 +557,7 @@ function LeftPanel({
       {deleteTarget && (
         <ConfirmDialog
           title={t('dialog.deleteLevel')}
-          message={t('dialog.deleteLevelMessage', { name: levelLabel(t, deleteTarget), undo: keyText('⌘Z') })}
+          message={deleteMessage(deleteTarget)}
           confirmLabel={t('panel.delete')}
           danger
           onConfirm={() => dispatch({ type: 'REMOVE_LEVEL', levelId: deleteTarget.id })}

@@ -610,7 +610,7 @@ export class UnderlayStore {
     }
     // Someone else's drawing has taken the id since: it stays
     const now = this.snap.underlays.find(u => u.id === before?.id);
-    if (now && before && (now.file === before.file ? now.page !== before.page && now.levelId !== before.levelId : now.name !== before.name)) return;
+    if (now && before && (now.file === before.file ? now.page !== before.page && now.levelId !== before.levelId : now.name !== before.name)) { showNotice('notice.othersKept', { count: 1 }); return; }
     if (!after) {
       if (before) this.drop(before.id);
     } else if (!before) {
@@ -641,7 +641,7 @@ export class UnderlayStore {
   }
 
   private restore(u: Underlay) {
-    if (this.snap.underlays.some(x => x.id === u.id)) return;
+    if (this.snap.underlays.some(x => x.id === u.id)) { showNotice('notice.underlayNotBack', { name: u.name }); return; }
     this.deletedRows.delete(u.id);
     this.set({ underlays: [...this.snap.underlays, u], selectedId: u.levelId === this.levelId ? u.id : this.snap.selectedId });
     this.queueFileOp(async () => {

@@ -233,10 +233,7 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
     case 8: { const w = some('wall') as LineElement; return w ? { type: 'RESIZE_ELEMENT', id: w.id, changes: { end: { x: w.end.x + d(), y: w.end.y + d() } } } : null; }
     case 9: { const c = some('column') ?? some('wall'); return c ? { type: 'DUPLICATE_ELEMENTS', ids: [c.id], offset: { dx: 1.5, dy: 0.5 } } : null; }
     case 10: return levels.length < 6 ? { type: 'ADD_LEVEL', level: { id: `lv-${20 + n}`, number: '', name: `N${n}`, elevation: 20 + n } } : null;
-    case 11: { // (a wall over several storeys whose base or top level goes ends at another one: its doors above are left without it)
-      const { id } = r.pick(levels)!, named = globalLines(p).some(w => w.attrs.base_level_id === id || w.attrs.top_level_id === id);
-      return levels.length > 2 && !named ? { type: 'REMOVE_LEVEL', levelId: id } : null;
-    }
+    case 11: return levels.length > 2 ? { type: 'REMOVE_LEVEL', levelId: r.pick(levels)!.id } : null;
     case 12: { const l = r.pick(levels)!; return { type: 'RENAME_LEVEL', levelId: l.id, name: `R${n}`, elevation: l.elevation + (r.int(2) ? 0.5 : 0), moveAbove: r.int(2) === 0 }; }
     case 13: return levels.length < 6 ? { type: 'DUPLICATE_LEVEL', levelId: r.pick(levels)!.id, level: { id: `lv-${20 + n}`, number: '', name: `D${n}`, elevation: 20 + n } } : null;
     case 14: { const w = some('wall') ?? some('column'); return w ? { type: 'COPY_TO_LEVELS', ids: [w.id], levelIds: [r.pick(levels)!.id, r.pick(levels)!.id] } : null; }
@@ -426,6 +423,12 @@ describe('random edits while others rewrite walls and doors', () => {
   /** Someone else, on what the files hold: a door more or moved, a wall deleted, or another wall under its id. The files read again. */
   async function rewrite(p: ProjectShell, r: Rnd): Promise<string> {
     const levelId = r.pick(p.state.project!.levels)!.id, f = p.ds.files;
+    if (r.int(12) === 0 && p.state.project!.levels.length > 2) { // a whole level, as an AI does it: the files only
+      for (const k of Object.keys(f)) if (k.startsWith(`${levelId}/`)) delete f[k];
+      f['global/level.csv'] = f['global/level.csv']!.split('\n').filter(l => !l.startsWith(`${levelId},`)).join('\n');
+      await p.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(p.ds), grids: await loadGrids(p.ds) });
+      return `others delete ${levelId}`;
+    }
     const shell = await ProjectShell.open({ ...f });
     await shell.dispatch({ type: 'SET_LEVEL', levelId });
     const of = (table: string) => [...shell.state.document!.elements.values()].filter(e => e.tableName === table) as LineElement[];
@@ -465,6 +468,9 @@ describe('random edits while others rewrite walls and doors', () => {
       else continue;
       const shown = everything(p), at = log.slice(-10).join('\n');
       expectSame(await onDisk(p), shown, at);
+      // (others may delete the level a wall over several storeys starts or ends at)
+      const levels = new Set(p.state.project!.levels.map(l => l.id));
+      if (globalLines(p.state.project).some(w => [w.attrs.base_level_id, w.attrs.top_level_id].some(id => id && !levels.has(id)))) continue;
       for (const l of p.state.project!.levels) {
         const there = levelElements(p.state, l.id), hosts = withGlobalHosts(p.state.project, l.id, there);
         for (const d of there.values()) if (d.tableName === 'door') expect(hosts.has(d.hostId ?? ''), `${l.id}/${d.id} on ${d.hostId}\n${at}`).toBe(true);
