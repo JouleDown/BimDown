@@ -51,3 +51,8 @@ export function readRatio(text: string, page: { width: number; height: number })
   if (said.some(f => f.sheet && Math.abs(long / SHEET_MM[f.sheet] - 1) > 0.03)) return null;
   return said[0].ratio;
 }
+
+/** A drawing scale as typed after the box's own "1 :", which people write again ("1:50"). */
+export function withoutOne(text: string): string {
+  return text.replace(/^\s*1\s*[:：]/, '');
+}

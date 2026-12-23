@@ -2,12 +2,12 @@ import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, FileImage, FileText, Lock, LockOpen, Move, PenTool, Plus, RotateCw, Ruler, Trash2 } from 'lucide-react';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { formatLength, getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
-import { NumberInput } from '../components/NumberInput.tsx';
+import { NumberInput, readNumberField } from '../components/NumberInput.tsx';
 import { cn } from '../lib/utils';
 import { useUnderlaySnapshot, useUnderlayStore } from './UnderlayContext.tsx';
 import { assetKey, type AssetState, type UnderlayMode } from './store.ts';
 import { underlayKind, type Underlay } from './types.ts';
-import { ratioOfScale } from './pdfScale.ts';
+import { ratioOfScale, withoutOne } from './pdfScale.ts';
 import { normalizeDeg } from './transform.ts';
 import { pickUnderlayFile } from './UnderlayFileInput.tsx';
 
@@ -219,7 +219,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
           {canTransform ? (
             <NumberInput
               value={String(Number(ratioOfScale(u.scale, unitsPerMetreOf(unit)).toPrecision(5)))}
-              positive
+              read={text => readNumberField(withoutOne(text), { positive: true })}
               onCommit={v => store.setRatio(u.id, Number(v))}
               className="h-6 flex-1 text-[10px]"
               testId="underlay-ratio"

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ratioOfScale, readRatio, scaleOfRatio } from './pdfScale.ts';
+import { ratioOfScale, readRatio, scaleOfRatio, withoutOne } from './pdfScale.ts';
+import { readNumber } from '../utils/units.ts';
 
 const A3 = { width: 1190.55, height: 841.89 };
 
@@ -23,5 +24,11 @@ describe('drawing scale of a PDF page (100)', () => {
       'GROUND FLOOR PLAN', 'Detail 1:20  Plan 1:100', 'Scale 1:100  Scale 1:50', 'Ramp slope 1:20', '坡度 1:12', '1:37', '11:100', '1:100,000', '10:1:100',
       'Scale 1:100 @ A1',
     ]) expect(readRatio(text, A3), text).toBeNull();
+  });
+});
+
+describe('a scale typed with its own "1:"', () => {
+  it('means the same as the number alone', () => {
+    expect(['1:50', '1 : 50', '1：50', '50', '1'].map(withoutOne).map(readNumber)).toEqual([50, 50, 50, 50, 1]);
   });
 });

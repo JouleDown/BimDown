@@ -8,6 +8,7 @@ import { displayUnitOf } from '../utils/displayUnit.ts';
 import { getProjectUnits, readNumber } from '../utils/units.ts';
 import { cn } from '../lib/utils';
 import { useUnderlaySnapshot, useUnderlayStore } from './UnderlayContext.tsx';
+import { withoutOne } from './pdfScale.ts';
 import type { PendingPdf } from './store.ts';
 
 const COMMON = [50, 100, 200, 500];
@@ -27,8 +28,8 @@ function PdfForm({ pdf }: { pdf: PendingPdf }) {
   const state = useCoreEditorState();
   const levels = [...state.project?.levels ?? []].sort((a, b) => a.elevation - b.elevation);
   const { of, pages } = pdf;
-  /** Pages of this file already on a level: they stay where they are. */
-  const placed = new Map(of ? underlays.filter(u => u.file === of.file).map(u => [u.page, u.levelId]) : []);
+  /** Where a page of this file already is: it stays there, and can go on other levels too (typical floors). */
+  const levelsOf = (page: number) => levels.filter(l => of && underlays.some(u => u.file === of.file && u.page === page && u.levelId === l.id));
   const [chosen, setChosen] = useState<Record<number, string>>(() => (of ? {} : { [pages[0].page]: state.currentLevel }));
   const [typed, setTyped] = useState<string | null>(null);
   const [thumbs, setThumbs] = useState<Record<number, string>>({});
@@ -45,7 +46,7 @@ function PdfForm({ pdf }: { pdf: PendingPdf }) {
   const list = pages.filter(p => chosen[p.page]).map(p => ({ page: p.page, levelId: chosen[p.page] }));
   const ratios = new Set(pages.filter(p => chosen[p.page] && p.ratio).map(p => p.ratio!));
   const read = ratios.size === 1 ? [...ratios][0] : null;
-  const ratio = typed === null ? read : readNumber(typed.replace(/^\s*1\s*[:：]/, ''));
+  const ratio = typed === null ? read : readNumber(withoutOne(typed));
   const valid = ratio !== null && ratio > 0;
   const unit = displayUnitOf(getProjectUnits(state));
   const common = unit === 'ft' || unit === 'in' ? COMMON_FEET : COMMON;
@@ -71,27 +72,29 @@ function PdfForm({ pdf }: { pdf: PendingPdf }) {
           <>
             <div className="text-[11px] text-muted-foreground">{t(of ? 'underlay.pdf.addHint' : 'underlay.pdf.pagesHint')}</div>
             <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-              {pages.map(p => (
-                <label key={p.page} className="flex items-center gap-2.5 border-b border-border/50 py-1.5 last:border-none">
+              {pages.map(p => {
+                const on = levelsOf(p.page);
+                return <label key={p.page} className="flex items-center gap-2.5 border-b border-border/50 py-1.5 last:border-none">
                   <span className="flex h-14 w-20 shrink-0 items-center justify-center overflow-hidden rounded border border-border bg-white">
                     {thumbs[p.page] && <img src={thumbs[p.page]} alt="" className="max-h-full max-w-full" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     {t('underlay.page')} {p.page}
                     {p.ratio && <span className="block text-[11px] text-muted-foreground">1:{p.ratio}</span>}
+                    {on.length > 0 && <span className="block text-[11px] text-muted-foreground">{t('underlay.pdf.onLevels', { levels: on.map(l => levelLabel(t, l)).join(', ') })}</span>}
                   </span>
                   <select
                     className="h-7 w-36 min-w-0 cursor-pointer rounded-lg border border-input bg-card px-1.5 text-[12px] text-foreground disabled:cursor-default disabled:opacity-50"
-                    value={placed.get(p.page) ?? chosen[p.page] ?? ''}
-                    disabled={placed.has(p.page)}
+                    value={chosen[p.page] ?? ''}
+                    disabled={on.length === levels.length}
                     onChange={e => { const level = e.target.value; setChosen(was => ({ ...was, [p.page]: level })); }}
                     data-testid={`underlay-pdf-level-${p.page}`}
                   >
-                    <option value="">{t('underlay.pdf.notUsed')}</option>
-                    {levels.map(l => <option key={l.id} value={l.id}>{levelLabel(t, l)}</option>)}
+                    <option value="">{t(on.length > 0 ? 'underlay.pdf.noMore' : 'underlay.pdf.notUsed')}</option>
+                    {levels.filter(l => !on.includes(l)).map(l => <option key={l.id} value={l.id}>{levelLabel(t, l)}</option>)}
                   </select>
-                </label>
-              ))}
+                </label>;
+              })}
             </div>
           </>
         )}
