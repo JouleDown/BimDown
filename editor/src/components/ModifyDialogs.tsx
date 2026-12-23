@@ -14,7 +14,7 @@ import { openDialog, showNotice, useModifyUi, type ModifyDialog } from '../state
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
 import { copyToLevels, pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
 import { LAYER_STYLES } from '../types.ts';
-import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { formatElevation, getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import { WHEEL_DEVICES, setWheelDevice, useWheelDevice } from '../utils/wheelInput.ts';
 import { keyText } from '../utils/keyText.ts';
 import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
@@ -43,11 +43,12 @@ function Modal({ title, onClose, children, wide, testId }: { title: string; onCl
   }, [onClose]);
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={title} data-testid={testId}
+      {/* A form: Enter in a field presses the confirm button (Buttons) */}
+      <form role="dialog" aria-modal="true" aria-label={title} data-testid={testId} onSubmit={e => e.preventDefault()}
         className={cn('max-h-[80vh] overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-xl', wide ? 'w-[560px]' : 'w-72')}>
         <div className="mb-3 text-[12px] font-semibold text-foreground">{title}</div>
         {children}
-      </div>
+      </form>
     </div>,
     document.body,
   );
@@ -58,7 +59,7 @@ function Buttons({ onClose, onOk, okLabel, disabled }: { onClose: () => void; on
   return (
     <div className="mt-4 flex justify-end gap-2">
       <button type="button" className={secondary} onClick={onClose}>{t('dialog.cancel')}</button>
-      <button type="button" className={primary} disabled={disabled} data-testid="dialog-ok" onClick={() => { onOk(); onClose(); }}>{okLabel}</button>
+      <button type="submit" className={primary} disabled={disabled} data-testid="dialog-ok" onClick={() => { onOk(); onClose(); }}>{okLabel}</button>
     </div>
   );
 }
@@ -132,10 +133,10 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   const storey = (() => {
     const i = sorted.findIndex(l => l.id === levelId);
     const above = sorted[i + 1];
-    return above && src ? above.elevation - src.elevation : 3;
+    return above && src ? above.elevation - src.elevation : 0;
   })();
   const [name, setName] = useState(`${srcName} ${t('levels.copySuffix')}`);
-  const [elevation, setElevation] = useState(String(Math.round(((top?.elevation ?? 0) + (storey > 0 ? storey : 3)) * 1000) / 1000));
+  const [elevation, setElevation] = useState(String(Math.round(((top?.elevation ?? 0) + (storey > 0 ? storey : 3 * unitsPerMetreOf(unit))) * 1000) / 1000));
   const ok = () => {
     const e = parseFloat(elevation);
     if (!Number.isFinite(e)) return;
@@ -280,8 +281,7 @@ function SaveSetDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title={t('selectionSet.save')} onClose={onClose} testId="save-set-dialog">
       <Label className={label}>{t('dialog.name')}</Label>
-      <Input ref={ref} className="h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter') { dispatch({ type: 'SAVE_SELECTION_SET', name }); onClose(); } }} />
+      <Input ref={ref} className="h-7 text-[12px]" value={name} onChange={e => setName(e.target.value)} />
       <Buttons onClose={onClose} onOk={() => dispatch({ type: 'SAVE_SELECTION_SET', name })} okLabel={t('dialog.save')} disabled={!name.trim()} />
     </Modal>
   );
