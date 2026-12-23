@@ -54,10 +54,13 @@ function SelectTrigger({
   )
 }
 
+/** Which way the lists open that don't say so themselves: up from the bars at the bottom. */
+const SelectSide = React.createContext<"top" | "bottom">("bottom")
+
 function SelectContent({
   className,
   children,
-  side = "bottom",
+  side: ownSide,
   sideOffset = 4,
   align = "center",
   alignOffset = 0,
@@ -68,10 +71,11 @@ function SelectContent({
     SelectPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
   >) {
+  const side = React.useContext(SelectSide)
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
-        side={side}
+        side={ownSide ?? side}
         sideOffset={sideOffset}
         align={align}
         alignOffset={alignOffset}
@@ -194,6 +198,7 @@ export {
   SelectScrollDownButton,
   SelectScrollUpButton,
   SelectSeparator,
+  SelectSide,
   SelectTrigger,
   SelectValue,
 }
