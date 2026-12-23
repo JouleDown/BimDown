@@ -3,6 +3,7 @@ import { parseCsv } from './csv.ts';
 import { DISCIPLINE_TABLES, TABLE_TO_DISCIPLINE } from '../types.ts';
 import type { DataSource } from './dataSource.ts';
 import { TYPE_FILE_PATHS, isTypedTable, parseTypeFiles, resolveTypeAttrs, type TypeCatalog } from '../model/types/catalog.ts';
+import { isCsvOnlyTable } from '../model/serialize.ts';
 import { starterCatalog } from '../model/types/starter.ts';
 import { getProjectUnits, unitsPerMetreOf } from './units.ts';
 import { sectionsFromRows, VIEW_CSV_PATH } from '../views/sectionsIO.ts';
@@ -123,7 +124,8 @@ export function importLayerGeometry(
         }
       }
     }
-    if (row && id && !csvMap.has(id)) csvMap.set(id, row);
+    // (a room is its row: an outline left without one is of a deleted room)
+    if (row && id && !csvMap.has(id) && !isCsvOnlyTable(tableName)) csvMap.set(id, row);
   }
   return JSON.stringify(fc);
 }

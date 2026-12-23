@@ -14,6 +14,8 @@ import { initialState } from '../state/editorReducer.ts';
 import type { EditorAction, EditorState } from '../state/editorTypes.ts';
 import { levelElements } from '../state/levelEdits.ts';
 import { useProjectSaving } from '../hooks/useProjectSaving.ts';
+import { UnderlayProvider, useUnderlayStore } from '../underlay/UnderlayContext.tsx';
+import type { UnderlayStore } from '../underlay/store.ts';
 import { DataSourceProvider, useDataSource } from '../utils/DataSourceContext.tsx';
 import type { DataSource } from '../utils/dataSource.ts';
 import { elementsToGrids } from '../utils/gridBridge.ts';
@@ -31,6 +33,7 @@ afterEach(async () => {
 
 export class ProjectShell {
   state: EditorState = initialState;
+  underlays!: UnderlayStore;
   readonly ds: ReturnType<typeof memoryDataSource>;
   private emit!: Dispatch<EditorAction>;
   private queued!: DataSource;
@@ -46,12 +49,13 @@ export class ProjectShell {
       shell.state = useEditorState();
       shell.emit = useEditorDispatch();
       shell.queued = useDataSource();
+      shell.underlays = useUnderlayStore()!;
       useProjectSaving();
       return null;
     }
     const root = createRoot(document.createElement('div'));
     open.add(root);
-    await act(async () => root.render(createElement(DataSourceProvider, { ds: shell.ds, children: createElement(EditorProvider, { children: createElement(Probe) }) })));
+    await act(async () => root.render(createElement(DataSourceProvider, { ds: shell.ds, children: createElement(EditorProvider, { children: createElement(UnderlayProvider, { children: createElement(Probe) }) }) })));
     await shell.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(shell.ds), grids: await loadGrids(shell.ds), viewMode: '2d' });
     return shell;
   }
@@ -67,11 +71,18 @@ export class ProjectShell {
     await act(async () => { for (const action of actions) this.emit(action); });
   }
 
+  /** Something done to the underlays, then everything saved. */
+  async underlay(edit: (store: UnderlayStore) => unknown): Promise<EditorState> {
+    await act(async () => { await edit(this.underlays); });
+    return this.saved();
+  }
+
   /** What the autosave does a moment after an edit, then every write done. */
   async saved(): Promise<EditorState> {
     const queue = saveQueue(this.queued);
     await act(async () => {
       queue.flushEdits();
+      this.underlays.flush();
       while (queue.waiting) await new Promise(r => setTimeout(r));
     });
     return this.state;

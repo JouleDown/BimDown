@@ -460,6 +460,7 @@
   "input.notApplied": "此图元不能用这个值，没有改动",
   "input.riserFits": "此高度正好是 {{count}} 级，每级 {{value}}",
   "input.notSizeInches": "请输入尺寸，例如 6、2-1/2\" 或 DN65",
+  "input.pinned": "这面墙已锁定，解锁后才能改长度",
   "input.readAs": "已读作 {{typed}}，即 {{value}}",
 
   "draw.tooltip": "绘制{{name}}",
@@ -1157,6 +1158,7 @@
   "undo.viewport": "图纸上的视图",
   "undo.system": "机电系统",
   "notice.lockedKept": "{{count}} 个构件未删除：已锁定，或带有锁定的构件。请先解锁",
+  "notice.heldByPinned": "没有移动：它与已锁定的墙 {{wall}} 相接。请先解锁那面墙",
   "notice.cutHere": "只能剪切当前楼层的构件",
   "notice.globalElement": "这个构件属于整栋建筑，不属于某一层，不能在这里修改",
   "notice.alreadyThere": "这里已有相同的构件，没有再放一份",

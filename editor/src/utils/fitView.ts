@@ -97,10 +97,10 @@ export function sameBox(a: Box, b: Box): boolean {
  */
 export function shouldAutoFit(
   prev: { level: string | null; hadContent: boolean },
-  next: { level: string; hasContent: boolean; userMoved: boolean; userEdited: boolean; inView: () => boolean },
+  next: { level: string; hasContent: boolean; userMoved: boolean; userEdited: boolean; projectEdited: boolean; inView: () => boolean },
 ): boolean {
   if (prev.level === null) return true;
-  if (next.level !== prev.level) return next.hasContent && !((next.userMoved || next.userEdited) && next.inView());
+  if (next.level !== prev.level) return next.hasContent && !((next.userMoved || next.projectEdited) && next.inView());
   return next.hasContent && !prev.hadContent && !next.userMoved && !next.userEdited;
 }
 

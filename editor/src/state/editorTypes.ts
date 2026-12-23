@@ -213,7 +213,8 @@ export type EditorAction =
       hostedBefore?: ReadonlyMap<string, CanonicalElement> }
   /** Drop the preview of a drag taken back half way: the document's elements as they were when it started. */
   | { type: 'CANCEL_PREVIEW' }
-  | { type: 'COMMIT_PREVIEW'; description: string; before: Map<string, CanonicalElement | null>; after: Map<string, CanonicalElement | null> }
+  /** Without `before` / `after`: everything the drag's previews changed. */
+  | { type: 'COMMIT_PREVIEW'; description: string; before?: Map<string, CanonicalElement | null>; after?: Map<string, CanonicalElement | null> }
   | { type: 'SET_EDIT_MODE'; active: boolean }
   | { type: 'SET_DRAWING_STATE'; state: DrawingState | null }
   | { type: 'SET_DRAWING_TARGET'; target: { tableName: string; discipline: string; variantId?: string } | null }

@@ -106,6 +106,36 @@ describe('underlay undo', () => {
   });
 });
 
+describe('every change of an underlay is a step', () => {
+  it('an import: undo takes the underlay away with its file, not the last wall; redo brings both back', async () => {
+    const s = await setup();
+    const walls = s.state().document!.elements.size;
+    expect(s.state().history.undoStack).toHaveLength(1);
+    s.dispatch({ type: 'UNDO' });
+    await tick();
+    expect([s.store.getSnapshot().underlays, s.state().document!.elements.size, s.mem.getFiles().has(s.u.file), s.mem.getFiles().has('global/underlay.csv')]).toEqual([[], walls, false, false]);
+    s.dispatch({ type: 'REDO' });
+    s.store.flush();
+    await tick();
+    expect([s.row(), s.mem.getFiles().has(s.u.file)]).toEqual([s.u, true]);
+  });
+
+  it('what the panel sets: one step each, one for a whole drag of the slider, none for no change', async () => {
+    const s = await setup();
+    s.store.change(s.u.id, { locked: true });
+    s.store.change(s.u.id, { visible: false });
+    for (const opacity of [0.5, 0.4, 0.3]) s.store.change(s.u.id, { opacity }, 'opacity:1');
+    s.store.change(s.u.id, { opacity: 0.2 }, 'opacity:2');
+    s.store.change(s.u.id, { opacity: 0.2 });
+    expect(s.state().history.undoStack).toHaveLength(5);
+    const seen = [];
+    for (let i = 0; i < 4; i++) { s.dispatch({ type: 'UNDO' }); const { locked, visible, opacity } = s.row(); seen.push([locked, visible, opacity]); }
+    expect(seen).toEqual([[true, false, 0.3], [true, false, 0.8], [true, true, 0.8], [false, true, 0.8]]);
+    for (let i = 0; i < 4; i++) s.dispatch({ type: 'REDO' });
+    expect(s.row()).toEqual({ ...s.u, locked: true, visible: false, opacity: 0.2 });
+  });
+});
+
 describe('underlay rows and files that could not be read or written', () => {
   beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}); });
   afterEach(() => { vi.restoreAllMocks(); });
@@ -145,6 +175,21 @@ describe('underlay rows and files that could not be read or written', () => {
     offline = true;
     await store.load();
     expect(store.getSnapshot().underlays).toHaveLength(1);
+  });
+
+  it('an import undone at the same time as its level does not come back with the level', async () => {
+    const store = new UnderlayStore(createMemoryDataSource(LEVELS).dataSource);
+    store.setLevel('lv-1');
+    const u = await store.importFile(new File([DXF], 'plan.dxf'));
+    const names = () => store.getSnapshot().underlays.map(x => x.name);
+    store.pruneLevels(new Set(['lv-2']));
+    store.replay({ before: u, after: { ...u, name: 'renamed' } });
+    store.pruneLevels(new Set(['lv-1', 'lv-2']));
+    expect(names()).toEqual(['renamed']);
+    store.pruneLevels(new Set(['lv-2']));
+    store.replay({ before: u, after: null });
+    store.pruneLevels(new Set(['lv-1', 'lv-2']));
+    expect(names()).toEqual([]);
   });
 
   it('a file delete that failed once is not repeated over the file undo put back', async () => {

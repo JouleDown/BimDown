@@ -9,14 +9,12 @@
 import type { CanonicalElement, LineElement, Point } from './elements.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
 import { endPoint, findWallJoins, isJoinable, wallFrame, wallLength, type WallEnd } from '../geometry/wallJoins.ts';
-import { isPinned } from './pins.ts';
+import { heldBy, isPinned } from './pins.ts';
 
 export interface LengthEnd {
   end: WallEnd;
   /** Corner neighbours that move along. */
   movers: string[];
-  /** A pinned neighbour holds the corner: the wall leaves it. */
-  held: boolean;
 }
 
 export function movingEnd(elements: ReadonlyMap<string, CanonicalElement>, wall: LineElement): LengthEnd {
@@ -25,15 +23,16 @@ export function movingEnd(elements: ReadonlyMap<string, CanonicalElement>, wall:
   const at = (end: WallEnd): LengthEnd & { rank: number } => {
     const here = joins.filter(j => j.driverEnd === end);
     const corners = here.filter(j => j.kind === 'corner').map(j => elements.get(j.otherId)).filter(isJoinable);
-    const held = corners.some(isPinned);
     // A wall going straight on just gives way
     const movers = corners.filter(o => {
       const g = wallFrame(o);
       return !!o.arc || !f || !g || Math.abs(f.u.x * g.u.y - f.u.y * g.u.x) > 0.01;
     }).map(o => o.id);
+    // A pinned wall at the corner, or one that a mover would have to leave
+    const held = corners.some(isPinned) || !!heldBy(elements, movers);
     // Free, then a corner that can follow, then an end on another wall's side, then one held by a pin
     const rank = here.length === 0 ? 0 : held ? 3 : here.some(j => j.kind === 'abut') ? 2 : 1;
-    return { end, movers: held ? [] : movers, held, rank };
+    return { end, movers: corners.some(isPinned) ? [] : movers, rank };
   };
   const s = at('start'), e = at('end');
   const dx = wall.end.x - wall.start.x, dy = wall.end.y - wall.start.y;
@@ -41,20 +40,17 @@ export function movingEnd(elements: ReadonlyMap<string, CanonicalElement>, wall:
   return s.rank !== e.rank ? (s.rank < e.rank ? s : e) : right ? e : s;
 }
 
-/** The edit that gives the wall `length`, or null when there is nothing to do. */
+/** The edit that gives the wall `length`, or null when there is nothing to do (one held by a pin is refused, with the reason, by the reducer). */
 export function wallLengthEdit(elements: ReadonlyMap<string, CanonicalElement>, id: string, length: number): EditorAction | null {
   const wall = elements.get(id);
   if (!isJoinable(wall) || wall.arc || isPinned(wall)) return null;
   const f = wallFrame(wall);
   const by = length - wallLength(wall);
   if (!f || !Number.isFinite(length) || length <= 0 || Math.abs(by) < 1e-6) return null;
-  const { end, movers, held } = movingEnd(elements, wall);
+  const { end, movers } = movingEnd(elements, wall);
   const sign = end === 'end' ? 1 : -1;
   const d: Point = { x: f.u.x * by * sign, y: f.u.y * by * sign };
   if (movers.length) return { type: 'MOVE_ELEMENTS', ids: movers, dx: d.x, dy: d.y };
   const p = endPoint(wall, end);
-  return {
-    type: 'RESIZE_ELEMENT', id, changes: { [end]: { x: p.x + d.x, y: p.y + d.y } },
-    ...(held ? { wallJoins: findWallJoins(elements, [id]).filter(j => j.driverEnd !== end) } : {}),
-  };
+  return { type: 'RESIZE_ELEMENT', id, changes: { [end]: { x: p.x + d.x, y: p.y + d.y } } };
 }

@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { idOnLevel } from '../model/ids.ts';
 import { wallLengthEdit } from '../model/wallLength.ts';
+import { isPinned } from '../model/pins.ts';
 import { setLengthOf } from '../state/modifyUi.ts';
 import { isJoinable, wallLength } from '../geometry/wallJoins.ts';
 import { formatLength, getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
@@ -31,7 +32,7 @@ export default function LineLengthRow({ id, editable, inputClass }: { id: string
   // Applied on Enter / blur: half-typed numbers would drag the neighbours about
   const onCommit = (v: string) => {
     const edit = wallLengthEdit(state.document!.elements, el.id, parseFloat(v));
-    if (!edit) return { key: 'input.notApplied' };
+    if (!edit) return { key: isPinned(el) ? 'input.pinned' : 'input.notApplied' };
     dispatch(edit);
   };
 

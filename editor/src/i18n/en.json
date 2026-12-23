@@ -460,6 +460,7 @@
   "input.notApplied": "This element can't take that value, nothing changed",
   "input.riserFits": "{{count}} risers of {{value}} fill this height",
   "input.notSizeInches": "Type a size, like 6, 2-1/2\" or DN65",
+  "input.pinned": "This wall is pinned: unpin it to change its length",
   "input.readAs": "Read as {{typed}} = {{value}}",
 
   "draw.tooltip": "Draw {{name}}",
@@ -1157,6 +1158,7 @@
   "undo.viewport": "view on sheet",
   "undo.system": "MEP system",
   "notice.lockedKept": "{{count}} element(s) not deleted: pinned, or holding something pinned. Unpin first",
+  "notice.heldByPinned": "Not moved: it is joined to the pinned wall {{wall}}. Unpin that wall first",
   "notice.cutHere": "Only elements of the open level can be cut",
   "notice.globalElement": "This element belongs to the whole building, not to one level, and can't be edited here",
   "notice.alreadyThere": "Identical elements are already there: not placed a second time",

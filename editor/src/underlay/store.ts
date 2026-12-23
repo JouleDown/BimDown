@@ -9,6 +9,7 @@ import { fetchBinaryFile } from '../utils/dataSource.ts';
 import { saveQueue } from '../utils/saveQueue.ts';
 import type { ProjectUnit } from '../types.ts';
 import type { UnderlayEdit } from '../model/history.ts';
+import { applyChange } from '../model/rebase.ts';
 import type { TypedInput } from '../state/editorTypes.ts';
 import type { ExternalSnapTarget } from '../utils/snap.ts';
 import { IMAGE_MIME, MAX_UNDERLAY_BYTES, UNDERLAY_CSV, underlayKind, type Underlay, type UnderlayKind } from './types.ts';
@@ -119,6 +120,8 @@ export class UnderlayStore {
   /** Zoom to fit on the 2D canvas (after a rescale). */
   private fitView: (() => void) | null = null;
   private onEdit: ((edit: UnderlayEdit, mergeKey?: string) => void) | null = null;
+  /** Gone with their level: they come back with it. */
+  private readonly pruned = new Map<string, Underlay>();
   /** Rows and files deleted this session, for undo; their ids and names stay taken. */
   private readonly deletedRows = new Map<string, Underlay>();
   private readonly deletedFiles = new Map<string, ArrayBuffer>();
@@ -157,7 +160,7 @@ export class UnderlayStore {
     this.fitView = fitView;
   }
 
-  /** Told of every scale / move / rotate / delete, to record an undo step. */
+  /** Told of every import, change and delete, to record an undo step. */
   setOnEdit(fn: ((edit: UnderlayEdit, mergeKey?: string) => void) | null) {
     this.onEdit = fn;
   }
@@ -225,11 +228,12 @@ export class UnderlayStore {
     this.ensureAssets();
   }
 
-  /** Drop underlays whose level was deleted. */
+  /** Underlays whose level was deleted go with it; with an undone delete they come back. */
   pruneLevels(levelIds: ReadonlySet<string>) {
     if (this.isReadonly || levelIds.size === 0) return;
     const gone = this.snap.underlays.filter(u => !levelIds.has(u.levelId));
-    for (const u of gone) this.drop(u.id);
+    for (const u of gone) { this.drop(u.id); this.pruned.set(u.id, u); }
+    for (const u of this.pruned.values()) if (levelIds.has(u.levelId)) { this.pruned.delete(u.id); this.restore(u); }
   }
 
   /** Load assets for the current level's underlays (lazily, once). */
@@ -365,6 +369,7 @@ export class UnderlayStore {
       this.set({ underlays: [...this.snap.underlays, u], selectedId: u.id });
       if (kind === 'dxf' && !this.inView(u, asset)) this.fitView?.();
       await this.writeCsv();
+      this.onEdit?.({ before: null, after: u });
       return u;
     } finally {
       this.set({ importing: false });
@@ -463,6 +468,14 @@ export class UnderlayStore {
     this.place(id, rotateAbout(u, center, deg - u.rotation));
   }
 
+  /** What the panel sets, as an undo step (`mergeKey`: one step for a slider's whole drag). */
+  change(id: string, patch: Partial<Omit<Underlay, 'id'>>, mergeKey?: string) {
+    const before = this.snap.underlays.find(u => u.id === id);
+    if (!before || Object.entries(patch).every(([k, v]) => before[k as keyof Underlay] === v)) return;
+    this.update(id, patch);
+    if (!this.isReadonly) this.onEdit?.({ before, after: { ...before, ...patch } }, mergeKey);
+  }
+
   remove(id: string) {
     const u = this.drop(id);
     if (u) this.onEdit?.({ before: u, after: null });
@@ -470,11 +483,20 @@ export class UnderlayStore {
 
   /** Replay an undone / redone edit (`before` is the state now, `after` the one to go to). */
   replay({ before, after }: UnderlayEdit) {
+    // Its level is gone too (undone at once): it comes back with the level as this step leaves it
+    const kept = before && this.pruned.get(before.id);
+    if (kept) {
+      if (after) this.pruned.set(kept.id, { ...kept, ...applyChange(kept, before, after) });
+      else this.pruned.delete(kept.id);
+      return;
+    }
     if (!after) {
       if (before) this.drop(before.id);
     } else if (!before) {
       this.restore(after);
     } else {
+      const now = this.snap.underlays.find(u => u.id === after.id);
+      if (now) this.update(after.id, applyChange(now, before, after));
       const { x, y, rotation, scale } = after;
       this.update(after.id, { x, y, rotation, scale });
       if (scale !== before.scale) this.fitView?.();

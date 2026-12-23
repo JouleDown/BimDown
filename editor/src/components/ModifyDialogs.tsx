@@ -20,7 +20,7 @@ import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../t
 import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
 import RenumberDialog from './RenumberDialog.tsx';
-import { FLOOR_SLAB_TABLES } from '../state/levelEdits.ts';
+import { FLOOR_SLAB_TABLES, freeLevelId } from '../state/levelEdits.ts';
 import { idOnLevel } from '../model/ids.ts';
 import { cn } from '../lib/utils';
 import { levelLabel, typedLevelName } from '../model/displayNames.ts';
@@ -118,13 +118,6 @@ function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () =
   );
 }
 
-function nextLevelId(levels: { id: string }[]): { id: string; n: number } {
-  const ids = new Set(levels.map(l => l.id));
-  let n = 1;
-  while (ids.has(`lv-${n}`)) n++;
-  return { id: `lv-${n}`, n };
-}
-
 function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: () => void }) {
   const { t } = useTranslation();
   const state = useEditorState();
@@ -145,7 +138,7 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   const ok = () => {
     const e = parseFloat(elevation);
     if (!Number.isFinite(e)) return;
-    const { id, n } = nextLevelId(levels);
+    const { id, n } = freeLevelId(state);
     dispatch({ type: 'DUPLICATE_LEVEL', levelId, level: { id, number: String(n), name: name.trim() || id, elevation: e } });
     showNotice('notice.levelDuplicated', { name: name.trim() || id });
   };

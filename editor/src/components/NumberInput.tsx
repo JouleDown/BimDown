@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDraft } from '../hooks/useDraft.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
-import { showNotice } from '../state/modifyUi.ts';
+import { noticedSince, showNotice } from '../state/modifyUi.ts';
 import type { FieldMessage } from '../utils/lengthText.ts';
 import { readNumber } from '../utils/units.ts';
 import { Input } from './ui/input';
@@ -108,10 +108,11 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
     if (said) { if (how === 'enter') setMessage(said); else showNotice(said.key, said.values); }
     if ('error' in r) return false;
     if (r.shown === shown) return true;
+    const at = Date.now();
     const reply = onCommit(r.value);
     if (reply) { if (how === 'enter') setMessage({ ...reply, error: false }); else showNotice(reply.key, reply.values); }
     // An edit that did nothing with the value says so
-    else if (how === 'enter') setTimeout(() => { if (latest.current === shown) setMessage(m => m ?? { key: 'input.notApplied', error: false }); }, 100);
+    else if (how === 'enter') setTimeout(() => { if (latest.current === shown && !noticedSince(at)) setMessage(m => m ?? { key: 'input.notApplied', error: false }); }, 100);
     return true;
   };
   const { draft, focused, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, commit);
