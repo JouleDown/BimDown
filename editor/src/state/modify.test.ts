@@ -86,6 +86,19 @@ describe('rotate', () => {
     h.dispatch({ type: 'MOVE_ELEMENTS', ids: ['lv-1:w-1'], dx: 1, dy: 1 });
     expect(line(h.state, 'w-1').start).toEqual({ x: 0, y: 0 });
   });
+
+  it('a wall joined to a pinned one stays, and says why, unless the corner stays closed', () => {
+    const h = room();
+    h.dispatch({ type: 'UPDATE_ATTRS', id: 'w-1', attrs: { pinned: 'true', number: 'N1' } });
+    const map = h.state.document!.elements;
+    const go = (T: Parameters<typeof transformPatch>[2], copy = false) => transformPatch(map, ['w-2'], T, copy, taken(map));
+    const held = { patch: new Map(), select: [], missed: [{ key: 'notice.heldByPinned', values: { wall: 'N1' } }] };
+    expect(go(rotationAbout({ x: 6, y: 2 }, 30))).toEqual(held);
+    expect(go(mirrorAcross({ x: 8, y: 0 }, { x: 0, y: 1 }))).toEqual(held);
+    // About the shared corner, or a copy: fine
+    expect(go(rotationAbout({ x: 6, y: 0 }, -10)).patch.has('w-2')).toBe(true);
+    expect(go(mirrorAcross({ x: 8, y: 0 }, { x: 0, y: 1 }), true).patch.size).toBe(1);
+  });
 });
 
 describe('mirror', () => {
@@ -109,6 +122,14 @@ describe('mirror', () => {
     expect(near({ x: 20 - hingeOrig.x, y: hingeOrig.y }, hingeCopy)).toBe(true);
     expect(door.attrs.hinge_position).toBe('end');
     expect(door.attrs.swing_side).toBe('left');
+  });
+
+  it('a wall mirrored in place keeps each corner on its own end', () => {
+    const h = room();
+    const r = transformPatch(h.state.document!.elements, ['w-2'], mirrorAcross({ x: 7, y: 0 }, { x: 0, y: 1 }), false, taken(h.state.document!.elements));
+    apply(h, r);
+    expect(near(line(h.state, 'w-1').end, { x: 8, y: 0 })).toBe(true);
+    expect(near(line(h.state, 'w-3').start, { x: 8, y: 4 })).toBe(true);
   });
 
   it('mirroring across the wall itself swings the door to the other side', () => {

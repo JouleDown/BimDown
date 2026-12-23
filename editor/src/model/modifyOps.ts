@@ -15,7 +15,7 @@ import type { CanonicalElement, LineElement, Point, SpatialLineElement } from '.
 
 type AnyLine = LineElement | SpatialLineElement;
 import { expandCopySet, cloneElements, gridNames, type NumberPool } from './copySet.ts';
-import { isPinned } from './pins.ts';
+import { comesOff, isPinned } from './pins.ts';
 import { applyXform, isMirror, rotationAbout, transformElements, translation, type Xform, elementsBounds, boundsCenter } from './transform.ts';
 import { applyReshapeJoins, findWallJoins, isJoinable, wallFrame } from '../geometry/wallJoins.ts';
 import { svgArcToCenterParams } from '../geometry/arc.ts';
@@ -132,10 +132,17 @@ export function transformPatch(
     const moved = transformElements(elements, set, T);
     const missed = seatAlone(elements, set, T, hosts, moved);
     const patch: Patch = new Map(moved);
-    // Walls joined to moved walls keep their corners / tees
+    // Walls joined to moved walls keep their corners / tees; a pinned one can't follow, so nothing moves
     const next = new Map(elements);
     for (const [id, el] of moved) next.set(id, el);
-    const joins = findWallJoins(elements, set).filter(j => !set.has(j.otherId) && !isPinned(elements.get(j.otherId)) && j.kind !== 'abut');
+    const reversed = reversedIds(elements, moved, T);
+    const all = findWallJoins(elements, set)
+      .map(j => (j.driverEnd && reversed.has(j.driverId) ? { ...j, driverEnd: j.driverEnd === 'start' ? 'end' as const : 'start' as const } : j));
+    for (const [id, el] of moved) {
+      const holder = comesOff(elements, el, all.filter(j => j.driverId === id));
+      if (holder) return { patch: new Map(), select: [], missed: [{ key: 'notice.heldByPinned', values: { wall: holder.attrs.number || holder.id } }] };
+    }
+    const joins = all.filter(j => !isPinned(elements.get(j.otherId)) && j.kind !== 'abut');
     if (joins.length) {
       for (const id of set) {
         const before = elements.get(id);
@@ -145,7 +152,7 @@ export function transformPatch(
         for (const t of applyReshapeJoins(elements, next, before!, own)) patch.set(t, next.get(t)!);
       }
     }
-    swapEndAnchors(elements, reversedIds(elements, moved, T), patch);
+    swapEndAnchors(elements, reversed, patch);
     return { patch, select: selected.filter(id => set.has(id) || isPinned(elements.get(id))), missed };
   }
   const set = expandCopySet(elements, selected);
