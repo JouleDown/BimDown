@@ -229,7 +229,7 @@ function LeftPanel({
   return (
     <div data-canvas-overlay="left" className="pointer-events-none [&>*]:pointer-events-auto absolute left-3 top-[var(--bars-top)] bottom-[var(--bars-bottom)] phone:top-3 phone:bottom-3 phone:z-50 z-30 flex w-52 phone:w-72 flex-col gap-2 select-none">
       {/* Floor Switcher */}
-      <div data-tour="floors" className="glass-panel flex shrink-0 max-h-[40%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
+      <div data-tour="floors" className="glass-panel flex min-h-24 shrink max-h-[40%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
         <div className="flex shrink-0 items-center justify-between px-4 pb-1.5 pt-2.5">
           <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             {t('panel.floors')}
@@ -257,7 +257,7 @@ function LeftPanel({
       <ViewsList />
 
       {/* Layers: never squeezed below ~4 rows by the panels under it (MEP view) */}
-      <div data-testid="layers-panel" className="glass-panel flex min-h-[7.5rem] shrink flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
+      <div data-testid="layers-panel" className="glass-panel flex min-h-[7.5rem] shrink-[20] flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
         <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
           <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('panel.layers')}</span>
         </div>
