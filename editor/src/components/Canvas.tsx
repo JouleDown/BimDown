@@ -623,7 +623,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
             const el = elementOf(sid, state.document, state.project);
             // Pinned and multi-storey elements show no drag handles
             if (!el || isPinned(el) || isGlobalId(sid)) continue;
-            handles.push(<ResizeHandles key={sid} element={el} svgRef={svgRef} scale={scale} onSnap={setActiveSnap} />);
+            handles.push(<ResizeHandles key={sid} element={el} svgRef={svgRef} scale={scale} onSnap={setActiveSnap} onView={subscribeTransform} />);
           }
           return handles;
         })()}

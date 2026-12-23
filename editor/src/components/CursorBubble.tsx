@@ -59,11 +59,13 @@ const degrees = (a: Point, b: Point) => {
   return `${d === 360 ? 0 : d}°`;
 };
 
+/** What the bubble of a line being drawn says. */
+export const lineParts = (from: Point, to: Point, unit: ProjectUnit) => [formatLength(Math.hypot(to.x - from.x, to.y - from.y), unit), degrees(from, to)];
+
 /** Length and angle of the line being drawn; `extra`: what else to know of it (a ramp's slope); `name`: what its end snapped to. */
 export function LineBubble({ from, to, extra, name, scale, unit }: { from: Point; to: Point; extra?: string; name?: string; scale: number; unit: ProjectUnit }) {
-  const len = Math.hypot(to.x - from.x, to.y - from.y);
-  if (len < 1e-6) return null;
-  return <CursorBubble at={to} parts={[formatLength(len, unit), degrees(from, to), ...(extra ? [extra] : []), ...(name ? [name] : [])]} scale={scale} testId="cursor-bubble" />;
+  if (Math.hypot(to.x - from.x, to.y - from.y) < 1e-6) return null;
+  return <CursorBubble at={to} parts={[...lineParts(from, to, unit), ...(extra ? [extra] : []), ...(name ? [name] : [])]} scale={scale} testId="cursor-bubble" />;
 }
 
 /** Width and height of the box being drawn. */

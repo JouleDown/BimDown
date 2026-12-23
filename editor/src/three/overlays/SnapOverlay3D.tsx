@@ -1,11 +1,13 @@
 import { metre } from '../../annotation/geometry.ts';
-import { Html } from '@react-three/drei';
+import { Bubble3D } from './Bubble3D.tsx';
 import { Line } from '../primitives/Line.tsx';
 import type { SnapResult, SnapType } from '../../utils/snap.ts';
 
 interface SnapOverlay3DProps {
   snap: SnapResult | null;
   elevation: number;
+  /** The bubble of the line being drawn already says the length and angle. */
+  drawing?: boolean;
 }
 
 const GUIDE_EXTENT = 200;
@@ -92,7 +94,7 @@ function SnapMarker3D({ x, z, y, snapType }: {
   }
 }
 
-export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
+export default function SnapOverlay3D({ snap, elevation, drawing }: SnapOverlay3DProps) {
   if (!snap) return null;
   const { guides } = snap;
   if (guides.length === 0) return null;
@@ -182,24 +184,12 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
                 depthTest={false}
                 renderOrder={RENDER_ORDER}
               />
-              {g.label && (
-                <Html
-                  position={[
+              {!drawing && g.label && (
+                <Bubble3D position={[
                     g.x + (g.x2 - g.x) * 0.15,
                     y + 0.15 * metre(),
                     -(g.y + (g.y2! - g.y) * 0.15),
-                  ]}
-                  style={{
-                    color: ANGLE_COLOR,
-                    fontSize: '11px',
-                    fontFamily: 'monospace',
-                    pointerEvents: 'none',
-                    whiteSpace: 'nowrap',
-                    userSelect: 'none',
-                  }}
-                >
-                  {g.label}
-                </Html>
+                  ]} text={g.label} />
               )}
             </group>
           );
@@ -212,20 +202,8 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
                 <ringGeometry args={[radius - 0.01 * metre(), radius + 0.01 * metre(), 64]} />
                 <meshBasicMaterial color="#ffa07a" transparent opacity={0.35} side={2} depthTest={false} />
               </mesh>
-              {g.label && (
-                <Html
-                  position={[g.x + radius + 0.15 * metre(), y + 0.15 * metre(), -g.y]}
-                  style={{
-                    color: '#ffa07a',
-                    fontSize: '11px',
-                    fontFamily: 'monospace',
-                    pointerEvents: 'none',
-                    whiteSpace: 'nowrap',
-                    userSelect: 'none',
-                  }}
-                >
-                  {g.label}
-                </Html>
+              {!drawing && g.label && (
+                <Bubble3D position={[g.x + radius + 0.15 * metre(), y + 0.15 * metre(), -g.y]} text={g.label} />
               )}
             </group>
           );

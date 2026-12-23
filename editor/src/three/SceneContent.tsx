@@ -258,7 +258,7 @@ function InteractionLayer({ controlsRef, stateRef, groundRef, onMenu }: {
   return (
     <>
       <DrawingOverlay3D elevation={elevation} />
-      <SnapOverlay3D snap={activeSnap} elevation={elevation} />
+      <SnapOverlay3D snap={activeSnap} elevation={elevation} drawing={!!state.drawingState?.points.length && (state.activeTool === 'draw_line' || state.activeTool === 'relocate')} />
       {selectedElement && (state.activeTool === 'select' || state.activeTool === 'orbit') && (
         <ResizeHandles3D
           element={selectedElement}
