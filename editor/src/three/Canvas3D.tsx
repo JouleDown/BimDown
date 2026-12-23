@@ -1,5 +1,5 @@
 import { metre } from '../annotation/geometry.ts';
-import { useCallback, useRef, useMemo, useState, useEffect } from 'react';
+import { useCallback, useRef, useMemo, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import SceneContent, { type View3D } from './SceneContent.tsx';
@@ -11,6 +11,7 @@ import { computeBounds } from '../model/elements.ts';
 import type { OverlayItem } from '../hooks/useOverlayItems.ts';
 import { SectionBoxGizmo, createSectionBoxBridge } from './SectionBox.tsx';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
+import { useToken } from '../hooks/useToken.ts';
 
 /** Where the camera starts, roughly above the model, before CameraFit frames it.
  *  Once per model: opening another level must change neither the view nor the fog. */
@@ -52,18 +53,7 @@ export default function Canvas3D({ overlayItems, elevation = 0, view }: Canvas3D
   // Track overlay item DOM elements via callback refs
   const itemElsRef = useRef(new Map<string, HTMLDivElement>());
 
-  // Read --bg-canvas CSS variable for theme-aware 3D background
-  const [bgColor, setBgColor] = useState('#1a1d23');
-  useEffect(() => {
-    const update = () => {
-      const c = getComputedStyle(document.documentElement).getPropertyValue('--bg-canvas').trim();
-      if (c) setBgColor(c);
-    };
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => observer.disconnect();
-  }, []);
+  const bgColor = useToken('--bg-canvas', '#1a1d23');
 
   const items = overlayItems ?? [];
   const [sectionBox] = useState(createSectionBoxBridge);

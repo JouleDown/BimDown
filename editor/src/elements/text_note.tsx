@@ -58,7 +58,7 @@ export const textNoteModule: ElementModule<TextNoteFacts> = {
     const { x, y } = f.position;
     const lh = f.size * 1.25;
     const h = f.lines.length * lh;
-    const ink = ctx.selected ? '#3a7bff' : DIM_INK;
+    const ink = ctx.selected ? 'var(--plan-selected)' : DIM_INK;
     return (
       <g data-id={f.id} transform={`translate(${x},${y}) scale(1,-1) rotate(${-f.rotation})`}>
         <rect x={-f.width / 2 - 0.05 * metre()} y={-h / 2 - 0.04 * metre()} width={f.width + 0.1 * metre()} height={h + 0.08 * metre()}

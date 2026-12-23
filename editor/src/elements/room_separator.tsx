@@ -30,7 +30,7 @@ export const roomSeparatorModule: ElementModule<RoomSeparatorFacts> = {
   },
 
   draw2D(facts, drawCtx): ReactNode {
-    const stroke = drawCtx.selected ? '#3a7bff' : (drawCtx.hovered ? '#06b6d4' : '#000');
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : (drawCtx.hovered ? '#06b6d4' : 'var(--plan-ink)');
     return (<>
       <line x1={facts.start.x} y1={facts.start.y} x2={facts.end.x} y2={facts.end.y}
         fill="none" stroke="transparent" strokeWidth={PICK_BAND * metre()} pointerEvents="stroke" data-id={facts.id} />

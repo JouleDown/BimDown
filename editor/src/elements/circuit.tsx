@@ -29,7 +29,7 @@ function CircuitWiring({ facts, selected }: { facts: CircuitFacts; selected: boo
   const view = useMepView();
   const active = selected || view.circuit === facts.id;
   if (!view.showCircuits && !active) return null;
-  const color = active ? '#3a7bff' : WIRE;
+  const color = active ? 'var(--plan-selected)' : WIRE;
   const pts = [facts.panel, ...facts.points];
   const arcs: string[] = [];
   for (let i = 0; i + 1 < pts.length; i++) {

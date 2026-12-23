@@ -5,6 +5,7 @@
  * 2D: glazing strip with grid ticks, open bottom-row door cells with swings.
  * 3D: mullions / transoms / corner posts, glass or solid panels, door panels.
  */
+import { inTheme } from './_ink.ts';
 import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext, SelectionHandle } from './archetypes.ts';
@@ -202,16 +203,16 @@ export const curtainWallModule: ElementModule<CurtainWallFacts> = {
   },
 
   draw2D(facts, drawCtx): ReactNode {
-    const stroke = drawCtx.selected ? '#3a7bff' : '#7ec8e3';
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : '#7ec8e3';
     const n0 = facts.footprint2D.length / 2;
     const hw = Math.hypot(facts.footprint2D[0].x - facts.footprint2D[2 * n0 - 1].x, facts.footprint2D[0].y - facts.footprint2D[2 * n0 - 1].y) / 2;
     const runs = planStripRuns(facts.grid);
     const whole = runs.length === 1 && runs[0][0] === 0 && runs[0][1] === facts.length;
     const strips = whole
-      ? [<polygon key="s" points={facts.footprint2D.map(p => `${p.x},${p.y}`).join(' ')} fill="#d6eaf8" stroke={stroke} strokeWidth={0.025 * metre()} />]
+      ? [<polygon key="s" points={facts.footprint2D.map(p => `${p.x},${p.y}`).join(' ')} fill={inTheme('#d6eaf8')} stroke={stroke} strokeWidth={0.025 * metre()} />]
       : runs.map(([t0, t1], k) => (
         <polygon key={`s${k}`} points={cwBand(facts, t0, t1, hw).map(p => `${p.x},${p.y}`).join(' ')}
-          fill="#d6eaf8" stroke={stroke} strokeWidth={0.025 * metre()} />
+          fill={inTheme('#d6eaf8')} stroke={stroke} strokeWidth={0.025 * metre()} />
       ));
     // Grid ticks at each interior vertical grid line.
     const tickHw = Math.max(facts.mullion.width * 2, 0.04 * metre());
@@ -229,7 +230,7 @@ export const curtainWallModule: ElementModule<CurtainWallFacts> = {
       );
     }
     const swings = doorSwings(facts).map((s, k) => (
-      <g key={`d${k}`} fill="none" stroke={drawCtx.selected ? '#3a7bff' : '#5b6b7a'}>
+      <g key={`d${k}`} fill="none" stroke={drawCtx.selected ? 'var(--plan-selected)' : 'var(--plan-soft)'}>
         <line x1={s.hinge.x} y1={s.hinge.y} x2={s.tip.x} y2={s.tip.y} strokeWidth={0.02 * metre()} />
         <polyline points={s.arc.map(p => `${p.x},${p.y}`).join(' ')} strokeWidth={0.01 * metre()} />
       </g>

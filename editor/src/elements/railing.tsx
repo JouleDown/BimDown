@@ -149,7 +149,7 @@ export const railingModule: ElementModule<RailingFacts> = {
   },
 
   draw2D(facts, drawCtx): ReactNode {
-    const stroke = drawCtx.selected ? '#3a7bff' : '#546e7a';
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : 'var(--plan-soft)';
     // Rail line + baluster ticks so the path reads as a railing, not a thick line.
     const tickHalf = 0.06 * metre();
     const ticks: ReactNode[] = [];

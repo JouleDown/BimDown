@@ -80,7 +80,7 @@ export const stairLandingModule: ElementModule<StairLandingFacts> = {
   },
 
   draw2D(facts, drawCtx): ReactNode {
-    const stroke = drawCtx.selected ? '#3a7bff' : '#7b68ee';
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : 'var(--plan-stair)';
     const above = facts.landing.top > STAIR_CUT_HEIGHT * metre();
     const points = facts.vertices.map(v => `${v.x},${v.y}`).join(' ');
     const outline = (

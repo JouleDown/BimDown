@@ -25,7 +25,7 @@ export const structureWallModule: ElementModule<LineWallFacts> = {
     BASE_OFFSET_FIELD,
   ],
   propertyFields: [],
-  layerStyle: { displayName: 'Str. Walls', color: '#4a3728', icon: '▬', order: 2 },
+  layerStyle: { displayName: 'Str. Walls', color: 'var(--plan-bearing)', icon: '▬', order: 2 },
   renderZIndex: 41,
   propertyPanel: WallAttachPanel,
 
@@ -36,7 +36,7 @@ export const structureWallModule: ElementModule<LineWallFacts> = {
 
   draw2D(facts, drawCtx): ReactNode {
     const fill = wallFillFor(facts.material);
-    const stroke = drawCtx.selected ? '#3a7bff' : '#4a3728';
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : 'var(--plan-bearing)';
     const strokeWidth = drawCtx.selected ? 0.04 * metre() : 0.04 * metre();
     return wallDraw2D(facts, fill, stroke, strokeWidth);
   },

@@ -10,7 +10,7 @@ import { metre } from '../annotation/geometry.ts';
 /** Text height of a plan tag, metres. */
 const PLAN_TAG_SIZE = 0.28;
 
-export function PlanTag({ x, y, text, color = '#5d4037', size = PLAN_TAG_SIZE, angleDeg = 0 }: {
+export function PlanTag({ x, y, text, color = 'var(--plan-structure)', size = PLAN_TAG_SIZE, angleDeg = 0 }: {
   x: number;
   y: number;
   text: string;
@@ -29,7 +29,7 @@ export function PlanTag({ x, y, text, color = '#5d4037', size = PLAN_TAG_SIZE, a
     <g transform={`translate(${x},${y}) scale(1,-1) rotate(${-a})`} pointerEvents="none">
       <text x={0} y={0} textAnchor="middle" dominantBaseline="central"
         fontSize={h} fontFamily="Inter, sans-serif" fontWeight="600"
-        fill={color} stroke="#ffffff" strokeWidth={h * 0.25} paintOrder="stroke"
+        fill={color} stroke="var(--plan-halo)" strokeWidth={h * 0.25} paintOrder="stroke"
         style={{ userSelect: 'none' }}>
         {text}
       </text>
