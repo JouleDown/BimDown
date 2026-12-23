@@ -1228,6 +1228,7 @@
   "notice.clipboardEmpty": "没有可粘贴的内容：请先复制构件",
   "notice.copiedToLevels": "已复制到 {{count}} 个楼层",
   "notice.pastedToLevels": "已粘贴到 {{count}} 个楼层",
+  "notice.numbersKept": "楼层已复制。原有的编号不变：{{number}} 仍属于 {{levels}}，新楼层的编号跳过已用的，依次往后排",
   "notice.levelDuplicated": "已复制楼层：{{name}}",
   "notice.alsoOnOtherLevels": "其他楼层另选中 {{count}} 个：删除、改类型、改属性会一并生效",
   "paste.noLevel": "请先打开一个楼层再粘贴",
