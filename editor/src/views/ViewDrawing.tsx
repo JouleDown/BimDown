@@ -221,6 +221,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
   const touch = useTouchGesture({
     press: () => (tool === 'select' ? 'pan' : 'point'),
     tap: q => click({ clientX: q.x, clientY: q.y }),
+    doubleTap: q => editNote({ clientX: q.x, clientY: q.y }),
     aim: q => setCursor(snap(toModel(q.x, q.y))),
     place: q => { setCursor(null); click({ clientX: q.x, clientY: q.y }); },
     cancelAim: () => setCursor(null),

@@ -113,6 +113,16 @@ describe('without a drawing tool', () => {
   });
 });
 
+it('two quick taps on one spot are a double tap, a third is a new one', () => {
+  const { g, log } = setup('pan');
+  g.host.doubleTap = p => { log.push(`double ${p.x},${p.y}`); };
+  const tap = (x: number, at: number) => { g.down(1, { x, y: 5 }, at); g.up(1, { x, y: 5 }, at + 50); };
+  tap(5, 0); tap(8, 200); tap(8, 400); // three in a row
+  tap(100, 500);                       // elsewhere
+  tap(100, 2000);                      // too late
+  expect(log).toEqual(['tap 5,5', 'tap 8,5', 'double 8,5', 'tap 8,5', 'tap 100,5', 'tap 100,5']);
+});
+
 describe('interrupted touches', () => {
   it('a cancelled touch places nothing', () => {
     const { g, log } = setup('point');

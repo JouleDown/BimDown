@@ -40,6 +40,19 @@ export function CursorBubble({ at, parts, scale, minWidth = 0, testId }: {
   );
 }
 
+/** The same bubble with its middle at `at` (SVG coordinates, y down): the length of what is selected. */
+export function LengthBubble({ at, text, scale }: { at: Point; text: string; scale: number }) {
+  const px = 1 / (15 * scale), { w, h } = lengthBubbleSize(text);
+  return (
+    <g pointerEvents="none" data-testid="length-bubble" transform={`translate(${at.x},${at.y}) scale(${px})`}>
+      <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={4} fill="#0b1724" fillOpacity={0.88} />
+      <text textAnchor="middle" dominantBaseline="central" fill="#fff" fontSize={12} fontFamily="Inter, sans-serif" style={{ fontVariantNumeric: 'tabular-nums' }}>{text}</text>
+    </g>
+  );
+}
+/** On screen, px. */
+export const lengthBubbleSize = (text: string) => ({ w: textWidth(text, 12) + 8, h: 20 });
+
 const degrees = (a: Point, b: Point) => {
   const d = Math.round((Math.atan2(b.y - a.y, b.x - a.x) * 1800 / Math.PI + 3600) % 3600) / 10;
   return `${d === 360 ? 0 : d}°`;

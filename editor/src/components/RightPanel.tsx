@@ -19,7 +19,8 @@ import { Icon } from './Icons.tsx';
 import { ChevronRight, Pencil, RotateCcw } from 'lucide-react';
 import { LevelSelect } from './LevelSelect.tsx';
 import { NumberField } from './LengthInput.tsx';
-import { TextInput } from './TextInput.tsx';
+import { TextInput, TextLinesInput } from './TextInput.tsx';
+import { noteToTyped, typedToNote } from './TextNoteInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
 import type { LengthLimit } from '../utils/lengthText.ts';
 import { fieldLimit } from '../model/fieldLimits.ts';
@@ -438,6 +439,14 @@ function PropertyRow({
             />
             <span className="w-4 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{renderedUnit ?? ''}</span>
           </>
+        ) : table === 'text_note' && f.key === 'text' && !mixed ? (
+          <TextLinesInput
+            className={FIELD_INPUT}
+            aria-label={label}
+            value={noteToTyped(value)}
+            onCommit={v => onChange(f.key, typedToNote(v))}
+            data-testid={`prop-${f.key}`}
+          />
         ) : (
           <TextInput
             className={FIELD_INPUT}

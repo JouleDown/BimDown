@@ -268,6 +268,17 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
   // ────── TOUCH ──────
   // What fingers do is decided in tools/touchGesture.ts; the tools are the mouse's own.
+  /** Double click or double tap: the text of a note, or one dimension out of its chain. */
+  const openPart = useCallback((sid: string): boolean => {
+    const { activeTool: tool, document: doc, readonly } = stateRef.current;
+    const el = tool === 'select' && !readonly ? doc?.elements.get(toElementId(sid)) : undefined;
+    if (el?.tableName === 'dimension') { globalDispatch({ type: 'SELECT', ids: [sid], exact: true }); return true; }
+    const m = svgRef.current?.getScreenCTM();
+    if (el?.tableName !== 'text_note' || el.geometry !== 'point' || !m) return false;
+    setEditNote({ id: el.id, at: { x: m.a * el.position.x + m.e, y: -m.d * el.position.y + m.f } });
+    return true;
+  }, [globalDispatch]);
+
   const nextTouch = useMemo(() => {
     const ctx: ToolContext = { ...toolCtx, pickPx: TAP_REACH_PX };
     const handler = () => getToolHandler(stateRef.current.activeTool);
@@ -306,13 +317,17 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
         const hit = pickNear(ctx, p.x, p.y);
         globalDispatch(hit ? { type: 'SELECT', ids: [hit.pick.sid] } : { type: 'CLEAR_SELECTION' });
       },
+      doubleTap(p) {
+        const hit = selecting() ? pickNear(ctx, p.x, p.y) : null;
+        if (hit) openPart(hit.pick.sid);
+      },
       view(dx, dy, zoom, mid) {
         updateTransform(t => ({ ...t, x: t.x + dx, y: t.y + dy }));
         const rect = containerRef.current?.getBoundingClientRect();
         if (zoom !== 1 && rect) applyZoomBy(zoom, mid.x - rect.left, mid.y - rect.top);
       },
     });
-  }, [toolCtx, globalDispatch, updateTransform, applyZoomBy]);
+  }, [toolCtx, globalDispatch, updateTransform, applyZoomBy, openPart]);
   // The one in use lives until its last finger lifts: moving an element re-renders the canvas
   const touchRef = useRef(nextTouch);
 
@@ -555,14 +570,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       onDoubleClick={(e) => {
         if (state.readonly) return;
         const elementId = pickAt(e);
-        const el = elementId ? state.document?.elements.get(toElementId(elementId)) : undefined;
-        if (activeTool === 'select' && el?.tableName === 'text_note' && el.geometry === 'point') {
-          const m = svgRef.current?.getScreenCTM();
-          if (m) setEditNote({ id: el.id, at: { x: m.a * el.position.x + m.e, y: -m.d * el.position.y + m.f } });
-          return;
-        }
-        // One dimension out of its chain
-        if (activeTool === 'select' && elementId && el?.tableName === 'dimension') { globalDispatch({ type: 'SELECT', ids: [elementId], exact: true }); return; }
+        if (elementId && openPart(elementId)) return;
         if (elementId && selectedIds.has(elementId)) {
           globalDispatch({ type: 'SET_EDIT_MODE', active: !state.editMode });
         }
