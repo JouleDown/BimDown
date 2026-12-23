@@ -26,7 +26,7 @@ import WallLengthArrow from './WallLengthArrow.tsx';
 import { isPinned } from '../model/pins.ts';
 import { previewRegion } from '../tools/drawRegionTool.ts';
 import ResizeHandles from './ResizeHandles.tsx';
-import SnapOverlay from './SnapOverlay.tsx';
+import SnapOverlay, { snapNameKey } from './SnapOverlay.tsx';
 import PortDragOverlay from './PortDragOverlay.tsx';
 import AnnotationOverlay from './AnnotationOverlay.tsx';
 import Minimap from './Minimap.tsx';
@@ -48,7 +48,7 @@ import { useUnderlayStore } from '../underlay/UnderlayContext.tsx';
 
 import { computeBounds } from '../model/elements.ts';
 import { elementOf, isGlobalId } from '../model/globalHosts.ts';
-import SectionMarks2D from '../views/SectionMarks2D.tsx';
+import SectionMarks2D, { sectionAt } from '../views/SectionMarks2D.tsx';
 import { escapeTool } from '../tools/drawingControl.ts';
 import { usePointerReplay } from '../hooks/usePointerReplay.ts';
 
@@ -90,6 +90,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   const svgRef = useRef<SVGSVGElement>(null);
 
   // UI scale correction: SVG-units-per-pixel at scale=1.
+  const { t: tr } = useTranslation();
   const uiScaleRef = useRef(1);
   const measureUiScale = useCallback(() => {
     if (!viewBox || !containerRef.current) return;
@@ -137,6 +138,9 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   // ────── LOCAL SNAP STATE ──────
   const [activeSnap, setActiveSnap] = useState<SnapResult | null>(null);
 
+  // ────── NOTE BEING EDITED ──────
+  const [editNote, setEditNote] = useState<{ id: string; at: Pt } | null>(null);
+
   // ────── CONTEXT MENU STATE ──────
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; targetId: string | null } | null>(null);
 
@@ -183,6 +187,8 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
 
   const lastGestureScale = useRef(1);
   const middlePanning = useRef(false);
+  /** Where the button went down, until the pointer moves away from there. */
+  const pressedAt = useRef<Pt | null>(null);
   const middleLastPos = useRef({ x: 0, y: 0 });
 
   const touchInput = useTouchInput();
@@ -296,6 +302,12 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       },
       tap(p) {
         if (!selecting()) { drawing.tapBox(p); return; }
+        const mark = sectionAt(p.x, p.y);
+        if (mark) {
+          if (!stateRef.current.readonly) globalDispatch({ type: 'SELECT_SECTION', id: mark.id });
+          if (mark.head) globalDispatch({ type: 'OPEN_VIEW', view: { kind: 'section', id: mark.id } });
+          return;
+        }
         const hit = pickNear(ctx, p.x, p.y);
         globalDispatch(hit ? { type: 'SELECT', ids: [hit.pick.sid] } : { type: 'CLEAR_SELECTION' });
       },
@@ -350,7 +362,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     globalDispatch, stateRef, applyZoomBy, applyZoomToFit, applyZoomToPercent, zoomToSelection, unitsPerPx, activeDiscipline, onToolKeyDown,
   });
 
-  usePointerReplay(containerRef, stateRef, toolCtx, state.drawingAttrs);
+  usePointerReplay(containerRef, stateRef, toolCtx, state.drawingAttrs, activeTool, pressedAt);
 
   // ────── WHEEL + GESTURE LISTENERS ──────
   const hasViewBox = !!viewBox;
@@ -436,6 +448,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       return;
     }
     const handler = getToolHandler(stateRef.current.activeTool);
+    pressedAt.current = { x: e.clientX, y: e.clientY };
     handler.onPointerDown?.(toolCtx, e);
   }, [toolCtx, nextTouch]);
 
@@ -452,6 +465,11 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       updateTransform(prev => ({ ...prev, x: prev.x + dx, y: prev.y + dy }));
       return;
     }
+    // The browser reports a move of its own when what lies under a still pointer changes:
+    // a finished outline must not start the guides of the next one where it was closed
+    const at = pressedAt.current;
+    if (at && at.x === e.clientX && at.y === e.clientY) return;
+    pressedAt.current = null;
     const handler = getToolHandler(stateRef.current.activeTool);
     handler.onPointerMove?.(toolCtx, e);
   }, [toolCtx, updateTransform]);
@@ -480,6 +498,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   const handler = getToolHandler(activeTool);
   const cursorClass = `cursor-${handler.cursor}`;
   const scale = transformRef.current.scale * uiScale;
+  const snapName = snapNameKey(activeSnap);
 
   if (!viewBox) {
     return (
@@ -539,6 +558,14 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       onDoubleClick={(e) => {
         if (state.readonly) return;
         const elementId = pickAt(e);
+        const el = elementId ? state.document?.elements.get(toElementId(elementId)) : undefined;
+        if (activeTool === 'select' && el?.tableName === 'text_note' && el.geometry === 'point') {
+          const m = svgRef.current?.getScreenCTM();
+          if (m) setEditNote({ id: el.id, at: { x: m.a * el.position.x + m.e, y: -m.d * el.position.y + m.f } });
+          return;
+        }
+        // One dimension out of its chain
+        if (activeTool === 'select' && elementId && el?.tableName === 'dimension') { globalDispatch({ type: 'SELECT', ids: [elementId], exact: true }); return; }
         if (elementId && selectedIds.has(elementId)) {
           globalDispatch({ type: 'SET_EDIT_MODE', active: !state.editMode });
         }
@@ -584,21 +611,22 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
           return handles;
         })()}
 
-        <SectionMarks2D scale={scale} />
+        <SectionMarks2D scale={scale} ctx={toolCtx} />
         <UnderlayToolOverlay scale={scale} />
 
         <ClashMarkers2D scale={scale} />
         <WarningMarkers2D scale={scale} />
         <WallLengthArrow scale={scale} />
-        <SnapOverlay snap={activeSnap} scale={scale} />
+        <SnapOverlay snap={activeSnap} scale={scale} drawing={!!state.drawingState?.points.length} />
         {aim && <TouchCrosshair at={activeSnap?.point ?? screenToSvg(aim.x, aim.y)} px={1 / (15 * scale)} />}
 
         <PortDragOverlay scale={scale} />
 
-        <AnnotationOverlay scale={scale} />
+        <AnnotationOverlay scale={scale} editNote={editNote} onNoteEdited={() => setEditNote(null)} />
 
         {state.drawingState && (
           <DrawingOverlay drawingState={state.drawingState} activeTool={activeTool} scale={scale} drawingAttrs={state.drawingAttrs} tableName={state.drawingTarget?.tableName ?? null} elements={state.document?.elements ?? null} projectUnit={getProjectUnits(state)}
+            snapName={snapName ? tr(snapName) : undefined}
             regionPreview={activeTool === 'draw_region' && state.drawingState?.points.length === 1 && state.drawingState.cursor
               ? previewRegion(toolCtx.getState(), state.drawingState.points[0], state.drawingState.cursor) : null} />
         )}

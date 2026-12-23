@@ -244,7 +244,7 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
     case 18: case 19: {
       const sections = [...(p.sections ?? [])], i = r.int(sections.length + 1);
       if (i === sections.length) sections.push({ id: `vw-${n}`, name: `S${n}`, start: { x: 0, y: n }, end: { x: 9, y: n } });
-      else if (r.int(2)) sections[i] = { ...sections[i]!, name: `T${n}` }; else sections.splice(i, 1);
+      else if (r.int(2)) sections[i] = { ...sections[i]!, name: `T${n}` }; else return { type: 'REMOVE_SECTION', id: sections[i]!.id };
       return { type: 'UPDATE_SECTIONS', sections, persist: true };
     }
     case 20: case 21: {
@@ -254,7 +254,7 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
       if (r.int(3) === 0) return { type: 'UPDATE_SHEETS', persist: true, sheets: { sheets: set.sheets.filter(x => x !== sheet), viewports: set.viewports.filter(v => v.sheetId !== sheet.id) } };
       const vp = r.pick(set.viewports);
       const viewports = vp && r.int(2) ? set.viewports.map(v => (v === vp ? { ...v, x: n, scale: 50 } : v))
-        : [...set.viewports, { id: `vp-${n}`, sheetId: sheet.id, type: 'plan' as const, levelId: 'lv-1', viewId: '', schedule: '', discipline: 'architecture' as const, scale: 100, x: 10, y: n, title: '' }];
+        : [...set.viewports, { id: `vp-${n}`, sheetId: sheet.id, ...(p.sections?.length && r.int(2) ? { type: 'section' as const, levelId: '', viewId: r.pick(p.sections)!.id } : { type: 'plan' as const, levelId: r.pick(levels)!.id, viewId: '' }), schedule: '', discipline: 'architecture' as const, scale: 100, x: 10, y: n, title: '' }];
       return { type: 'UPDATE_SHEETS', persist: true, sheets: { ...set, viewports } };
     }
     case 22: {

@@ -12,6 +12,7 @@ import { meshIssueWarnings, meshIssuesVersion, subscribeMeshIssues } from '../th
 import { ZOOM_TO_EVENT } from './SchedulePanel.tsx';
 import { toElementId } from '../model/ids.ts';
 import { cn } from '../lib/utils';
+import { useEscCloses } from '../hooks/useEscCloses.ts';
 
 /** Event a host app (or the top bar) fires to open/close the warnings panel. */
 export const WARNINGS_TOGGLE_EVENT = 'bimdown:toggle-warnings';
@@ -135,6 +136,7 @@ export function ElementWarnings({ id }: { id: string }) {
  */
 export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWarning[]; onClose: () => void }) {
   const { t } = useTranslation();
+  useEscCloses(onClose);
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());

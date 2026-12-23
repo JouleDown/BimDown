@@ -1,5 +1,4 @@
 import { keyText } from '../utils/keyText.ts';
-import { useEffect, useRef, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DocumentState } from '../model/document.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
@@ -12,6 +11,8 @@ import {
 } from '../state/selectionOps.ts';
 import { duplicateOffset } from '../tools/nudge.ts';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
+import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, MenuAt } from './ui/dropdown-menu';
+
 interface ContextMenuState {
   x: number;
   y: number;
@@ -39,29 +40,17 @@ function getDisplayName(tableName: string): string {
 }
 
 /** Small heading inside the menu */
-function Heading({ label }: { label: string }) {
-  return <div className="px-3 pb-0.5 pt-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{label}</div>;
-}
+const Heading = ({ label }: { label: string }) => <div className="px-1.5 pb-0.5 pt-1 text-2xs text-muted-foreground">{label}</div>;
 
-/** Separator line between menu groups */
-function Sep() {
-  return <div className="mx-2 my-1 border-t border-border" />;
-}
+const Sep = DropdownMenuSeparator;
 
 /** Single menu item */
-function Item({
-  label, shortcut, danger, onClick,
-}: {
-  label: string; shortcut?: string; danger?: boolean; onClick: () => void;
-}) {
+function Item({ label, shortcut, danger, onClick }: { label: string; shortcut?: string; danger?: boolean; onClick: () => void }) {
   return (
-    <button
-      className={`flex w-full cursor-pointer items-center gap-2 border-none bg-transparent px-3 py-1.5 text-left text-[11px] transition-colors hover:bg-accent ${danger ? 'text-red-400' : 'text-foreground'}`}
-      onClick={onClick}
-    >
-      <span className="flex-1">{label}</span>
-      {shortcut && <span className="text-[10px] text-muted-foreground pointer-coarse:hidden">{shortcut}</span>}
-    </button>
+    <DropdownMenuItem variant={danger ? 'destructive' : 'default'} onClick={onClick}>
+      {label}
+      {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
+    </DropdownMenuItem>
   );
 }
 
@@ -69,40 +58,7 @@ export default function CanvasContextMenu({
   menu, selectedIds, document, visibleLayers, dispatch, canvasDispatch, onClose, readonly,
 }: CanvasContextMenuProps) {
   const { t } = useTranslation();
-  const ref = useRef<HTMLDivElement>(null);
   const full = useEditorState();
-
-  // Click-outside + Esc to close
-  useEffect(() => {
-    const handleMouseDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // The menu closes first; the selection stays
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
-    };
-    window.addEventListener('mousedown', handleMouseDown);
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      window.removeEventListener('mousedown', handleMouseDown);
-      window.removeEventListener('keydown', handleKeyDown, true);
-    };
-  }, [onClose]);
-
-  // Clamp position to viewport
-  const menuWidth = 180;
-  const menuHeight = 520;
-  const x = Math.min(menu.x, window.innerWidth - menuWidth - 8);
-  const y = Math.max(8, Math.min(menu.y, window.innerHeight - menuHeight - 8));
-
-  // Measured: a long menu opened low moves up to stay inside the window
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    if (r.bottom > window.innerHeight - 8) el.style.top = `${Math.max(8, window.innerHeight - r.height - 8)}px`;
-    if (r.right > window.innerWidth - 8) el.style.left = `${Math.max(8, window.innerWidth - r.width - 8)}px`;
-  });
 
   const act = (fn: () => void) => () => { fn(); onClose(); };
 
@@ -190,15 +146,10 @@ export default function CanvasContextMenu({
     }
 
     return (
-      <div
-        ref={ref}
-        className="glass-panel fixed z-50 max-h-[85vh] min-w-[180px] overflow-y-auto rounded-md border border-border py-1 shadow-xl animate-in fade-in duration-100"
-        style={{ left: x, top: y }}
-        onPointerDown={e => e.stopPropagation()}
-      >
+      <MenuAt x={menu.x} y={menu.y} onClose={onClose} className="w-max min-w-48" data-testid="canvas-menu">
         {!isMulti && typeName && (
           <>
-            <div className="px-3 py-1 text-[10px] font-medium text-muted-foreground">
+            <div className="px-1.5 py-1 text-2xs text-muted-foreground">
               {typeName}
             </div>
             <Sep />
@@ -256,18 +207,13 @@ export default function CanvasContextMenu({
             <Item label={t('ctx.deselectAll')} shortcut="Esc" onClick={act(() => dispatch({ type: 'CLEAR_SELECTION' }))} />
           </>
         )}
-      </div>
+      </MenuAt>
     );
   }
 
   // -- Empty canvas context menu --
   return (
-    <div
-      ref={ref}
-      className="glass-panel fixed z-50 max-h-[85vh] min-w-[180px] overflow-y-auto rounded-md border border-border py-1 shadow-xl animate-in fade-in duration-100"
-      style={{ left: x, top: y }}
-      onPointerDown={e => e.stopPropagation()}
-    >
+    <MenuAt x={menu.x} y={menu.y} onClose={onClose} className="w-max min-w-48" data-testid="canvas-menu">
       {pasteItems}
       {pasteItems && <Sep />}
       <Item label={t('ctx.selectAll')} shortcut={keyText('⌘A')} onClick={act(selectAll)} />
@@ -277,6 +223,6 @@ export default function CanvasContextMenu({
       <Sep />
       <Item label={t('ctx.zoomToFit')} shortcut={keyText('⌘0')} onClick={act(() => canvasDispatch({ type: 'ZOOM_TO_FIT' }))} />
       {full.viewMode === '2d' && <Item label={t('ctx.zoom100')} shortcut={keyText('⌘1')} onClick={act(() => canvasDispatch({ type: 'ZOOM_TO_PERCENT', percent: 100 }))} />}
-    </div>
+    </MenuAt>
   );
 }

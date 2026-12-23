@@ -80,7 +80,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   // Phone: the side panels are drawers. One closes when a tool starts or its selection is gone.
   const [drawer, setDrawer] = useState<'left' | 'right' | null>(null);
   const hasSelection = state.selectedIds.size > 0;
-  useEffect(() => { if (phone) setDrawer(null); }, [phone, state.activeTool]);
+  useEffect(() => { if (phone) setDrawer(null); }, [phone, state.activeTool, state.views.open]);
   useEffect(() => { if (phone && !hasSelection) setDrawer(d => (d === 'right' ? null : d)); }, [phone, hasSelection]);
 
   // The columns on the right (utils/sideColumns.ts). In a wide window the properties keep their
@@ -88,14 +88,14 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   const shellRef = useRef<HTMLDivElement>(null);
   const side = !!sidePanel;
   const columns = useSideColumns(shellRef, { stacked: compact, hasSelection, persistent: !compact && !state.readonly, side });
-  // Folded away for want of room, the levels and layers open over the canvas
   // An open elevation or section takes its share of what the panels leave, the plan has the rest
   const paneOpen = !phone && !!state.views.open && !state.views.paneMaximized;
   const [paneShare, setPaneShare] = useState(0.5);
   const pane = layoutPane(columns.width, columns, paneShare);
   const folded = !phone && (paneOpen ? pane.foldLeft : columns.foldLeft);
+  // Folded away for want of room, the levels and layers open over the canvas, until something is picked there
   const [leftOver, setLeftOver] = useState(false);
-  useEffect(() => { if (!folded) setLeftOver(false); }, [folded]);
+  useEffect(() => { setLeftOver(false); }, [folded, state.views.open]);
   const free = {
     '--free-left': `${phone || (folded && !leftOver) ? 12 : 232}px`,
     '--free-right': `${phone ? 12 : columns.right + (paneOpen ? pane.width + COLUMN_GAP : 0)}px`,

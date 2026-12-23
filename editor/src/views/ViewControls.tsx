@@ -1,127 +1,35 @@
 /**
- * View toolbar additions: the Views menu (elevations, sections, new section),
- * the plan view-range popover (cut height, overhead style, RCP) and the 3D
+ * View toolbar additions: the plan view-range popover (cut height, overhead style, RCP) and the 3D
  * section-box buttons.
  */
 import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import { LengthInput } from '../components/LengthInput.tsx';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { Tooltip, TooltipTrigger, TooltipContent } from '../components/ui/tooltip';
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
 import { Separator } from '../components/ui/separator';
 import { cn } from '../lib/utils';
-import { DEFAULT_CUT_HEIGHT, PLAN_SCALES, storePlanScale, type ElevationDir } from './viewTypes.ts';
+import { DEFAULT_CUT_HEIGHT, PLAN_SCALES, storePlanScale } from './viewTypes.ts';
 import { metre } from '../annotation/geometry.ts';
 
 const ICON_BTN = 'flex size-8 cursor-pointer items-center justify-center rounded-lg border-none transition-all';
 const idle = 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground';
 const active = 'bg-[var(--accent-dim)] text-[var(--color-accent)]';
-const ROW = 'flex w-full cursor-pointer items-center gap-2 rounded-md border-none bg-transparent px-2 py-1 text-left text-[11px] text-foreground hover:bg-accent disabled:cursor-default disabled:opacity-40';
 
-function Popover({ label, icon, on, testId, children }: { label: string; icon: ReactNode; on?: boolean; testId: string; children: (close: () => void) => ReactNode }) {
+function BarPopover({ label, icon, on, testId, children }: { label: string; icon: ReactNode; on?: boolean; testId: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
-  // Over the button, pulled back inside the window
-  useLayoutEffect(() => {
-    const button = ref.current?.getBoundingClientRect();
-    const card = cardRef.current;
-    if (!open || !button || !card) return;
-    card.style.left = `${Math.max(8, Math.min(button.left, window.innerWidth - card.offsetWidth - 8))}px`;
-    card.style.bottom = `${window.innerHeight - button.top + 8}px`;
-  }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !cardRef.current?.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('pointerdown', onDown, true);
-    return () => window.removeEventListener('pointerdown', onDown, true);
-  }, [open]);
   return (
-    <div ref={ref} className="relative">
+    <Popover open={open} onOpenChange={setOpen}>
       <Tooltip>
-        <TooltipTrigger className={cn(ICON_BTN, open || on ? active : idle)} onClick={() => setOpen(o => !o)} data-testid={testId} aria-label={label} aria-expanded={open}>
+        <TooltipTrigger render={<PopoverTrigger />} className={cn(ICON_BTN, open || on ? active : idle)} data-testid={testId} aria-label={label}>
           {icon}
         </TooltipTrigger>
         {!open && <TooltipContent side="top">{label}</TooltipContent>}
       </Tooltip>
-      {/* In the body: the bar clips what sticks out when it scrolls */}
-      {open && createPortal(
-        <div ref={cardRef} className="glass-panel fixed z-50 min-w-[190px] rounded-xl border border-border p-1.5 shadow-[var(--shadow-panel)]">
-          {children(() => setOpen(false))}
-        </div>,
-        document.body,
-      )}
-    </div>
-  );
-}
-
-const Heading = ({ children }: { children: ReactNode }) => (
-  <div className="px-2 pb-0.5 pt-1 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">{children}</div>
-);
-
-const DIRS: ElevationDir[] = ['north', 'south', 'east', 'west'];
-
-function ViewsMenu() {
-  const { t } = useTranslation();
-  const { project, viewMode, readonly, views } = useEditorState();
-  const dispatch = useEditorDispatch();
-  const sections = project?.sections ?? [];
-  return (
-    <Popover
-      label={t('views.menu')}
-      testId="views-menu"
-      on={!!views.open}
-      icon={(
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
-          <path d="M2 13.5h12" /><path d="M3.5 13.5V6l4.5-3 4.5 3v7.5" /><path d="M6.5 13.5v-3h3v3" />
-        </svg>
-      )}
-    >
-      {close => (
-        <>
-          <Heading>{t('views.elevations')}</Heading>
-          <div className="grid grid-cols-4 gap-0.5 px-1 pb-1">
-            {DIRS.map(d => (
-              <button key={d} data-testid={`elevation-${d}`}
-                className={cn('h-7 cursor-pointer rounded-md border-none text-[11px] font-semibold',
-                  views.open?.kind === 'elevation' && views.open.dir === d ? active : 'bg-transparent hover:bg-accent')}
-                title={t(`views.dir.${d}`)}
-                onClick={() => { dispatch({ type: 'OPEN_VIEW', view: { kind: 'elevation', dir: d } }); close(); }}>
-                {t(`views.dirShort.${d}`)}
-              </button>
-            ))}
-          </div>
-          <Heading>{t('views.sections')}</Heading>
-          {sections.length === 0 && <div className="px-2 py-1 text-[10px] text-muted-foreground">{t('views.noSections')}</div>}
-          {sections.map(s => (
-            <div key={s.id} className="group flex items-center">
-              <button className={cn(ROW, views.open?.kind === 'section' && views.open.id === s.id && 'text-[var(--color-accent)]')}
-                data-testid={`open-section-${s.id}`}
-                onClick={() => { dispatch({ type: 'OPEN_VIEW', view: { kind: 'section', id: s.id } }); close(); }}>
-                <span className="inline-flex size-4 items-center justify-center rounded-full border border-current text-[8px] font-bold">{(s.name || '?').slice(0, 2)}</span>
-                {t('views.sectionOf', { name: s.name || s.id })}
-              </button>
-              {!readonly && (
-                <button className="mr-1 hidden size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground hover:text-destructive group-hover:flex pointer-coarse:flex"
-                  title={t('views.deleteSection')}
-                  onClick={() => dispatch({ type: 'UPDATE_SECTIONS', sections: sections.filter(x => x.id !== s.id), persist: true })}>
-                  ×
-                </button>
-              )}
-            </div>
-          ))}
-          {!readonly && (
-            <button className={ROW} disabled={viewMode !== '2d'} data-testid="new-section"
-              title={viewMode !== '2d' ? t('views.newSectionPlanOnly') : undefined}
-              onClick={() => { dispatch({ type: 'SET_TOOL', tool: 'draw_section' }); close(); }}>
-              <span className="inline-flex size-4 items-center justify-center text-[13px]">+</span>
-              {t('views.newSection')}
-            </button>
-          )}
-        </>
-      )}
+      <PopoverContent className="min-w-[190px] p-1.5" sideOffset={8} data-testid={`${testId}-panel`}>{children(() => setOpen(false))}</PopoverContent>
     </Popover>
   );
 }
@@ -132,9 +40,14 @@ function ViewRangePopover() {
   const dispatch = useEditorDispatch();
   const cut = views.planCut[currentLevel] ?? DEFAULT_CUT_HEIGHT * metre();
   const unit = getProjectUnits({ project });
+  // The cut lies in the storey: up to the level above, and on the top level as high as a hall
+  const levels = project?.levels ?? [];
+  const base = levels.find(l => l.id === currentLevel)?.elevation ?? 0;
+  const above = levels.map(l => l.elevation).filter(e => e > base);
+  const storey = above.length > 0 ? Math.min(...above) - base : 10 * unitsPerMetreOf(unit);
   const hasCeilings = !!doc && Array.from(doc.elements.values()).some(e => e.tableName === 'ceiling');
   return (
-    <Popover
+    <BarPopover
       label={t('views.viewRange')}
       testId="view-range"
       on={views.rcp}
@@ -146,38 +59,37 @@ function ViewRangePopover() {
       )}
     >
       {() => (
-        <div className="flex flex-col gap-1.5 p-1">
-          <label className="flex items-center justify-between gap-2 text-[11px]" title={t('views.planScaleTitle')}>
+        <div className="flex flex-col gap-2 p-1.5">
+          <div className="flex items-center justify-between gap-4" title={t('views.planScaleTitle')}>
             <span>{t('views.planScale')}</span>
-            <select
-              data-testid="plan-scale"
-              className="h-6 rounded-md border border-border bg-[var(--bg-input)] px-1 text-[11px] tabular-nums"
-              value={views.planScale}
-              onChange={e => {
-                const scale = parseInt(e.target.value, 10);
-                storePlanScale(scale);
-                dispatch({ type: 'SET_PLAN_SCALE', scale });
-              }}
-            >
-              {[...new Set([...PLAN_SCALES, views.planScale])].sort((a, b) => a - b).map(s => <option key={s} value={s}>1:{s}</option>)}
-            </select>
-          </label>
-          <label className="flex items-center justify-between gap-2 text-[11px]">
+            <Select value={String(views.planScale)} onValueChange={v => {
+              const scale = parseInt(v ?? '', 10);
+              if (!scale) return;
+              storePlanScale(scale);
+              dispatch({ type: 'SET_PLAN_SCALE', scale });
+            }}>
+              <SelectTrigger size="sm" className="w-20 tabular-nums" aria-label={t('views.planScale')} data-testid="plan-scale"><span>1:{views.planScale}</span></SelectTrigger>
+              <SelectContent align="end">
+                {[...new Set([...PLAN_SCALES, views.planScale])].sort((a, b) => a - b).map(s => <SelectItem key={s} value={String(s)}>1:{s}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <label className="flex items-center justify-between gap-4">
             <span>{t('views.cutHeight')} ({shownUnitLabel(unit)})</span>
             <LengthInput
               key={currentLevel} unit={unit} testId="cut-height"
-              step={0.1} min={0} limit={{ min: 0, max: 100 * unitsPerMetreOf(unit) }}
-              className="h-6 w-16 rounded-md border border-border bg-[var(--bg-input)] px-1 text-right text-[11px] tabular-nums"
+              step={0.1} min={0} limit={{ min: 0, max: storey }}
+              className="h-7 w-20 px-2 text-right tabular-nums"
               value={String(cut)}
               onCommit={v => dispatch({ type: 'SET_PLAN_CUT', levelId: currentLevel, height: Number(v) })}
             />
           </label>
-          <div className="flex items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center justify-between gap-4">
             <span>{t('views.aboveCut')}</span>
             <div className="flex rounded-md border border-border p-0.5">
               {(['dashed', 'hidden'] as const).map(style => (
                 <button key={style} data-testid={`above-${style}`}
-                  className={cn('h-5 cursor-pointer rounded border-none px-1.5 text-[10px]', views.aboveCut === style ? active : 'bg-transparent text-muted-foreground')}
+                  className={cn('h-6 cursor-pointer rounded-md border-none px-2 text-xs', views.aboveCut === style ? active : 'bg-transparent text-muted-foreground')}
                   onClick={() => dispatch({ type: 'SET_ABOVE_CUT_STYLE', style })}>
                   {t(`views.above.${style}`)}
                 </button>
@@ -185,14 +97,14 @@ function ViewRangePopover() {
             </div>
           </div>
           {(hasCeilings || views.rcp) && (
-            <label className="flex cursor-pointer items-center justify-between gap-2 text-[11px]" title={t('views.rcpTitle')}>
+            <label className="flex cursor-pointer items-center justify-between gap-4" title={t('views.rcpTitle')}>
               <span>{t('views.rcp')}</span>
               <input type="checkbox" data-testid="rcp-toggle" checked={views.rcp} onChange={() => dispatch({ type: 'TOGGLE_RCP' })} />
             </label>
           )}
         </div>
       )}
-    </Popover>
+    </BarPopover>
   );
 }
 
@@ -236,7 +148,6 @@ export default function ViewControls() {
   return (
     <>
       <Separator orientation="vertical" className="mx-0.5 self-stretch" />
-      <ViewsMenu />
       {viewMode === '2d' ? <ViewRangePopover /> : <SectionBoxButtons />}
     </>
   );

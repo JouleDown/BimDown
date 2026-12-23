@@ -1,3 +1,4 @@
+import { snapNameKey } from '../components/SnapOverlay.tsx';
 import { describe, it, expect, vi } from 'vitest';
 import '../elements/registerAll.ts';
 import { compass, drawStep } from './drawSnap.ts';
@@ -291,5 +292,12 @@ describe('offset', () => {
     expect(of(h, 'wall').map(w => +w.start.y.toFixed(6))).toEqual([0, 1.25]);
     h.dispatch({ type: 'UNDO' });
     expect(of(h, 'wall')).toHaveLength(1);
+  });
+});
+
+describe('the name beside the cursor', () => {
+  it('is that of a point there, not of one it only lines up with', () => {
+    const at = (x: number, y: number, onPoint: boolean) => ({ point: { x, y }, snapX: null, snapY: null, guides: [], dominantType: 'endpoint' as const, ...(onPoint ? { onPoint } : {}) });
+    expect([snapNameKey(at(0, 0, true)), snapNameKey(at(0, 5, false)), snapNameKey(null)]).toEqual(['snap.endpoint', null, null]);
   });
 });

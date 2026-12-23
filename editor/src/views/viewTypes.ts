@@ -27,6 +27,8 @@ export type AboveCutStyle = 'dashed' | 'hidden';
 
 export interface ViewsState {
   open: OpenView | null;
+  /** The section whose line is selected in the plan. */
+  section: string | null;
   paneMaximized: boolean;
   /** 3D section box; `bounds` null until first enabled (then fitted to the model). */
   sectionBox: { enabled: boolean; bounds: SectionBoxBounds | null };
@@ -66,6 +68,7 @@ export const DEFAULT_CUT_HEIGHT = 1.2;
 
 export const initialViewsState: ViewsState = {
   open: null,
+  section: null,
   paneMaximized: false,
   sectionBox: { enabled: false, bounds: null },
   planCut: {},
@@ -88,6 +91,9 @@ export type ViewsAction =
   | { type: 'TOGGLE_RCP' }
   /** `persist`: a user edit to write back to global/view.csv (not a file reload). */
   | { type: 'UPDATE_SECTIONS'; sections: SectionDef[]; persist?: boolean }
+  /** With its views on sheets and its notes. */
+  | { type: 'REMOVE_SECTION'; id: string }
+  | { type: 'SELECT_SECTION'; id: string }
   | { type: 'SET_PLAN_SCALE'; scale: number }
   | { type: 'UPDATE_SHEETS'; sheets: import('../sheets/sheetTypes.ts').SheetSet; persist?: boolean }
   | { type: 'UPDATE_VIEW_ANNOTATIONS'; layers: import('../types.ts').LayerData[]; persist?: boolean }

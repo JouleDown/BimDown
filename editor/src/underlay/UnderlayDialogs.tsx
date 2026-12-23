@@ -1,10 +1,11 @@
 import { displayUnitOf } from '../utils/displayUnit.ts';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createPortal } from 'react-dom';
 import { useCoreEditorState } from '../state/EditorContext.tsx';
 import { Input } from '../components/ui/input';
-import { cn } from '../lib/utils';
+import { Button } from '../components/ui/button';
+import { Field, FormDialog } from '../components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger } from '../components/ui/select';
 import type { ProjectUnit } from '../types.ts';
 import { convertLength, getProjectUnits, parseLength, unitsPerMetreOf } from '../utils/units.ts';
 import { defaultDrawingUnit, formatDrawingSize, isPlausibleSize, suggestUnit } from './calibration.ts';
@@ -57,12 +58,6 @@ function CalibrateForm({ measured }: { measured: number }) {
   const [typed, setTyped] = useState<string | null>(null);
   /** The result looked wrong and the user hasn't confirmed it yet. */
   const [warned, setWarned] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    const id = setTimeout(() => inputRef.current?.select(), 0);
-    return () => clearTimeout(id);
-  }, []);
 
   const value = typed ?? String(Number(convertLength(measured, projectUnit, unit).toPrecision(6)));
   const length = parseLength(value, unit);
@@ -85,98 +80,46 @@ function CalibrateForm({ measured }: { measured: number }) {
     setWarned(false);
   };
   const submit = () => {
-    if (distance === null) return;
-    if (sizeM !== null && !isPlausibleSize(sizeM)) setWarned(true);
-    else store.applyCalibration(distance);
+    if (distance !== null) {
+      if (sizeM !== null && !isPlausibleSize(sizeM)) setWarned(true);
+      else store.applyCalibration(distance);
+    }
+    // The store takes the dialog away
+    return false;
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 pb-[var(--keyboard,0px)]" onClick={() => store.cancelCalibration()}>
-      <form
-        className="max-h-full w-80 overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-xl"
-        onClick={e => e.stopPropagation()}
-        onKeyDown={e => { if (e.key === 'Escape') store.cancelCalibration(); }}
-        onSubmit={e => { e.preventDefault(); submit(); }}
-        data-testid="underlay-calibrate-dialog"
-      >
-        <div className="mb-1 text-[12px] font-semibold text-foreground">{t('underlay.dialog.title')}</div>
-        <div className="mb-3 text-[11px] text-muted-foreground">{t('underlay.dialog.hint')}</div>
-        <label htmlFor="underlay-distance" className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-          {t('underlay.dialog.distance')}
-        </label>
-        <div className="flex gap-1.5">
-          <Input
-            id="underlay-distance"
-            ref={inputRef}
-            className="h-7 text-[12px]"
-            value={value}
-            onChange={e => type(e.target.value)}
-            inputMode="decimal"
-            autoFocus
-            autoComplete="off"
-            data-testid="underlay-calibrate-distance"
-          />
-          <select
-            className="h-7 shrink-0 cursor-pointer rounded-lg border border-input bg-card px-1.5 text-[12px] text-foreground"
-            value={unit}
-            onChange={e => pickUnit(e.target.value as ProjectUnit)}
-            aria-label={t('underlay.dialog.unit')}
-            data-testid="underlay-calibrate-unit"
-          >
-            {UNITS.map(u => <option key={u} value={u}>{t(`unit.${u}`)}</option>)}
-          </select>
+  return (
+    <FormDialog title={t('underlay.dialog.title')} hint={t('underlay.dialog.hint')} okLabel={t('underlay.dialog.apply')} okDisabled={distance === null || warned}
+      onSubmit={submit} onClose={() => store.cancelCalibration()} testId="underlay-calibrate-dialog">
+      <Field group label={<label htmlFor="underlay-distance">{t('underlay.dialog.distance')}</label>}>
+        <div className="flex gap-2">
+          <Input id="underlay-distance" value={value} onChange={e => type(e.target.value)} inputMode="decimal" autoComplete="off" data-testid="underlay-calibrate-distance" />
+          <Select value={unit} onValueChange={u => { if (u) pickUnit(u as ProjectUnit); }}>
+            <SelectTrigger className="shrink-0" aria-label={t('underlay.dialog.unit')} data-testid="underlay-calibrate-unit"><span>{t(`unit.${unit}`)}</span></SelectTrigger>
+            <SelectContent>{UNITS.map(u => <SelectItem key={u} value={u}>{t(`unit.${u}`)}</SelectItem>)}</SelectContent>
+          </Select>
         </div>
-        <div className="mb-4 mt-1.5 text-[11px] text-muted-foreground" data-testid="underlay-calibrate-result">
-          {sizeM === null
-            ? t('underlay.dialog.invalid')
-            : t('underlay.dialog.result', { size: formatDrawingSize(sizeM, displayUnitOf(projectUnit)) })}
-        </div>
-        {warned && length && distance !== null && sizeM !== null && (
-          <div className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-foreground" role="alert" data-testid="underlay-calibrate-warning">
-            <div className="mb-2">{t(sizeM > 1 ? 'underlay.dialog.tooLarge' : 'underlay.dialog.tooSmall', { size: formatDrawingSize(sizeM, displayUnitOf(projectUnit)) })}</div>
-            <div className="flex flex-wrap gap-1.5">
-              {suggested && (
-                <button
-                  type="button"
-                  className="cursor-pointer rounded border-none bg-primary px-2 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
-                  onClick={() => store.applyCalibration(convertLength(length.value, suggested, projectUnit))}
-                  data-testid="underlay-calibrate-suggested"
-                >
-                  {t('underlay.dialog.useUnit', { length: `${length.value} ${t(`unit.${suggested}`)}` })}
-                </button>
-              )}
-              <button
-                type="button"
-                className="cursor-pointer rounded border border-border bg-transparent px-2 py-1 text-[11px] font-medium text-foreground hover:bg-accent"
-                onClick={() => store.applyCalibration(distance)}
-                data-testid="underlay-calibrate-keep"
-              >
-                {t('underlay.dialog.keep', { length: `${length.value} ${t(`unit.${length.unit}`)}` })}
-              </button>
-            </div>
-          </div>
-        )}
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            className="cursor-pointer rounded border border-border bg-transparent px-3 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            onClick={() => store.cancelCalibration()}
-          >
-            {t('dialog.cancel')}
-          </button>
-          <button
-            type="submit"
-            disabled={distance === null || warned}
-            className={cn(
-              'cursor-pointer rounded border-none bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground transition-colors hover:opacity-90',
-              (distance === null || warned) && 'cursor-default opacity-40',
+      </Field>
+      <div className="mt-2 text-2xs text-muted-foreground" data-testid="underlay-calibrate-result">
+        {sizeM === null
+          ? t('underlay.dialog.invalid')
+          : t('underlay.dialog.result', { size: formatDrawingSize(sizeM, displayUnitOf(projectUnit)) })}
+      </div>
+      {warned && length && distance !== null && sizeM !== null && (
+        <div className="mt-3 rounded-md border border-warning/40 bg-warning/10 p-2.5" role="alert" data-testid="underlay-calibrate-warning">
+          <div className="mb-2">{t(sizeM > 1 ? 'underlay.dialog.tooLarge' : 'underlay.dialog.tooSmall', { size: formatDrawingSize(sizeM, displayUnitOf(projectUnit)) })}</div>
+          <div className="flex flex-wrap gap-2">
+            {suggested && (
+              <Button type="button" size="sm" onClick={() => store.applyCalibration(convertLength(length.value, suggested, projectUnit))} data-testid="underlay-calibrate-suggested">
+                {t('underlay.dialog.useUnit', { length: `${length.value} ${t(`unit.${suggested}`)}` })}
+              </Button>
             )}
-          >
-            {t('underlay.dialog.apply')}
-          </button>
+            <Button type="button" size="sm" variant="outline" onClick={() => store.applyCalibration(distance)} data-testid="underlay-calibrate-keep">
+              {t('underlay.dialog.keep', { length: `${length.value} ${t(`unit.${length.unit}`)}` })}
+            </Button>
+          </div>
         </div>
-      </form>
-    </div>,
-    document.body,
+      )}
+    </FormDialog>
   );
 }

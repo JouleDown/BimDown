@@ -3,6 +3,8 @@ import type { CanonicalElement, Point } from '../model/elements.ts';
 import type { DrawingState } from '../state/editorTypes.ts';
 import { ghosts } from './modifyTools.ts';
 import { nearestPointOnArc } from '../geometry/arc.ts';
+import { applyMoveJoins, findWallJoins } from '../geometry/wallJoins.ts';
+import { heldBy, isPinned } from '../model/pins.ts';
 import { translation } from '../model/transform.ts';
 import { drawSnap } from './drawSnap.ts';
 import { typedFrom, typePoint } from './typedPoint.ts';
@@ -111,13 +113,25 @@ function aim(ctx: ToolContext, e: React.PointerEvent, state: ToolStateSnapshot) 
   return snap && { p, px, hold, grab, over, snap };
 }
 
+/** What a move does to `moved`: pinned elements stay, and a wall goes only as far as the walls at its corners let it. */
+function asMoved(moved: CanonicalElement[], state: ToolStateSnapshot, dx: number, dy: number): CanonicalElement[] {
+  const elements = state.document!.elements;
+  const free = moved.filter(el => !isPinned(elements.get(el.id)));
+  const ids = new Set(free.map(el => el.id)), joins = findWallJoins(elements, ids);
+  if (heldBy(elements, ids, joins)) return [];
+  const next = new Map(elements);
+  for (const el of free) next.set(el.id, el);
+  applyMoveJoins(elements, next, ids, joins, dx, dy);
+  return free.map(el => next.get(el.id)!);
+}
+
 /** Where the pointer takes the selection: held by `points[0]`, with ghosts of the result. */
 function follow(ctx: ToolContext, state: ToolStateSnapshot, origin: Point, cursor: Point, typed = state.drawingState?.typed, grab = state.drawingState?.grab) {
   const at = typedFrom(origin, cursor, typed, getProjectUnits(state));
   const d = translation(at.x - origin.x, at.y - origin.y);
   ctx.dispatch({
     type: 'SET_DRAWING_STATE',
-    state: { ...state.drawingState, points: [origin], cursor, typed, grab, modify: { preview: ghosts(state, [d]) } },
+    state: { ...state.drawingState, points: [origin], cursor, typed, grab, modify: { preview: state.drawingTarget?.tableName === 'copy' ? ghosts(state, [d]) : asMoved(ghosts(state, [d]), state, at.x - origin.x, at.y - origin.y) } },
   });
 }
 

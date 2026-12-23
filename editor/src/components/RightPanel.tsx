@@ -8,6 +8,8 @@ import { getElementModule } from '../elements/registry.ts';
 import { PROPERTY_FIELD_DEFS, PROPERTY_GROUPS, isCount, type PropertyField } from '../elements/_propertyFields.ts';
 import { MepSizeInput, isMepSizeField } from '../mep/MepSizeInput.tsx';
 import { systemFitsTable } from '../model/mepTopology.ts';
+import { textNoteSize } from '../annotation/model.ts';
+import { paper } from '../annotation/geometry.ts';
 import { getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import type { ProjectUnit } from '../types.ts';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
@@ -313,7 +315,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
                       <PropertyRow
                         key={f.key}
                         field={f}
-                        value={csv[f.key] || (f.key === 'base_level_id' && isSingleSelection ? globalBaseLevel(csv, levels)?.id : '') || ''}
+                        value={csv[f.key] || (f.key === 'paper_size' && isSingleSelection && firstData.tableName === 'text_note' ? String(Math.round(textNoteSize(csv) / paper(1) * 10) / 10) : '') || (f.key === 'base_level_id' && isSingleSelection ? globalBaseLevel(csv, levels)?.id : '') || ''}
                         editable={!readonly && editable(f.key) && f.type !== 'readonly'}
                         mixed={!isSingleSelection && csv[f.key] === undefined && [...selectedData.values()].some(d => (d.csv[f.key] ?? '') !== '')}
                         typeState={isSingleSelection ? typeParamState(firstData.tableName, csv, f.key, types) : null}
