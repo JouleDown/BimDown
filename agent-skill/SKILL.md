@@ -60,7 +60,7 @@ project/
 - Start with `bimdown init <dir> --units <m|mm|ft|in>` (default `m`), then edit `global/level.csv` (elevations are absolute, basements negative) and `global/grid.csv`.
 - An element's base level is **always the directory it is in**. Put it in the level it starts from; only elements spanning more than one level go to `global/`.
 - **Units**: use the units `project_metadata.json` declares (`m`, `ft`, `in`, `mm`; new project: the user's units, else `m`). Every number in every file is in that unit — never convert a project's declared units.
-- **IDs**: `{prefix}-{n}` with digits (`w-12`, `sc-3`, `f-40`); `lv-*` / `gr-*` may use any suffix. IDs are unique per table **per level**. The CSV row and its GeoJSON Feature share the id (`properties.id`).
+- **IDs**: `{prefix}-{n}` with digits (`w-12`, `sc-3`, `f-40`); `lv-*` / `gr-*` may use any suffix. IDs are unique per table **per level**; never use an id of `global/` on a level or the reverse. The CSV row and its GeoJSON Feature share the id (`properties.id`).
 - Coordinates: project-local, `+X` east, `+Y` north, `+Z` up. No `crs`, no Y flip.
 
 ## 2. Vertical conventions (read this before writing any Z)

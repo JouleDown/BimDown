@@ -3,10 +3,11 @@
  * tag. Transient picking state lives in `annotationToolState`; every change
  * dispatches SET_DRAWING_STATE so the canvas overlay re-renders.
  */
+import { takenIds, type IdSpace } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext } from './types.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
 import type { CanonicalElement, LineElement, PointElement, Point } from '../model/elements.ts';
-import { generateId, toElementId } from '../model/ids.ts';
+import { generateId, toElementId, type TakenIds } from '../model/ids.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { ANNOTATION_DISCIPLINE, isAnnotationTable } from '../annotation/model.ts';
@@ -67,18 +68,18 @@ function lookupFor(ctx: ToolContext) {
 /** Place the picked chain as dimension rows with the line through `cursor`. */
 export function placeDimensions(
   dispatch: (action: EditorAction) => void,
-  elements: Map<string, CanonicalElement> | undefined,
+  state: IdSpace,
   mode: DimMode,
   cursor: Point,
 ): boolean {
   const picks = annotationToolState.picks;
-  if (picks.length < 2 || !elements) return false;
+  if (picks.length < 2 || !state.document) return false;
   const rows = chainRows(picks, cursor, chainDirection(picks, cursor, mode));
   annotationToolState.picks = [];
   if (rows.length > 0) {
     dispatch({
       type: 'CREATE_ELEMENTS',
-      elements: dimensionElements(rows, elements.keys()),
+      elements: dimensionElements(rows, takenIds(state)),
       description: 'Add dimension',
       selectPrimary: false,
     });
@@ -108,7 +109,7 @@ function wallRun(ctx: ToolContext, p: Point, tol: number): void {
   if (rows.length === 0) return;
   ctx.dispatch({
     type: 'CREATE_ELEMENTS',
-    elements: dimensionElements(rows, elements.keys()),
+    elements: dimensionElements(rows, takenIds(state)),
     description: 'Dimension wall',
     selectPrimary: false,
   });
@@ -134,7 +135,7 @@ export const drawDimensionTool: ToolHandler = {
     if (hover) {
       if (!picks.some(k => k.ref === hover.ref && len(sub(k.point, hover.point)) < 1e-6)) picks.push(hover);
     } else if (picks.length >= 2) {
-      placeDimensions(ctx.dispatch, state.document.elements, (state.drawingAttrs.dim_mode || 'aligned') as DimMode, p);
+      placeDimensions(ctx.dispatch, state, (state.drawingAttrs.dim_mode || 'aligned') as DimMode, p);
       return;
     } else {
       // No reference here: a fixed point (snapped)
@@ -202,8 +203,8 @@ export function isTaggable(el: CanonicalElement | undefined): el is CanonicalEle
   return !['grid', 'connector', 'mep_node', 'room_separator'].includes(el.tableName);
 }
 
-export function newTag(host: CanonicalElement, content: string, existingIds: Iterable<string>): PointElement {
-  const id = generateId('tag', new Set(existingIds));
+export function newTag(host: CanonicalElement, content: string, taken: TakenIds): PointElement {
+  const id = generateId('tag', taken);
   return {
     geometry: 'point', id, tableName: 'tag', discipline: ANNOTATION_DISCIPLINE,
     position: { x: 0, y: 0 }, width: 0.3, height: 0.3,
@@ -212,16 +213,13 @@ export function newTag(host: CanonicalElement, content: string, existingIds: Ite
 }
 
 /** Tags for every untagged element of `tables` on the level (one undo step). */
-export function tagAllElements(elements: Map<string, CanonicalElement>, tables: string[], content = 'auto'): PointElement[] {
+export function tagAllElements(elements: ReadonlyMap<string, CanonicalElement>, tables: string[], ids: TakenIds, content = 'auto'): PointElement[] {
   const tagged = new Set<string>();
   for (const el of elements.values()) if (el.tableName === 'tag') tagged.add(el.attrs.host_id ?? '');
-  const ids = new Set(elements.keys());
   const out: PointElement[] = [];
   for (const el of elements.values()) {
     if (!tables.includes(el.tableName) || tagged.has(el.id)) continue;
-    const tag = newTag(el, content, ids);
-    ids.add(tag.id);
-    out.push(tag);
+    out.push(newTag(el, content, ids));
   }
   return out;
 }
@@ -243,7 +241,7 @@ export const drawTagTool: ToolHandler = {
     if (!host || !state.document) return;
     const already = [...state.document.elements.values()].some(t => t.tableName === 'tag' && t.attrs.host_id === host.id);
     if (already) return;
-    ctx.dispatch({ type: 'CREATE_ELEMENT', element: newTag(host, state.drawingAttrs.content ?? 'auto', state.document.elements.keys()) });
+    ctx.dispatch({ type: 'CREATE_ELEMENT', element: newTag(host, state.drawingAttrs.content ?? 'auto', takenIds(state)) });
   },
 
   onPointerMove(ctx, e) {

@@ -241,7 +241,7 @@ In the **SVG encoding** (2D-only), the same two modes apply but Z always lives i
 
 ## ID System
 
-All elements use prefixed short IDs: `{prefix}-{n}`. Counters are 1-based per table, scoped to the level directory.
+All elements use prefixed short IDs: `{prefix}-{n}`. Counters are 1-based per table, scoped to the level directory. A reference resolves on its own level first, then in `global/`: give an element in `global/` an id no level uses, and a new element on a level an id `global/` doesn't use (`build` warns about references that could mean either).
 
 | Table | Prefix | Example |
 |---|---|---|

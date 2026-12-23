@@ -10,6 +10,7 @@ import { createGroupPatch } from '../model/groups.ts';
 import { levelElements, projectNumbers } from './levelEdits.ts';
 import { resolveHostedGeometry } from '../geometry/hosted.ts';
 import { parseFloorLayers } from '../model/parse.ts';
+import { taken } from '../test/taken.ts';
 
 const els = (s: EditorState, table: string) => [...s.document!.elements.values()].filter(e => e.tableName === table);
 const byId = (s: EditorState, id: string) => s.document!.elements.get(id)!;
@@ -39,7 +40,7 @@ describe('rotate', () => {
     const h = room();
     h.pick('column'); h.click(1, 1); h.done();
     const ids = ['w-1', 'w-2', 'w-3', 'w-4', 'c-1'];
-    const r = transformPatch(h.state.document!.elements, ids, rotationAbout({ x: 0, y: 0 }, 90), false);
+    const r = transformPatch(h.state.document!.elements, ids, rotationAbout({ x: 0, y: 0 }, 90), false, taken(h.state.document!.elements));
     apply(h, r, 'Rotate');
     expect(near(line(h.state, 'w-1').end, { x: 0, y: 6 })).toBe(true);
     const door = line(h.state, 'd-1');
@@ -58,7 +59,7 @@ describe('rotate', () => {
 
   it('with copy leaves the original and adds rotated copies with their doors', () => {
     const h = room();
-    const r = transformPatch(h.state.document!.elements, ['w-1'], rotationAbout({ x: 0, y: 0 }, 180), true);
+    const r = transformPatch(h.state.document!.elements, ['w-1'], rotationAbout({ x: 0, y: 0 }, 180), true, taken(h.state.document!.elements));
     apply(h, r);
     expect(els(h.state, 'wall')).toHaveLength(5);
     expect(els(h.state, 'door')).toHaveLength(2);
@@ -71,7 +72,7 @@ describe('rotate', () => {
   it('keeps a moved wall joined to the walls it meets', () => {
     const h = room();
     // Rotate the east wall about its bottom end: the north wall's corner follows its top end
-    const r = transformPatch(h.state.document!.elements, ['w-2'], rotationAbout({ x: 6, y: 0 }, -10), false);
+    const r = transformPatch(h.state.document!.elements, ['w-2'], rotationAbout({ x: 6, y: 0 }, -10), false, taken(h.state.document!.elements));
     apply(h, r);
     expect(near(line(h.state, 'w-3').start, line(h.state, 'w-2').end)).toBe(true);
   });
@@ -79,7 +80,7 @@ describe('rotate', () => {
   it('never moves pinned elements', () => {
     const h = room();
     h.dispatch({ type: 'UPDATE_ATTRS', id: 'w-1', attrs: { pinned: 'true' } });
-    const r = transformPatch(h.state.document!.elements, ['w-1', 'w-2'], rotationAbout({ x: 0, y: 0 }, 90), false);
+    const r = transformPatch(h.state.document!.elements, ['w-1', 'w-2'], rotationAbout({ x: 0, y: 0 }, 90), false, taken(h.state.document!.elements));
     expect(r.patch.has('w-1')).toBe(false);
     expect(r.patch.has('d-1')).toBe(false);
     h.dispatch({ type: 'MOVE_ELEMENTS', ids: ['lv-1:w-1'], dx: 1, dy: 1 });
@@ -92,7 +93,7 @@ describe('mirror', () => {
     const h = room();
     const before = h.state.document!.elements;
     const T = mirrorAcross({ x: 10, y: 0 }, { x: 0, y: 1 });
-    const r = transformPatch(before, ['w-1', 'w-2', 'w-3', 'w-4'], T, true);
+    const r = transformPatch(before, ['w-1', 'w-2', 'w-3', 'w-4'], T, true, taken(before));
     apply(h, r, 'Mirror');
     const map = new Map(r.select.map((nid, i) => [['w-1', 'w-2', 'w-3', 'w-4'][i], nid]));
     const w1 = line(h.state, map.get('w-1')!);
@@ -128,19 +129,19 @@ describe('array', () => {
   it('linear: count with spacing or fit between, one undo step', () => {
     const h = createHarness(LEVELS);
     h.pick('column'); h.click(0, 0); h.done();
-    const r = arrayPatch(h.state.document!.elements, ['c-1'], linearArrayTransforms({ x: 3, y: 0 }, 4, false));
+    const r = arrayPatch(h.state.document!.elements, ['c-1'], linearArrayTransforms({ x: 3, y: 0 }, 4, false), taken(h.state.document!.elements));
     apply(h, r, 'Array');
     expect(els(h.state, 'column').map(c => (c as PointElement).position.x).sort((a, b) => a - b)).toEqual([0, 3, 6, 9]);
     h.dispatch({ type: 'UNDO' });
     expect(els(h.state, 'column')).toHaveLength(1);
-    const fit = arrayPatch(h.state.document!.elements, ['c-1'], linearArrayTransforms({ x: 9, y: 0 }, 4, true));
+    const fit = arrayPatch(h.state.document!.elements, ['c-1'], linearArrayTransforms({ x: 9, y: 0 }, 4, true), taken(h.state.document!.elements));
     expect([...fit.patch.values()].map(c => (c as PointElement).position.x)).toEqual([3, 6, 9]);
   });
 
   it('radial: count over an angle about a centre', () => {
     const h = createHarness(LEVELS);
     h.pick('column'); h.click(5, 0); h.done();
-    const r = arrayPatch(h.state.document!.elements, ['c-1'], radialArrayTransforms({ x: 0, y: 0 }, 4, 360));
+    const r = arrayPatch(h.state.document!.elements, ['c-1'], radialArrayTransforms({ x: 0, y: 0 }, 4, 360), taken(h.state.document!.elements));
     const pts = [...r.patch.values()].map(c => (c as PointElement).position);
     expect(near(pts[0], { x: 0, y: 5 })).toBe(true);
     expect(near(pts[1], { x: -5, y: 0 })).toBe(true);
@@ -150,7 +151,7 @@ describe('array', () => {
 
   it('as a group: every copy is an instance of one model group', () => {
     const h = room();
-    const r = arrayPatch(h.state.document!.elements, ['w-1', 'w-2', 'w-3', 'w-4'], linearArrayTransforms({ x: 8, y: 0 }, 3, false), { name: 'Unit' });
+    const r = arrayPatch(h.state.document!.elements, ['w-1', 'w-2', 'w-3', 'w-4'], linearArrayTransforms({ x: 8, y: 0 }, 3, false), taken(h.state.document!.elements), { name: 'Unit' });
     apply(h, r);
     const groups = els(h.state, 'model_group');
     expect(groups).toHaveLength(3);
@@ -183,11 +184,11 @@ describe('align and offset', () => {
     const els0 = h.state.document!.elements;
     const w1 = els0.get('w-1') as LineElement;
     expect(offsetSide(w1, { x: 3, y: -1 })).toBe(-1);
-    const r = offsetPatch(els0, 'w-1', 2, -1, true);
+    const r = offsetPatch(els0, 'w-1', 2, -1, true, taken(els0));
     if (!r || !('patch' in r)) throw new Error('expected a patch');
     const copy = [...r.patch.values()][0] as LineElement;
     expect(copy.start).toEqual({ x: 0, y: -2 });
-    const m = offsetPatch(els0, 'w-1', 2, 1, false);
+    const m = offsetPatch(els0, 'w-1', 2, 1, false, taken(els0));
     expect(m && 'move' in m && m.move).toEqual({ x: 0, y: 2 });
   });
 });
@@ -284,10 +285,10 @@ describe('model groups', () => {
   function groupedRooms() {
     const h = room();
     const els0 = h.state.document!.elements;
-    const g = createGroupPatch(els0, ['w-1', 'w-2', 'w-3', 'w-4'], 'Unit', new Set(els0.keys()))!;
+    const g = createGroupPatch(els0, ['w-1', 'w-2', 'w-3', 'w-4'], 'Unit', taken(els0))!;
     h.dispatch({ type: 'APPLY_PATCH', description: 'Create group', patches: g.patch });
     // Two more instances
-    const r = arrayPatch(h.state.document!.elements, [g.groupId], linearArrayTransforms({ x: 10, y: 0 }, 3, false));
+    const r = arrayPatch(h.state.document!.elements, [g.groupId], linearArrayTransforms({ x: 10, y: 0 }, 3, false), taken(h.state.document!.elements));
     apply(h, r);
     return { h, groupId: g.groupId };
   }
@@ -295,9 +296,9 @@ describe('model groups', () => {
   it('arrayed group instances take their own door numbers, kept through a group edit', () => {
     const h = room();
     const els0 = h.state.document!.elements;
-    const g = createGroupPatch(els0, ['w-1', 'w-2', 'w-3', 'w-4'], 'Unit', new Set(els0.keys()))!;
+    const g = createGroupPatch(els0, ['w-1', 'w-2', 'w-3', 'w-4'], 'Unit', taken(els0))!;
     h.dispatch({ type: 'APPLY_PATCH', description: 'Create group', patches: g.patch });
-    apply(h, arrayPatch(h.state.document!.elements, [g.groupId], linearArrayTransforms({ x: 10, y: 0 }, 3, false), undefined, projectNumbers(h.state)));
+    apply(h, arrayPatch(h.state.document!.elements, [g.groupId], linearArrayTransforms({ x: 10, y: 0 }, 3, false), taken(h.state.document!.elements), undefined, projectNumbers(h.state)));
     const doors = () => [...h.state.document!.elements.values()].filter(e => e.tableName === 'door').map(e => e.attrs.number).sort();
     expect(doors()).toEqual(['D101', 'D102', 'D103']);
     h.dispatch({ type: 'START_GROUP_EDIT', groupId: g.groupId });
@@ -374,7 +375,7 @@ describe('duplicate', () => {
   it('a copied group becomes a new instance with its own row', () => {
     const h = room();
     const els0 = h.state.document!.elements;
-    const g = createGroupPatch(els0, ['w-1', 'w-2', 'w-3', 'w-4'], 'Unit', new Set(els0.keys()))!;
+    const g = createGroupPatch(els0, ['w-1', 'w-2', 'w-3', 'w-4'], 'Unit', taken(els0))!;
     h.dispatch({ type: 'APPLY_PATCH', description: 'Create group', patches: g.patch });
     h.dispatch({ type: 'SELECT', ids: ['lv-1:w-1'] });
     h.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: [...h.state.selectedIds], offset: { dx: 10, dy: 0 } });

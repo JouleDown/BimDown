@@ -33,21 +33,19 @@ export function rootReducer(state: EditorState, action: EditorAction): EditorSta
   // before the autosave effect runs) must both reach the file writer.
   if (action.type === 'INIT_DOCUMENT') return next.mutationLog?.length ? { ...next, mutationLog: [] } : next;
   if (next.lastMutation && next.lastMutation !== state.lastMutation) {
-    return { ...next, mutationLog: [...(state.mutationLog ?? []).slice(-(MUTATION_LOG_SIZE - 1)), next.lastMutation] };
+    // Counted over all documents: `version` starts again with each one, so the
+    // same number can mean an edit saved long ago on another level.
+    const seq = (state.mutationSeq ?? 0) + 1;
+    return { ...next, mutationSeq: seq, mutationLog: [...(state.mutationLog ?? []).slice(-(MUTATION_LOG_SIZE - 1)), { seq, keys: next.lastMutation.keys }] };
   }
   return next;
 }
 
-/** Keys of every logged mutation newer than `after` (the last version saved), and the newest version. */
-export function unsavedMutationKeys(state: Pick<EditorState, 'mutationLog' | 'lastMutation'>, after: number): { keys: Set<string>; version: number } {
+/** Keys of every logged mutation newer than `after` (the last one handed to the save), and the newest one. */
+export function unsavedMutationKeys(state: Pick<EditorState, 'mutationLog' | 'mutationSeq'>, after: number): { keys: Set<string>; seq: number } {
   const keys = new Set<string>();
-  let version = after;
-  for (const m of state.mutationLog ?? (state.lastMutation ? [state.lastMutation] : [])) {
-    if (m.version <= after) continue;
-    for (const k of m.keys) keys.add(k);
-    version = Math.max(version, m.version);
-  }
-  return { keys, version };
+  for (const m of state.mutationLog ?? []) if (m.seq > after) for (const k of m.keys) keys.add(k);
+  return { keys, seq: Math.max(after, state.mutationSeq ?? 0) };
 }
 
 /** `viewModeKey`: names the model so the 2D / 3D view the user picks is remembered for it. */

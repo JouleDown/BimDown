@@ -12,7 +12,7 @@ import type { LayerData, Level, ProjectData } from '../types.ts';
 import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
 import { collectWallOpenings } from '../elements/_lineWallShared.tsx';
 import { resolveHeight } from '../three/utils/elementTo3D.ts';
-import { insertOverlaps, wallOverlaps, type CheckInsert, type CheckWall } from '../geometry/modelChecks.ts';
+import { ambiguousRefs, insertOverlaps, wallOverlaps, type CheckInsert, type CheckWall } from '../geometry/modelChecks.ts';
 import { getSpaceFaceGraph, findSpaceBoundary, BOUNDARY_TABLES } from '../geometry/spaceBoundary.ts';
 import { redundantRooms } from '../annotation/rooms.ts';
 import { assembleStair, hostRefOf, stairCalc, stairRepetitions, STAIR_LIMITS, type StairCheck } from '../geometry/stair.ts';
@@ -68,6 +68,12 @@ export function levelWarnings(
     if (el.tableName !== 'door' && el.tableName !== 'window') continue;
     const host = el.hostId || el.attrs.host_id;
     if (!host || (!elements.has(host) && !globalIds.has(host))) add('no_host', [el.id], 'warnings.noHost', { id: el.attrs.number || el.id });
+  }
+  // An id of this level that global/ uses too, with something referring to it
+  // (grids are in every document)
+  const own = [...elements.values()].filter(el => el.tableName !== 'grid');
+  for (const [id, from] of ambiguousRefs(own.map(el => ({ ...el.attrs, ...(el.hostId ? { host_id: el.hostId } : {}), id: el.id })), new Set(own.map(el => el.id)), globalIds)) {
+    out.push({ key: `duplicate_id:${lv}:global:${id}`, kind: 'duplicate_id', levelId: lv, ids: [id, ...from], text: 'warnings.idInGlobal', params: { id, level: level.name || lv, count: from.length } });
   }
   const levelGlobals = (opts.global ?? []).filter((e): e is LineElement => e.geometry === 'line');
   const ctx = buildGeometryContext({ level, allLevels: levels, allElements: elements as Map<string, CanonicalElement>, unitsPerMetre: upm, levelGlobals });

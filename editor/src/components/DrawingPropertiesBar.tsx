@@ -168,7 +168,7 @@ export default function DrawingPropertiesBar() {
                 className={`${fieldInputClass} w-[60px] text-right`}
                 value={attrs[f.key] ?? ''}
                 onCommit={v => handleChange(f.key, v)}
-                limit={f.unit === 'm' ? lengthLimitOf(target.tableName, f.key, projectUnit) : { positive: POSITIVE_FIELDS.has(f.key) }}
+                limit={f.unit === 'm' ? lengthLimitOf(target.tableName, f.key, projectUnit, attrs.kind) : { positive: POSITIVE_FIELDS.has(f.key) }}
                 integer={isCount(f)}
                 testId={`draw-${f.key}`}
                 step={f.step}

@@ -37,7 +37,7 @@ describe('domestic water sizing by loading units (GB 50015)', () => {
     expect(ng.get('pi-1')).toBeCloseTo(3, 9);
     expect(ng.get('pi-4')).toBeCloseTo(1.5, 9);
     expect(ng.get('pi-21')).toBeUndefined();
-    const sized = new Map(sizeSystem(m, 'DCW', { transitions: false }).map(e => [e.id, parseFloat(e.attrs.size_x)]));
+    const sized = new Map(sizeSystem(m, 'DCW').map(e => [e.id, parseFloat(e.attrs.size_x)]));
     const size = (id: string) => sized.get(id) ?? 0.015;
     expect(size('pi-11')).toBe(0.015);            // a basin branch: DN15
     expect(size('pi-1')).toBeGreaterThan(size('pi-11'));   // 3 N → ≈ 0.52 L/s: DN25

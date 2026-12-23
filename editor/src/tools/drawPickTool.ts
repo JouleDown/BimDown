@@ -10,6 +10,7 @@
  *   - roof · dormer: click a sloped roof plane (tools/dormerTool.ts).
  * One undo step per pick. The hovered boundary previews in the overlay.
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { CanonicalElement, LineElement, PolygonElement, Point } from '../model/elements.ts';
 import i18next from 'i18next';
@@ -88,7 +89,7 @@ function wallTop(state: ToolStateSnapshot, loop: PickedLoop): number | null {
 export function buildPick(state: ToolStateSnapshot, pick: Pick): Map<string, CanonicalElement> | null {
   const target = state.drawingTarget;
   if (!target || !state.document) return null;
-  const ids = new Set(state.document.elements.keys());
+  const ids = takenIds(state);
   const id = generateId(target.tableName, ids);
   const attrs: Record<string, string> = cleanAttrs({
     ...defaultAttrs(target.tableName, resolveNextLevelId(state)),

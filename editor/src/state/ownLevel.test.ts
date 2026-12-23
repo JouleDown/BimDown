@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /** An edit reaches the element it names on its own level; locked elements stay; nothing identical is stacked. */
 import { describe, expect, it } from 'vitest';
 import { fc } from '../test/memoryDataSource.ts';
@@ -7,6 +8,7 @@ import { cutSelection } from './clipboardCommands.ts';
 import { withoutStacked } from '../model/stacked.ts';
 import { levelElements } from './levelEdits.ts';
 import { getSelectedElementData } from './selectors.ts';
+import { rootReducer } from './EditorContext.tsx';
 import type { EditorAction, EditorState } from './editorTypes.ts';
 
 const line = (id: string, a: number[], b: number[]) => ({ type: 'Feature', properties: { id }, geometry: { type: 'LineString', coordinates: [a, b] } });
@@ -22,6 +24,7 @@ const files = (): Record<string, string> => ({
   ])),
 });
 const ids = (s: EditorState, lv: string) => [...levelElements(s, lv).keys()].sort();
+const globalIds = (s: EditorState) => s.project!.globalLayers.flatMap(l => [...l.csvRows.keys()]).filter(id => id.startsWith('w-')).sort();
 const start = (s: EditorState, lv: string, id: string) => (levelElements(s, lv).get(id) as LineElement).start;
 const in3D = async () => {
   const p = await ProjectShell.open(files());
@@ -59,9 +62,7 @@ describe('what is highlighted is what is changed', () => {
     const p = await in3D();
     await p.dispatch({ type: 'SELECT', ids: ['lv-1:w-2'] }, { type: 'SELECT', ids: ['lv-2:w-1'], additive: true });
     expect([p.state.currentLevel, getSelectedElementData(p.state).get('lv-2:w-1')!.csv.number]).toEqual(['lv-1', 'lv-2']);
-    const plan = await ProjectShell.open(files());
-    plan.state = p.state;
-    expect([...(await plan.dispatch({ type: 'SET_VIEW_MODE', mode: '2d' })).selectedIds]).toEqual(['lv-1:w-2']);
+    expect([...rootReducer(p.state, { type: 'SET_VIEW_MODE', mode: '2d' }).selectedIds]).toEqual(['lv-1:w-2']);
     const s = await p.dispatch({ type: 'DELETE_ELEMENTS', ids: [...p.state.selectedIds] });
     expect([ids(s, 'lv-1'), ids(s, 'lv-2'), s.history.undoStack.length, s.selectedIds.size]).toEqual([['d-1', 'w-1', 'w-9'], ['w-2', 'w-9'], 1, 0]);
     const back = await p.dispatch({ type: 'UNDO' });
@@ -89,16 +90,17 @@ describe('what is highlighted is what is changed', () => {
   it('raising a top past a level moves the wall to global/, keeps the level\'s files, and undo takes it back', async () => {
     const p = await ProjectShell.open(files());
     await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, { type: 'UPDATE_ATTRS_MANY', ids: ['lv-1:w-2'], attrs: { top_level_id: 'lv-3' } });
-    const where = () => ['lv-1/wall.csv', 'global/wall.csv'].map(f => /^w-2,/m.test(p.ds.files[f] ?? ''));
+    // (lv-2 has a w-2 as well: in global/ it is another number)
+    const where = () => [/^w-2,/m.test(p.ds.files['lv-1/wall.csv'] ?? ''), /^w-3,/m.test(p.ds.files['global/wall.csv'] ?? '')];
     expect(where()).toEqual([false, true]);
     expect(p.ds.files['lv-1/wall.csv']).toMatch(/^w-1,/m);
     await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-2' }, { type: 'UNDO' });
     expect([p.state.currentLevel, ...where()]).toEqual(['lv-1', true, false]);
     await p.dispatch({ type: 'REDO' });
     expect(where()).toEqual([false, true]);
-    // The id is taken there: another level's w-2 stays on its level
-    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-2' }, { type: 'UPDATE_ATTRS_MANY', ids: ['lv-2:w-9'], attrs: { top_level_id: 'lv-3' } });
-    expect(ids(p.state, 'lv-2')).toEqual(ALL);
+    // Its id is taken there: it goes under another one
+    await p.dispatch({ type: 'UPDATE_ATTRS_MANY', ids: ['lv-1:w-9'], attrs: { top_level_id: 'lv-3' } });
+    expect([ids(p.state, 'lv-1'), ...globalIds(p.state)]).toEqual([['d-1', 'w-1'], 'w-3', 'w-4', 'w-9']);
   });
 });
 

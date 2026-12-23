@@ -3,6 +3,7 @@
  * with live warnings), the risers of every run, the multi-storey top level and
  * the automatic railings on either side.
  */
+import { takenIds } from '../model/takenIds.ts';
 import { Label } from '../components/ui/label';
 import { levelLabel } from '../model/displayNames.ts';
 import { LengthInput } from '../components/LengthInput.tsx';
@@ -98,7 +99,7 @@ export default function StairPropertyPanel({ element, editable }: PropertyPanelP
 
   const toggleRailing = (side: RailSide, on: boolean) => {
     if (on) {
-      const id = generateId('railing', new Set(doc.elements.keys()));
+      const id = generateId('railing', takenIds(state));
       dispatch({ type: 'CREATE_ELEMENTS', elements: [stairRailingElement(id, element.id, side, levelId)], description: 'Add stair railing', selectPrimary: false });
     } else {
       const ids = railings.filter(r => (r.attrs.side || 'left') === side).map(r => r.id);

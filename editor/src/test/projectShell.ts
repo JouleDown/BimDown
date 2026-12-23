@@ -1,110 +1,87 @@
 /**
- * A project open in the reducer with what EditorShell's effects do around it,
- * without React: a level switch saves and syncs the old document and opens the
- * new one, and every kind of edit is written to its files.
+ * A project open in the editor's own provider, with the hook that opens
+ * documents and writes files (hooks/useProjectSaving.ts), without the rest of
+ * the UI. Needs `// @vitest-environment happy-dom`.
  */
 import '../elements/registerAll.ts';
-import { createDocument } from '../model/document.ts';
-import { parseLevelLayers } from '../model/globalHosts.ts';
+import { act, createElement, type Dispatch } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach } from 'vitest';
 import type { CanonicalElement } from '../model/elements.ts';
-import { rootReducer, unsavedMutationKeys } from '../state/EditorContext.tsx';
+import { parseLayer } from '../model/parse.ts';
+import { EditorProvider, useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { initialState } from '../state/editorReducer.ts';
 import type { EditorAction, EditorState } from '../state/editorTypes.ts';
 import { levelElements } from '../state/levelEdits.ts';
-import { elementsToGrids, gridsToElements } from '../utils/gridBridge.ts';
-import { isLoadedLevels, loadGrids, loadProject } from '../utils/loader.ts';
-import {
-  persistDocument, persistGlobalLayer, persistGrids, persistLevels, persistMepSystems, persistMetadataFields, persistSections, persistSheets,
-  persistTypes, removeLevelFiles, restoreLevelFiles,
-} from '../utils/persist.ts';
+import { useProjectSaving } from '../hooks/useProjectSaving.ts';
+import { DataSourceProvider, useDataSource } from '../utils/DataSourceContext.tsx';
+import type { DataSource } from '../utils/dataSource.ts';
+import { elementsToGrids } from '../utils/gridBridge.ts';
+import { loadGrids, loadProject } from '../utils/loader.ts';
+import { saveQueue } from '../utils/saveQueue.ts';
 import { memoryDataSource } from './memoryDataSource.ts';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const open = new Set<Root>();
+afterEach(async () => {
+  for (const root of open) await act(async () => root.unmount());
+  open.clear();
+});
 
 export class ProjectShell {
   state: EditorState = initialState;
   readonly ds: ReturnType<typeof memoryDataSource>;
-  private saved = 0;
-  private floorsSaved = 0;
-  private readonly removed = new Map<string, Record<string, string>>();
+  private emit!: Dispatch<EditorAction>;
+  private queued!: DataSource;
 
-  constructor(files: Record<string, string>) { this.ds = memoryDataSource(files); }
+  private constructor(files: Record<string, string>) {
+    this.ds = memoryDataSource(files);
+    this.ds.listFiles = async () => Object.keys(files);
+  }
 
   static async open(files: Record<string, string>): Promise<ProjectShell> {
     const shell = new ProjectShell(files);
-    const [project, grids] = await Promise.all([loadProject(shell.ds), loadGrids(shell.ds)]);
-    await shell.dispatch({ type: 'SET_PROJECT', model: 'm', project, grids, viewMode: '2d' });
+    function Probe() {
+      shell.state = useEditorState();
+      shell.emit = useEditorDispatch();
+      shell.queued = useDataSource();
+      useProjectSaving();
+      return null;
+    }
+    const root = createRoot(document.createElement('div'));
+    open.add(root);
+    await act(async () => root.render(createElement(DataSourceProvider, { ds: shell.ds, children: createElement(EditorProvider, { children: createElement(Probe) }) })));
+    await shell.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(shell.ds), grids: await loadGrids(shell.ds), viewMode: '2d' });
     return shell;
   }
 
+  /** Each action by itself, as events come, then everything saved. */
   async dispatch(...actions: EditorAction[]): Promise<EditorState> {
-    for (const action of actions) {
-      const prev = this.state;
-      this.state = rootReducer(prev, action);
-      await this.effects(prev);
-    }
+    for (const action of actions) await this.send(action);
+    return this.saved();
+  }
+
+  /** Actions of one event, with the autosave still to come. */
+  async send(...actions: EditorAction[]): Promise<void> {
+    await act(async () => { for (const action of actions) this.emit(action); });
+  }
+
+  /** What the autosave does a moment after an edit, then every write done. */
+  async saved(): Promise<EditorState> {
+    const queue = saveQueue(this.queued);
+    await act(async () => {
+      queue.flushEdits();
+      while (queue.waiting) await new Promise(r => setTimeout(r));
+    });
     return this.state;
   }
+}
 
-  private async save(s: EditorState): Promise<void> {
-    const doc = s.document;
-    const { keys, version } = unsavedMutationKeys(s, this.saved);
-    this.saved = version;
-    if (!doc || keys.size === 0) return;
-    await persistDocument(doc, this.ds, keys, s.project?.levels.find(l => l.id === doc.levelId)?.elevation ?? 0, s.project?.types);
-    if (keys.has('reference/grid')) {
-      const grids = elementsToGrids([...doc.elements.values()]);
-      await persistGrids(grids, this.ds);
-      this.state = rootReducer(this.state, { type: 'UPDATE_GRIDS', grids });
-    }
-    for (const key of keys) {
-      const gl = key.startsWith('__global__/') && s.project?.globalLayers.find(l => l.tableName === key.slice('__global__/'.length));
-      if (gl) await persistGlobalLayer(gl, this.ds, s.project?.types);
-    }
-  }
-
-  private async effects(prev: EditorState): Promise<void> {
-    const s = this.state;
-    const { project } = s;
-    if (project && s.currentLevel && s.document?.levelId !== s.currentLevel) {
-      const left = s.documentVersion > 0 && s.document;
-      const grids = left ? elementsToGrids([...left.elements.values()]) : s.grids;
-      this.state = rootReducer(s, { type: 'SYNC_DOCUMENT' });
-      await this.save(s);
-      this.saved = 0;
-      this.state = rootReducer(this.state, { type: 'INIT_DOCUMENT', document: createDocument(s.currentLevel, [
-        ...parseLevelLayers(project, project.floors.get(s.currentLevel)?.layers ?? []), ...gridsToElements(grids),
-      ]) });
-    } else await this.save(s);
-    const was = prev.project;
-    if (!project || !was) return;
-    if (project.levels !== was.levels && !isLoadedLevels(project.levels)) {
-      await persistLevels(project.levels, this.ds);
-      const files = () => { this.ds.listFiles = async () => Object.keys(this.ds.files); };
-      files();
-      for (const { id } of was.levels) if (!project.levels.some(l => l.id === id)) this.removed.set(id, await removeLevelFiles(this.ds, id));
-      for (const { id } of project.levels) {
-        if (was.levels.some(l => l.id === id)) continue;
-        await restoreLevelFiles(this.ds, this.removed.get(id) ?? {});
-        this.removed.delete(id);
-      }
-    }
-    const writes = (s.floorWrites?.writes ?? []).filter(w => w.seq > this.floorsSaved);
-    this.floorsSaved = s.floorWrites?.seq ?? 0;
-    for (const { levelId, keys } of writes) {
-      const level = project.levels.find(l => l.id === levelId);
-      if (!level || s.document?.levelId === levelId) continue;
-      const doc = createDocument(levelId, parseLevelLayers(project, project.floors.get(levelId)?.layers ?? []));
-      await persistDocument(doc, this.ds, new Set(keys), level.elevation, project.types);
-    }
-    if (project.types !== was.types && project.types?.saved && !project.types.fromDisk) await persistTypes(project.types, this.ds, was.types?.saved ? was.types : undefined);
-    const v = s.views, w = prev.views;
-    if (v.sectionsSaveSeq !== w.sectionsSaveSeq) await persistSections(project.sections ?? [], this.ds);
-    if (v.sheetsSaveSeq !== w.sheetsSaveSeq) await persistSheets(project.sheets!, this.ds);
-    if (v.mepSystemsSaveSeq !== w.mepSystemsSaveSeq) await persistMepSystems(project.mepSystems, this.ds);
-    if (v.metadataSaveSeq !== w.metadataSaveSeq) {
-      const { project_name = '', project_number = '', client = '', address = '' } = project.metadata;
-      await persistMetadataFields({ project_name, project_number, client, address }, this.ds, project.metadata.numbering ?? {});
-    }
-  }
+/** The project as its files read, in the form of `modelOf`. */
+export async function modelOnDisk(files: Record<string, string>): Promise<Record<string, unknown>> {
+  const ds = memoryDataSource({ ...files });
+  return modelOf({ ...initialState, project: await loadProject(ds), grids: await loadGrids(ds) });
 }
 
 const round = (_: string, v: unknown) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 + 0 : v);
@@ -124,6 +101,7 @@ export function modelOf(s: EditorState): Record<string, unknown> {
   return JSON.parse(JSON.stringify({
     levels: p.levels,
     elements: Object.fromEntries(p.levels.map(l => [l.id, Object.fromEntries([...levelElements(s, l.id).values()].sort((a, b) => (a.id < b.id ? -1 : 1)).map(el => [el.id, plain(el)]))])),
+    global: Object.fromEntries(p.globalLayers.flatMap(l => parseLayer(l)).map(el => [el.id, plain(el)])),
     grids: byId(grids),
     sections: byId(p.sections ?? []), sheets: byId(p.sheets?.sheets ?? []), viewports: byId(p.sheets?.viewports ?? []), systems: byId(p.mepSystems),
     types: byId((p.types?.types ?? []).filter(t => t.id.startsWith('wt-'))),

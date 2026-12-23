@@ -20,12 +20,11 @@
  * maps so undo restores the un-bonded state cleanly.
  */
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement } from './elements.ts';
-import { generateId } from './ids.ts';
+import { generateId, type TakenIds } from './ids.ts';
 import { isMepLineTable, systemsJoin } from './mepTopology.ts';
 import { parsePortRef } from '../utils/portRef.ts';
 import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
 import { endZ, isVertical, splitCurveAt, zAt } from './mepSplit.ts';
-import { reservedIds } from '../mep/reservedIds.ts';
 
 const DEFAULT_TOLERANCE = 0.01; // 1 cm in meters
 
@@ -86,6 +85,8 @@ export interface BondEndpointsOptions {
 export function bondEndpoints(
   elements: ReadonlyMap<string, CanonicalElement>,
   candidatePipeIds: Iterable<string>,
+  /** Ids new nodes and pieces must not take. */
+  usedIds: TakenIds,
   opts: BondEndpointsOptions = {},
 ): BondingResult | null {
   const tol = opts.tolerance ?? DEFAULT_TOLERANCE;
@@ -95,7 +96,6 @@ export function bondEndpoints(
   const newElements: CanonicalElement[] = [];
   const updates = new Map<string, CanonicalElement>();
   // Track allocated ids so we don't collide with each other.
-  const usedIds = reservedIds(elements);
 
   // Helper: read the latest version of any element (mutation in flight).
   const liveElement = (id: string): CanonicalElement | null => {

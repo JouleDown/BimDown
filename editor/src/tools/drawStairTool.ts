@@ -22,6 +22,7 @@
  * locked to risers × going (typed, else 2R + G = 630 mm): the first run's
  * click snaps to whole treads, the last run ends after the remaining ones.
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { Point } from '../model/elements.ts';
 import { defaultAttrs } from '../model/defaults.ts';
@@ -208,7 +209,7 @@ function placeStair(ctx: ToolContext, state: ToolStateSnapshot, points: Point[])
   const levelId = state.document?.levelId ?? '';
   const elements = stairElements({
     layout,
-    existingIds: state.document?.elements.keys() ?? [],
+    taken: takenIds(state),
     levelId,
     attrs: { ...defaultAttrs('stair', resolveNextLevelId(state)), ...da, ...(stairType ? { stair_type: stairType } : {}) },
     width,

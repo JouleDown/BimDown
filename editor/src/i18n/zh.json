@@ -57,6 +57,7 @@
   "warnings.kind.duplicate_id": "ID 重复",
   "warnings.duplicateId": "ID {{id}} 在 {{file}} 中出现多次，只加载了第一行",
   "warnings.duplicateIdTables": "ID {{id}} 在 {{level}} 被多张表同时使用（{{tables}}）",
+  "warnings.idInGlobal": "ID {{id}} 在 {{level}} 和 global/ 里都有，引用它的构件（{{count}} 个）按 {{level}} 上的那个处理",
   "warnings.kind.mesh": "3D 模型文件",
   "warnings.meshLoad": "{{id}}：模型文件 {{file}} 加载失败",
   "warnings.meshMismatch": "{{id}}：模型文件 {{file}} 不在构件所在位置（可能是旧版导出），改用构件自身几何显示",
@@ -453,7 +454,7 @@
   "input.tooLarge": "不能大于 {{max}}",
   "input.tooLongForWall": "所在的墙只有 {{max}} 长",
   "input.tooHighForWall": "到墙顶只有 {{max}} 高",
-  "input.notSize": "请输入 5 m 以内的尺寸，例如 200、DN65 或 20cm",
+  "input.notSize": "请输入尺寸，例如 200、DN65、20cm 或 2-1/2\"",
   "input.readAs": "已读作 {{typed}}，即 {{value}}",
 
   "draw.tooltip": "绘制{{name}}",

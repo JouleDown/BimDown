@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import { hostTablesFor, widthAttrFor, isHostedTable } from '../model/elements.ts';
@@ -155,7 +156,7 @@ export const drawHostedTool: ToolHandler = {
     const elements = state.document?.elements;
     if (!elements) return;
 
-    const existingIds = new Set(elements.keys());
+    const existingIds = takenIds(state);
     const id = generateId(target.tableName, existingIds);
     const position = placement.t.toFixed(3);
 

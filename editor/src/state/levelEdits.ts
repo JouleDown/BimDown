@@ -16,6 +16,7 @@
  * shift every higher level by the same amount (storey heights above kept).
  * Global (multi-storey) elements keep their absolute coordinates.
  */
+import { takenIds } from '../model/takenIds.ts';
 import { seatLoose, type Missed } from '../model/seatInsert.ts';
 import type { EditorState } from './editorTypes.ts';
 import type { CanonicalElement } from '../model/elements.ts';
@@ -28,6 +29,7 @@ import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberPool } from '../model/copySet.ts';
 import type { ProjectData } from '../types.ts';
 import type { DocumentState } from '../model/document.ts';
+import { elementsToGrids } from '../utils/gridBridge.ts';
 
 export type ElementPatch = Map<string, CanonicalElement | null>;
 
@@ -102,14 +104,6 @@ export function projectNumbers(s: { project: ProjectData | null; document: Docum
     addNumbers(pool, [...layer.csvRows.values()].map(r => ({ tableName: layer.tableName, number: r.number, door_numbers: r.door_numbers })));
   }
   return pool;
-}
-
-/** Ids a new element on `levelId` must not reuse (that level's and global/'s). */
-export function takenIds(state: EditorState, levelId: string): Set<string> {
-  const taken = new Set(levelElements(state, levelId).keys());
-  for (const gl of state.project?.globalLayers ?? []) for (const id of gl.csvRows.keys()) taken.add(id);
-  for (const g of state.grids) taken.add(g.id);
-  return taken;
 }
 
 export function floorFromElements(levelId: string, levelName: string, elements: Iterable<CanonicalElement>): FloorData {
@@ -267,11 +261,31 @@ export function stepLevels(state: EditorState, cmd: EditCommand, from: Level[], 
   return rebaseList(state.project!.levels, from, to, keep).sort((a, b) => a.elevation - b.elevation);
 }
 
+/** The open document without the preview of a drag in progress: what is saved. */
+export function settledDocument(state: Pick<EditorState, 'document' | 'preview'>): DocumentState | null {
+  if (!state.document || !state.preview) return state.document;
+  const elements = new Map(state.document.elements);
+  for (const [id, el] of state.preview) if (el) elements.set(id, el); else elements.delete(id);
+  return { ...state.document, elements };
+}
+
+/**
+ * The current level is gone, and its document with it (nothing may save it back
+ * into the removed folder); its grids stay, they are the project's. Before the
+ * document follows a level switch it is still another level's: that one stays.
+ */
+export function closeLevel(state: EditorState): EditorState {
+  const doc = settledDocument(state);
+  if (doc && state.project?.levels.some(l => l.id === doc.levelId)) return { ...state, currentLevel: '' };
+  const grids = doc && state.documentVersion > 0 ? elementsToGrids([...doc.elements.values()]) : state.grids;
+  return { ...state, document: null, currentLevel: '', grids };
+}
+
 /** The open level is gone after a level-list change: open another one. */
 export function ensureOpenLevel(state: EditorState, openLevel: (s: EditorState, levelId: string) => EditorState): EditorState {
   const levels = state.project?.levels ?? [];
   if (!state.currentLevel || levels.some(l => l.id === state.currentLevel)) return state;
-  const s: EditorState = { ...state, document: null, currentLevel: '' };
+  const s = closeLevel(state);
   return levels[0] ? openLevel(s, levels[0].id) : s;
 }
 
@@ -359,9 +373,7 @@ export function copyToLevelsPatches(
 export function duplicateLevelPatches(state: EditorState, levelId: string, target: Level): LevelPatches {
   const source = levelElements(state, levelId);
   const levels = [...(state.project?.levels ?? []), target];
-  const taken = new Set<string>();
-  for (const gl of state.project?.globalLayers ?? []) for (const id of gl.csvRows.keys()) taken.add(id);
-  for (const g of state.grids) taken.add(g.id);
+  const taken = takenIds(state, target.id);
   // Rooms, doors and windows of the new level take its numbers (D101 → D201), never ones in use
   const levelBases = { from: levelNumberBase(levels.find(l => l.id === levelId)), to: levelNumberBase(target) };
   const { clones } = cloneElements(source, source.keys(), { taken, numbers: projectNumbers(state), levelBases });

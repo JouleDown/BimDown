@@ -4,7 +4,8 @@ import type { LineElement } from '../model/elements.ts';
 import type { EditorState } from './editorTypes.ts';
 import { buildClipboard, parseClipboard, pasteElements, serializeClipboard } from '../model/clipboard.ts';
 import { clipboardFromSelection, pasteAligned } from './clipboardCommands.ts';
-import { levelElements, takenIds } from './levelEdits.ts';
+import { levelElements } from './levelEdits.ts';
+import { takenIds } from '../model/takenIds.ts';
 import { createSequence } from '../tools/shortcuts.ts';
 import { selectAllInstances, selectionCategories, filterSelection } from './selectionOps.ts';
 

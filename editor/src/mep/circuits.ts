@@ -4,8 +4,7 @@
  * and the wiring order used to draw the home run and device-to-device arcs.
  */
 import type { CanonicalElement, PointElement } from '../model/elements.ts';
-import { generateId } from '../model/ids.ts';
-import { reservedIds } from './reservedIds.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { circuitCurrent, circuitPhases, DEFAULT_POWER_FACTOR, PHASES, type Phase } from './mepCheck.ts';
 
@@ -185,8 +184,7 @@ export function lightestPhase(circuits: CircuitSummary[], panelId: string): Phas
 }
 
 /** A new circuit on `panelId` with the next free number. */
-export function newCircuit(panelId: string, elements: ReadonlyMap<string, CanonicalElement>, levelId: string): CanonicalElement {
-  const ids = reservedIds(elements);
+export function newCircuit(panelId: string, elements: ReadonlyMap<string, CanonicalElement>, levelId: string, ids: TakenIds): CanonicalElement {
   const id = generateId('circuit', ids);
   let n = 1;
   const used = new Set([...elements.values()].filter(e => e.tableName === 'circuit' && (e.hostId || e.attrs.host_id) === panelId).map(e => e.attrs.number));

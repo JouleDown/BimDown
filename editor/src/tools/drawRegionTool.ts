@@ -6,10 +6,11 @@
  *   - beam             · beam_system     → parallel infill beams across the bay
  * One CREATE_ELEMENTS dispatch, so a single undo step.
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { CanonicalElement, LineElement, Point, PointElement, PolygonElement, SpatialLineElement } from '../model/elements.ts';
 import { bayDirection, regenerateBeamSystem } from '../model/beamSystem.ts';
-import { generateId } from '../model/ids.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
@@ -75,7 +76,7 @@ export function columnsAtGrids(state: ToolStateSnapshot, a: Point, b: Point, cli
   pts = pts.filter(p => !occupied.some(q => Math.hypot(p.x - q.x, p.y - q.y) < 0.05));
   if (pts.length === 0) return [];
 
-  const ids = new Set(state.document?.elements.keys() ?? []);
+  const ids = takenIds(state);
   const base = memberAttrs(state, target.tableName, target.variantId);
   const w = parseFloat(base.size_x || '0.3') || 0.3;
   const h = parseFloat(base.size_y || '') || w;
@@ -124,8 +125,7 @@ function existingBeamSegments(state: ToolStateSnapshot): Segment[] {
 }
 
 /** Beam elements (level-relative z from `attrs.start_z/end_z`) along segments. */
-export function beamElements(segments: Segment[], attrs: Record<string, string>, existingIds: Iterable<string>): SpatialLineElement[] {
-  const ids = new Set(existingIds);
+export function beamElements(segments: Segment[], attrs: Record<string, string>, ids: TakenIds): SpatialLineElement[] {
   const startZ = parseFloat(attrs.start_z ?? '0') || 0;
   const endZ = parseFloat(attrs.end_z ?? `${startZ}`) || startZ;
   const strokeWidth = parseFloat(attrs.size_x || '0.3') || 0.3;
@@ -143,7 +143,7 @@ export function beamElements(segments: Segment[], attrs: Record<string, string>,
 /** Beams (spatial lines, z from the drawing bar) along the given segments. */
 export function beamsAlong(state: ToolStateSnapshot, segments: Segment[], variantId?: string): CanonicalElement[] {
   if (!state.drawingTarget || segments.length === 0) return [];
-  return beamElements(segments, memberAttrs(state, 'beam', variantId), state.document?.elements.keys() ?? []);
+  return beamElements(segments, memberAttrs(state, 'beam', variantId), takenIds(state));
 }
 
 /** Beams between the neighbouring columns inside the box (or the clicked bay). */
@@ -172,7 +172,7 @@ export function beamSystemIn(state: ToolStateSnapshot, a: Point, b: Point, click
   const spacing = parseFloat(state.drawingAttrs[BEAM_SPACING_KEY] ?? '2') || 2;
   const span = state.drawingAttrs[BEAM_SPAN_KEY] === 'long' ? 'long' : 'short';
   if (!state.drawingTarget || beamSystemLines(bay, spacing, span).length === 0) return [];
-  const ids = new Set(state.document?.elements.keys() ?? []);
+  const ids = takenIds(state);
   const sid = generateId('beam_system', ids);
   ids.add(sid);
   const attrs = memberAttrs(state, 'beam', state.drawingTarget.variantId);
@@ -183,7 +183,7 @@ export function beamSystemIn(state: ToolStateSnapshot, a: Point, b: Point, click
       type_id: attrs.type_id ?? '', material_grade: attrs.material_grade ?? '',
     },
   };
-  const beams = [...regenerateBeamSystem(sys, new Map(), state.project?.types, attrs, ids).values()].filter((x): x is CanonicalElement => !!x);
+  const beams = [...regenerateBeamSystem(sys, new Map(), state.project?.types, ids, attrs).values()].filter((x): x is CanonicalElement => !!x);
   return [sys, ...beams];
 }
 

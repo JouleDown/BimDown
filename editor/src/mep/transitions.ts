@@ -5,7 +5,7 @@
  * button and by system sizing.
  */
 import type { CanonicalElement, LineElement, PointElement, SpatialLineElement } from '../model/elements.ts';
-import { generateId } from '../model/ids.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { endZ } from '../model/mepSplit.ts';
 import { findConnectorByPort, findHostElement, parsePortRef } from '../utils/portRef.ts';
@@ -42,7 +42,7 @@ export function transitionAtPort(
   curve: MepCurve,
   side: 'from' | 'to',
   elements: ReadonlyMap<string, CanonicalElement>,
-  ids: Set<string>,
+  ids: TakenIds,
   levelId: string,
 ): CanonicalElement[] | null {
   const ref = curve.attrs[side];
@@ -93,7 +93,7 @@ export function transitionAtPort(
 export function transitionsForRuns(
   curves: Iterable<MepCurve>,
   elements: ReadonlyMap<string, CanonicalElement>,
-  ids: Set<string>,
+  ids: TakenIds,
   levelId: string,
 ): CanonicalElement[] {
   const out: CanonicalElement[] = [];

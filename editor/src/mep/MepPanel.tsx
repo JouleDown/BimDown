@@ -9,7 +9,7 @@ import { NumberInput } from '../components/NumberInput.tsx';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorDispatch, useSelectionState } from '../state/EditorContext.tsx';
 import type { CanonicalElement, LineElement, PointElement, SpatialLineElement } from '../model/elements.ts';
-import { toElementId, toSelectionId, generateId } from '../model/ids.ts';
+import { toElementId, toSelectionId, generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { resolveMepSystemColor } from '../elements/_mepLineShared.tsx';
 import { isMepLineTable } from '../model/mepTopology.ts';
@@ -21,7 +21,7 @@ import { balancePhases, circuitsIn, isPanel, newCircuit, panelLoads } from './ci
 import { loadScheduleSettings, saveScheduleSettings, SCHEDULE_TOGGLE_EVENT } from '../components/SchedulePanel.tsx';
 import { PHASE_OPTIONS, type MepProblem, type TrayFill } from './mepCheck.ts';
 import { cn } from '../lib/utils.ts';
-import { reservedIds } from './reservedIds.ts';
+import { takenIds } from '../model/takenIds.ts';
 import { transitionAtPort } from './transitions.ts';
 import { panelLabel } from '../schedule/mepSchedules.ts';
 import { drawingLang } from '../export/drawing/labels.ts';
@@ -93,13 +93,13 @@ export default function MepPanel() {
           <SystemsTab rows={rows} colorOf={colorOf} readonly={readonly} deadEnds={deadEnds} onDeadEnds={setDeadEnds} vent={vent}
             onVent={() => {
               // One undoable patch: tees on the drains and the stack, risers, branches
-              const r = autoVent(elements, { levelId: level, upm: unitsPerMetreOf(getProjectUnits(state)) });
+              const r = autoVent(elements, { taken: takenIds(state), levelId: level, upm: unitsPerMetreOf(getProjectUnits(state)) });
               if (r.patch.length) dispatch({ type: 'APPLY_PATCH', patches: new Map(r.patch.map(e => [e.id, e])), description: 'Auto vent' });
               setVent(r);
             }}
             onSelect={sys => sel(systemMemberIds(elements, sys))}
             onSize={sys => {
-              const resized = sizeSystem(elements, sys, { deadEnds, levelId: level });
+              const resized = sizeSystem(elements, sys, { taken: takenIds(state), deadEnds, levelId: level });
               if (resized.length) dispatch({ type: 'APPLY_PATCH', patches: new Map(resized.map(e => [e.id, e])), description: `Size ${sys}` });
             }} />
         )}
@@ -109,7 +109,7 @@ export default function MepPanel() {
             onTransition={p => {
               const el = elements.get(p.id);
               if (!el || !isMepLineTable(el.tableName)) return;
-              const ids = reservedIds(elements);
+              const ids = takenIds(state);
               for (const side of ['from', 'to'] as const) {
                 const els = transitionAtPort(el as MepCurve, side, elements, ids, level);
                 if (els) { dispatch({ type: 'APPLY_PATCH', patches: new Map(els.map(e => [e.id, e])), description: 'Add transition' }); return; }
@@ -118,7 +118,7 @@ export default function MepPanel() {
             onCap={p => {
               // One undoable patch (so it is saved as one change): the cap node and the run's ref to it.
               const el = elements.get(p.id);
-              const cap = el ? capOpenEnd(el, elements, level) : null;
+              const cap = el ? capOpenEnd(el, takenIds(state), level) : null;
               if (!cap) {
                 // The run ends on a fitting with nothing else: make that fitting the cap.
                 const node = p.at && [...elements.values()].find(n => n.tableName === 'mep_node' && n.geometry === 'point'
@@ -134,8 +134,8 @@ export default function MepPanel() {
             }} />
         )}
         {tab === 'circuits' && (
-          <CircuitsTab elements={elements} selectedIds={selectedIds} readonly={readonly} level={level}
-            onCreate={c => dispatch({ type: 'CREATE_ELEMENTS', elements: [c], description: 'New circuit', selectPrimary: false })}
+          <CircuitsTab elements={elements} selectedIds={selectedIds} readonly={readonly}
+            onCreate={panelId => dispatch({ type: 'CREATE_ELEMENTS', elements: [newCircuit(panelId, elements, level, takenIds(state))], description: 'New circuit', selectPrimary: false })}
             onAssign={(ids, circuitId) => dispatch({ type: 'UPDATE_ATTRS_MANY', ids, attrs: { circuit_id: circuitId } })}
             onPatch={(attrsById, description) => {
               const patches = new Map<string, CanonicalElement>();
@@ -280,9 +280,9 @@ function CheckTab({ problems, fills, readonly, onSelect, onCap, onTransition, on
   );
 }
 
-function CircuitsTab({ elements, selectedIds, readonly, level, onCreate, onAssign, onPatch, onSchedule }: {
-  elements: ReadonlyMap<string, CanonicalElement>; selectedIds: Set<string>; readonly: boolean; level: string;
-  onCreate: (c: CanonicalElement) => void; onAssign: (ids: string[], circuitId: string) => void;
+function CircuitsTab({ elements, selectedIds, readonly, onCreate, onAssign, onPatch, onSchedule }: {
+  elements: ReadonlyMap<string, CanonicalElement>; selectedIds: Set<string>; readonly: boolean;
+  onCreate: (panelId: string) => void; onAssign: (ids: string[], circuitId: string) => void;
   onPatch: (attrsById: Map<string, Record<string, string>>, description: string) => void; onSchedule: () => void;
 }) {
   const { t } = useTranslation();
@@ -312,7 +312,7 @@ function CircuitsTab({ elements, selectedIds, readonly, level, onCreate, onAssig
         </button>
         {!readonly && (
           <button type="button" className={btn} disabled={!panel}
-            onClick={() => panel && onCreate(newCircuit(panel.id, elements, level))} title={t('mep.circuits.newTip')}>
+            onClick={() => panel && onCreate(panel.id)} title={t('mep.circuits.newTip')}>
             {t('mep.circuits.new')}
           </button>
         )}
@@ -440,13 +440,12 @@ function problemText(t: (k: string, o?: Record<string, unknown>) => string, p: M
 }
 
 /** A cap node for the first open end of a run. */
-function capOpenEnd(el: CanonicalElement, elements: ReadonlyMap<string, CanonicalElement>, level: string): { node: PointElement; curveId: string; side: 'from' | 'to' } | null {
+function capOpenEnd(el: CanonicalElement, ids: TakenIds, level: string): { node: PointElement; curveId: string; side: 'from' | 'to' } | null {
   if (!isMepLineTable(el.tableName) || (el.geometry !== 'line' && el.geometry !== 'spatial_line')) return null;
   const c = el as MepCurve;
   const side = !(c.attrs.from || '').trim() ? 'from' : !(c.attrs.to || '').trim() ? 'to' : null;
   if (!side) return null;
   const at = side === 'from' ? c.start : c.end;
-  const ids = reservedIds(elements);
   const id = generateId('mep_node', ids);
   const node: PointElement = {
     id, tableName: 'mep_node', discipline: 'mep', geometry: 'point', position: { ...at }, width: 0, height: 0,

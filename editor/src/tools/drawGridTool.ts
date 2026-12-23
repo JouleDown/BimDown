@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext } from './types.ts';
 import type { LineElement, Point } from '../model/elements.ts';
 import { generateId } from '../model/ids.ts';
@@ -138,7 +139,7 @@ export const drawGridTool: ToolHandler = {
       const first = points[0];
       if (Math.hypot(pt.x - first.x, pt.y - first.y) < 1e-3) return;
 
-      const existingIds = new Set(state.document?.elements.keys() ?? []);
+      const existingIds = takenIds(state);
       const id = generateId('grid', existingIds);
 
       // Next name of the axis's sequence (or the one typed in the options bar)

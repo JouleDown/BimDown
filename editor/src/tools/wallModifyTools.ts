@@ -9,6 +9,7 @@
  * The tools stay active after each operation; Esc drops the first pick, then
  * leaves the tool.
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { EditorAction, Tool } from '../state/editorTypes.ts';
 import type { Point } from '../model/elements.ts';
@@ -169,7 +170,7 @@ export const splitTool: ToolHandler = {
     const id = wallAt(ctx, state, raw, false);
     if (!id || !state.document) return;
     const snap = snapPoint(raw, ctx.screenToSvg, state.document.elements, new Set([id]), undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
-    const r = splitWall(state.document.elements, id, snap.point);
+    const r = splitWall(state.document.elements, id, snap.point, takenIds(state));
     if (!r) return;
     ctx.dispatch({ type: 'APPLY_PATCH', description: 'Split wall', patches: r.patch });
   },

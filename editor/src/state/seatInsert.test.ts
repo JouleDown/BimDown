@@ -9,6 +9,7 @@ import { relocateTool } from '../tools/relocateTool.ts';
 import { linearArrayTransforms, arrayPatch } from '../model/modifyOps.ts';
 import { setModifyOptions } from '../tools/modifyOptions.ts';
 import { levelWarnings } from '../warnings/modelWarnings.ts';
+import { taken } from '../test/taken.ts';
 
 const LEVELS = [
   { id: 'lv-1', number: '1', name: 'Level 1', elevation: 0 },
@@ -152,7 +153,7 @@ describe('mirror and array of a door alone', () => {
 
   it('an array of a window runs along its wall', () => {
     const h = room();
-    const r = arrayPatch(h.state.document!.elements, [windowId(h)], linearArrayTransforms({ x: 2.5, y: 0 }, 4, false));
+    const r = arrayPatch(h.state.document!.elements, [windowId(h)], linearArrayTransforms({ x: 2.5, y: 0 }, 4, false), taken(h.state.document!.elements));
     // the 4th (x = 11) is past the wall
     expect([...r.patch.values()].map(e => mid(e as LineElement)[0])).toEqual([6, 8.5]);
     expect(r.missed).toHaveLength(1);

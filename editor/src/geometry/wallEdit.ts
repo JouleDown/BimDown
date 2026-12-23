@@ -8,7 +8,7 @@
  * APPLY_PATCH, or null when the operation does not apply.
  */
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
-import { generateId } from '../model/ids.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
 import { resolveHostedGeometry } from './hosted.ts';
 import { arcFromMidpoint, nearestPointOnArc, pointOnArc } from './arc.ts';
 import { intersectLines, isJoinable, projectOnWall, wallFrame, wallLength, type LineLike } from './wallJoins.ts';
@@ -126,6 +126,7 @@ export function splitWall(
   elements: ReadonlyMap<string, CanonicalElement>,
   wallId: string,
   at: Point,
+  taken: TakenIds,
 ): { patch: Patch; newId: string; point: Point } | null {
   const w = elements.get(wallId);
   if (!isJoinable(w)) return null;
@@ -143,8 +144,7 @@ export function splitWall(
   }
   if (s < MIN_LEN * 5 || s > len - MIN_LEN * 5) return null;
 
-  const existing = new Set(elements.keys());
-  const newId = generateId(w.tableName, existing);
+  const newId = generateId(w.tableName, taken);
   let first: LineElement, second: LineElement, point: Point;
   if (w.arc) {
     const f = s / len;

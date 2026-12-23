@@ -1,14 +1,19 @@
+// @vitest-environment happy-dom
 /**
  * One undo history for the whole project: steps on every level, sheets,
  * sections, systems, types and levels, taken back and done again in order.
  */
 import { describe, expect, it } from 'vitest';
 import { fc } from '../test/memoryDataSource.ts';
-import { modelOf, ProjectShell } from '../test/projectShell.ts';
+import { modelOf, modelOnDisk, ProjectShell } from '../test/projectShell.ts';
 import type { LineElement } from '../model/elements.ts';
 import { generateId, toSelectionId } from '../model/ids.ts';
+import { rootReducer } from './EditorContext.tsx';
 import type { EditorAction, EditorState } from './editorTypes.ts';
 import { loadGrids, loadLayer, loadProject } from '../utils/loader.ts';
+import { takenIds } from '../model/takenIds.ts';
+import { resolveHostedGeometry } from '../geometry/hosted.ts';
+import { levelElements } from './levelEdits.ts';
 import { stepNotice } from './stepNotice.ts';
 
 const feature = (id: string, type: string, coordinates: unknown) => ({ type: 'Feature', properties: { id }, geometry: { type, coordinates } });
@@ -31,7 +36,7 @@ const files = (): Record<string, string> => ({
 });
 
 const wall = (s: EditorState, x: number): LineElement => ({
-  id: generateId('wall', new Set(s.document!.elements.keys())), tableName: 'wall', discipline: 'architecture', geometry: 'line',
+  id: generateId('wall', takenIds(s, s.document!.levelId)), tableName: 'wall', discipline: 'architecture', geometry: 'line',
   start: { x, y: 0 }, end: { x, y: 4 }, strokeWidth: 0.2, attrs: { thickness: '0.2', number: '' },
 });
 const has = (s: EditorState, level: string, id: string) => id in (modelOf(s).elements as Record<string, object>)[level]!;
@@ -121,6 +126,36 @@ describe('one history for the whole project', () => {
   });
 });
 
+describe('steps on another level and the files', () => {
+  const reads = (p: ProjectShell, path: string) => p.ds.files[path] ?? '';
+  const GRID: EditorAction = { type: 'MOVE_ELEMENTS', ids: ['w-3', 'gr-1'], dx: 1, dy: 0 };
+  const GLOBAL: EditorAction = { type: 'UPDATE_ATTRS', id: 'w-2', attrs: { top_level_id: 'lv-3' } };
+  it.each<[string, EditorAction, number]>([['a wall and a grid line moved together', GRID, 3], ['a wall that had gone to global/', GLOBAL, 3], ['the same with nothing else undone', GLOBAL, 0]])(
+    'what is edited after an undo opened another level is saved: %s', async (_, step, edits) => {
+      const p = await ProjectShell.open(files());
+      await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, step, { type: 'SET_LEVEL', levelId: 'lv-2' });
+      for (let i = 0; i < edits; i++) await p.dispatch({ type: 'UPDATE_ATTRS', id: 'c-1', attrs: { size_x: `0.${5 + i}` } });
+      for (let i = 0; i <= edits; i++) await p.dispatch(UNDO);
+      expect(p.state.currentLevel).toBe('lv-1');
+      await p.dispatch({ type: 'DELETE_ELEMENTS', ids: ['sl-1'] });
+      expect(reads(p, 'lv-1/slab.csv')).not.toContain('sl-1');
+      await p.dispatch({ type: 'UPDATE_ATTRS', id: 'c-1', attrs: { size_x: '0.95' } });
+      expect(reads(p, 'lv-1/column.csv')).toContain('0.95');
+    });
+
+  it('steps on a level someone else deleted leave the history', async () => {
+    const p = await ProjectShell.open(files());
+    const paint = (material: string): EditorAction => ({ type: 'UPDATE_ATTRS', id: 'w-1', attrs: { material } });
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-3' }, paint('a'), { type: 'SET_LEVEL', levelId: 'lv-1' }, paint('b'));
+    for (const f of Object.keys(p.ds.files)) if (f.startsWith('lv-3/')) delete p.ds.files[f];
+    p.ds.files['global/level.csv'] = p.ds.files['global/level.csv']!.replace(/lv-3.*/, '');
+    await p.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(p.ds), grids: await loadGrids(p.ds) });
+    expect(p.state.history.undoStack).toHaveLength(1);
+    await p.dispatch(UNDO);
+    expect([p.state.history.undoStack.length, p.state.document!.elements.get('w-1')!.attrs.material ?? '']).toEqual([0, 'brick']);
+  });
+});
+
 // ─── Against a reference: the whole model after each step ────────────────────
 
 function random(seed: number) {
@@ -139,7 +174,7 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
   const d = () => (r.int(41) - 20) / 10;
   const el = some();
   const levels = p.levels;
-  switch (r.int(24)) {
+  switch (r.int(28)) {
     case 0: case 1: return { type: 'CREATE_ELEMENT', element: wall(s, r.int(40)) };
     case 2: case 3: return el ? { type: 'MOVE_ELEMENTS', ids: [r.int(2) ? toSelectionId(doc.levelId, el.id) : el.id], dx: d(), dy: d() } : null;
     case 4: { const ids = els.filter(() => r.int(4) === 0).map(e => e.id); return ids.length ? { type: 'MOVE_ELEMENTS', ids, dx: d(), dy: d() } : null; }
@@ -153,7 +188,7 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
     case 12: { const l = r.pick(levels)!; return { type: 'RENAME_LEVEL', levelId: l.id, name: `R${n}`, elevation: l.elevation + (r.int(2) ? 0.5 : 0), moveAbove: r.int(2) === 0 }; }
     case 13: return levels.length < 6 ? { type: 'DUPLICATE_LEVEL', levelId: r.pick(levels)!.id, level: { id: `lv-${20 + n}`, number: '', name: `D${n}`, elevation: 20 + n } } : null;
     case 14: { const w = some('wall') ?? some('column'); return w ? { type: 'COPY_TO_LEVELS', ids: [w.id], levelIds: [r.pick(levels)!.id, r.pick(levels)!.id] } : null; }
-    case 15: { const id = generateId('grid', new Set(doc.elements.keys())); return { type: 'CREATE_ELEMENT', element: { id, tableName: 'grid', discipline: 'reference', geometry: 'line', start: { x: n, y: 0 }, end: { x: n, y: 9 }, strokeWidth: 0.06, attrs: { number: String(n) } } as LineElement }; }
+    case 15: { const id = generateId('grid', takenIds(s)); return { type: 'CREATE_ELEMENT', element: { id, tableName: 'grid', discipline: 'reference', geometry: 'line', start: { x: n, y: 0 }, end: { x: n, y: 9 }, strokeWidth: 0.06, attrs: { number: String(n) } } as LineElement }; }
     // (never an override's thickness: a value equal to the type's follows it from then on)
     case 16: { const types = p.types!; return { type: 'UPDATE_TYPES', types: { types: types.types.map(t => (t.id === 'wt-1' ? { ...t, values: { ...t.values, thickness: String((201 + n) / 1000) } } : t)), saved: true } }; }
     case 17: { const w = some('wall'); return w ? { type: 'SET_ELEMENT_TYPE', ids: [w.id], typeId: w.attrs.type_id ? '' : 'wt-1' } : null; }
@@ -177,14 +212,22 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
       const s1 = r.pick(p.mepSystems);
       return { type: 'UPDATE_MEP_SYSTEMS', mepSystems: s1 && r.int(2) ? p.mepSystems.filter(x => x !== s1) : [...p.mepSystems, { id: `sys-${n}`, system_type: `T${n}`, name: `Y${n}`, color: '#112233', discipline: 'hvac' }] };
     }
+    case 23: { // the wall goes to global/
+      const w = some('wall'), i = levels.findIndex(l => l.id === doc.levelId);
+      return w && levels[i + 2] ? { type: 'UPDATE_ATTRS', id: w.id, attrs: { top_level_id: levels[i + 2]!.id } } : null;
+    }
+    case 24: { const w = some('wall'), g = some('grid'); return w && g ? { type: 'MOVE_ELEMENTS', ids: [w.id, g.id], dx: d(), dy: d() } : null; }
+    case 25: case 26: { // a door on a wall of the level
+      const w = some('wall') as LineElement | undefined;
+      return w ? { type: 'CREATE_ELEMENT', element: { ...w, ...resolveHostedGeometry(w, 1, 0.9), id: generateId('door', takenIds(s)), tableName: 'door', strokeWidth: 0.08, hostId: w.id, locationParam: 1, attrs: { host_id: w.id, position: '1', width: '0.9', height: '2.1', number: '' } } } : null;
+    }
     default: return { type: 'UPDATE_METADATA', persist: true, fields: { project_name: `Name ${n}` } };
   }
 }
 
 /** The project as it reads from the files that were written. */
 async function onDisk(p: ProjectShell): Promise<unknown> {
-  const f = Object.fromEntries(Object.entries(p.ds.files).filter(([, v]) => v !== ''));
-  return modelOf((await ProjectShell.open(f)).state);
+  return modelOnDisk(p.ds.files);
 }
 
 /** Two models alike, up to the millimetre files keep. */
@@ -202,6 +245,12 @@ function expectSame(got: unknown, want: unknown, message = '') {
   expect(differs(got, want, ''), message).toBeNull();
 }
 
+/** Ids used both in global/ and on a level: a door there could mean either. */
+const sharedIds = (s: EditorState) => {
+  const global = new Set(s.project!.globalLayers.filter(l => l.tableName !== 'grid').flatMap(l => [...l.csvRows.keys()]));
+  return s.project!.levels.flatMap(l => [...levelElements(s, l.id).keys()].filter(id => global.has(id)).map(id => `${l.id}/${id}`));
+};
+
 const RUNS = Number(process.env.UNDO_RUNS ?? 25);
 
 describe('random edits, level switches, undo and redo', () => {
@@ -212,16 +261,25 @@ describe('random edits, level switches, undo and redo', () => {
     let at = 0;
     const log: string[] = [];
     for (let n = 1; n <= 70; n++) {
+      // Now and then the next thing happens before the autosave has run
+      const wait = r.int(3) > 0;
+      const go = (a: EditorAction) => (wait ? p.dispatch(a) : p.send(a));
       const what = r.int(10);
       const other = r.pick(p.state.project!.levels)!.id;
-      if (what < 2) { await p.dispatch({ type: 'SET_LEVEL', levelId: other }); log.push(`level ${other}`); }
-      else if (what < 4) { log.push('undo'); await p.dispatch(UNDO); if (at > 0) at--; }
-      else if (what < 5) { log.push('redo'); await p.dispatch(REDO); if (at < models.length - 1) at++; }
+      if (what < 2) { await go({ type: 'SET_LEVEL', levelId: other }); log.push(`level ${other}`); }
+      else if (what < 4) {
+        // (the next document opens after the event: a step that closes the open one is an event by itself)
+        const twice = !wait && r.int(2) === 0 && !!rootReducer(p.state, UNDO).document;
+        log.push(twice ? 'undo twice at once' : 'undo');
+        if (twice) await p.send(UNDO, UNDO); else await go(UNDO);
+        at = Math.max(0, at - (twice ? 2 : 1));
+      }
+      else if (what < 5) { log.push('redo'); await go(REDO); if (at < models.length - 1) at++; }
       else {
         const action = randomEdit(p.state, r, n);
         if (!action) continue;
         const { undoStack } = p.state.history;
-        await p.dispatch(action);
+        await go(action);
         log.push(JSON.stringify(action, (k, v) => (k === 'types' ? '…' : v)).slice(0, 200));
         if (p.state.history.undoStack === undoStack) continue; // nothing to change
         models.length = ++at;
@@ -229,8 +287,9 @@ describe('random edits, level switches, undo and redo', () => {
         if (p.state.history.undoStack.length < undoStack.length + 1) { models.splice(at - 1, 1); at--; } // typed on
       }
       expectSame(modelOf(p.state), models[at], log.slice(-12).join('\n'));
+      expect(sharedIds(p.state), log.slice(-12).join('\n')).toEqual([]);
       expect(p.state.history.undoStack.length, log.slice(-12).join('\n')).toBe(at);
-      if (n % 10 === 0) expectSame(await onDisk(p), models[at], `on disk after\n${log.slice(-12).join('\n')}`);
+      if (wait) expectSame(await onDisk(p), models[at], `on disk after\n${log.slice(-12).join('\n')}`);
     }
     while (at > 0) expectSame(modelOf(await p.dispatch(UNDO)), models[--at], `undo to ${at}: ${p.state.historyStep?.cmd.description} ${Object.keys(p.state.historyStep!.cmd)}`);
     while (at < models.length - 1) expectSame(modelOf(await p.dispatch(REDO)), models[++at], `redo to ${at}`);
@@ -281,6 +340,7 @@ describe('random edits with changes from outside between them', () => {
         await p.dispatch(action);
       }
     }
+    expect(sharedIds(p.state)).toEqual([]);
     while (p.state.history.undoStack.length > 0) await p.dispatch(UNDO);
     const end = modelOf(p.state);
     const elements = end.elements as Record<string, Record<string, { attrs: Record<string, string> }>>;

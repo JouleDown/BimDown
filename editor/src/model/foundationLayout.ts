@@ -9,14 +9,14 @@
  *   - pile caps with their piles under selected columns (`capsUnderColumns`).
  */
 import type { CanonicalElement, Point, PointElement, PolygonElement } from './elements.ts';
-import { generateId } from './ids.ts';
+import { generateId, type TakenIds } from './ids.ts';
 import { columnFootprint, insideFootprint } from '../elements/_framing.ts';
 import { foundationKind } from '../elements/foundation.tsx';
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Point foundation element (pad / pile) at `p` with `attrs` (width / length / thickness / kind …). */
-function pointFoundation(p: Point, attrs: Record<string, string>, ids: Set<string>): PointElement {
+function pointFoundation(p: Point, attrs: Record<string, string>, ids: TakenIds): PointElement {
   const id = generateId('foundation', ids);
   ids.add(id);
   const w = parseFloat(attrs.width || '1.5') || 1.5;
@@ -37,9 +37,8 @@ export function padsUnderColumns(
   columns: readonly CanonicalElement[],
   existing: Iterable<CanonicalElement>,
   attrs: Record<string, string>,
-  takenIds: Iterable<string>,
+  ids: TakenIds,
 ): PointElement[] {
-  const ids = new Set(takenIds);
   const present = [...existing].filter(e => e.tableName === 'foundation' && e.geometry === 'point');
   const out: PointElement[] = [];
   for (const c of columns) {
@@ -120,10 +119,9 @@ export function pilesInCap(
   count: number,
   spacing: number,
   attrs: Record<string, string>,
-  takenIds: Iterable<string>,
+  ids: TakenIds,
   existing: Iterable<CanonicalElement> = [],
 ): { piles: PointElement[]; replace: string[] } {
-  const ids = new Set(takenIds);
   const capTop = parseFloat(cap.attrs.base_offset || '0') || 0;
   const capT = parseFloat(cap.attrs.thickness || '1') || 1;
   const base = { kind: 'pile', ...attrs, base_offset: String(round3(capTop - capT)) };
@@ -213,10 +211,9 @@ export function capsUnderColumns(
   spacing: number,
   capAttrs: Record<string, string>,
   pileAttrs: Record<string, string>,
-  takenIds: Iterable<string>,
+  ids: TakenIds,
   upm = 1,
 ): CanonicalElement[] {
-  const ids = new Set(takenIds);
   const caps = [...existing].filter((e): e is PolygonElement => e.tableName === 'foundation' && e.geometry === 'polygon' && foundationKind(e) === 'pile_cap');
   const d = parseFloat(pileAttrs.width || '') || 0.6 * upm;
   const size = capSizeFor(count, spacing, d, upm);

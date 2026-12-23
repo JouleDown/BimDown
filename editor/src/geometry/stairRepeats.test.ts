@@ -4,6 +4,7 @@ import { loadProject } from '../utils/loader.ts';
 import { memoryDataSource, fc } from '../test/memoryDataSource.ts';
 import { stairsRepeatingOn } from './stairRepeats.ts';
 import { buildPlanDrawing } from '../export/drawing/plan.ts';
+import { taken } from '../test/taken.ts';
 
 const files = (multistory: string) => ({
   'project_metadata.json': JSON.stringify({ format_version: '3.0', units: 'm', spatial_z: 'absolute' }),
@@ -50,7 +51,7 @@ describe('modify on stairs', () => {
     const project = await loadProject(memoryDataSource(files('')));
     const els = new Map(parseFloorLayers(project.floors.get('lv-1')!.layers).map(e => [e.id, e]));
     expect([...expandCopySet(els, ['st-1'])].sort()).toEqual(['rl-1', 'sl_land-1', 'sr-1', 'st-1']);
-    const r = transformPatch(els, ['st-1'], mirrorAcross({ x: 10, y: 0 }, { x: 0, y: 1 }), true);
+    const r = transformPatch(els, ['st-1'], mirrorAcross({ x: 10, y: 0 }, { x: 0, y: 1 }), true, taken(els));
     const copies = [...r.patch.values()].filter(e => !!e);
     expect(copies.map(e => e!.tableName).sort()).toEqual(['railing', 'stair', 'stair_landing', 'stair_run']);
     const stair = copies.find(e => e!.tableName === 'stair')!;

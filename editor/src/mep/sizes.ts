@@ -5,7 +5,8 @@
  * these helpers only convert for display and pick lists.
  */
 import type { ProjectUnit } from '../types.ts';
-import { convertLength, readLength } from '../utils/units.ts';
+import { convertLength, plain, readLength, type TypedLength } from '../utils/units.ts';
+import { notMillimetres } from '../utils/lengthText.ts';
 
 /** Rectangular duct sides, mm (50 mm steps to 500, then 100 / 200). */
 export const RECT_DUCT_MM = [100, 150, 200, 250, 300, 350, 400, 450, 500, 600, 700, 800, 900, 1000, 1200, 1400, 1600, 1800, 2000];
@@ -88,29 +89,40 @@ export function sizeFromDisplay(d: number, unit: ProjectUnit | undefined): numbe
   return unit === 'mm' ? Math.round(v * 10) / 10 : Math.round(v * 1e5) / 1e5;
 }
 
+/** Sizes a run can have, mm: smallest, largest, and the largest a bare 1.5 is read as in metres. */
+const SIZE_LIMITS: Record<string, [number, number, number]> = {
+  duct: [10, 5000, 3000], cable_tray: [10, 5000, 2000], pipe: [3, 5000, 2000], conduit: [3, 1000, 200],
+};
+
+export type SizeReading = { value: number; note?: { typed: string; value: string } } | { error: 'input.notSize' | 'input.tooSmall' | 'input.tooLarge'; limit?: string };
+
 /**
- * Parse a typed size: "65", "DN65", "de110", "Ø200", "200 mm", "4\"", "1-1/2\"".
- * Returns the display-unit number (mm, or inches for imperial), or null.
+ * Reads a typed size: "65", "DN65", "de110", "Ø200", "200 mm", "20cm", "4\"", "1-1/2\"".
+ * `value` is in the display unit (mm, or inches for imperial). DN and de are mm
+ * whatever is shown, fractions are inches.
  */
-export function parseSizeText(raw: string, unit: ProjectUnit | undefined): number | null {
-  let s = raw.trim().toLowerCase().replace(/^(dn|de|ø|⌀|d)\s*/, '').replace(/\s*mm$/, '');
-  const inches = !s.includes("'") && (s.endsWith('"') || s.endsWith('in'));
-  if (inches) s = s.replace(/("|in)$/, '').trim();
-  let n: number | null = null;
+export function readSize(raw: string, unit: ProjectUnit | undefined, table = 'duct'): SizeReading {
   const disp = sizeDisplayUnit(unit);
-  const frac = s.match(/^(\d+)(?:[- ](\d+)\/(\d+))?$|^(\d+)\/(\d+)$/);
-  if (frac && (frac[2] || frac[4])) {
-    n = frac[4] ? parseInt(frac[4]) / parseInt(frac[5]) : parseInt(frac[1]) + parseInt(frac[2]) / parseInt(frac[3]);
-  } else {
-    // Other units may follow the number (20cm, 0.2m); inches are handled below
-    const r = readLength(s, disp);
-    // 0.2 can't be millimetres: metres
-    n = r && (r.bare && !inches && disp === 'mm' && r.value < 1 ? r.value * 1000 : convertLength(r.value, r.unit, disp));
+  const m = plain(raw).toLowerCase().match(/^(dn|de|ø|⌀|d)?\s*(.*)$/s);
+  const metricName = m?.[1] === 'dn' || m?.[1] === 'de';
+  const s = (m?.[2] ?? '').replace(/^(\d+)[- ]+(\d+\/\d+)/, '$1 $2');
+  const frac = s.match(/^(?:(\d+) )?(\d+)\/([1-9]\d*)\s*("|in)?$/);
+  const read: TypedLength | null = frac
+    ? { value: Number(frac[1] ?? 0) + Number(frac[2]) / Number(frac[3]), unit: 'in', bare: false }
+    : readLength(s, metricName ? 'mm' : disp);
+  // DN65" names two units at once
+  if (!read || (metricName && read.unit !== 'mm')) return { error: 'input.notSize' };
+  const [min, max, asMetres] = SIZE_LIMITS[table] ?? SIZE_LIMITS.duct;
+  const text = (mm: number) => (disp === 'mm' ? `${mm} mm` : `${Math.round(mm / 25.4 * 100) / 100} in`);
+  let mm = convertLength(read.value, read.unit, 'mm'), note: { typed: string; value: string } | undefined;
+  if (read.bare && read.unit === 'mm' && !metricName && notMillimetres(read, 10) && read.value > 0 && read.value * 1000 <= asMetres && read.value * 1000 >= min) {
+    mm = Math.round(read.value * 1e6) / 1e3;
+    note = { typed: `${read.value} m`, value: text(mm) };
   }
-  if (n === null || !(n > 0) || n > (disp === 'mm' ? 5000 : 200)) return null;
-  if (inches && disp === 'mm') return Math.round(n * 25.4);
-  // NPS typed in an imperial project for a pipe size is in inches already.
-  return n;
+  if (mm < min * (1 - 1e-9)) return { error: 'input.tooSmall', limit: text(min) };
+  if (mm > max * (1 + 1e-9)) return { error: 'input.tooLarge', limit: text(max) };
+  if (disp === 'mm') return { value: read.unit === 'in' || read.unit === 'ft' ? Math.round(mm) : Math.round(mm * 10) / 10, note };
+  return { value: read.unit === 'in' ? read.value : mm / 25.4 };
 }
 
 /** Display label of one size value (mm / inch), e.g. "400", "16\"". */

@@ -20,7 +20,7 @@ import { applyXform, isMirror, rotationAbout, transformElements, translation, ty
 import { applyReshapeJoins, findWallJoins, isJoinable, wallFrame } from '../geometry/wallJoins.ts';
 import { svgArcToCenterParams } from '../geometry/arc.ts';
 import { parseRef, formatRef } from '../annotation/geometry.ts';
-import { generateId } from './ids.ts';
+import { generateId, type TakenIds } from './ids.ts';
 import { createGroupPatch, GROUP_TABLE } from './groups.ts';
 import { isInsert, seatTransformed, type Missed } from './seatInsert.ts';
 
@@ -121,6 +121,7 @@ export function transformPatch(
   ids: Iterable<string>,
   T: Xform,
   copy: boolean,
+  taken: TakenIds,
   numbers?: NumberPool,
   /** `elements` and the multi-storey walls on the level (globalHosts.ts withGlobalHosts) */
   hosts: ReadonlyMap<string, CanonicalElement> = elements,
@@ -148,7 +149,6 @@ export function transformPatch(
     return { patch, select: selected.filter(id => set.has(id) || isPinned(elements.get(id))), missed };
   }
   const set = expandCopySet(elements, selected);
-  const taken = new Set(hosts.keys());
   const { clones, idMap } = cloneElements(hosts, set, { taken, keepOutsideRefs: true, numbers });
   dropUnhosted(elements, set, clones, idMap);
   const placed = transformElements(clones, clones.keys(), T);
@@ -176,15 +176,15 @@ export function arrayPatch(
   elements: ReadonlyMap<string, CanonicalElement>,
   ids: Iterable<string>,
   transforms: readonly Xform[],
+  taken: TakenIds,
   group?: { name: string },
   numbers?: NumberPool,
   hosts: ReadonlyMap<string, CanonicalElement> = elements,
 ): { patch: Patch; select: string[]; missed: Missed[] } {
-  let source: Map<string, CanonicalElement> = new Map(elements);
+  const source: Map<string, CanonicalElement> = new Map(elements);
   const patch: Patch = new Map();
   let selected = [...ids].filter(id => elements.has(id));
   if (group && !selected.some(id => elements.get(id)!.tableName === GROUP_TABLE)) {
-    const taken = new Set(elements.keys());
     const g = createGroupPatch(elements, selected, group.name, taken);
     if (g) {
       for (const [id, el] of g.patch) { patch.set(id, el); if (el) source.set(id, el); else source.delete(id); }
@@ -192,7 +192,6 @@ export function arrayPatch(
     }
   }
   const set = expandCopySet(source, selected);
-  const taken = new Set(source.keys());
   const names = gridNames(source.values()); // copies 2, 3, 4 of grid 1
   const select: string[] = [];
   const missed: Missed[] = [];
@@ -338,13 +337,14 @@ export function offsetPatch(
   dist: number,
   side: 1 | -1,
   copy: boolean,
+  taken: TakenIds,
 ): { patch: Patch; select: string[] } | { move: Point } | null {
   const el = elements.get(id);
   if (!canOffset(el)) return null;
   const shifted = offsetElement(el, dist, side);
   if (!shifted) return null;
   if (copy) {
-    const nid = generateId(el.tableName, new Set(elements.keys()));
+    const nid = generateId(el.tableName, taken);
     const attrs: Record<string, string> = { ...el.attrs, id: nid };
     delete attrs.group_id;
     delete attrs.pinned;

@@ -263,7 +263,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
           <Input className={CELL_INPUT} value={value} onChange={e => setValue(key, e.target.value)} />
         ) : (
           <NumberField unit={m.kind === 'length' ? project : undefined} className={cn(CELL_INPUT, 'text-right')} value={value} onCommit={v => setValue(key, v)} allowEmpty
-            limit={m.kind === 'length' ? lengthLimitOf(def.table, key, project) : undefined} testId={`type-param-${key}`}
+            limit={m.kind === 'length' ? lengthLimitOf(def.table, key, project, sel.values.kind) : undefined} testId={`type-param-${key}`}
             step={m.step} min={m.kind === 'length' && m.min !== undefined ? m.min * upm : m.min} max={m.max} />
         )}
       </div>
@@ -440,7 +440,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
                             </Select>
                           </td>
                           <td className="py-0.5 pr-1">
-                            <LengthInput unit={project} className={cn(CELL_INPUT, 'text-right')} value={String(l.thickness)} step={0.0005} min={0} limit={{ positive: true, min: 0.0001 * upm, max: 5 * upm }}
+                            <LengthInput unit={project} className={cn(CELL_INPUT, 'text-right')} value={String(l.thickness)} step={0.0005} min={0} limit={{ positive: true, min: 0.0001 * upm, max: upm, asMetres: 0 }}
                               onCommit={v => setLayer(i, { thickness: Number(v) })} />
                           </td>
                           <td className="py-0.5 pr-1">

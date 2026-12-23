@@ -17,7 +17,7 @@
 import { systemPreset } from '../mep/systemPresets.ts';
 import type { CanonicalElement, PointElement } from '../model/elements.ts';
 import { defaultAttrs } from '../model/defaults.ts';
-import { generateId } from '../model/ids.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
 
 export interface StarterPort {
   name: string;
@@ -418,7 +418,7 @@ export function materializeStarter(
   starter: EquipmentStarter,
   position: { x: number; y: number },
   levelId: string,
-  existingIds: Set<string>,
+  existingIds: TakenIds,
   /** Optional explicit rotation override. Default: starter.default_rotation ?? 0. */
   rotationDegOverride?: number,
   /** Height above the level (the toolbar's Base Offset); default from the table. */
