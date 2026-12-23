@@ -4,8 +4,8 @@
  * towards the cursor, Backspace to edit, Esc to cancel); while placing a
  * terminal array, the spacing and the "with pipe" option.
  */
-import { parseTypedLength, typesInto } from '../tools/typedInput.ts';
-import { lengthLimitOf, typedUnit } from '../utils/lengthText.ts';
+import { parseTypedLength, sayNotPlaced, typesInto } from '../tools/typedInput.ts';
+import { lengthLimitOf, typedReading } from '../utils/lengthText.ts';
 import { isTyping } from '../utils/typing.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { LengthInput } from '../components/LengthInput.tsx';
@@ -50,11 +50,11 @@ export default function MepOverlay() {
       } else if (e.key === 'Backspace' && typed) {
         setTypedLength(typed.slice(0, -1));
       } else if (e.key === 'Enter' && typed) {
-        const v = parseTypedLength(typed, getProjectUnits(stateRef.current));
+        const v = parseTypedLength(typed, getProjectUnits(stateRef.current), true);
         if (v !== null && v > 0) {
           commitTypedLength({ dispatch: dispatch as (a: EditorAction) => void, getState: () => stateRef.current }, v);
           setTypedLength('');
-        }
+        } else sayNotPlaced({ length: typed, angle: '', field: 'length' }, getProjectUnits(stateRef.current));
       } else if (e.key === 'Escape' && typed) {
         setTypedLength('');
       } else {
@@ -110,7 +110,7 @@ export default function MepOverlay() {
       {pending && <span className="tabular-nums text-amber-600">{wanted > route.z ? t('mep.route.rise', { z: formatElevation(wanted, unit) }) : t('mep.route.drop', { z: formatElevation(wanted, unit) })}</span>}
       {target?.tableName === 'pipe' && slope !== 0 && <span className="tabular-nums text-muted-foreground">{t('mep.route.slope', { s: slope })}</span>}
       {routing
-        ? <span className="tabular-nums text-foreground pointer-coarse:hidden">{route.typed ? t('mep.route.typed', { l: `${route.typed} ${typedUnit(route.typed, unit)}`.trim() }) : t('mep.route.typeHint')}</span>
+        ? <span className="tabular-nums text-foreground pointer-coarse:hidden">{route.typed ? t('mep.route.typed', { l: `${route.typed}${typedReading(route.typed, unit, true)}` }) : t('mep.route.typeHint')}</span>
         : <span className="text-muted-foreground pointer-coarse:hidden">{t('mep.route.startHint')}</span>}
     </div>
   );

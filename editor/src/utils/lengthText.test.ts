@@ -3,9 +3,10 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import i18next from 'i18next';
 import { exportUnitOf, setDisplayUnit, toShown } from './displayUnit.ts';
 import { formatElevation, formatLength } from './units.ts';
-import { LAYER_LIMIT, WALL_LENGTH_LIMIT, lengthLimitOf, readLengthField, typedUnit } from './lengthText.ts';
+import { LAYER_LIMIT, WALL_LENGTH_LIMIT, lengthLimitOf, readLengthField, typedReading, typedUnit } from './lengthText.ts';
+import { clearNotice, currentNotice, noticedSince } from '../state/modifyUi.ts';
 import { editDimension } from '../annotation/geometry.ts';
-import { parseTypedLength, typedKey } from '../tools/typedInput.ts';
+import { parseTypedLength, resolveTypedPoint, resolveTypedRectCorner, sayNotPlaced, typedKey } from '../tools/typedInput.ts';
 import { readNumberField } from '../components/NumberInput.tsx';
 import type { TypedInput } from '../state/editorTypes.ts';
 
@@ -148,6 +149,23 @@ describe('typing at the cursor', () => {
   it('a fraction of an inch can be typed at the cursor; the space bar otherwise pans', () => {
     expect(type(`1'-6 1/2"`)!.length).toBe(`1'-6 1/2"`);
     expect(typedKey({ key: ' ' } as KeyboardEvent, type('200')).handled).toBe(false);
+  });
+  it('5 is 5 m for what is drawn, 5 mm for a distance to move', () => {
+    setDisplayUnit('mm');
+    const built = (raw: string) => parseTypedLength(raw, 'm', true);
+    expect(['5', '49', '50', '200', '5mm', '0', '4.5'].map(built)).toEqual([5, 49, 0.05, 0.2, 0.005, 0, 4.5]);
+    expect(parseTypedLength('5', 'm')).toBe(0.005);
+    expect([typedReading('5', 'm', true), typedReading('4.5', 'm', true), typedReading('200', 'm', true), typedReading('5', 'm'), typedReading('5m', 'm', true)]).toEqual([' m = 5000 mm', ' m = 4500 mm', ' mm', ' mm', '']);
+    const typed = { length: '5', angle: '4', field: 'length' as const };
+    expect(resolveTypedRectCorner({ x: 0, y: 0 }, null, typed, 'm')).toEqual({ x: 5, y: 4 });
+    expect(resolveTypedPoint({ x: 0, y: 0 }, null, { ...typed, angle: '0' }, 'm')).toEqual({ x: 0.005, y: 0 });
+    setDisplayUnit('m');
+    expect([built('5'), built('0.02')]).toEqual([5, 0.02]);
+  });
+  it('0 says why nothing is drawn', () => {
+    const said = (length: string, opts?: Parameters<typeof sayNotPlaced>[2], angle = '') => { const at = Date.now(); clearNotice(); sayNotPlaced({ length, angle, field: 'length' }, 'm', opts); return noticedSince(at) ? currentNotice() : null; };
+    expect([said('0'), said('0', { moving: true }), said('4', { rect: true }, '0'), said('1.2.3'), said('5')])
+      .toEqual(['input.zeroLength', 'input.zeroDistance', 'input.zeroLength', 'input.notLength', null]);
   });
   it('Enter does nothing on half a number', () => {
     expect(typedKey({ key: 'Enter' } as KeyboardEvent, { length: '1.2.3', angle: '45', field: 'length' }).commit).toBe(false);

@@ -461,6 +461,8 @@
   "input.riserFits": "{{count}} risers of {{value}} fill this height",
   "input.notSizeInches": "Type a size, like 6, 2-1/2\" or DN65",
   "input.pinned": "This wall is pinned: unpin it to change its length",
+  "input.zeroLength": "Nothing drawn: the length is 0",
+  "input.zeroDistance": "Nothing changed: the distance is 0",
   "input.readAs": "Read as {{typed}} = {{value}}",
 
   "draw.tooltip": "Draw {{name}}",

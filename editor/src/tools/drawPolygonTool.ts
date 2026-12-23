@@ -10,7 +10,7 @@ import { resolveNextLevelId } from './levelUtil.ts';
 import { variantDefaults } from './variantDefaults.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { placementTypeForTable } from '../model/tableRegistry.ts';
-import { parseTypedLength, resolveTypedPoint, typedKey } from './typedInput.ts';
+import { parseTypedLength, resolveTypedPoint, sayNotPlaced, typedKey } from './typedInput.ts';
 import type { Point } from '../model/elements.ts';
 
 /** Minimum 3 vertices to form a polygon */
@@ -100,8 +100,8 @@ export const drawPolygonTool: ToolHandler = {
         at = x == null || y == null ? null : { x, y };
       } else if (t.relative) {
         at = { x: last.x + (parseTypedLength(t.length, unit) ?? 0), y: last.y + (parseTypedLength(t.angle, unit) ?? 0) };
-      } else at = resolveTypedPoint(last, ds?.cursor ?? null, t, unit);
-      if (!at) return true;
+      } else at = resolveTypedPoint(last, ds?.cursor ?? null, t, unit, true);
+      if (!at) { if (last) sayNotPlaced(t, unit); return true; }
       const round = (v: number) => Math.round(v * 1e6) / 1e6;
       const pt = { x: round(at.x), y: round(at.y) };
       // Back on the first vertex: close

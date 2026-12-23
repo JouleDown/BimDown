@@ -461,6 +461,8 @@
   "input.riserFits": "此高度正好是 {{count}} 级，每级 {{value}}",
   "input.notSizeInches": "请输入尺寸，例如 6、2-1/2\" 或 DN65",
   "input.pinned": "这面墙已锁定，解锁后才能改长度",
+  "input.zeroLength": "没有画出：长度为 0",
+  "input.zeroDistance": "没有改动：距离为 0",
   "input.readAs": "已读作 {{typed}}，即 {{value}}",
 
   "draw.tooltip": "绘制{{name}}",

@@ -30,7 +30,7 @@ import { getProjectUnits } from '../utils/units.ts';
 import { resolveLineStrokeWidth } from '../utils/geometry.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
 import { variantDefaults } from './variantDefaults.ts';
-import { typedKey, resolveTypedPoint, resolveTypedRectCorner } from './typedInput.ts';
+import { typedKey, resolveTypedPoint, sayNotPlaced, resolveTypedRectCorner } from './typedInput.ts';
 
 export const WALL_DRAW_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall', 'room_separator']);
 
@@ -437,7 +437,7 @@ export const wallDrawTool: ToolHandler = {
         const unit = getProjectUnits(state);
         target = (wallDrawOptions(state.drawingAttrs).mode === 'rect'
           ? resolveTypedRectCorner(ds.points[0], snap.point, ds.typed, unit)
-          : resolveTypedPoint(ds.points[0], snap.point, ds.typed, unit)) ?? snap.point;
+          : resolveTypedPoint(ds.points[0], snap.point, ds.typed, unit, true)) ?? snap.point;
       }
       ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, cursor: snap.point, ghost: ghostFor(ctx, state, target) } });
     }
@@ -457,7 +457,8 @@ export const wallDrawTool: ToolHandler = {
         const unit = getProjectUnits(state);
         const pt = !r.typed ? null : opts.mode === 'rect'
           ? resolveTypedRectCorner(anchor, ds.cursor, r.typed, unit)
-          : resolveTypedPoint(anchor, ds.cursor, r.typed, unit);
+          : resolveTypedPoint(anchor, ds.cursor, r.typed, unit, true);
+        if (e.key === 'Enter' && r.typed && !(r.commit && pt)) sayNotPlaced(r.typed, unit, { rect: opts.mode === 'rect' });
         if (r.commit) {
           // place() writes a fresh drawing state, which drops the typed value.
           if (pt) place(ctx, pt);

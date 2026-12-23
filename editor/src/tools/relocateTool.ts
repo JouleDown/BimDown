@@ -5,7 +5,7 @@ import { translation } from '../model/transform.ts';
 import { computePixelSize, snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { idOnLevel, toElementId } from '../model/ids.ts';
-import { typedKey, resolveTypedPoint } from './typedInput.ts';
+import { typedKey, resolveTypedPoint, sayNotPlaced } from './typedInput.ts';
 
 /** Strip the `level:` prefix from selection ids so they match the raw keys
  *  used by `snapPoint`'s exclusion set. */
@@ -103,6 +103,7 @@ export const relocateTool: ToolHandler = {
     if (!r.handled) return false;
     e.preventDefault();
     const target = r.commit && r.typed ? resolveTypedPoint(origin, ds.cursor, r.typed, getProjectUnits(state)) : null;
+    if (e.key === 'Enter' && r.typed && !target) sayNotPlaced(r.typed, getProjectUnits(state), { moving: true });
     if (target) execute(ctx, origin, target);
     else ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: r.typed } });
     return true;

@@ -105,14 +105,20 @@ export function NumberInput({ value, onCommit, allowEmpty, integer, positive, mi
     const r = reading(text, stepped.current);
     const said = 'error' in r ? { ...r.error, error: true } : r.note && { ...r.note, error: false };
     // The box may be gone once it is left: then the notice line says it
-    if (said) { if (how === 'enter') setMessage(said); else showNotice(said.key, said.values); }
+    if (said) {
+      if (how === 'leave') showNotice(said.key, said.values);
+      else if (said.error || ('shown' in r && r.shown === shown)) setMessage(said);
+    }
     if ('error' in r) return false;
     if (r.shown === shown) return true;
     const at = Date.now();
     const reply = onCommit(r.value);
     if (reply) { if (how === 'enter') setMessage({ ...reply, error: false }); else showNotice(reply.key, reply.values); }
-    // An edit that did nothing with the value says so
-    else if (how === 'enter') setTimeout(() => { if (latest.current === shown && !noticedSince(at)) setMessage(m => m ?? { key: 'input.notApplied', error: false }); }, 100);
+    // Once the edit is through: how the text was read, or that nothing came of it (unless a notice gave the reason)
+    else if (how === 'enter') setTimeout(() => {
+      if (latest.current !== shown) setMessage(said ?? null);
+      else if (!noticedSince(at)) setMessage({ key: 'input.notApplied', error: false });
+    }, 60);
     return true;
   };
   const { draft, focused, setDraft, onKeyDown, onFocus, onBlur } = useDraft(ref, commit);

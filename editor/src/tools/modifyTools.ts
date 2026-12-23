@@ -22,7 +22,7 @@ import type { CanonicalElement, Point } from '../model/elements.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { toElementId, toSelectionId, idOnLevel } from '../model/ids.ts';
-import { parseTypedLength, typedKey, resolveTypedPoint } from './typedInput.ts';
+import { parseTypedLength, typedKey, resolveTypedPoint, sayNotPlaced } from './typedInput.ts';
 import { getModifyOptions, setModifyOptions } from './modifyOptions.ts';
 import { expandCopySet } from '../model/copySet.ts';
 import { projectNumbers } from '../state/levelEdits.ts';
@@ -324,6 +324,7 @@ export const arrayTool: ToolHandler = {
       if (r.handled) {
         e.preventDefault();
         const target = r.commit && r.typed ? resolveTypedPoint(m.ref, ds.cursor, r.typed, getProjectUnits(s)) : null;
+        if (e.key === 'Enter' && r.typed && !target) sayNotPlaced(r.typed, getProjectUnits(s), { moving: true });
         if (target) arrayAt(ctx, target);
         else ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: r.typed } });
         return true;
@@ -443,6 +444,7 @@ export const offsetTool: ToolHandler = {
         setModifyOptions({ offsetDistance: v });
         ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: undefined } });
       } else {
+        if (e.key === 'Enter' && r.typed) sayNotPlaced(r.typed, getProjectUnits(ctx.getState()), { moving: true });
         ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: r.typed } });
       }
       return true;

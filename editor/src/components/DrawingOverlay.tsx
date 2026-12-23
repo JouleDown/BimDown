@@ -22,7 +22,7 @@ function RouteTyped({ at, scale, unit }: { at: Point; scale: number; unit: Proje
   const { t } = useTranslation();
   const { typed } = useSyncExternalStore(subscribeRoute, getRouteSnapshot, getRouteSnapshot);
   if (!typed) return null;
-  return <g transform="scale(1,-1)"><TypedBadge at={at} typed={{ length: typed, angle: '', field: 'length' }} scale={scale} unit={unit} labels={[t('drawing.typedLength'), '']} /></g>;
+  return <g transform="scale(1,-1)"><TypedBadge at={at} typed={{ length: typed, angle: '', field: 'length' }} scale={scale} unit={unit} built labels={[t('drawing.typedLength'), '']} /></g>;
 }
 
 /** Length label positioned at the midpoint of a line, offset perpendicular to it */
@@ -561,7 +561,7 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
         )}
         {/* Typed vertex: X / Y (first), length / angle or ΔX / ΔY from the last vertex */}
         {drawingState.typed && (cursor || points.length > 0) && (
-          <g transform="scale(1,-1)"><TypedBadge at={points.length ? points[points.length - 1] : cursor!} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} lengths={points.length === 0 || drawingState.typed.relative}
+          <g transform="scale(1,-1)"><TypedBadge at={points.length ? points[points.length - 1] : cursor!} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} built={points.length > 0 && !drawingState.typed.relative} lengths={points.length === 0 || drawingState.typed.relative}
             labels={points.length === 0 ? ['X', 'Y'] : drawingState.typed.relative ? ['ΔX', 'ΔY'] : ['L', '∠']} /></g>
         )}
       </g>

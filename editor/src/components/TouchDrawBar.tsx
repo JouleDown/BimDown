@@ -72,7 +72,7 @@ function TypedFields({ entry, unit }: { entry: TypedEntry; unit: ProjectUnit }) 
   // A length alone gets its direction from a tap; with the second value nothing is missing
   const complete = !!entry.length && (entry.kind === 'angle' || !!entry.angle);
   // The unit sits inside the box: the bar has no room to spare on a phone
-  const unitOf = (name: TypedEntry['field'], value: string) => (name === 'length' ? entry.kind !== 'angle' : entry.kind === 'rect') ? typedUnit(value, unit) : '°';
+  const unitOf = (name: TypedEntry['field'], value: string) => (name === 'length' ? entry.kind !== 'angle' : entry.kind === 'rect') ? typedUnit(value, unit, entry.built) : '°';
   const field = (name: TypedEntry['field'], label: string, value: string) => (
     <span className="relative flex">
     <input

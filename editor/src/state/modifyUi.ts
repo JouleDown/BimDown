@@ -40,6 +40,9 @@ export function showNotice(key: string, values?: Record<string, unknown>) {
   emit();
 }
 
+/** Key of the notice on screen. */
+export const currentNotice = (): string | null => ui.notice?.key ?? null;
+
 /** A notice came up after `at`: the reason is already said. */
 export const noticedSince = (at: number): boolean => !!ui.notice && ui.notice.at >= at;
 

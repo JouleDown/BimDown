@@ -4,7 +4,7 @@ import { snapPoint, type SnapResult, type SnapType } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { getActiveUnderlayStore } from '../underlay/UnderlayContext.tsx';
 import type { UnderlayMode } from '../underlay/store.ts';
-import { typedKey, resolveTypedPoint } from './typedInput.ts';
+import { typedKey, resolveTypedPoint, sayNotPlaced } from './typedInput.ts';
 
 /** Previous pick of the running interaction: anchors angle / length snaps. */
 function anchorOf(mode: UnderlayMode): Point | undefined {
@@ -78,6 +78,7 @@ export const underlayTool: ToolHandler = {
     const target = r.commit && r.typed
       ? resolveTypedPoint(mode.base, snap!.cursor ?? lastCursor, r.typed, getProjectUnits(ctx.getState()))
       : null;
+    if (e.key === 'Enter' && r.typed && !target) sayNotPlaced(r.typed, getProjectUnits(ctx.getState()), { moving: true });
     if (target) store.click(target);
     else store.setTyped(r.typed);
     return true;

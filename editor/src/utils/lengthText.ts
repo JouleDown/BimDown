@@ -76,20 +76,31 @@ export function readLengthField(raw: string, project: ProjectUnit, limit: Length
   return { value };
 }
 
-/** A length typed at the cursor, in project units, and the unit it was read in; null while it isn't one. */
-export function readTypedLength(raw: string, project: ProjectUnit): { value: number; unit: ProjectUnit; bare: boolean } | null {
+/** Nothing built is shorter than this many mm: 5 is metres, as in the Length box of a wall. */
+const SHORTEST_BUILT = 50;
+
+/** A length typed at the cursor, in project units, and the unit it was read in; null while it isn't one.
+ *  `built`: the size of something being drawn (a wall, a slab edge, a pipe run), not a distance to move or a coordinate. */
+export function readTypedLength(raw: string, project: ProjectUnit, built = false): { value: number; unit: ProjectUnit; bare: boolean } | null {
   const read = readLength(raw, displayUnitOf(project));
   if (!read) return null;
   const unit = !read.bare ? read.unit
     : read.unit === 'm' && Math.abs(read.value) >= NOT_METRES ? 'mm'
-    : read.unit === 'mm' && notMillimetres(read, 100) ? 'm' : read.unit;
+    : read.unit === 'mm' && (notMillimetres(read, 100) || (built && read.value > 0 && read.value < SHORTEST_BUILT)) ? 'm' : read.unit;
   return { value: convertLength(read.value, unit, project), unit, bare: read.bare };
 }
 
 /** The unit to write after a length being typed: the one it is read in, none when it has its own. */
-export function typedUnit(raw: string, project: ProjectUnit): string {
-  const read = readTypedLength(raw, project);
+export function typedUnit(raw: string, project: ProjectUnit, built = false): string {
+  const read = readTypedLength(raw, project, built);
   return read ? (read.bare ? read.unit : '') : /[a-z'"]/i.test(raw) ? '' : displayUnitOf(project);
+}
+
+/** What follows a length being typed: its unit, and the result where it is read in another one than shown (`5` → ` m = 5000 mm`). */
+export function typedReading(raw: string, project: ProjectUnit, built = false): string {
+  const unit = typedUnit(raw, project, built), shown = displayUnitOf(project);
+  const read = unit && unit !== shown ? readTypedLength(raw, project, built) : null;
+  return `${unit && ` ${unit}`}${read ? ` = ${lengthText(read.value, project, shown)}` : ''}`;
 }
 
 /** Largest size of a field that isn't a typing slip, in metres (`table/key` before `key`). */
@@ -113,7 +124,7 @@ const AS_METRES: Record<string, number> = {
 /** A layer of a type, by model units per metre: 0.24 is 240 mm; whole numbers and 1.5 are mm, a 0.2 mm membrane is typed with its unit. */
 export const LAYER_LIMIT = (upm: number): LengthLimit => ({ positive: true, min: 0.0001 * upm, max: upm, pointBelow: 1, noWhole: true });
 /** The length of a wall: under 50 mm it is a typing slip, metres. */
-export const WALL_LENGTH_LIMIT = (upm: number): LengthLimit => ({ positive: true, min: 0.05 * upm, pointBelow: 100, asMetres: 100 * upm });
+export const WALL_LENGTH_LIMIT = (upm: number): LengthLimit => ({ positive: true, min: SHORTEST_BUILT / 1000 * upm, pointBelow: 100, asMetres: 100 * upm });
 const OPENINGS = new Set(['door', 'window', 'opening']);
 /** Main sizes and spacings: never under a centimetre, so 1.5 in a mm box is metres. */
 const MAIN = new Set(['width', 'length', 'height', 'size_x', 'size_y', 'spacing', 'u_spacing', 'v_spacing']);
