@@ -47,6 +47,17 @@ const say = (s: EditorState) => {
   return n && `${n.key}: ${n.values.what}${n.values.level ? ` @ ${n.values.level}` : ''}`;
 };
 
+describe('a handle pressed and let go', () => {
+  it('leaves no step: the next undo takes back the move before it', async () => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'MOVE_ELEMENTS', ids: ['lv-1:c-1'], dx: 1, dy: 0 });
+    const c = p.state.document!.elements.get('c-1')!;
+    await p.dispatch({ type: 'COMMIT_PREVIEW', description: 'Resize element', before: new Map([['c-1', c]]), after: new Map([['c-1', c]]) });
+    await p.dispatch({ type: 'UNDO' });
+    expect(p.state.document!.elements.get('c-1')).toMatchObject({ position: { x: 30, y: 0 } });
+  });
+});
+
 describe('one history for the whole project', () => {
   it('switching level drops no step: an undo opens the level of the step and takes only that back', async () => {
     const p = await ProjectShell.open(files());

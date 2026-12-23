@@ -1567,7 +1567,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         if (now) before.set(id, now);
         else if (el && !state.document.elements.has(id)) { before.delete(id); after.delete(id); }
       }
-      if (before.size === 0) return state;
+      // Pressed and let go without a move (a handle under the click that placed the element): no step
+      if ([...before].every(([id, el]) => after.get(id) === el)) return state;
       const candidatePipeIds: string[] = [];
       for (const [id, el] of action.after) {
         if (el && isMepLineTable(el.tableName)) candidatePipeIds.push(id);
