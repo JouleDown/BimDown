@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import i18next from 'i18next';
 import '../elements/registerAll.ts';
 import { duplicateNumbers } from './modelWarnings.ts';
 import { loadProject } from '../utils/loader.ts';
@@ -36,6 +37,14 @@ describe('unique numbers (N1, N5)', () => {
       ['W101', 2, ['wn-1']],
     ]);
     expect(w[1].params.levels).toBe('L1, L2');
+  });
+
+  it('names default levels in the language of the interface', async () => {
+    const f = { ...files(), 'global/level.csv': 'id,number,name,elevation\nlv-1,1,Level 1,0\nlv-2,2,My roof,3\n' };
+    const project = await loadProject(memoryDataSource(f));
+    const was = i18next.language;
+    i18next.language = 'zh';
+    try { expect(duplicateNumbers(project)[1].params.levels).toBe('1 层、My roof'); } finally { i18next.language = was; }
   });
 
   it('door panels keep their marks per cell; new door panels take the next door number', () => {

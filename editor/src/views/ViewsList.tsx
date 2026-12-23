@@ -1,6 +1,8 @@
 import { Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
+import { showNotice } from '../state/modifyUi.ts';
+import { keyText } from '../utils/keyText.ts';
 import { cn } from '../lib/utils';
 import type { ElevationDir, OpenView } from './viewTypes.ts';
 
@@ -52,7 +54,10 @@ export default function ViewsList() {
               {!readonly && (
                 <button className="absolute inset-y-0 right-0 my-auto flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted-foreground opacity-0 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:size-10 pointer-coarse:opacity-100"
                   title={t('views.deleteSection')} aria-label={`${t('views.deleteSection')} ${s.name || s.id}`}
-                  onClick={() => dispatch({ type: 'REMOVE_SECTION', id: s.id })}>
+                  onClick={() => {
+                    dispatch({ type: 'REMOVE_SECTION', id: s.id });
+                    showNotice('notice.deleted', { what: t('views.sectionOf', { name: s.name || s.id }), undo: keyText('⌘Z') });
+                  }}>
                   <X size={13} />
                 </button>
               )}

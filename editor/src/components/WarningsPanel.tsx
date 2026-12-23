@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { levelLabel } from '../model/displayNames.ts';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +23,9 @@ export const WARNINGS_TOGGLE_EVENT = 'bimdown:toggle-warnings';
 /** The elements a row selects: a redundant room alone (its properties show the warning), else all involved. */
 const selectIds = (w: ModelWarning) => (w.kind === 'redundant_room' ? [w.ids[0]] : w.ids);
 
+/** Each of its elements is a fault of its own (open pipe ends, repeated numbers): looked at one by one. */
+const isList = (w: ModelWarning) => w.ids.length > 1 && (w.kind === 'mep' || w.kind === 'duplicate_number');
+
 const KIND_ORDER: WarningKind[] = ['no_host', 'insert_overlap', 'wall_overlap', 'redundant_room', 'unbounded_room', 'stair', 'duplicate_number', 'duplicate_id', 'mesh', 'pile_edge', 'mep'];
 
 /**
@@ -33,6 +36,7 @@ export function useModelWarnings(state: EditorState): ModelWarning[] {
   const model = useSyncExternalStore(subscribe, () => current);
   const meshVersion = useSyncExternalStore(subscribeMeshIssues, meshIssuesVersion);
   const { project, document: doc } = state;
+  const { i18n } = useTranslation(); // level names in the texts
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const warnings = useMemo(() => [...model, ...meshIssueWarnings(project)], [model, meshVersion, project]);
   useEffect(() => {
@@ -45,7 +49,7 @@ export function useModelWarnings(state: EditorState): ModelWarning[] {
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [project, doc, state.documentVersion]);
+  }, [project, doc, state.documentVersion, i18n.language]);
   return warnings;
 }
 
@@ -59,6 +63,12 @@ function publish(w: ModelWarning[]) {
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => { listeners.delete(l); };
+}
+
+/** The latest warnings, by their key. */
+export function useWarningsByKey(): ReadonlyMap<string, ModelWarning> {
+  const all = useSyncExternalStore(subscribe, () => current);
+  return useMemo(() => new Map(all.map(w => [w.key, w])), [all]);
 }
 
 // Plan markers are on while the warnings panel is open.
@@ -89,7 +99,7 @@ export function WarningMarkers2D({ scale }: { scale: number }) {
   const doc = state.document;
   if (!on || !doc) return null;
   const r = 10 / (15 * Math.max(scale, 1e-3 / metre()));
-  const marks = all.filter(w => w.levelId === doc.levelId).map(w => ({ w, p: warningPoint(w, doc.elements) })).filter(m => m.p);
+  const marks = all.filter(w => w.levelId === doc.levelId).flatMap(w => (isList(w) ? w.ids.map(id => ({ ...w, key: `${w.key}:${id}`, ids: [id] })) : [w])).map(w => ({ w, p: warningPoint(w, doc.elements) })).filter(m => m.p);
   if (marks.length === 0) return null;
   return (
     <g pointerEvents="none" transform="scale(1,-1)" data-testid="warning-markers">
@@ -133,10 +143,12 @@ export function ElementWarnings({ id }: { id: string }) {
   );
 }
 
+const STEP = 'flex size-6 cursor-pointer items-center justify-center rounded-md hover:bg-foreground/10 hover:text-foreground pointer-coarse:size-10';
+
 /**
  * Warnings panel (Revit "Review Warnings"): every level's model warnings
- * grouped by kind; a row click selects the elements and zooms to them in the
- * plan (in 3D walls and roofs hide them), switching level when needed.
+ * grouped by kind; a row click selects the elements (or the first of a list,
+ * with buttons for the next ones) and zooms to them in the plan (in 3D walls and roofs hide them), switching level when needed.
  */
 export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWarning[]; onClose: () => void }) {
   const { t } = useTranslation();
@@ -205,6 +217,18 @@ export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWa
     zoomTo(w, state.document?.elements);
   };
 
+  // Where the list of one row stands
+  const [at, setAt] = useState<{ key: string; id: string; i: number } | null>(null);
+  const place = (w: ModelWarning) => (at?.key === w.key ? w.ids.indexOf(at.id) : -1);
+  const go = (w: ModelWarning, by: -1 | 0 | 1) => {
+    const n = w.ids.length, now = place(w);
+    // The one looked at is put right and gone from the list: the next one has its place
+    const i = at?.key !== w.key ? (by < 0 ? n - 1 : 0) : now < 0 ? (by < 0 ? at.i - 1 : at.i) : now + by;
+    const next = (i + n) % n;
+    setAt({ key: w.key, id: w.ids[next], i: next });
+    open({ ...w, ids: [w.ids[next]] });
+  };
+
   const toggle = (k: string) => setCollapsed(prev => {
     const next = new Set(prev);
     if (next.has(k)) next.delete(k); else next.add(k);
@@ -240,14 +264,21 @@ export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWa
               <span className="tabular-nums">{g.rows.length}</span>
             </button>
             {!collapsed.has(g.kind) && g.rows.map(w => (
-              <button key={w.key} data-testid="warning-row"
-                className={cn('flex w-full items-start gap-1.5 px-2.5 py-1 pl-6 text-left text-2xs hover:bg-accent',
-                  w.ids.some(id => state.selectedIds.has(`${w.levelId}:${id}`)) && 'bg-[var(--accent-dim)]')}
-                onClick={() => open(w)} title={t('warnings.zoomTip')}>
-                <span className="mt-[5px] size-1.5 shrink-0 rounded-full bg-amber-500" />
-                <span className="min-w-0 flex-1">{text(w)}</span>
-                <span className="shrink-0 text-2xs text-muted-foreground">{levelName(w.levelId)}</span>
-              </button>
+              <div key={w.key} className={cn('flex items-start text-2xs hover:bg-accent', w.ids.some(id => state.selectedIds.has(`${w.levelId}:${id}`)) && 'bg-[var(--accent-dim)]')}>
+                <button data-testid="warning-row" className="flex min-w-0 flex-1 items-start gap-1.5 py-1 pl-6 pr-2.5 text-left"
+                  onClick={() => (isList(w) ? go(w, 0) : open(w))} title={t('warnings.zoomTip')}>
+                  <span className="mt-[5px] size-1.5 shrink-0 rounded-full bg-amber-500" />
+                  <span className="min-w-0 flex-1">{text(w)}</span>
+                  <span className="shrink-0 text-2xs text-muted-foreground">{levelName(w.levelId)}</span>
+                </button>
+                {isList(w) && (
+                  <span className="flex shrink-0 items-center pr-1 text-muted-foreground" data-testid="warning-steps">
+                    <button className={STEP} aria-label={t('warnings.previous')} title={t('warnings.previous')} onClick={() => go(w, -1)}><ChevronLeft size={13} aria-hidden /></button>
+                    <span className="min-w-9 text-center tabular-nums">{place(w) < 0 ? '–' : place(w) + 1}/{w.ids.length}</span>
+                    <button className={STEP} aria-label={t('warnings.next')} title={t('warnings.next')} onClick={() => go(w, 1)}><ChevronRight size={13} aria-hidden /></button>
+                  </span>
+                )}
+              </div>
             ))}
           </div>
         ))}
