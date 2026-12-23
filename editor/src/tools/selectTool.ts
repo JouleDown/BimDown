@@ -530,7 +530,7 @@ export interface ScreenRect { x: number; y: number; w: number; h: number }
 /**
  * Marquee rule (Revit / AutoCAD): dragged left → right is a window — only
  * elements entirely inside are taken; right → left is crossing — anything
- * the box touches. `pts` are the element's extreme points on screen.
+ * the box touches. `pts` are the element's extreme points, `rect` the box, both on screen or in the plan.
  */
 export function marqueeHits(window: boolean, pts: readonly { x: number; y: number }[], rect: ScreenRect): boolean {
   if (pts.length === 0) return false;
@@ -545,7 +545,8 @@ function modelExtent(el: import('../model/elements.ts').CanonicalElement): { x: 
   if (el.geometry === 'polygon') return el.vertices;
   if (el.geometry === 'line' || el.geometry === 'spatial_line') return [el.start, el.end];
   const hw = (el.width || 0) / 2, hh = (el.height || el.width || 0) / 2;
-  return [{ x: el.position.x - hw, y: el.position.y - hh }, { x: el.position.x + hw, y: el.position.y + hh }];
+  const a = (parseFloat(el.attrs.rotation ?? '') || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => ({ x: el.position.x + x * c - y * s, y: el.position.y + x * s + y * c }));
 }
 
 function finishMarquee(ctx: ToolContext, _e: React.PointerEvent) {
@@ -581,7 +582,6 @@ function finishMarquee(ctx: ToolContext, _e: React.PointerEvent) {
 
   // Screen box per element id: the union of its outermost tagged nodes
   const boxes = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
-  const ctms = new Map<string, DOMMatrix>();
   const elements = svg.querySelectorAll('[data-id]');
   for (const el of elements) {
     const rawId = el.getAttribute('data-id');
@@ -604,7 +604,6 @@ function finishMarquee(ctx: ToolContext, _e: React.PointerEvent) {
         x0: Math.min(a.x, b.x) - containerRect.left, y0: Math.min(a.y, b.y) - containerRect.top,
         x1: Math.max(a.x, b.x) - containerRect.left, y1: Math.max(a.y, b.y) - containerRect.top,
       };
-      if (!ctms.has(rawId)) ctms.set(rawId, ctm);
       const had = boxes.get(rawId);
       boxes.set(rawId, had
         ? { x0: Math.min(had.x0, r.x0), y0: Math.min(had.y0, r.y0), x1: Math.max(had.x1, r.x1), y1: Math.max(had.y1, r.y1) }
@@ -617,20 +616,18 @@ function finishMarquee(ctx: ToolContext, _e: React.PointerEvent) {
   const mx0 = marqueeRect.x, my0 = marqueeRect.y, mx1 = marqueeRect.x + marqueeRect.w, my1 = marqueeRect.y + marqueeRect.h;
   const ids = new Set<string>();
   for (const [rawId, r] of boxes) {
+  // The box in the plan: a node may be moved or turned by a transform of its own, the model is not
+  const p0 = ctx.screenToSvg(mx0 + containerRect.left, my0 + containerRect.top), p1 = ctx.screenToSvg(mx1 + containerRect.left, my1 + containerRect.top);
+  const planRect = p0 && p1 && { x: Math.min(p0.x, p1.x), y: Math.min(p0.y, p1.y), w: Math.abs(p1.x - p0.x), h: Math.abs(p1.y - p0.y) };
     const canonical = elementOf(rawId, state.document, state.project);
     // Window mode tests the element's own geometry where known (its tag text may stick out of the box)
-    const ctm = ctms.get(rawId);
-    // A model point with a NaN coordinate can't go into an SVGPoint (it throws); use the drawn box then
+    // (a broken coordinate: by the drawn box)
     const extent = canonical ? modelExtent(canonical) : [];
     const finite = extent.every(p => Number.isFinite(p.x) && Number.isFinite(p.y));
     const hit = crossing
       ? r.x0 < mx1 && r.x1 > mx0 && r.y0 < my1 && r.y1 > my0
-      : canonical && ctm && finite
-        ? marqueeHits(true, extent.map(p => {
-          const q = svg.createSVGPoint(); q.x = p.x; q.y = p.y;
-          const t = q.matrixTransform(ctm);
-          return { x: t.x - containerRect.left, y: t.y - containerRect.top };
-        }), marqueeRect)
+      : canonical && planRect && finite
+        ? marqueeHits(true, extent, planRect)
         : r.x0 >= mx0 && r.x1 <= mx1 && r.y0 >= my0 && r.y1 <= my1;
     if (!hit) continue;
     if (canonical && isBackgroundDiscipline(canonical.discipline, state.activeDiscipline, canonical.tableName)) continue;
