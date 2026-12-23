@@ -145,12 +145,13 @@ function Bar({ name, icon, items, testId, children }: OptionsBarProps) {
   });
 
   useLayoutEffect(() => {
-    const room = bar.current!.closest('.dock') ?? probe.current!;
-    const measure = () => setFree(room.clientWidth);
+    // Asked each time: a window made wider takes the bar out of the dock
+    const measure = () => setFree((bar.current!.closest('.dock') ?? probe.current!).clientWidth);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const seen = new ResizeObserver(measure);
-    seen.observe(room);
+    seen.observe(probe.current!);
+    seen.observe(bar.current!.parentElement!);
     return () => seen.disconnect();
   }, []);
 
