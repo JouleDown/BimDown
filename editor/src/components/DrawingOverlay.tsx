@@ -238,6 +238,17 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
     return wrap(null);
   }
 
+  // The line itself is drawn as a section mark (SectionMarks2D)
+  if (activeTool === 'draw_section') {
+    if (points.length !== 1 || !cursor) return null;
+    return (
+      <g className="drawing-overlay" transform="scale(1,-1)">
+        <LengthLabel from={points[0]} to={cursor} scale={scale} projectUnit={projectUnit} />
+        {drawingState.typed && <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} labels={['L', '∠']} /></g>}
+      </g>
+    );
+  }
+
   if (activeTool === 'draw_slope_arrow') {
     // Slope arrow: tail dot, rubber shaft to the cursor with its head
     if (points.length !== 1 || !cursor) return null;

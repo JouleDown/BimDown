@@ -7,6 +7,7 @@ import { drawHostedTool } from './drawHostedTool.ts';
 import { rotatePlacement } from './placementRotate.ts';
 import { drawStairTool } from './drawStairTool.ts';
 import { splitTool, trimCornerTool } from './wallModifyTools.ts';
+import { offsetTool } from './modifyTools.ts';
 import { relocateTool } from './relocateTool.ts';
 import { escapeTool } from './drawingControl.ts';
 import { showNotice } from '../state/modifyUi.ts';
@@ -233,5 +234,21 @@ describe('trim, extend and split show the change (70)', () => {
     expect(d.map(x => Math.round(Math.hypot(x.b.x - x.a.x, x.b.y - x.a.y) * 1000))).toEqual([1050, 4950]);
     type(h, '1.234'); h.key('Enter');
     expect(of(h, 'wall').map(w => Math.round(Math.hypot(w.end.x - w.start.x, w.end.y - w.start.y) * 1000)).sort()).toEqual([1234, 4766]);
+  });
+});
+
+describe('offset', () => {
+  it('previews and uses the typed distance; Enter offsets the line pointed at, one undo takes it back', () => {
+    const h = createHarness();
+    wall(h, [0, 0], [6, 0]);
+    h.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null, modify: {} } });
+    h.use({ cursor: '', onPointerMove: offsetTool.onPointerMove, onKeyDown: offsetTool.onKeyDown }, 'w-1');
+    h.click(3, 0.05);
+    type(h, '1.25');
+    expect((h.state.drawingState!.modify!.preview![0] as LineElement).start.y).toBeCloseTo(1.25, 6);
+    h.key('Enter');
+    expect(of(h, 'wall').map(w => +w.start.y.toFixed(6))).toEqual([0, 1.25]);
+    h.dispatch({ type: 'UNDO' });
+    expect(of(h, 'wall')).toHaveLength(1);
   });
 });

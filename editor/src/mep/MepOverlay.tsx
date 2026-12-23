@@ -12,7 +12,6 @@ import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units
 import { LengthInput } from '../components/LengthInput.tsx';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useTouchText } from '../hooks/useTouchText.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { commitTyped, getRouteSnapshot, isRouteTool, isRouting, segmentWith, setTypedLength, typedSegment, subscribeRoute, ORTHO_KEY, SLOPE_KEY } from './routeTool.ts';
 import { ARRAY_PIPE_KEY, SPACING_KEY, arrayLayout } from './arrayTool.ts';
@@ -20,7 +19,6 @@ import type { EditorAction, EditorState } from '../state/editorTypes.ts';
 
 export default function MepOverlay() {
   const { t } = useTranslation();
-  const tt = useTouchText();
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const route = useSyncExternalStore(subscribeRoute, getRouteSnapshot, getRouteSnapshot);
@@ -82,7 +80,6 @@ export default function MepOverlay() {
     const n = pts.length === 1 && cur ? arrayLayout(pts[0].x, pts[0].y, cur.x, cur.y, parseFloat(da[SPACING_KEY] || '3') || 3) : null;
     return (
       <div data-dock className="absolute bottom-[124px] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 glass-panel rounded-[10px] border border-border px-3 py-[5px] text-[11px] shadow-[var(--shadow-panel)]" data-testid="mep-array-hud">
-        <span className="text-muted-foreground">{tt('mep.array.hint')}</span>
         <label className="flex items-center gap-1 text-[10px] text-muted-foreground">{t('mep.array.spacing')}
           <LengthInput unit={unit} className="h-6 w-14 rounded px-1 text-right text-[10px]" value={da[SPACING_KEY] ?? '3'} onCommit={v => set(SPACING_KEY, v)} step={0.1} min={0.1} limit={lengthLimitOf('terminal', 'spacing', unit)} />
           <span>{shownUnitLabel(unit)}</span>

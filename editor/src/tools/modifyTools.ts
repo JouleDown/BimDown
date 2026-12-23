@@ -16,10 +16,12 @@
  *   paste  — the clipboard follows the cursor; click to place.
  */
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
-import type { EditorAction, ModifyState, Tool } from '../state/editorTypes.ts';
-import type { CanonicalElement, Point } from '../model/elements.ts';
+import type { EditorAction, ModifyState, Tool, TypedInput } from '../state/editorTypes.ts';
+import type { CanonicalElement, LineElement, Point, SpatialLineElement } from '../model/elements.ts';
 import { drawSnap } from './drawSnap.ts';
 import { typedFrom } from './typedPoint.ts';
+import { nearestPointOnSegment } from '../utils/snap.ts';
+import { nearestPointOnArc } from '../geometry/arc.ts';
 import { getProjectUnits, readNumber } from '../utils/units.ts';
 import { toElementId, toSelectionId, idOnLevel } from '../model/ids.ts';
 import { parseTypedLength, typedKey, resolveTypedPoint } from './typedInput.ts';
@@ -411,43 +413,78 @@ export const alignTool: ToolHandler = {
 
 // ─── Offset ──────────────────────────────────────────────────────────────────
 
+/** How close beside a line the pointer picks it (screen px): it is offset from beside it, not from on it. */
+const OFFSET_REACH_PX = 10;
+const AROUND = [0, 45, 90, 135, 180, 225, 270, 315].map(a => ({ x: Math.cos(a * Math.PI / 180), y: Math.sin(a * Math.PI / 180) }));
+
+/** The wall or line nearest to the pointer: what is drawn (and can be picked) under it or just beside it. */
+function offsetLineAt(ctx: ToolContext, e: React.PointerEvent, p: Point): LineElement | SpatialLineElement | null {
+  const reach = Math.max(OFFSET_REACH_PX, ctx.pickPx ?? 0);
+  const targets = [e.target, ...(typeof document === 'undefined' ? [] : [reach / 2, reach].flatMap(r =>
+    AROUND.map(d => document.elementFromPoint(e.clientX + d.x * r, e.clientY + d.y * r))))];
+  let best: LineElement | SpatialLineElement | null = null, bestD = Infinity;
+  for (const target of targets) {
+    const line = elementUnder(ctx, { target });
+    if (!line || line === best || !canOffset(line)) continue;
+    const q = line.arc ? nearestPointOnArc(p, line.start, line.end, line.arc).point : nearestPointOnSegment(p, line.start, line.end);
+    const d = Math.hypot(q.x - p.x, q.y - p.y) - ('strokeWidth' in line ? line.strokeWidth / 2 : 0);
+    if (d < bestD) { bestD = d; best = line; }
+  }
+  return best;
+}
+
+/** The distance typed so far, else the one in the options bar. */
+function offsetBy(ctx: ToolContext, typed: TypedInput | undefined): number {
+  const v = typed ? parseTypedLength(typed.length, getProjectUnits(ctx.getState())) : null;
+  return v !== null && v > 0 ? v : getModifyOptions().offsetDistance;
+}
+
+function showOffset(ctx: ToolContext, el: LineElement | SpatialLineElement | null, p: Point, typed: TypedInput | undefined) {
+  const shifted = el && offsetElement(el, offsetBy(ctx, typed), offsetSide(el, p));
+  setModify(ctx, { preview: shifted ? [shifted] : undefined }, p, { typed, host: el ? { id: el.id, t: 0 } : undefined });
+  if ((el?.id ?? null) !== toElementId(ctx.getState().hoveredId ?? '')) ctx.dispatch({ type: 'SET_HOVER', id: el?.id ?? null });
+}
+
+function applyOffset(ctx: ToolContext, el: LineElement | SpatialLineElement, p: Point, typed: TypedInput | undefined) {
+  const s = ctx.getState();
+  const distance = offsetBy(ctx, typed);
+  const r = s.document && offsetPatch(s.document.elements, el.id, distance, offsetSide(el, p), getModifyOptions().offsetCopy);
+  if (!r) return;
+  // A typed distance stays for the next one
+  setModifyOptions({ offsetDistance: distance });
+  if ('move' in r) ctx.dispatch({ type: 'MOVE_ELEMENTS', ids: [el.id], dx: r.move.x, dy: r.move.y });
+  else ctx.dispatch({ type: 'APPLY_PATCH', description: 'Offset', patches: r.patch });
+  setModify(ctx, { preview: undefined }, undefined, { typed: undefined, host: undefined });
+}
+
 export const offsetTool: ToolHandler = {
   cursor: 'crosshair',
   onPointerMove(ctx, e) {
     const p = ctx.screenToSvg(e.clientX, e.clientY);
-    const el = elementUnder(ctx, e);
-    if (!p) return;
-    if (!canOffset(el)) { setModify(ctx, { preview: undefined }, p); return; }
-    const shifted = offsetElement(el, getModifyOptions().offsetDistance, offsetSide(el, p));
-    setModify(ctx, { preview: shifted ? [shifted] : undefined }, p);
+    if (p) showOffset(ctx, offsetLineAt(ctx, e, p), p, ctx.getState().drawingState?.typed);
   },
   onPointerDown(ctx, e) {
     if (e.button !== 0) return;
     const p = ctx.screenToSvg(e.clientX, e.clientY);
-    const el = elementUnder(ctx, e);
-    const s = ctx.getState();
-    if (!p || !s.document || !canOffset(el)) return;
-    const o = getModifyOptions();
-    const r = offsetPatch(s.document.elements, el.id, o.offsetDistance, offsetSide(el, p), o.offsetCopy);
-    if (!r) return;
-    if ('move' in r) ctx.dispatch({ type: 'MOVE_ELEMENTS', ids: [el.id], dx: r.move.x, dy: r.move.y });
-    else ctx.dispatch({ type: 'APPLY_PATCH', description: 'Offset', patches: r.patch });
-    setModify(ctx, { preview: undefined });
+    const el = p && offsetLineAt(ctx, e, p);
+    if (p && el) applyOffset(ctx, el, p, ctx.getState().drawingState?.typed);
   },
+  /** A typed distance shows at once; Enter offsets the line pointed at, and without one keeps the distance. */
   onKeyDown(ctx, e) {
-    const ds = ctx.getState().drawingState;
+    const s = ctx.getState();
+    const ds = s.drawingState;
     if (!ds) return false;
-    // Typed digits set the distance (Enter applies it)
     const r = typedKey(e, ds.typed, 'number');
     if (r.handled && e.key !== 'Tab') {
       e.preventDefault();
-      const v = parseTypedLength(r.typed?.length ?? '', getProjectUnits(ctx.getState()));
-      if (r.commit && v !== null && v > 0) {
-        setModifyOptions({ offsetDistance: v });
+      const line = ds.host && s.document?.elements.get(ds.host.id);
+      const el = line && canOffset(line) && ds.cursor ? line : null;
+      if (r.commit && el) applyOffset(ctx, el, ds.cursor!, r.typed);
+      else if (r.commit) {
+        setModifyOptions({ offsetDistance: offsetBy(ctx, r.typed) });
         ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: undefined } });
-      } else {
-        ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: r.typed } });
-      }
+      } else if (el) showOffset(ctx, el, ds.cursor!, r.typed);
+      else ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, typed: r.typed } });
       return true;
     }
     return escape(ctx, e, () => false);

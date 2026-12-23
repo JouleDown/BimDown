@@ -1,6 +1,8 @@
 import React from 'react';
 import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { SectionDef } from './viewTypes.ts';
+import { typedFrom } from '../tools/typedPoint.ts';
+import { getProjectUnits } from '../utils/units.ts';
 import { sectionFrame } from './viewGeometry.ts';
 
 const COLOR = '#7c3aed';
@@ -57,7 +59,8 @@ function SectionMark({ section, scale, active, preview, onOpen }: {
 
 /** Saved section lines in the plan, plus the rubber band while drawing one. */
 export default function SectionMarks2D({ scale }: { scale: number }) {
-  const { project, views, activeTool, drawingState } = useCoreEditorState();
+  const state = useCoreEditorState();
+  const { project, views, activeTool, drawingState } = state;
   const dispatch = useEditorDispatch();
   const sections = project?.sections ?? [];
   const drawing = activeTool === 'draw_section' && drawingState?.points.length === 1 && drawingState.cursor;
@@ -70,7 +73,7 @@ export default function SectionMarks2D({ scale }: { scale: number }) {
           onOpen={() => dispatch({ type: 'OPEN_VIEW', view: { kind: 'section', id: s.id } })} />
       ))}
       {drawing && (
-        <SectionMark section={{ start: drawingState!.points[0], end: drawingState!.cursor!, name: '' }} scale={scale} preview />
+        <SectionMark section={{ start: drawingState!.points[0], end: typedFrom(drawingState!.points[0], drawing, drawingState!.typed, getProjectUnits(state)), name: '' }} scale={scale} preview />
       )}
     </g>
   );

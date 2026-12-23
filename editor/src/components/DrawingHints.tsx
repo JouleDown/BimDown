@@ -52,6 +52,8 @@ const VARIANT_HINTS: Record<string, string> = {
   'ceiling:by_room': 'hint.pick.ceiling',
   'opening:sketch': 'hint.opening.sketch',
   'opening:shaft': 'hint.opening.shaft',
+  'mep_node:accessory': 'hint.accessory',
+  'terminal:array': 'mep.array.hint',
 };
 
 export default function DrawingHints() {
@@ -119,7 +121,7 @@ export default function DrawingHints() {
               : t(hintKey);
 
   const shift = touch || isVerticalLine ? null
-    : wallMode === 'rect' ? 'hint.shiftSquare'
+    : wallMode === 'rect' || variantHint === 'mep.array.hint' ? 'hint.shiftSquare'
     : wallMode === 'pick' ? null
     : SHIFT_HOLDS.has(activeTool) || modifyHint === 'hint.mirrorDraw2' || modifyHint === 'hint.array2' || modifyHint === 'hint.rotate2' ? 'hint.shift' : null;
 

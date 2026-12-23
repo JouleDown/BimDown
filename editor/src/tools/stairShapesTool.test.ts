@@ -65,6 +65,15 @@ describe('stair tool: winders, curved, sketch', () => {
     expect(asm.runs.reduce((s, r) => s + r.stepCount, 0)).toBe(18);
   });
 
+  it('Sketch: risers clicked by eye, closer than a snap reaches, stay apart and go on at the same spacing', () => {
+    const h = createHarness(LEVELS);
+    h.pick('stair', { [SKETCH_MODE_KEY]: 'riser' }, 'sketch');
+    // 80 mm apart at 100 px/m: 8 px, less than a snap's reach
+    [0, 0.08, 0.17, 0.23].forEach(x => { h.click(x, 0); h.click(x, 1.2); });
+    const xs = h.state.drawingState!.stairSketch!.risers.map(([a, b]) => { expect(b.x).toBeCloseTo(a.x, 6); return +a.x.toFixed(6); });
+    expect(xs).toEqual([0, 0.08, 0.16, 0.24]);
+  });
+
   it('Sketch: boundary + risers → stair, Enter builds it as one undo step', () => {
     const h = createHarness(LEVELS);
     h.pick('stair', { [SKETCH_MODE_KEY]: 'boundary' }, 'sketch');

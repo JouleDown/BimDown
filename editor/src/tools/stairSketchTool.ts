@@ -26,13 +26,28 @@ export function sketchMode(da: Record<string, string>): 'boundary' | 'riser' {
 
 const emptySketch = (): StairSketch => ({ boundary: [], risers: [] });
 
-/** Corners and risers already sketched snap like the model's. */
+/** Within this many screen px a riser takes the spacing of the two before it. */
+const SPACING_PX = 5;
+
+/**
+ * Corners already sketched snap like the model's. Risers stand closer than a
+ * snap reaches, so they snap to none of the sketch: a riser goes on at the
+ * spacing of the last two when it is about there.
+ */
 function snapAt(ctx: ToolContext, e: React.PointerEvent) {
   const { drawingState: ds, drawingAttrs } = ctx.getState();
-  const sk = ds?.stairSketch;
-  return drawSnap(ctx, e, { anchor: ds?.points.at(-1), extra: [...ds?.points ?? [], ...sk?.boundary ?? [], ...sk?.risers.flat() ?? []],
-    // Treads are rarely a multiple of 50 mm
-    maxStep: sketchMode(drawingAttrs) === 'riser' ? 0.01 : undefined });
+  const points = ds?.points ?? [];
+  const sketch = ds?.stairSketch;
+  const anchor = points.at(-1);
+  if (sketchMode(drawingAttrs) === 'boundary') return drawSnap(ctx, e, { anchor, extra: [...points, ...sketch?.boundary ?? []] });
+  // Treads are rarely a multiple of 50 mm
+  const snap = drawSnap(ctx, e, { anchor, maxStep: 0.01 });
+  const raw = ctx.screenToSvg(e.clientX, e.clientY);
+  const [prev, last] = sketch?.risers.slice(-2) ?? [];
+  if (!snap || !raw || !last || e.altKey || snap.onPoint) return snap;
+  const end = anchor ? 1 : 0;
+  const next = { x: 2 * last[end].x - prev[end].x, y: 2 * last[end].y - prev[end].y };
+  return Math.hypot(next.x - raw.x, next.y - raw.y) <= pxToModel(ctx, e, SPACING_PX) ? { ...snap, point: next, guides: [], snapX: null, snapY: null } : snap;
 }
 
 /** Close the boundary when a click lands this near (screen px) its first corner. */
