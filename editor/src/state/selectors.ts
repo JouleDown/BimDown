@@ -3,7 +3,7 @@ import type { LayerData, CsvRow } from '../types.ts';
 import { DISCIPLINE_TABLES, TABLE_TO_DISCIPLINE } from '../types.ts';
 import { groupByLayer } from '../model/serialize.ts';
 import { parseLayer } from '../model/parse.ts';
-import { parseLevelLayers } from '../model/globalHosts.ts';
+import { globalLinesOnLevel, isGlobalLineTable, parseLevelLayers } from '../model/globalHosts.ts';
 import { renderZIndexForTable } from '../model/tableRegistry.ts';
 import { computeBounds, type CanonicalElement, type Point } from '../model/elements.ts';
 import { gridsToElements } from '../utils/gridBridge.ts';
@@ -166,18 +166,19 @@ function extentBounds(elements: CanonicalElement[]) {
 
 /** Extent of the current level's content in SVG coordinates, or null when the level is empty. */
 export function getContentBounds(state: EditorState): { x: number; y: number; w: number; h: number } | null {
+  const globals = globalLinesOnLevel(state.project, state.currentLevel);
   // Compute from document elements when available (reflects edits). Right
   // after a level switch the document still holds the previous level (it is
   // re-created one render later), so only trust it for the current level.
   if (state.document && state.document.levelId === state.currentLevel) {
-    const bounds = extentBounds(Array.from(state.document.elements.values()));
+    const bounds = extentBounds([...state.document.elements.values(), ...globals]);
     if (bounds) return bounds;
   }
 
   // Fallback: floor layer elements, with hosted doors/windows resolved onto
   // their walls, plus the project grids (the document gets the same ones)
   const floor = getVisibleFloor(state);
-  return floor ? extentBounds([...parseLevelLayers(state.project, floor.layers), ...gridsToElements(state.grids ?? [])]) : null;
+  return floor ? extentBounds([...parseLevelLayers(state.project, floor.layers), ...globals, ...gridsToElements(state.grids ?? [])]) : null;
 }
 
 export function getComputedViewBox(state: EditorState): { x: number; y: number; w: number; h: number } | null {
@@ -411,12 +412,15 @@ function appendGlobalLayers(state: EditorState, result: ProcessedLayer[]): void 
 
   const byKey = new Map<string, ProcessedLayer>();
   for (const layer of result) byKey.set(layer.key, layer);
+  const standing = new Set(globalLinesOnLevel(state.project, state.currentLevel).map(el => el.id));
 
   for (const gl of globalLayers) {
     const key = `${gl.discipline}/${gl.tableName}`;
     if (!state.visibleLayers.has(key)) continue;
     if (!isLayerVisibleInView(gl.discipline, gl.tableName, state)) continue;
-    const elements = parseLayer(gl).map(el => ({ ...el, id: `global:${el.id}` }));
+    // Walls and room separators only on the levels they stand on
+    const elements = parseLayer(gl).filter(el => el.geometry !== 'line' || !isGlobalLineTable(el.tableName) || standing.has(el.id))
+      .map(el => ({ ...el, id: `global:${el.id}` }));
     if (elements.length === 0) continue;
     const existing = byKey.get(key);
     if (existing) {
@@ -429,6 +433,19 @@ function appendGlobalLayers(state: EditorState, result: ProcessedLayer[]): void 
   }
 
   result.sort((a, b) => getRenderZIndex(a.tableName) - getRenderZIndex(b.tableName));
+}
+
+/**
+ * The elements the plan draws from: the live document and the multi-storey
+ * elements the layers show with it (walls join each other); without a
+ * document, what the layers hold.
+ */
+export function drawnElements(live: Map<string, CanonicalElement> | undefined, layers: readonly ProcessedLayer[]): Map<string, CanonicalElement> | null {
+  const shown = layers.flatMap(l => (live ? l.elements.filter(el => el.id.startsWith('global:')) : l.elements));
+  if (live && shown.length === 0) return live;
+  const map = new Map(live);
+  for (const el of shown) map.set(el.id, el);
+  return map.size > 0 ? map : null;
 }
 
 export function getActiveDiscipline(state: EditorState): string | null {

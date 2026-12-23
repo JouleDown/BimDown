@@ -3,12 +3,16 @@ import { createHarness, type Harness } from '../test/authorHarness.ts';
 import { memoryDataSource } from '../test/memoryDataSource.ts';
 import { loadProject } from '../utils/loader.ts';
 import { createDocument } from '../model/document.ts';
-import { parseLevelLayers } from '../model/globalHosts.ts';
+import { globalLinesOnLevel, parseLevelLayers } from '../model/globalHosts.ts';
+import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
+import { getElementModule } from '../elements/registry.ts';
+import { drawnElements, getProcessedLayersFromDocument } from './selectors.ts';
 import type { LineElement } from '../model/elements.ts';
 import { clipboardFromSelection, copyToLevels, pasteAligned, pasteAtCursor } from './clipboardCommands.ts';
 import { levelElements } from './levelEdits.ts';
 import { setModifyOptions } from '../tools/modifyOptions.ts';
 import { enterModifyToolFor, mirrorTool, pasteTool } from '../tools/modifyTools.ts';
+import type { ToolContext } from '../tools/types.ts';
 import { relocateHostedTool, startRelocate } from '../tools/relocateHostedTool.ts';
 
 const line = (id: string, a: number[], b: number[]) => ({ type: 'Feature', properties: { id }, geometry: { type: 'LineString', coordinates: [a, b] } });
@@ -87,5 +91,64 @@ describe('doors and windows on a multi-storey wall', () => {
     h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', level: { id: 'lv-4', number: '4', name: 'Mezzanine', elevation: 1.5 } });
     expect(on('lv-4', 'window').map(place)).toEqual([['w-90', 2]]);
     expect(on('lv-4', 'door').map(place)).toEqual([['w-90', 4]]);
+  });
+
+  it('the door and window tools place on it, on the open level, clear of what is there', () => {
+    h.pick('door');
+    h.click(8, 0.05);
+    expect(on('lv-1', 'door').map(place)).toEqual([['w-90', 4], ['w-90', 8]]);
+    h.pick('window');
+    h.click(2, 0); // on wn-1: no room
+    h.key('1'); h.key('Enter');
+    expect(on('lv-1', 'window')).toHaveLength(1);
+    h.click(10, 0);
+    expect(on('lv-1', 'window').map(place)).toEqual([['w-90', 2], ['w-90', 10.05]]);
+    // The wall itself stays in global/, and the other level has no new doors
+    expect(on('lv-1', 'wall').map(w => w.id)).toEqual(['w-1']);
+    expect(on('lv-2', 'door')).toEqual([]);
+  });
+
+  it('they place on it from another level it stands on, and not where it does not stand', () => {
+    for (const [level, n] of [['lv-2', 1], ['lv-3', 0]] as const) {
+      h.done();
+      h.dispatch({ type: 'SET_LEVEL', levelId: level });
+      h.dispatch({ type: 'INIT_DOCUMENT', document: createDocument(level, []) });
+      h.pick('door');
+      h.click(4, 0);
+      expect(on(level, 'door').map(place), level).toEqual(n ? [['w-90', 4]] : []);
+    }
+  });
+
+  it("moved in 3D: on it at the height it had, and never on a wall of another level that has an id of this one", () => {
+    const click = (elementId: string, x: number, y: number) => {
+      const ctx = { dispatch: h.dispatch, getState: () => h.state, setSnap: () => {}, screenToSvg: () => ({ x: 50, y: 50 }), screenToScenePoint: () => ({ elementId, x, y, elevation: 5 }) } as unknown as ToolContext;
+      relocateHostedTool.onPointerDown!(ctx, { clientX: 0, clientY: 0, button: 0 } as React.PointerEvent);
+    };
+    select('wn-1');
+    startRelocate(h.state, h.dispatch, 'move');
+    click('lv-2:w-1', 6, 2);
+    expect(on('lv-1', 'window').map(place)).toEqual([['w-90', 2]]);
+    click('global:w-90', 9, 0);
+    expect(on('lv-1', 'window').map(place)).toEqual([['w-90', 9]]);
+    expect(on('lv-1', 'window')[0].attrs.base_offset).toBe('0.9');
+  });
+
+  it('the plan draws the wall on the levels it stands on, joined, with the opening in it', () => {
+    const drawn = (level: string) => {
+      const layers = getProcessedLayersFromDocument(h.state);
+      const project = h.state.project!;
+      const ctx = buildGeometryContext({
+        level: project.levels.find(l => l.id === level)!, allLevels: project.levels,
+        allElements: drawnElements(h.state.document!.elements, layers)!, levelGlobals: globalLinesOnLevel(project, level),
+      });
+      const w = layers.flatMap(l => l.elements).find(e => e.id === 'global:w-90');
+      return w && (getElementModule('wall')!.geometry(w, ctx) as { segments: unknown[] }).segments.length;
+    };
+    expect(drawn('lv-1')).toBe(3); // split by the door (and the window, below the cut)
+    for (const [level, n] of [['lv-2', 1], ['lv-3', undefined]] as const) {
+      h.dispatch({ type: 'SET_LEVEL', levelId: level });
+      h.dispatch({ type: 'INIT_DOCUMENT', document: createDocument(level, []) });
+      expect(drawn(level), level).toBe(n);
+    }
   });
 });

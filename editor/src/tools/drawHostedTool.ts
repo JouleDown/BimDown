@@ -14,17 +14,24 @@ import { drawStep } from './drawSnap.ts';
 import { parseTypedLength, typedKey } from './typedInput.ts';
 import type { DrawingState, TypedInput } from '../state/editorTypes.ts';
 import { formatLength, getProjectUnits } from '../utils/units.ts';
+import { withGlobalHosts } from '../model/globalHosts.ts';
 import { HOST_REACH, nearestHost } from '../model/seatInsert.ts';
 import { showNotice } from '../state/modifyUi.ts';
 
-/** Find a host wall by element ID (for 3D scene raycast results). */
+/** What an insert of the open level can sit on: its walls and the multi-storey ones standing there. */
+const hostsOf = (state: ToolStateSnapshot) => withGlobalHosts(state.project, state.currentLevel, state.document!.elements);
+
+/** The host wall of a 3D raycast ("levelId:id"): of the open level or multi-storey. Another level's wall may have the same id. */
 export function findHostById(
   elementId: string,
   elements: ReadonlyMap<string, CanonicalElement>,
   hostTables: Set<string>,
+  levelId: string,
 ): LineElement | null {
-  // Element IDs from 3D scene are prefixed with "levelId:" — strip prefix
-  const rawId = elementId.includes(':') ? elementId.slice(elementId.indexOf(':') + 1) : elementId;
+  const colon = elementId.indexOf(':');
+  const from = elementId.slice(0, Math.max(0, colon));
+  if (from && from !== levelId && from !== 'global') return null;
+  const rawId = elementId.slice(colon + 1);
   const el = elements.get(rawId);
   if (!el) return null;
   if (el.geometry !== 'line' && el.geometry !== 'spatial_line') return null;
@@ -51,9 +58,9 @@ function getLevelElevation(state: ToolStateSnapshot): number {
 function hostUnder(
   ctx: ToolContext, e: React.PointerEvent, state: ToolStateSnapshot, hostTables: Set<string>, tableName: string, elementHeight: number,
 ): { wall: LineElement; t: number; baseOffset: number; side: number } | null {
-  const elements = state.document!.elements;
+  const elements = hostsOf(state);
   const sceneHit = ctx.screenToScenePoint?.(e.clientX, e.clientY);
-  const hitWall = sceneHit ? findHostById(sceneHit.elementId, elements, hostTables) : null;
+  const hitWall = sceneHit ? findHostById(sceneHit.elementId, elements, hostTables, state.currentLevel) : null;
   if (sceneHit && hitWall) {
     const raw = sceneHit.elevation - getLevelElevation(state) - elementHeight / 2;
     return {
@@ -97,7 +104,7 @@ interface Candidate {
 function candidateOn(ctx: ToolContext, raw: { wall: LineElement; t: number; baseOffset: number; side: number }, opts: { px: number; free?: boolean; typed?: TypedInput }): Candidate {
   const state = ctx.getState();
   const target = state.drawingTarget!;
-  const elements = state.document!.elements;
+  const elements = hostsOf(state);
   const da = state.drawingAttrs;
   const baseAttrs = defaultAttrs(target.tableName, resolveNextLevelId(state));
   const width = parseFloat(da[widthAttrFor(target.tableName)] || '0.9');
@@ -166,8 +173,7 @@ function overlapNote(elements: ReadonlyMap<string, CanonicalElement>, id: string
 function candidateAt(ctx: ToolContext, e: React.PointerEvent): Candidate | null {
   const state = ctx.getState();
   const target = state.drawingTarget;
-  const elements = state.document?.elements;
-  if (!target || !elements || !isHostedTable(target.tableName)) return null;
+  if (!target || !state.document || !isHostedTable(target.tableName)) return null;
   const da = state.drawingAttrs;
   const elementHeight = parseFloat(da.height || defaultAttrs(target.tableName, resolveNextLevelId(state)).height || '2.1');
   const raw = hostUnder(ctx, e, state, hostTablesFor(target.tableName), target.tableName, elementHeight);
@@ -221,7 +227,7 @@ export const drawHostedTool: ToolHandler = {
     const r = typedKey(e, ds.typed, 'number');
     if (!r.handled || e.key === 'Tab') return r.handled;
     e.preventDefault();
-    const wall = state.document.elements.get(ds.host.id);
+    const wall = hostsOf(state).get(ds.host.id);
     if (!wall || wall.geometry !== 'line') return true;
     const c = candidateOn(ctx, { wall, t: ds.host.t, baseOffset: ds.baseOffset ?? 0, side: ds.preview?.[0]?.attrs.swing_side === 'right' ? -1 : 1 },
       { px: computePixelSize(ctx.screenToSvg), typed: r.typed });

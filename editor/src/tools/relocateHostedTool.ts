@@ -32,7 +32,7 @@ function resolve(ctx: ToolContext, e: React.PointerEvent): { el: LineElement; se
 
   // 3D: the wall mesh under the pointer. The sill height stays, as in plan
   const hit = ctx.screenToScenePoint?.(e.clientX, e.clientY);
-  const wall = hit ? findHostById(hit.elementId, hosts, tables) : null;
+  const wall = hit ? findHostById(hit.elementId, hosts, tables, state.currentLevel) : null;
   if (hit && wall) {
     return { el, seat: seatOnWall(moving, wall, computeHostedPosition(wall, hit), hosts) };
   }

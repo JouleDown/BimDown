@@ -17,6 +17,7 @@ import { MEP_LINE_TABLES } from './mepTopology.ts';
 export const WALL_HOST_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall']);
 /** Global line tables that matter on a level: hosts and room bounds. */
 const GLOBAL_LINE_TABLES = new Set([...WALL_HOST_TABLES, 'room_separator']);
+export const isGlobalLineTable = (table: string) => GLOBAL_LINE_TABLES.has(table);
 export const HOSTED_TABLES = new Set(['door', 'window', 'opening']);
 const ABSOLUTE_Z = new Set<string>([...MEP_LINE_TABLES, 'beam', 'brace', 'mesh']);
 
