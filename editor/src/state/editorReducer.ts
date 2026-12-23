@@ -645,14 +645,14 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
 
       let currentLevel = '';
       let visibleLayers = new Set<string>();
-      let activeDiscipline: string | null = pickStartDiscipline(project);
+      let activeDiscipline: string | null = (!state.project && state.startAt?.discipline) || pickStartDiscipline(project);
 
       if (keepLevel) {
         currentLevel = state.currentLevel;
         visibleLayers = withNewLayers(state.visibleLayers, state.project?.floors, project.floors);
         activeDiscipline = state.activeDiscipline;
       } else if (project.floors.size > 0) {
-        const startId = pickStartLevel(project) || project.levels.find(l => project.floors.has(l.id))?.id;
+        const startId = (state.startAt && project.floors.has(state.startAt.level) ? state.startAt.level : null) || pickStartLevel(project) || project.levels.find(l => project.floors.has(l.id))?.id;
         if (startId) {
           currentLevel = startId;
           const floor = project.floors.get(startId);
