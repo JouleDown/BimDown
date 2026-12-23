@@ -2,6 +2,7 @@
  * Editor document → connectivity-check model (mepCheck.ts) and a system
  * summary for the system browser. Coordinates stay level-relative.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement } from '../model/elements.ts';
 import { isMepLineTable } from '../model/mepTopology.ts';
 import { endZ } from '../model/mepSplit.ts';
@@ -45,7 +46,7 @@ export function circuitIn(id: string, hostId: string, a: Record<string, string |
 }
 
 export function buildMepModel(elements: ReadonlyMap<string, CanonicalElement>, ext?: ExternalMep): MepModelIn {
-  const m: MepModelIn = { curves: [], hosts: [], ports: [], circuits: [], complete: false, externalRefs: ext?.refs, externalHosts: ext?.hosts };
+  const m: MepModelIn = { unitsPerMetre: metre(), curves: [], hosts: [], ports: [], circuits: [], complete: false, externalRefs: ext?.refs, externalHosts: ext?.hosts };
   const hosts = new Map<string, PointElement>();
   for (const el of elements.values()) {
     if (isMepLineTable(el.tableName) && (el.geometry === 'line' || el.geometry === 'spatial_line')) {

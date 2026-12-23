@@ -9,6 +9,7 @@ import { registerElement } from './registry.ts';
 import type { CanonicalElement, PolygonElement } from '../model/elements.ts';
 import { BASE_OFFSET_FIELD, MATERIAL_OPTIONS } from './_options.ts';
 import { slabGeometryFor, slabDraw2D, slabDraw3D, type SlabFacts } from './_slabShared.tsx';
+import { metre } from '../annotation/geometry.ts';
 
 const DEFAULT_HEIGHT_OFFSET = -0.3;
 
@@ -40,9 +41,9 @@ export const ceilingModule: ElementModule<SlabFacts> = {
 
   geometry(el: CanonicalElement, ctx): SlabFacts | null {
     if (el.geometry !== 'polygon') return null;
-    const heightOffset = parseFloat(el.attrs.height_offset || `${DEFAULT_HEIGHT_OFFSET}`);
+    const heightOffset = parseFloat(el.attrs.height_offset || `${DEFAULT_HEIGHT_OFFSET * metre()}`);
     return slabGeometryFor(el as PolygonElement, ctx, 'ceiling', 'gypsum',
-      Number.isFinite(heightOffset) ? heightOffset : DEFAULT_HEIGHT_OFFSET);
+      Number.isFinite(heightOffset) ? heightOffset : DEFAULT_HEIGHT_OFFSET * metre());
   },
 
   draw2D(facts, drawCtx): ReactNode {

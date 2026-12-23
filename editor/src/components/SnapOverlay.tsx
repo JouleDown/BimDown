@@ -1,4 +1,4 @@
-import { showDimension } from '../annotation/geometry.ts';
+import { showDimension, metre } from '../annotation/geometry.ts';
 import { useTranslation } from 'react-i18next';
 import type { SnapResult, SnapType, GridDistanceInfo } from '../utils/snap.ts';
 import type { Point } from '../model/elements.ts';
@@ -258,8 +258,8 @@ export default function SnapOverlay({ snap, scale }: SnapOverlayProps) {
           return (
             <line
               key={i}
-              x1={g.x} y1={g.y - GUIDE_EXTENT}
-              x2={g.x} y2={g.y + GUIDE_EXTENT}
+              x1={g.x} y1={g.y - GUIDE_EXTENT * metre()}
+              x2={g.x} y2={g.y + GUIDE_EXTENT * metre()}
               stroke={colorForSnapType(g.snapType)}
               strokeWidth={axisSw}
               strokeDasharray={axisDash}
@@ -271,8 +271,8 @@ export default function SnapOverlay({ snap, scale }: SnapOverlayProps) {
           return (
             <line
               key={i}
-              x1={g.x - GUIDE_EXTENT} y1={g.y}
-              x2={g.x + GUIDE_EXTENT} y2={g.y}
+              x1={g.x - GUIDE_EXTENT * metre()} y1={g.y}
+              x2={g.x + GUIDE_EXTENT * metre()} y2={g.y}
               stroke={colorForSnapType(g.snapType)}
               strokeWidth={axisSw}
               strokeDasharray={axisDash}

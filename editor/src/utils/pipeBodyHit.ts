@@ -11,6 +11,7 @@
  * but the caller should ALWAYS prefer a connector snap over a body snap so
  * legitimate end-to-end joints don't get mis-classified as T's.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, Point } from '../model/elements.ts';
 import { systemsJoin } from '../model/mepTopology.ts';
 
@@ -69,7 +70,7 @@ export function findPipeBodyHit(
 ): PipeBodyHit | null {
   if (!elements) return null;
   const endZone = opts.endZoneRatio ?? 0.05;
-  const pickPadding = opts.pickPadding ?? 0.10;
+  const pickPadding = opts.pickPadding ?? 0.10 * metre();
   let best: PipeBodyHit | null = null;
   for (const el of elements.values()) {
     if (!MEP_TABLES.has(el.tableName)) continue;

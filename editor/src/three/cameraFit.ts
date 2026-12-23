@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import { Box3, type Object3D, type BufferGeometry } from 'three';
 
 export type Vec3 = [number, number, number];
@@ -55,7 +56,7 @@ export function fitCameraToBox(
       towardCamera + Math.abs(dot(c, right)) / tanH,
       towardCamera + Math.abs(dot(c, up)) / tanV);
   }
-  distance = Math.max(distance * margin, 1);
+  distance = Math.max(distance * margin, 1 * metre());
   const position: Vec3 = [target[0] + back[0] * distance, target[1] + back[1] * distance, target[2] + back[2] * distance];
   return { target, position, distance };
 }

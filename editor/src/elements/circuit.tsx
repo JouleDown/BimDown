@@ -6,6 +6,7 @@
  * then device to device, with the circuit number and connected load. 3D:
  * nothing.
  */
+import { dash, metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -42,18 +43,18 @@ function CircuitWiring({ facts, selected }: { facts: CircuitFacts; selected: boo
   return (
     <g data-id={facts.id}>
       {arcs.map((d, i) => (
-        <path key={i} d={d} fill="none" stroke={color} strokeWidth={active ? 0.035 : 0.022} strokeDasharray={i === 0 ? undefined : '0.12,0.06'} data-id={facts.id} />
+        <path key={i} d={d} fill="none" stroke={color} strokeWidth={active ? 0.035 * metre() : 0.022 * metre()} strokeDasharray={i === 0 ? undefined : dash(0.12, 0.06)} data-id={facts.id} />
       ))}
       {/* Home-run arrow at the panel. */}
       {first && (() => {
         const ux = facts.panel.x - first.x, uy = facts.panel.y - first.y;
         const l = Math.hypot(ux, uy) || 1;
         const tip = facts.panel;
-        const bx = tip.x - (ux / l) * 0.2, by = tip.y - (uy / l) * 0.2;
-        return <polygon points={`${tip.x},${tip.y} ${bx - (uy / l) * 0.07},${by + (ux / l) * 0.07} ${bx + (uy / l) * 0.07},${by - (ux / l) * 0.07}`} fill={color} />;
+        const bx = tip.x - (ux / l) * 0.2 * metre(), by = tip.y - (uy / l) * 0.2 * metre();
+        return <polygon points={`${tip.x},${tip.y} ${bx - (uy / l) * 0.07 * metre()},${by + (ux / l) * 0.07 * metre()} ${bx + (uy / l) * 0.07 * metre()},${by - (ux / l) * 0.07 * metre()}`} fill={color} />;
       })()}
       {first && (
-        <PlanText x={(facts.panel.x + first.x) / 2} y={(facts.panel.y + first.y) / 2 + 0.2} size={0.16} color={color} text={facts.label} weight={600} />
+        <PlanText x={(facts.panel.x + first.x) / 2} y={(facts.panel.y + first.y) / 2 + 0.2 * metre()} size={0.16 * metre()} color={color} text={facts.label} weight={600} />
       )}
     </g>
   );

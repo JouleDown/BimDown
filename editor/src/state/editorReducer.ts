@@ -55,7 +55,7 @@ import {
 import { editGlobalSpan, GLOBAL_SPAN_FIELDS, inGlobal, moveGlobal, skipsLevels, stepGlobal, withoutLost } from './globalElements.ts';
 import { isNamed, keptWithout, undoKept, withKept } from './removeLevel.ts';
 import { insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
-import { metre } from '../annotation/geometry.ts';
+import { metre, lengthOr } from '../annotation/geometry.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
 import { comesOff, heldBy, isPinned, lockedOf } from '../model/pins.ts';
 
@@ -990,7 +990,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
           const host = next.get(el.hostId) ?? state.document.elements.get(el.hostId) ?? globalHostOf(state, el.hostId);
           if (host && (host.geometry === 'line' || host.geometry === 'spatial_line')) {
             const ln = el as LineElement;
-            const width = parseFloat(ln.attrs.width ?? '0.9') || 0.9;
+            const width = lengthOr(ln.attrs.width, 0.9);
             const center = {
               x: (ln.start.x + ln.end.x) / 2 + dx,
               y: (ln.start.y + ln.end.y) / 2 + dy,
@@ -1271,7 +1271,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'DUPLICATE_ELEMENTS': {
       if (!state.document) return state;
       const { ids, offset } = action;
-      if (Math.hypot(offset.dx, offset.dy) < 1e-3) return action.preview ? state : refuse(state, 'notice.alreadyThere');
+      if (Math.hypot(offset.dx, offset.dy) < 1e-3 * metre()) return action.preview ? state : refuse(state, 'notice.alreadyThere');
       const elements = state.document.elements;
       // Hosted children (doors / windows / openings on a wall, stair runs,
       // equipment ports), tags, dimensions between copies and group members
@@ -1376,7 +1376,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         const hostWall = state.document.elements.get(action.attrs.host_id ?? updated.hostId ?? '') ?? globalHostOf(state, action.attrs.host_id ?? updated.hostId ?? '');
         if (hostWall && (hostWall.geometry === 'line' || hostWall.geometry === 'spatial_line')) {
           const pos = parseFloat(updated.attrs.position ?? '0.5');
-          const width = parseFloat(updated.attrs.width ?? '0.9');
+          const width = lengthOr(updated.attrs.width, 0.9);
           const { start, end } = resolveHostedGeometry(hostWall as LineElement, pos, width);
           (updated as LineElement).start = start;
           (updated as LineElement).end = end;
@@ -1507,7 +1507,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
           const tB = computeHostedPosition(host as LineElement, ln.end);
           // A non-finite drag (NaN snap target) must not write width / position "NaN"
           if (!Number.isFinite(tA) || !Number.isFinite(tB)) return state;
-          const width = Math.max(0.05, Math.abs(tB - tA));
+          const width = Math.max(0.05 * metre(), Math.abs(tB - tA));
           const position = (tA + tB) / 2;
           const { start, end } = resolveHostedGeometry(host as LineElement, position, width);
           resized = {
@@ -2176,7 +2176,7 @@ function slideOnHost(
   const moved = midpoint(original);
   let next = computeHostedPosition(wall, { x: moved.x + offset.dx, y: moved.y + offset.dy });
   if (Math.abs(next - pos) < width) {
-    const gap = width + 0.1;
+    const gap = width + 0.1 * metre();
     const side = next >= pos ? 1 : -1;
     next = pos + side * gap;
     if (next + width / 2 > len || next - width / 2 < 0) next = pos - side * gap;

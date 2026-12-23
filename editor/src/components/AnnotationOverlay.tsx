@@ -10,10 +10,8 @@ import { useCoreEditorState, useEditorDispatch } from '../state/EditorContext.ts
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import { toElementId, generateId } from '../model/ids.ts';
 import { ANNOTATION_DISCIPLINE, fmtCoord } from '../annotation/model.ts';
-import {
-  annotationUnits, parseRef, textWidth, showDimension, editDimension, parseShownDimension, thicknessOf, sub, add, mul, len, mid, readableAngle,
-  type Lookup,
-} from '../annotation/geometry.ts';
+import { annotationUnits, parseRef, textWidth, showDimension, editDimension, parseShownDimension, thicknessOf, sub, add, mul, len, mid, readableAngle,
+  type Lookup, metre } from '../annotation/geometry.ts';
 import { chainDirection, chainRows, dimensionElements, type PickedRef, type DimMode, type DimRowDraft } from '../annotation/pick.ts';
 import { tempDimsFor, parallelTempDims, type TempDim } from '../annotation/tempDims.ts';
 import { isTouchInput } from '../hooks/useTouchInput.ts';
@@ -218,10 +216,10 @@ export default function AnnotationOverlay({ scale }: Props) {
             const id = generateId('text_note', takenIds(state));
             const element: CanonicalElement = {
               geometry: 'point', id, tableName: 'text_note', discipline: ANNOTATION_DISCIPLINE,
-              position: pending.point, width: 0.3, height: 0.3,
+              position: pending.point, width: 0.3 * metre(), height: 0.3 * metre(),
               attrs: {
                 x: fmtCoord(pending.point.x), y: fmtCoord(pending.point.y),
-                text: text.replace(/\n/g, '\\n'), size: state.drawingAttrs.size || '0.25', rotation: '0',
+                text: text.replace(/\n/g, '\\n'), size: state.drawingAttrs.size || fmtCoord(0.25 * metre()), rotation: '0',
               },
             };
             dispatch({ type: 'CREATE_ELEMENT', element });

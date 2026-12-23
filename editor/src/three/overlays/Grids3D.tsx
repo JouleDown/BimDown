@@ -1,3 +1,4 @@
+import { metre } from '../../annotation/geometry.ts';
 import { useEffect, useMemo } from 'react';
 import { CanvasTexture, SRGBColorSpace, Vector2 } from 'three';
 import { Line } from '../primitives/Line.tsx';
@@ -64,7 +65,7 @@ export default function Grids3D({ y }: { y: number }) {
         return (
           <group key={g.id}>
             <Line points={[a, b]} color={GRID_COLOR} lineWidth={1.2}
-              dashed dashSize={0.8} gapSize={0.25} opacity={0.85} depthWrite={false}
+              dashed dashSize={0.8 * metre()} gapSize={0.25 * metre()} opacity={0.85} depthWrite={false}
               renderOrder={OVERLAY_ORDER} />
             {ends.map((p, i) => <GridBubble key={i} position={p} label={g.number || g.id} />)}
           </group>

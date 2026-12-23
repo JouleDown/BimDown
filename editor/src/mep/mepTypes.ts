@@ -9,6 +9,7 @@
  * - passive fitting: "<Table> <kind> <size>", e.g. "Duct Elbow 400×300"
  * - run: "<Table> <size>[ <material>][ flexible]", e.g. "Pipe DN65 Steel"
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement } from '../model/elements.ts';
 import { formatMepSize } from './sizes.ts';
 import { isMepLineTable } from '../model/mepTopology.ts';
@@ -25,7 +26,7 @@ export function mepTypeName(
   el: CanonicalElement,
   fitting?: { kind: string; table: string; sizeX: number; sizeY: number; shape: string },
   /** Project units per metre (sizes are stored in project units). */
-  unitsPerMetre = 1,
+  unitsPerMetre = metre(),
 ): string | null {
   const a = el.attrs;
   const num = (v: string | undefined) => (parseFloat(v ?? '') || 0) / unitsPerMetre;

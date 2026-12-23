@@ -4,6 +4,7 @@
  * one-click cap), electrical circuits (create on a panel, assign the
  * selected devices, loads), and flow / size of the selected run.
  */
+import { metre } from '../annotation/geometry.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { NumberInput } from '../components/NumberInput.tsx';
 import { useTranslation } from 'react-i18next';
@@ -122,7 +123,7 @@ export default function MepPanel() {
               if (!cap) {
                 // The run ends on a fitting with nothing else: make that fitting the cap.
                 const node = p.at && [...elements.values()].find(n => n.tableName === 'mep_node' && n.geometry === 'point'
-                  && Math.hypot((n as PointElement).position.x - p.at![0], (n as PointElement).position.y - p.at![1]) < 0.01);
+                  && Math.hypot((n as PointElement).position.x - p.at![0], (n as PointElement).position.y - p.at![1]) < 0.01 * metre());
                 if (node) dispatch({ type: 'UPDATE_ATTRS', id: node.id, attrs: { fitting: 'cap' } });
                 return;
               }

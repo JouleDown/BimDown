@@ -6,7 +6,7 @@ import { readLengthField, type LengthLimit } from '../utils/lengthText.ts';
 import { NumberInput, type FieldReading } from './NumberInput.tsx';
 
 type Props = Omit<ComponentProps<typeof NumberInput>, 'read' | 'integer' | 'positive'> & {
-  /** The project's unit: `value`, `step`, `min`, `max`, `limit` and what comes back are in it. */
+  /** The project's unit: `value`, `min`, `max`, `limit` and what comes back are in it; `step` is in metres. */
   unit: ProjectUnit;
   /** What the field takes; `min` and `max` only stop the wheel. */
   limit?: LengthLimit;

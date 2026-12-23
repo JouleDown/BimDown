@@ -3,6 +3,7 @@
  * up a level's beams (their top is this level), and the beams on a column's
  * top level that follow when the column moves.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement, PointElement } from './elements.ts';
 import type { Level, ProjectData } from '../types.ts';
 import { parseFloorLayers, parseLayer } from './parse.ts';
@@ -94,8 +95,8 @@ export function followColumnMovesAbove(
     for (const el of parseFloorLayers(floor.layers.filter(l => FRAMING.has(l.tableName)))) {
       if (el.geometry !== 'line' && el.geometry !== 'spatial_line') continue;
       const ln = el as LineElement;
-      const s = fps.some(fp => fp && insideFootprint(fp, ln.start, TOL));
-      const e = fps.some(fp => fp && insideFootprint(fp, ln.end, TOL));
+      const s = fps.some(fp => fp && insideFootprint(fp, ln.start, TOL * metre()));
+      const e = fps.some(fp => fp && insideFootprint(fp, ln.end, TOL * metre()));
       if (!s && !e) continue;
       patch.set(el.id, {
         ...ln,

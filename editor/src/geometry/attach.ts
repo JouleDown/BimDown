@@ -10,6 +10,7 @@ import {
   type Plane, type P2, type RoofSolution,
 } from './roofSolver.ts';
 import { slabSlopeOf } from './slabSlope.ts';
+import { metre } from '../annotation/geometry.ts';
 
 /** Tables a wall top can attach to. */
 export const ATTACH_TARGET_TABLES = new Set(['roof', 'slab', 'structure_slab']);
@@ -44,7 +45,7 @@ export function attachSurface(target: CanonicalElement, levelElevation: number):
     });
   }
   if (target.tableName === 'slab' || target.tableName === 'structure_slab') {
-    const t = parseFloat(target.attrs.thickness || '') || DEFAULT_SLAB_THICKNESS;
+    const t = parseFloat(target.attrs.thickness || '') || DEFAULT_SLAB_THICKNESS * metre();
     const z = levelElevation + base - t;
     // A sloped floor's soffit follows its slope arrow plane.
     const sp = slabSlopeOf(target.attrs) ?? { a: 0, b: 0, c: 0 };

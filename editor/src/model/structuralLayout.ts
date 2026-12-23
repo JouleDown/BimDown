@@ -4,6 +4,7 @@
  *   - columns → beams between neighbouring columns along the grid directions
  *   - the grid bay around a point, and a beam system filling a bay
  */
+import { metre } from '../annotation/geometry.ts';
 import type { Point } from './elements.ts';
 import type { GridData } from '../types.ts';
 
@@ -46,9 +47,9 @@ export function gridIntersections(grids: readonly GridData[]): Point[] {
   const segs = grids.filter(g => g.x1 !== g.x2 || g.y1 !== g.y2).map(gridSegment);
   for (let i = 0; i < segs.length; i++) {
     for (let j = i + 1; j < segs.length; j++) {
-      const p = segmentIntersection(segs[i], segs[j], 0.5);
+      const p = segmentIntersection(segs[i], segs[j], 0.5 * metre());
       if (!p) continue;
-      if (out.some(q => Math.abs(q.x - p.x) < 1e-3 && Math.abs(q.y - p.y) < 1e-3)) continue;
+      if (out.some(q => Math.abs(q.x - p.x) < 1e-3 * metre() && Math.abs(q.y - p.y) < 1e-3 * metre())) continue;
       out.push({ x: round3(p.x), y: round3(p.y) });
     }
   }
@@ -94,19 +95,19 @@ export function beamsBetweenColumns(
       const a = columns[i], b = columns[j];
       const v = sub(b, a);
       const L = len(v);
-      if (L < 0.3) continue;
+      if (L < 0.3 * metre()) continue;
       const u = unit(v);
       if (!dirs.some(d => Math.abs(cross(u, d)) < PARALLEL_TOL)) continue;
       // Nearest neighbour only: no third column on (or right next to) a→b.
-      const corridor = Math.max(0.05, Math.min(0.3, 0.05 * L));
+      const corridor = Math.max(0.05 * metre(), Math.min(0.3 * metre(), 0.05 * L));
       const blocked = columns.some((c, k) => {
         if (k === i || k === j) return false;
         const w = sub(c, a);
         const t = dot(w, u);
-        return t > 1e-3 && t < L - 1e-3 && Math.abs(cross(u, w)) < corridor;
+        return t > 1e-3 * metre() && t < L - 1e-3 * metre() && Math.abs(cross(u, w)) < corridor;
       });
       if (blocked) continue;
-      if (existing.some(s => sameSegment(s, [a, b], 0.05))) continue;
+      if (existing.some(s => sameSegment(s, [a, b], 0.05 * metre()))) continue;
       out.push([a, b]);
     }
   }

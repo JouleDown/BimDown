@@ -11,6 +11,7 @@
  */
 import type { Point } from '../model/elements.ts';
 import type { EmbedCircle } from '../geometry/curtainEmbed.ts';
+import { metre } from '../annotation/geometry.ts';
 
 export const PANEL_KINDS = ['glass', 'solid', 'door', 'double_door', 'empty'] as const;
 export type PanelKind = (typeof PANEL_KINDS)[number];
@@ -61,17 +62,17 @@ export function parsePanels(raw: string | undefined): PanelRule[] {
 /** Interior grid line positions over `extent`; see the file header for precedence. */
 export function gridLines(explicit: string | undefined, count: string | undefined, spacing: string | undefined, extent: number): number[] {
   if ((explicit ?? '').trim() !== '') {
-    const vals = parseNumberList(explicit).filter(v => v > EPS && v < extent - EPS).sort((a, b) => a - b);
-    return vals.filter((v, i) => i === 0 || v - vals[i - 1] > EPS);
+    const vals = parseNumberList(explicit).filter(v => v > EPS * metre() && v < extent - EPS * metre()).sort((a, b) => a - b);
+    return vals.filter((v, i) => i === 0 || v - vals[i - 1] > EPS * metre());
   }
   let cells = DEFAULT_CELLS;
   if ((count ?? '').trim() !== '') {
     cells = Math.max(1, parseInt(count!, 10) || DEFAULT_CELLS);
   } else {
     const sp = parseFloat(spacing ?? '');
-    if (sp > EPS && extent > 0) {
+    if (sp > EPS * metre() && extent > 0) {
       const out: number[] = [];
-      for (let t = sp; t < extent - EPS && out.length < 500; t += sp) out.push(t);
+      for (let t = sp; t < extent - EPS * metre() && out.length < 500; t += sp) out.push(t);
       return out;
     }
   }
@@ -157,7 +158,7 @@ const fromAxis = (k: PanelKind[][], axis: GridAxis) => (axis === 'v' ? k : trans
 export function insertGridLine(g: CurtainGrid, axis: GridAxis, pos: number): Record<string, string> | null {
   const b = axis === 'v' ? g.xs : g.ys;
   const k = b.findIndex(x => x > pos) - 1; // cell being split
-  if (k < 0 || pos - b[k] < MIN_CELL || b[k + 1] - pos < MIN_CELL) return null;
+  if (k < 0 || pos - b[k] < MIN_CELL * metre() || b[k + 1] - pos < MIN_CELL * metre()) return null;
   const cells = alongAxis(g, axis).map(c => [...c]);
   cells.splice(k + 1, 0, [...cells[k]]);
   return { ...linesPatch(axis, [...interior(b), pos].sort((x, y) => x - y)), panels: formatPanels(fromAxis(cells, axis)) };
@@ -177,7 +178,7 @@ export function removeGridLine(g: CurtainGrid, axis: GridAxis, i: number): Recor
 export function moveGridLine(g: CurtainGrid, axis: GridAxis, i: number, pos: number): Record<string, string> | null {
   const b = axis === 'v' ? g.xs : g.ys;
   if (i < 0 || i >= b.length - 2) return null;
-  const lo = b[i] + MIN_CELL, hi = b[i + 2] - MIN_CELL;
+  const lo = b[i] + MIN_CELL * metre(), hi = b[i + 2] - MIN_CELL * metre();
   if (hi < lo) return null;
   const lines = interior(b);
   lines[i] = Math.min(hi, Math.max(lo, pos));
@@ -209,7 +210,7 @@ export interface MullionSpec {
 }
 
 export function mullionSpec(attrs: Record<string, string>): MullionSpec {
-  const pos = (v: string | undefined) => { const n = parseFloat(v ?? ''); return n > 0 ? n : DEFAULT_MULLION; };
+  const pos = (v: string | undefined) => { const n = parseFloat(v ?? ''); return n > 0 ? n : DEFAULT_MULLION * metre(); };
   return { width: pos(attrs.mullion_width), depth: pos(attrs.mullion_depth), profile: attrs.mullion_profile === 'round' ? 'round' : 'rect' };
 }
 
@@ -290,7 +291,7 @@ export function cwChord(f: CwLine, t0: number, t1: number): { c: Point; len: num
 
 /** Plan band of half-width `hw` along the wall from `t0` to `t1` (arcs sampled every ~0.15 of length). */
 export function cwBand(f: CwLine, t0: number, t1: number, hw: number): Point[] {
-  const n = f.arc ? Math.max(1, Math.ceil((t1 - t0) / 0.15)) : 1;
+  const n = f.arc ? Math.max(1, Math.ceil((t1 - t0) / (0.15 * metre()))) : 1;
   const left: Point[] = [], right: Point[] = [];
   for (let i = 0; i <= n; i++) {
     const t = t0 + (t1 - t0) * i / n;
@@ -362,7 +363,7 @@ export function curtainWallPieces(f: CurtainLayoutInput): CwPiece[] {
         // No transom under a door: the leaf runs from the cell bottom to under the head.
         const h = ch - mw / 2;
         const w = cw - mw;
-        if (w > 0.1 && h > 0.1) {
+        if (w > 0.1 * metre() && h > 0.1 * metre()) {
           out.push({
             role: 'door', index: `${i}_${j}`, c, z0: f.baseY + ys[j], along: w, across: md, h,
             angle: facet.angle, material: f.panelMaterial, kind,
@@ -371,11 +372,11 @@ export function curtainWallPieces(f: CurtainLayoutInput): CwPiece[] {
         continue;
       }
       const pw = cw - mw, ph = ch - mw;
-      if (pw <= 0.01 || ph <= 0.01) continue;
+      if (pw <= 0.01 * metre() || ph <= 0.01 * metre()) continue;
       const solid = kind === 'solid';
       out.push({
         role: 'panel', index: `${i}_${j}`, c, z0: f.baseY + ys[j] + (ch - ph) / 2,
-        along: pw, across: solid ? Math.min(Math.max(md * 0.5, 0.012), 0.03) : GLASS_THICKNESS, h: ph,
+        along: pw, across: solid ? Math.min(Math.max(md * 0.5, 0.012 * metre()), 0.03 * metre()) : GLASS_THICKNESS * metre(), h: ph,
         angle: facet.angle, material: solid ? f.solidMaterial : f.panelMaterial, kind,
       });
     }
@@ -422,7 +423,7 @@ export function doorSwings(f: Pick<CurtainLayoutInput, 'start' | 'angle' | 'arc'
     const n = { x: -u.y, y: u.x };
     const at = (t: number, s = 0): Point => ({ x: p0.x + u.x * t + n.x * s, y: p0.y + u.y * t + n.y * s });
     const a = mw / 2, b = ch.len - mw / 2;
-    if (b - a < 0.1) continue;
+    if (b - a < 0.1 * metre()) continue;
     const leaves = kind === 'double_door'
       ? [{ hinge: a, dir: 1, l: (b - a) / 2 }, { hinge: b, dir: -1, l: (b - a) / 2 }]
       : [{ hinge: a, dir: 1, l: b - a }];
@@ -464,7 +465,7 @@ export interface CornerResult {
 export function curtainCorners(walls: CornerWall[]): Map<string, CornerResult> {
   const out = new Map<string, CornerResult>();
   for (const w of walls) out.set(w.id, { ends: { start: 'border', end: 'border' }, corners: [] });
-  const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < JOIN_TOL;
+  const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < JOIN_TOL * metre();
   for (const a of walls) {
     for (const side of ['start', 'end'] as const) {
       const p = a[side];

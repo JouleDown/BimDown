@@ -1,3 +1,4 @@
+import { dash, metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -70,23 +71,23 @@ export function framingDraw2D(
   const [a, b, c, d] = facts.footprint2D;
   const angle = Math.atan2(facts.end.y - facts.start.y, facts.end.x - facts.start.x) * 180 / Math.PI;
   // Tag beside the beam (offset off its centre line, which often lies on a grid line).
-  const half = Math.hypot(a.x - d.x, a.y - d.y) / 2 + 0.18;
+  const half = Math.hypot(a.x - d.x, a.y - d.y) / 2 + 0.18 * metre();
   const len = Math.hypot(facts.end.x - facts.start.x, facts.end.y - facts.start.y) || 1;
   const nx = -(facts.end.y - facts.start.y) / len, ny = (facts.end.x - facts.start.x) / len;
   const mid = {
     x: (a.x + b.x + c.x + d.x) / 4 + nx * half * (nx < -1e-9 || (Math.abs(nx) < 1e-9 && ny < 0) ? -1 : 1),
     y: (a.y + b.y + c.y + d.y) / 4 + ny * half * (nx < -1e-9 || (Math.abs(nx) < 1e-9 && ny < 0) ? -1 : 1),
   };
-  const dash = '0.18 0.09';
+  const dashes = dash(0.18, 0.09);
   return (
     <g data-id={facts.id}>
       {/* Transparent body: keeps the whole strip clickable. */}
       <polygon points={facts.footprint2D.map(p => `${p.x},${p.y}`).join(' ')}
         fill={selected ? 'rgba(58,123,255,0.10)' : 'transparent'} stroke="none" />
-      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={stroke} strokeWidth={0.02} strokeDasharray={dash} />
-      <line x1={c.x} y1={c.y} x2={d.x} y2={d.y} stroke={stroke} strokeWidth={0.02} strokeDasharray={dash} />
-      <line x1={a.x} y1={a.y} x2={d.x} y2={d.y} stroke={stroke} strokeWidth={0.015} />
-      <line x1={b.x} y1={b.y} x2={c.x} y2={c.y} stroke={stroke} strokeWidth={0.015} />
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={stroke} strokeWidth={0.02 * metre()} strokeDasharray={dashes} />
+      <line x1={c.x} y1={c.y} x2={d.x} y2={d.y} stroke={stroke} strokeWidth={0.02 * metre()} strokeDasharray={dashes} />
+      <line x1={a.x} y1={a.y} x2={d.x} y2={d.y} stroke={stroke} strokeWidth={0.015 * metre()} />
+      <line x1={b.x} y1={b.y} x2={c.x} y2={c.y} stroke={stroke} strokeWidth={0.015 * metre()} />
       {showNumbers && facts.number && (
         <PlanTag x={mid.x} y={mid.y} text={facts.number} color={stroke} angleDeg={angle} size={0.24} />
       )}
@@ -151,7 +152,7 @@ export const beamModule: ElementModule<BeamFacts> = {
     const dx = ln.end.x - ln.start.x;
     const dy = ln.end.y - ln.start.y;
     const len = Math.sqrt(dx * dx + dy * dy);
-    if (len < 0.001) return null;
+    if (len < 0.001 * metre()) return null;
     const baseOffset = parseFloat(ln.attrs.base_offset || '0') || 0;
     let startZ = baseOffset, endZ = baseOffset;
     if (el.geometry === 'spatial_line') {

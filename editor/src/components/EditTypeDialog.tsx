@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import { Label } from './ui/label';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -223,7 +224,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
   const addLayer = () => {
     if (!sel) return;
     const [id] = nextLayerIds(draft, 1);
-    update({ ...sel, layers: [...sel.layers, { id, seq: sel.layers.length + 1, function: 'finish', material: 'gypsum', thickness: 0.0125, name: '' }] });
+    update({ ...sel, layers: [...sel.layers, { id, seq: sel.layers.length + 1, function: 'finish', material: 'gypsum', thickness: +(0.0125 * metre()).toFixed(5), name: '' }] });
   };
 
   // Section types list only the parameters their shape uses.
@@ -514,7 +515,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
 function LayerPreview({ layers, outerLabel, innerLabel }: { layers: TypeLayer[]; outerLabel: string; innerLabel: string }) {
   const total = layers.reduce((s, l) => s + l.thickness, 0);
   if (!(total > 0)) return null;
-  const h = Math.max(total * 0.35, 0.08);
+  const h = Math.max(total * 0.35, 0.08 * metre());
   const xs = layers.map((_, i) => layers.slice(0, i).reduce((acc, l) => acc + l.thickness, 0));
   return (
     <div className="flex items-center gap-2">

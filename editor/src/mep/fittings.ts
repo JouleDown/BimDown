@@ -16,6 +16,7 @@ import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, P
 import { parsePortRef } from '../utils/portRef.ts';
 import { MEP_LINE_TABLES } from '../model/mepTopology.ts';
 import { add, cross, dot, len, mul, norm, sub, type V3, type Section } from './geom3d.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 type MepCurve = LineElement | SpatialLineElement;
 
@@ -82,8 +83,8 @@ export function curveSection(ln: CanonicalElement): Section {
   const defaultShape = table === 'pipe' || table === 'conduit' ? 'round' : 'rect';
   const raw = ln.attrs.shape || defaultShape;
   const shape = raw === 'round' ? 'round' : raw === 'oval' && table === 'duct' ? 'oval' : 'rect';
-  const w = parseFloat(ln.attrs.size_x || '0.2') || 0.2;
-  const h = shape === 'round' ? w : (parseFloat(ln.attrs.size_y || '0.2') || 0.2);
+  const w = lengthOr(ln.attrs.size_x, 0.2);
+  const h = shape === 'round' ? w : lengthOr(ln.attrs.size_y, 0.2);
   return { shape, w, h };
 }
 
@@ -166,17 +167,17 @@ function computeFittings(ctx: GeometryContext): FittingAnalysis {
         const [c0, c1] = cands;
         const direct = d2(s, c0) + d2(e, c1), swapped = d2(s, c1) + d2(e, c0);
         const [sc, ec] = direct <= swapped ? [c0, c1] : [c1, c0];
-        if (d2(s, sc) < SNAP_TOL) atStart = sc;
-        if (d2(e, ec) < SNAP_TOL) atEnd = ec;
+        if (d2(s, sc) < SNAP_TOL * metre()) atStart = sc;
+        if (d2(e, ec) < SNAP_TOL * metre()) atEnd = ec;
       } else {
         const c = cands[0];
         // A riser referencing the same node twice is a data error: snap the nearer end only.
-        if (d2(s, c) + Math.abs(s[2] - npos(c)[2]) <= d2(e, c) + Math.abs(e[2] - npos(c)[2])) { if (d2(s, c) < SNAP_TOL) atStart = c; }
-        else if (d2(e, c) < SNAP_TOL) atEnd = c;
+        if (d2(s, c) + Math.abs(s[2] - npos(c)[2]) <= d2(e, c) + Math.abs(e[2] - npos(c)[2])) { if (d2(s, c) < SNAP_TOL * metre()) atStart = c; }
+        else if (d2(e, c) < SNAP_TOL * metre()) atEnd = c;
       }
       const snap = (p: V3, n: PointElement): V3 => {
         const np = npos(n);
-        return [np[0], np[1], Math.abs(np[2] - p[2]) <= Z_SNAP_TOL ? np[2] : p[2]];
+        return [np[0], np[1], Math.abs(np[2] - p[2]) <= Z_SNAP_TOL * metre() ? np[2] : p[2]];
       };
       const sS = atStart ? snap(s, atStart) : s;
       const eS = atEnd ? snap(e, atEnd) : e;
@@ -240,7 +241,7 @@ function classify(nodeId: string, node: PointElement, center: V3, legs: FittingL
   const n = legs.length;
   if (n === 0) return info;
   const clampTrim = (leg: FittingLeg, t: number) => Math.max(0, Math.min(t, leg.length * 0.45));
-  const collar = (leg: FittingLeg) => Math.max(0.025, 0.08 * Math.max(leg.sec.w, leg.sec.h));
+  const collar = (leg: FittingLeg) => Math.max(0.025 * metre(), 0.08 * Math.max(leg.sec.w, leg.sec.h));
 
   if (n === 1) { info.kind = hint === 'open' ? 'open' : 'cap'; return info; }
 
@@ -249,11 +250,11 @@ function classify(nodeId: string, node: PointElement, center: V3, legs: FittingL
     const cosAB = dot(a.dir, b.dir);
     if (cosAB < STRAIGHT_DOT) {
       const sameShape = a.sec.shape === b.sec.shape;
-      const sameSize = Math.abs(a.sec.w - b.sec.w) < 1e-3 && Math.abs(a.sec.h - b.sec.h) < 1e-3;
+      const sameSize = Math.abs(a.sec.w - b.sec.w) < 1e-3 * metre() && Math.abs(a.sec.h - b.sec.h) < 1e-3 * metre();
       if (sameShape && sameSize) { info.kind = 'coupling'; return info; }
       info.kind = sameShape ? 'reducer' : 'transition';
-      const step = Math.max(Math.abs(a.sec.w - b.sec.w), Math.abs(a.sec.h - b.sec.h), 0.05);
-      const L = Math.max(0.1, (step / 2) / Math.tan((20 * Math.PI) / 180));
+      const step = Math.max(Math.abs(a.sec.w - b.sec.w), Math.abs(a.sec.h - b.sec.h), 0.05 * metre());
+      const L = Math.max(0.1 * metre(), (step / 2) / Math.tan((20 * Math.PI) / 180));
       a.trim = clampTrim(a, L / 2);
       b.trim = clampTrim(b, L / 2);
       return info;
@@ -267,7 +268,7 @@ function classify(nodeId: string, node: PointElement, center: V3, legs: FittingL
     const tanHalf = Math.tan(defl / 2);
     const maxT = Math.min(a.length, b.length) * 0.45;
     if (R * tanHalf > maxT) R = maxT / tanHalf;
-    if (R < W / 2 + 1e-4) { info.radius = 0; return info; } // too tight: mitred corner
+    if (R < W / 2 + 1e-4 * metre()) { info.radius = 0; return info; } // too tight: mitred corner
     info.radius = R;
     a.trim = b.trim = R * tanHalf;
     return info;

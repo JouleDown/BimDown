@@ -13,6 +13,7 @@ import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
 import { resolveNextLevelId } from '../tools/levelUtil.ts';
 import { endZ, zAt } from '../model/mepSplit.ts';
 import { accessoryLength } from './FittingView.tsx';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 type MepCurve = LineElement | SpatialLineElement;
 
@@ -40,10 +41,10 @@ export function insertAccessory(
   const dx = curve.end.x - curve.start.x, dy = curve.end.y - curve.start.y, dz = zb - za;
   const len = Math.hypot(dx, dy, dz);
   const planLen = Math.hypot(dx, dy);
-  if (len < 1e-3 || planLen < 1e-3) return null;
-  const w = parseFloat(curve.attrs.size_x || '0.05') || 0.05;
+  if (len < 1e-3 * metre() || planLen < 1e-3 * metre()) return null;
+  const w = lengthOr(curve.attrs.size_x, 0.05);
   const L = accessoryLength(kind, curve.tableName, w);
-  if (len < L + 0.1) return null;
+  if (len < L + 0.1 * metre()) return null;
   // Centre along the run, kept clear of the ends.
   const t0 = ((at.x - curve.start.x) * dx + (at.y - curve.start.y) * dy) / (planLen * planLen);
   const half = L / 2 / len;
@@ -103,7 +104,7 @@ function accessoryAt(ctx: ToolContext, e: React.PointerEvent): CanonicalElement[
   const elements = state.document?.elements;
   if (!pt || !elements) return null;
   const kind = state.drawingAttrs.kind || 'gate_valve';
-  const hit = findPipeBodyHit(pt, elements, { tolerance: 0.2, pickPadding: 0.15, endZoneRatio: 0.02 });
+  const hit = findPipeBodyHit(pt, elements, { tolerance: 0.2 * metre(), pickPadding: 0.15 * metre(), endZoneRatio: 0.02 });
   if (!hit || !accessoryFits(kind, hit.pipe.tableName)) return null;
   return insertAccessory(hit.pipe, hit.point, kind, takenIds(state), resolveNextLevelId(state));
 }

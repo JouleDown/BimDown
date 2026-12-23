@@ -1,3 +1,4 @@
+import { metre } from '../../annotation/geometry.ts';
 import { useRef, useCallback } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
 import { Billboard, Html } from '@react-three/drei';
@@ -24,11 +25,11 @@ function LengthLabel3D({ from, to, midY, projectUnit }: { from: Point; to: Point
   const my = (from.y + to.y) / 2;
   const nx = -dy / len;
   const ny = dx / len;
-  const offset = 0.3;
+  const offset = 0.3 * metre();
 
   return (
     <Html
-      position={[mx + nx * offset, midY + 0.15, -(my + ny * offset)]}
+      position={[mx + nx * offset, midY + 0.15 * metre(), -(my + ny * offset)]}
       style={{
         color: '#4fc3f7',
         fontSize: '11px',
@@ -204,7 +205,7 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
     const endPos: [number, number, number] = [element.end.x, endY, -element.end.y];
 
     const centerlinePoints: [number, number, number][] = lineEl.arc
-      ? tessellateArc(lineEl.start, lineEl.end, lineEl.arc, 0.2).map((p, i, arr) => {
+      ? tessellateArc(lineEl.start, lineEl.end, lineEl.arc, 0.2 * metre()).map((p, i, arr) => {
           const t = arr.length > 1 ? i / (arr.length - 1) : 0;
           return [p.x, startY + (endY - startY) * t, -p.y] as [number, number, number];
         })
@@ -217,7 +218,7 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
 
     return (
       <group>
-        <Line points={centerlinePoints} color={HANDLE_COLOR} lineWidth={2} dashed dashSize={0.2} gapSize={0.1} depthTest={false} renderOrder={998} />
+        <Line points={centerlinePoints} color={HANDLE_COLOR} lineWidth={2} dashed dashSize={0.2 * metre()} gapSize={0.1 * metre()} depthTest={false} renderOrder={998} />
         <HandleSphere position={startPos} onPointerDown={handleEndpointDrag('start', elevation)} />
         <HandleSphere position={endPos} onPointerDown={handleEndpointDrag('end', elevation)} />
         {supportsArcEdit(element.tableName) && (
@@ -267,8 +268,8 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
             position={[c.x, y, -c.y]}
             onPointerDown={handleDrag((x, yy) => {
               const opposite = corners[(i + 2) % 4];
-              const newW = Math.max(Math.abs(x - opposite.x), 0.05);
-              const newH = Math.max(Math.abs(yy - opposite.y), 0.05);
+              const newW = Math.max(Math.abs(x - opposite.x), 0.05 * metre());
+              const newH = Math.max(Math.abs(yy - opposite.y), 0.05 * metre());
               dispatch({
                 type: 'RESIZE_ELEMENT',
                 id: element.id,

@@ -13,6 +13,7 @@
  * ones (between facets of a curved surface) only where they are a silhouette.
  * Coordinates are plan x / y with z = absolute elevation, project units.
  */
+import { metre } from '../../annotation/geometry.ts';
 import '../../elements/registerAll.ts';
 import { ShapeUtils, Vector2, type BufferGeometry } from 'three';
 import type { CanonicalElement, LineElement, Point, PolygonElement } from '../../model/elements.ts';
@@ -314,7 +315,7 @@ function straightWallEdges(b: PartBuilder, f: LineWallFacts) {
   const sOf = (p: V2) => (p.x - start.x) * n.x + (p.y - start.y) * n.y;
   const ops = f.openings.map(o => ({ lo: o.position - o.width / 2, hi: o.position + o.width / 2, sill: o.sillHeight, head: o.sillHeight + o.height }));
   const fp = f.footprint;
-  const eps = 1e-6 + f.thickness * 1e-4;
+  const eps = 1e-6 * metre() + f.thickness * 1e-4;
   /** Spans of [t0, t1] not interrupted by openings reaching height `z` (bottom or top edge). */
   const cutSpans = (t0: number, t1: number, z: number): [number, number][] => {
     const lo = Math.min(t0, t1), hi = Math.max(t0, t1);
@@ -510,7 +511,7 @@ function elementParts(id: string, el: CanonicalElement, facts: any, ctx: Geometr
     }
     case 'ramp': {
       const f = facts as RampFacts;
-      push(solidsPart(id, t, 'stair', rampGeom({ ...f, baseY: ctx.levelElevation }, 0.15)?.solids ?? []));
+      push(solidsPart(id, t, 'stair', rampGeom({ ...f, baseY: ctx.levelElevation }, 0.15 * metre())?.solids ?? []));
       break;
     }
     case 'curtain_wall': {

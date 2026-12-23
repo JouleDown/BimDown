@@ -5,6 +5,7 @@
  * A view looks along `dir` (horizontal unit vector in plan); `right` is the
  * viewer's right hand, so screen-x = p·right and screen-y = z.
  */
+import { metre } from '../annotation/geometry.ts';
 import { levelNameIn } from '../model/displayNames.ts';
 import type { DrawingLang } from '../export/drawing/labels.ts';
 import type { ElevationDir, OpenView, SectionDef, SectionBoxBounds } from './viewTypes.ts';
@@ -136,4 +137,10 @@ export function formatLevelElevation(z: number, unit: ProjectUnit = 'm'): string
   const digits = unit === 'm' ? 3 : unit === 'mm' ? 0 : 2, suffix = unit === 'm' ? '' : ` ${unit}`;
   if (Math.abs(z) < 0.5 * 10 ** -digits) return `±${(0).toFixed(digits)}${suffix}`;
   return `${z > 0 ? '+' : ''}${z.toFixed(digits)}${suffix}`;
+}
+
+/** Pixels per unit that fit the view extents (`r` across, `z` up) into `w` × `h` pixels. */
+export function orthoFitZoom(r: [number, number], z: [number, number], w: number, h: number): number {
+  const m = metre();
+  return Math.max(0.5 / m, Math.min(w / Math.max(r[1] - r[0], m), h / Math.max(z[1] - z[0], m)));
 }

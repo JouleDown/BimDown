@@ -139,7 +139,7 @@ function embeddedCurtainArea(wall: CanonicalElement, wallHeight: number, level: 
  * elements) — rooms need its walls, walls their openings.
  */
 export function elementQuantities(
-  el: CanonicalElement, level: Level, levels: Level[], context: CanonicalElement[], upm = 1,
+  el: CanonicalElement, level: Level, levels: Level[], context: CanonicalElement[], upm = metre(),
   /** The element's geometry facts when known: trimmed framing span, shafts through slabs. */
   facts?: unknown,
 ): ElementQuantities {

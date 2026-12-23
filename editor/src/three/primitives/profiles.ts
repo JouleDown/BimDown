@@ -1,3 +1,4 @@
+import { metre } from '../../annotation/geometry.ts';
 import { Path, Shape } from 'three';
 import type { Shape2D } from './types.ts';
 
@@ -23,7 +24,7 @@ function roundedRect<T extends Path>(p: T, hw: number, hd: number, r: number): T
 
 /** Flat oval duct section (semicircle ends on the shorter side), centred. */
 export function ovalShape(width: number, depth: number): Shape {
-  const hw = Math.max(width, 0.005) / 2, hd = Math.max(depth, 0.005) / 2;
+  const hw = Math.max(width, 0.005 * metre()) / 2, hd = Math.max(depth, 0.005 * metre()) / 2;
   return roundedRect(new Shape(), hw, hd, Math.min(hw, hd) - 1e-6);
 }
 

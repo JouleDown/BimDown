@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, Point, LineElement, SpatialLineElement } from '../model/elements.ts';
 import type { GridData, ProjectUnit } from '../types.ts';
 import { nearestPointOnArc, pointOnArc as arcPointOnArc } from '../geometry/arc.ts';
@@ -109,7 +110,9 @@ const ALIGN_THRESHOLD_PX = 5;
 
 /** Step of the round-distance / round-length snaps at this zoom: the finest one ≥ ROUND_STEP_MIN_PX. */
 export function roundSnapStep(pixelSize: number): number {
-  return GRID_LEVELS.find(g => g / pixelSize >= ROUND_STEP_MIN_PX) ?? GRID_LEVELS[GRID_LEVELS.length - 1];
+  // The levels are round numbers of metres, feet or inches; a millimetre project counts them in metres.
+  const k = metre() === 1000 ? 1000 : 1;
+  return (GRID_LEVELS.find(g => g * k / pixelSize >= ROUND_STEP_MIN_PX) ?? GRID_LEVELS[GRID_LEVELS.length - 1]) * k;
 }
 
 /** How far a round-value snap may move the point (model units). */
@@ -904,8 +907,8 @@ export function computePixelSize(
 ): number {
   const a = screenToSvg(0, 0);
   const b = screenToSvg(1, 0);
-  if (!a || !b) return 0.01;
-  return Math.abs(b.x - a.x) || 0.01;
+  if (!a || !b) return 0.01 * metre();
+  return Math.abs(b.x - a.x) || 0.01 * metre();
 }
 
 const EMPTY_MAP = new Map<string, CanonicalElement>();

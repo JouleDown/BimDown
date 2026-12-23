@@ -39,7 +39,7 @@ export default function SlabSlopePanel({ element, editable }: PropertyPanelProps
               <div key={end} className="flex items-center gap-1.5 text-[10px]" data-testid={`slab-slope-${end}`}>
                 <span className="w-[76px] shrink-0 text-muted-foreground">{t(end === 'tail' ? 'slab.tailHeight' : 'slab.headHeight')}</span>
                 {editable ? (
-                  <LengthInput unit={unit} className={INPUT} value={String(arrow[end].z)} step={unit === 'mm' ? 10 : 0.01}
+                  <LengthInput unit={unit} className={INPUT} value={String(arrow[end].z)} step={0.01}
                     limit={lengthLimitOf('slab', 'base_offset', unit)} onCommit={v => setZ(end, v)} />
                 ) : <span className="w-[64px] text-right tabular-nums">{toShown(String(arrow[end].z), unit)}</span>}
                 <span className="text-[9px] text-muted-foreground/60">{shownUnitLabel(unit)}</span>

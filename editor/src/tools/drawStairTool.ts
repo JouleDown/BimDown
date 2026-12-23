@@ -38,6 +38,7 @@ import { defaultGoing, fitStairPoints, layoutCurvedStair, layoutStair, STAIR_LIM
 import { stairSketchTool } from './stairSketchTool.ts';
 import { unitsPerMetreOf } from '../utils/units.ts';
 import { stairElements, STAIR_RAILINGS_KEY, STAIR_TURN_KEY } from '../model/stairElements.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 /** Clicks a stair type needs (the walking line's points). */
 export function clicksRequired(stairType: string | undefined): number {
@@ -178,7 +179,7 @@ type StairState = Pick<ToolStateSnapshot, 'document' | 'project' | 'drawingAttrs
  */
 export function fitClicks(state: StairState, points: Point[]): Point[] {
   const da = state.drawingAttrs;
-  if (isCurvedStair(da.stair_type)) return fitCurvedClicks(points, num(da.width, 1.2) || 1.2);
+  if (isCurvedStair(da.stair_type)) return fitCurvedClicks(points, lengthOr(da.width, 1.2));
   const steps = Math.max(2, Math.round(num(da.step_count, 18)));
   const need = clicksRequired(da.stair_type), going = drawGoing(state);
   let free: { min: number; max: number } | undefined;
@@ -188,7 +189,7 @@ export function fitClicks(state: StairState, points: Point[]): Point[] {
     const min = STAIR_LIMITS.goingMin * upm;
     free = { min, max: Math.max(min, STAIR_LIMITS.blondelMax * upm - 2 * (topZ - baseZ) / steps, going) };
   }
-  return fitStairPoints(points, need, num(da.width, 1.2) || 1.2, steps, going, windersPerTurn(da), free);
+  return fitStairPoints(points, need, lengthOr(da.width, 1.2), steps, going, windersPerTurn(da), free);
 }
 
 /** Curved stair clicks: the walking line keeps clear of the centre (inner edge at least 50 mm from it). */
@@ -196,7 +197,7 @@ function fitCurvedClicks(points: Point[], width: number): Point[] {
   if (points.length < 2) return points;
   const [c, p] = points;
   const d = Math.hypot(p.x - c.x, p.y - c.y);
-  const min = width / 2 + 0.05;
+  const min = width / 2 + 0.05 * metre();
   if (d >= min) return points;
   const ux = d > 1e-9 ? (p.x - c.x) / d : 1, uy = d > 1e-9 ? (p.y - c.y) / d : 0;
   return [c, { x: c.x + ux * min, y: c.y + uy * min }, ...points.slice(2)];
@@ -205,7 +206,7 @@ function fitCurvedClicks(points: Point[], width: number): Point[] {
 /** Layout of the stair the clicks (plus cursor) describe, all clicks given; null while incomplete. */
 export function stairLayoutFor(state: Pick<ToolStateSnapshot, 'document' | 'project' | 'drawingAttrs'>, points: Point[]): StairLayout | null {
   const da = state.drawingAttrs;
-  const width = num(da.width, 1.2) || 1.2;
+  const width = lengthOr(da.width, 1.2);
   const steps = Math.max(2, Math.round(num(da.step_count, 18)));
   const { baseZ, topZ } = stairSpan(state);
   if (isCurvedStair(da.stair_type)) {
@@ -244,7 +245,7 @@ export function stairPreview(state: ToolStateSnapshot, cursor: Point): StairPrev
   const need = clicksRequired(da.stair_type);
   const [a, b, c] = pts;
   if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-6) return null;
-  const width = num(da.width, 1.2) || 1.2;
+  const width = lengthOr(da.width, 1.2);
   const left = { x: a.y - b.y, y: b.x - a.x }, l = Math.hypot(left.x, left.y);
   if (need > 2 && pts.length === 2) pts.push(isCurvedStair(da.stair_type) || need === 3
     ? { x: b.x + left.x / l, y: b.y + left.y / l } : { x: b.x + left.x / l * width * 1.1, y: b.y + left.y / l * width * 1.1 });
@@ -297,7 +298,7 @@ function stairFrom(state: StairState, points: Point[]): CanonicalElement[] | nul
     taken: takenIds(state),
     levelId: state.document?.levelId ?? '',
     attrs: { ...defaultAttrs('stair', resolveNextLevelId(state as ToolStateSnapshot)), ...da, ...(stairType ? { stair_type: stairType } : {}) },
-    width: num(da.width, 1.2) || 1.2,
+    width: lengthOr(da.width, 1.2),
     railings: da[STAIR_RAILINGS_KEY],
   });
 }

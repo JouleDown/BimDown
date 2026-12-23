@@ -9,6 +9,7 @@ import type { CanonicalElement, LineElement, SpatialLineElement, Point } from '.
 import { getBimMaterial, resolveBimMaterial } from '../three/utils/bimMaterials.ts';
 import { BASE_OFFSET_FIELD } from './_options.ts';
 import { drawingLabel, drawingLang } from '../export/drawing/labels.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 const RAMP_THICKNESS = 0.15;
 
@@ -51,8 +52,8 @@ export const rampModule: ElementModule<RampFacts> = {
     const dx = ln.end.x - ln.start.x;
     const dy = ln.end.y - ln.start.y;
     const len = Math.sqrt(dx * dx + dy * dy);
-    if (len < 0.001) return null;
-    const width = parseFloat(ln.attrs.width || '1.2') || 1.2;
+    if (len < 0.001 * metre()) return null;
+    const width = lengthOr(ln.attrs.width, 1.2);
     const baseOffset = parseFloat(ln.attrs.base_offset || '0') || 0;
     let startZ = baseOffset, endZ = baseOffset;
     if (el.geometry === 'spatial_line') {
@@ -103,18 +104,18 @@ export const rampModule: ElementModule<RampFacts> = {
     const back = { x: ax1 - ux * headSize * dir, y: ay1 - uy * headSize * dir };
     const headPts = `${ax1},${ay1} ${back.x + nx * headSize * 0.4},${back.y + ny * headSize * 0.4} ${back.x - nx * headSize * 0.4},${back.y - ny * headSize * 0.4}`;
     const labelPos = { x: facts.start.x + ux * facts.length * 0.5, y: facts.start.y + uy * facts.length * 0.5 };
-    const slopePct = facts.length > 0.01 ? Math.abs((facts.endZ - facts.startZ) / facts.length) * 100 : 0;
+    const slopePct = facts.length > 0.01 * metre() ? Math.abs((facts.endZ - facts.startZ) / facts.length) * 100 : 0;
     return (
       <g data-id={facts.id}>
-        <polygon points={points} fill="#e8e8e8" stroke={stroke} strokeWidth={0.02} />
-        <line x1={ax0} y1={ay0} x2={ax1} y2={ay1} stroke={stroke} strokeWidth={0.025} />
+        <polygon points={points} fill="#e8e8e8" stroke={stroke} strokeWidth={0.02 * metre()} />
+        <line x1={ax0} y1={ay0} x2={ax1} y2={ay1} stroke={stroke} strokeWidth={0.025 * metre()} />
         <polygon points={headPts} fill={stroke} stroke="none" />
         {slopePct > 0.01 && (
           <text
-            x={labelPos.x} y={labelPos.y + 0.3}
-            fontSize={0.22} fontFamily="Inter, sans-serif" fontWeight={500}
+            x={labelPos.x} y={labelPos.y + 0.3 * metre()}
+            fontSize={0.22 * metre()} fontFamily="Inter, sans-serif" fontWeight={500}
             fill={stroke} textAnchor="middle" dominantBaseline="central"
-            transform={`translate(${labelPos.x},${labelPos.y + 0.3}) scale(1,-1) translate(${-labelPos.x},${-(labelPos.y + 0.3)})`}
+            transform={`translate(${labelPos.x},${labelPos.y + 0.3 * metre()}) scale(1,-1) translate(${-labelPos.x},${-(labelPos.y + 0.3 * metre())})`}
           >
             {`${drawingLabel(drawingLang(), 'plan.up')} ${slopePct.toFixed(1)}%`}
           </text>
@@ -130,14 +131,14 @@ export const rampModule: ElementModule<RampFacts> = {
     const cySvg = (facts.start.y + facts.end.y) / 2;
     const rise = facts.endZ - facts.startZ;
     const pitch = Math.atan2(rise, facts.length);
-    const cy = facts.baseY + (facts.startZ + facts.endZ) / 2 + RAMP_THICKNESS / 2;
+    const cy = facts.baseY + (facts.startZ + facts.endZ) / 2 + RAMP_THICKNESS * metre() / 2;
     const material = getBimMaterial(resolveBimMaterial(facts.material, 'ramp'));
     const isHL = drawCtx.selected || drawCtx.hovered;
     return (
       <mesh
         position={[cx, cy, -cySvg]}
         rotation={[0, facts.angle, pitch]}
-        scale={[Math.hypot(facts.length, rise), RAMP_THICKNESS, facts.width]}
+        scale={[Math.hypot(facts.length, rise), RAMP_THICKNESS * metre(), facts.width]}
         material={isHL ? undefined : material}
         userData={{ elementId: facts.id }}
       >

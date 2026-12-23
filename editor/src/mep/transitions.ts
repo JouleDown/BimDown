@@ -4,6 +4,7 @@
  * passive node (drawn as a reducer / transition). Used by the check's fix
  * button and by system sizing.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement, PointElement, SpatialLineElement } from '../model/elements.ts';
 import { generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
@@ -56,10 +57,10 @@ export function transitionAtPort(
   const near = atStart ? curve.start : curve.end, far = atStart ? curve.end : curve.start;
   const zNear = endZ(curve, atStart ? 'start' : 'end'), zFar = endZ(curve, atStart ? 'end' : 'start');
   const L = Math.hypot(far.x - near.x, far.y - near.y, zFar - zNear);
-  if (L < 0.12) return null;
+  if (L < 0.12 * metre()) return null;
   const sec = sectionAttrs(port, curve.tableName);
-  const step = Math.max(Math.abs(num(curve.attrs.size_x) - num(sec.size_x)), Math.abs(num(curve.attrs.size_y) - num(sec.size_y)), 0.05);
-  const want = Math.max(0.15, (step / 2) / Math.tan((20 * Math.PI) / 180) + 0.05);
+  const step = Math.max(Math.abs(num(curve.attrs.size_x) - num(sec.size_x)), Math.abs(num(curve.attrs.size_y) - num(sec.size_y)), 0.05 * metre());
+  const want = Math.max(0.15 * metre(), (step / 2) / Math.tan((20 * Math.PI) / 180) + 0.05 * metre());
   const t = Math.min(0.5, want / L);
   const m = { x: near.x + (far.x - near.x) * t, y: near.y + (far.y - near.y) * t };
   const zm = Math.round((zNear + (zFar - zNear) * t) * 1e4) / 1e4;
@@ -79,7 +80,7 @@ export function transitionAtPort(
     ...curve, id: stubId,
     start: atStart ? near : m, end: atStart ? m : near,
     ...(spatial ? { startZ: atStart ? zNear : zm, endZ: atStart ? zm : zNear } : {}),
-    strokeWidth: num(sec.size_x, curve.strokeWidth ?? 0.1),
+    strokeWidth: num(sec.size_x, curve.strokeWidth ?? 0.1 * metre()),
     attrs: { ...stubAttrs, ...(spatial ? { start_z: String(atStart ? zNear : zm), end_z: String(atStart ? zm : zNear) } : {}) },
   } as MepCurve;
   const node: PointElement = {

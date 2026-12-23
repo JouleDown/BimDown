@@ -20,6 +20,8 @@ import { useMepView, isolateOpacity, inSystem } from './mepView.ts';
 import { ghostMaterial, insulationMaterial, flexMaterial } from './materials.ts';
 import { ProblemMarkers, PlanText, polygonsPath, segmentsPath } from './planSymbols.tsx';
 
+import { PICK_BAND, metre, dash } from '../annotation/geometry.ts';
+
 type P = { x: number; y: number };
 
 export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
@@ -45,12 +47,13 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
     const sym = riserSymbol(facts);
     const riser = <>
       <polygon points={points} fill={fillColor} stroke={color} strokeWidth={strokeWidth} strokeLinejoin="miter" data-id={facts.id} />
+      <circle cx={facts.start.x} cy={facts.start.y} r={PICK_BAND * metre() / 2} fill="transparent" data-id={facts.id} />
       {sym.length > 0 && <path d={segmentsPath(sym)} stroke={color} strokeWidth={strokeWidth * 0.8} data-id={facts.id} />}
     </>;
     if (!highlighted && !markers && opacity === 1) return riser;
     return (
       <g data-id={facts.id} opacity={opacity}>
-        {highlighted && <polygon points={points} fill="none" stroke={color} strokeWidth={0.12} strokeOpacity={0.35} />}
+        {highlighted && <polygon points={points} fill="none" stroke={color} strokeWidth={0.12 * metre()} strokeOpacity={0.35} />}
         {riser}
         {markers && <ProblemMarkers points={markers} />}
       </g>
@@ -70,13 +73,13 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
     for (const side of [1, -1]) {
       const pieces = clipSegment(along(0, side * off), along(facts.horLen, side * off), facts.start, u, gaps);
       pieces.forEach(([a, b], i) => extras.push(
-        <line key={`ins${side}${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={strokeWidth * 0.6} strokeDasharray="0.08,0.05" opacity={0.7} />,
+        <line key={`ins${side}${i}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={strokeWidth * 0.6} strokeDasharray={dash(0.08, 0.05)} opacity={0.7} />,
       ));
     }
   }
   if (facts.flexible) {
     const hw = facts.sizeX / 2;
-    const step = Math.max(0.08, Math.min(0.2, facts.sizeX / 2));
+    const step = Math.max(0.08 * metre(), Math.min(0.2 * metre(), facts.sizeX / 2));
     const pts: string[] = [];
     let k = 0;
     for (let s = 0; s <= facts.horLen + 1e-9; s += step, k++) {
@@ -86,28 +89,28 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
     extras.push(<polyline key="flex" points={pts.join(' ')} fill="none" stroke={color} strokeWidth={strokeWidth * 0.6} />);
   }
   if (view.showTags && facts.label) {
-    const font = facts.table === 'duct' || facts.table === 'cable_tray' ? 0.2 : 0.15;
+    const font = facts.table === 'duct' || facts.table === 'cable_tray' ? 0.2 * metre() : 0.15 * metre();
     const slopeTxt = facts.table === 'pipe' && Math.abs(facts.slope) >= 0.001 ? `  i=${(Math.abs(facts.slope) * 100).toFixed(1)}%` : '';
     const text = facts.label + slopeTxt;
-    const need = text.length * font * 0.62 + 0.3;
-    if (facts.horLen >= Math.max(1.0, need)) {
+    const need = text.length * font * 0.62 + 0.3 * metre();
+    if (facts.horLen >= Math.max(1.0 * metre(), need)) {
       const mid = along(facts.horLen / 2, facts.sizeX / 2 + facts.insulation + font * 0.9);
       extras.push(<PlanText key="tag" x={mid.x} y={mid.y} dir={u} size={font} color={color} text={text} />);
     }
   }
-  if (facts.table === 'pipe' && Math.abs(facts.slope) >= 0.001 && facts.horLen > 0.6) {
+  if (facts.table === 'pipe' && Math.abs(facts.slope) >= 0.001 && facts.horLen > 0.6 * metre()) {
     // Arrow pointing downhill, beside the pipe.
     const down = facts.slope < 0 ? 1 : -1; // along u when the run falls towards `end`
-    const L = Math.min(0.6, facts.horLen * 0.3);
-    const off = -(facts.sizeX / 2 + facts.insulation + 0.12);
+    const L = Math.min(0.6 * metre(), facts.horLen * 0.3);
+    const off = -(facts.sizeX / 2 + facts.insulation + 0.12 * metre());
     const c = along(facts.horLen / 2, off);
     const a = { x: c.x - u.x * down * L / 2, y: c.y - u.y * down * L / 2 };
     const b = { x: c.x + u.x * down * L / 2, y: c.y + u.y * down * L / 2 };
-    const h = 0.08;
+    const h = 0.08 * metre();
     const back = { x: b.x - u.x * down * h, y: b.y - u.y * down * h };
     extras.push(
       <g key="slope">
-        <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={0.015} />
+        <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth={0.015 * metre()} />
         <polygon points={`${b.x},${b.y} ${back.x + n.x * h * 0.5},${back.y + n.y * h * 0.5} ${back.x - n.x * h * 0.5},${back.y - n.y * h * 0.5}`} fill={color} />
       </g>,
     );
@@ -118,6 +121,9 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
   // continuous band (matches wallDraw2D).
   // One fill and one outline path per run (a large imported model has thousands of runs)
   const body = <>
+    {/* A conduit is a hair on screen: this is what a click has to hit */}
+    {facts.sizeX < PICK_BAND * metre() && <line x1={facts.start.x} y1={facts.start.y} x2={facts.end.x} y2={facts.end.y}
+      fill="none" stroke="transparent" strokeWidth={PICK_BAND * metre()} pointerEvents="stroke" data-id={facts.id} />}
     {fills.length > 0 && <path d={polygonsPath(fills)} fill={fillColor} stroke="none" data-id={facts.id} />}
     {edges.length > 0 && <path d={segmentsPath(edges)} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="butt" data-id={facts.id} />}
   </>;
@@ -127,7 +133,7 @@ export function MepLine2D({ facts, fill, stroke, strokeWidth, selected }: {
     <g data-id={facts.id} opacity={opacity}>
       {highlighted && (
         <line x1={facts.start.x} y1={facts.start.y} x2={facts.end.x} y2={facts.end.y}
-          stroke={color} strokeWidth={facts.sizeX + 0.2} strokeOpacity={0.25} strokeLinecap="round" />
+          stroke={color} strokeWidth={facts.sizeX + 0.2 * metre()} strokeOpacity={0.25} strokeLinecap="round" />
       )}
       {body}
       {extras}
@@ -159,7 +165,7 @@ function riserSymbol(facts: MepLineFacts): [P, P][] {
  * pitch, alternating full and 92 % size.
  */
 function flexBody(sec: Section, length: number): BufferGeometry {
-  const pitch = Math.max(0.02, Math.min(0.06, sec.w * 0.25));
+  const pitch = Math.max(0.02 * metre(), Math.min(0.06 * metre(), sec.w * 0.25));
   const n = Math.max(2, Math.round(length / pitch));
   const base = sectionRing(sec, 20);
   const rings = [];
@@ -192,7 +198,7 @@ export function MepLine3D({ facts, isHL }: { facts: MepLineFacts; isHL: boolean 
   const dz = facts.endZ - facts.startZ;
   const len3D = Math.sqrt(dx * dx + dy * dy + dz * dz);
   const geos = useMemo(() => {
-    if (len3D < 0.001) return null;
+    if (len3D < 0.001 * metre()) return null;
     const profile = (w: number, h: number) => (facts.shape === 'oval' ? ovalShape(w, h) : createProfile(shapeFromAttrs(facts.shape, w, h)));
     const body: BufferGeometry = facts.flexible
       ? flexBody(facts.shape === 'round' || facts.table === 'pipe' ? { shape: 'round', w: facts.sizeX, h: facts.sizeX } : { shape: facts.shape === 'oval' ? 'oval' : 'rect', w: facts.sizeX, h: facts.sizeY }, len3D)

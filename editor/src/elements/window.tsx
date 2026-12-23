@@ -6,6 +6,7 @@ import { windowPlan2D } from './_openingPlan.tsx';
 import { hostThicknessOf } from './door.tsx';
 import { windowMesh3D } from './_opening3D.tsx';
 import { SILL_HEIGHT_FIELD, WINDOW_OPERATION_OPTIONS } from './_options.ts';
+import { metre, lengthOr } from '../annotation/geometry.ts';
 
 const BLOCK_MAP: Record<string, string> = {
   fixed: 'window_fixed',
@@ -69,10 +70,10 @@ export const windowModule: ElementModule<WindowFacts> = {
     const dx = w.end.x - w.start.x;
     const dy = w.end.y - w.start.y;
     const len = Math.sqrt(dx * dx + dy * dy);
-    if (len < 0.001) return null;
+    if (len < 0.001 * metre()) return null;
 
-    const baseOffset = parseFloat(w.attrs.base_offset || `${DEFAULT_SILL}`);
-    const height = parseFloat(w.attrs.height || `${DEFAULT_HEIGHT}`) || DEFAULT_HEIGHT;
+    const baseOffset = parseFloat(w.attrs.base_offset || `${DEFAULT_SILL * metre()}`);
+    const height = lengthOr(w.attrs.height, DEFAULT_HEIGHT);
 
     const operation = w.attrs.operation || 'fixed';
     return {
@@ -82,10 +83,10 @@ export const windowModule: ElementModule<WindowFacts> = {
       length: len,
       angleDeg: (Math.atan2(dy, dx) * 180) / Math.PI,
       strokeWidth: w.strokeWidth,
-      hostThickness: hostThicknessOf(w, ctx, w.strokeWidth || 0.2),
+      hostThickness: hostThicknessOf(w, ctx, w.strokeWidth || 0.2 * metre()),
       height,
       baseY: ctx.levelElevation + baseOffset,
-      width: parseFloat(w.attrs.width || '1.2') || 1.2,
+      width: lengthOr(w.attrs.width, 1.2),
       material: w.attrs.material || '',
       operation,
       blockName: BLOCK_MAP[operation] ?? 'window_fixed',

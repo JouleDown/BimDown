@@ -7,6 +7,7 @@
  * family …), so every product has a type and equal ones share it, as in a
  * Revit export. Schema-neutral: the writer picks the entity per schema.
  */
+import { metre } from '../../annotation/geometry.ts';
 import { mepTypeName } from '../../mep/mepTypes.ts';
 import type { CanonicalElement } from '../../model/elements.ts';
 import { typeOfElement, type TypeCatalog } from '../../model/types/catalog.ts';
@@ -32,7 +33,7 @@ function mm(v: string | undefined, upm: number): string {
 const join = (...parts: string[]) => parts.filter(Boolean).join('x');
 
 /** Type signature of an exported element, or null for tables without IFC types. */
-export function elementTypeSig(el: CanonicalElement, catalog: TypeCatalog | undefined, upm = 1): TypeSig | null {
+export function elementTypeSig(el: CanonicalElement, catalog: TypeCatalog | undefined, upm = metre()): TypeSig | null {
   const t = typeOfElement(el, catalog);
   if (t) return { key: `type:${t.id}`, name: t.name, description: t.description || undefined, typeId: t.id };
   const a = el.attrs;

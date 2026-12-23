@@ -79,10 +79,10 @@ describe('continuous routing', () => {
     setDisplayUnit('mm');
     try {
       const at = (text: string) => typedSegmentEnd({ x: 0, y: 0 }, { x: 1, y: 0 }, text, 'm');
-      expect(['5', '5<90', '50mm', '@3.0,500', '@3000,5'].map(at)).toEqual([{ x: 5, y: 0 }, { x: 0, y: 5 }, { x: 0.05, y: 0 }, { x: 3, y: 0.5 }, { x: 3, y: 0.005 }]);
+      expect(['5', '5<90', '50mm', '@3.0,500', '@3000,5', '@3,2', '@3,500'].map(at)).toEqual([{ x: 5, y: 0 }, { x: 0, y: 5 }, { x: 0.05, y: 0 }, { x: 3, y: 0.5 }, { x: 3, y: 0.005 }, { x: 3, y: 2 }, { x: 0.003, y: 0.5 }]);
       // What draws nothing says so
       const said = (text: string) => { clearNotice(); sayNoSegment(text, 'm'); return currentNotice(); };
-      expect(['0', '@0,0', '@3,2', '5mm', '@'].map(t => [at(t), said(t)])).toEqual([[null, 'input.zeroLength'], [null, 'input.zeroLength'], [null, 'notice.runTooShort'], [null, 'notice.runTooShort'], [null, 'input.zeroLength']]);
+      expect(['0', '@0,0', '@3mm,2mm', '5mm', '@'].map(t => [at(t), said(t)])).toEqual([[null, 'input.zeroLength'], [null, 'input.zeroLength'], [null, 'notice.runTooShort'], [null, 'notice.runTooShort'], [null, 'input.zeroLength']]);
     } finally { setDisplayUnit(null); }
   });
 

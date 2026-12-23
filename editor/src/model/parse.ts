@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { LayerData, CsvRow } from '../types.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, PolygonElement, Point, ArcParams } from './elements.ts';
 import { geometryTypeForTable, isHostedTable } from './elements.ts';
@@ -169,7 +170,7 @@ function parseDualModeLayer(layer: LayerData): CanonicalElement[] {
       geometry: 'line', id,
       tableName: layer.tableName, discipline: layer.discipline,
       start: { x: 0, y: 0 }, end: { x: 0, y: 0 },
-      strokeWidth: 0.08, attrs,
+      strokeWidth: 0.08 * metre(), attrs,
     };
     el.hostId = csv.host_id ?? '';
     el.locationParam = parseFloat(csv.position || '0.5') || 0;
@@ -196,7 +197,7 @@ function parseCsvOnlyLayer(layer: LayerData): CanonicalElement[] {
         geometry: 'point', id,
         tableName: layer.tableName, discipline: layer.discipline,
         position: { x: parseFloat(csv.x ?? '0'), y: parseFloat(csv.y ?? '0') },
-        width: 0.3, height: 0.3,
+        width: 0.3 * metre(), height: 0.3 * metre(),
         attrs,
       };
       elements.push(el);
@@ -210,7 +211,7 @@ function parseCsvOnlyLayer(layer: LayerData): CanonicalElement[] {
         geometry: 'point', id,
         tableName: layer.tableName, discipline: layer.discipline,
         position: { x: 0, y: 0 },
-        width: 0.12, height: 0.12,
+        width: 0.12 * metre(), height: 0.12 * metre(),
         attrs,
       };
       el.hostId = csv.host_id ?? '';
@@ -220,7 +221,7 @@ function parseCsvOnlyLayer(layer: LayerData): CanonicalElement[] {
         geometry: 'line', id,
         tableName: layer.tableName, discipline: layer.discipline,
         start: { x: 0, y: 0 }, end: { x: 0, y: 0 },
-        strokeWidth: 0.08, attrs,
+        strokeWidth: 0.08 * metre(), attrs,
       };
       el.hostId = csv.host_id ?? '';
       el.locationParam = parseFloat(csv.position || '0.5') || 0;
@@ -283,7 +284,7 @@ function lineStrokeWidth(tableName: string, csv?: CsvRow): number {
   const fromAttrs = csv ? resolveLineStrokeWidth(tableName, csv) : null;
   if (fromAttrs != null) return fromAttrs;
   const t = parseFloat(csv?.[lineWidthAttrForTable(tableName)] ?? '');
-  return t > 0 ? t : 0.1;
+  return t > 0 ? t : 0.1 * metre();
 }
 
 function buildPoint(id: string, feat: Feature, layer: LayerData, csv?: CsvRow): PointElement {
@@ -304,7 +305,7 @@ function buildPoint(id: string, feat: Feature, layer: LayerData, csv?: CsvRow): 
   const sizeProp = feat.properties?.size;
   const size = Array.isArray(sizeProp) ? (sizeProp as number[]) : null;
   // No size at all: the table's default, else 1.5 m (foundation pad) / 0.3 m.
-  const fallback = parseFloat(defaultAttrsForTable(layer.tableName, '')[sxKey]) || (legacy ? 1.5 : 0.3);
+  const fallback = parseFloat(defaultAttrsForTable(layer.tableName, '')[sxKey]) || (legacy ? 1.5 * metre() : 0.3 * metre());
   const w = !isNaN(csvSizeX) ? csvSizeX : (typeof size?.[0] === 'number' ? size[0] : fallback);
   const h = !isNaN(csvSizeY) ? csvSizeY : (typeof size?.[1] === 'number' ? size[1] : (!isNaN(csvSizeX) ? csvSizeX : w));
   if (typeof size?.[2] === 'number' && (attrs.height === undefined || attrs.height === '')) {
@@ -446,7 +447,7 @@ export function seatHosted(elements: CanonicalElement[], fallbackHosts?: Iterabl
     if (!hostWall) continue;
 
     const position = line.locationParam ?? 0.5;
-    const width = parseFloat(line.attrs.width ?? '0.9');
+    const width = parseFloat(line.attrs.width ?? String(0.9 * metre()));
     const resolved = resolveHostedGeometry(hostWall, position, width);
     line.start = resolved.start;
     line.end = resolved.end;

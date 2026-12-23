@@ -11,6 +11,7 @@ import { isMepLineTable } from '../utils/connectorSnap.ts';
 import { classifyRange, rangeDisplay, type RangeDisplay } from '../views/viewRange.ts';
 import { DEFAULT_CUT_HEIGHT } from '../views/viewTypes.ts';
 import { isAnnotationTable } from '../annotation/model.ts';
+import { metre } from '../annotation/geometry.ts';
 
 // Kept for compatibility with callers that still invoke pruneCache (Canvas).
 // The old per-element SVG HTML cache is gone — V2 module rendering doesn't
@@ -67,7 +68,7 @@ export function ElementNode({ element, labels }: ElementNodeProps) {
   const mepToolActive = isMepLineTable(core.drawingTarget?.tableName);
   // Plan view range: the cut plane decides normal / dashed overhead / hidden.
   const { planCut, rcp, aboveCut } = core.views;
-  const cut = planCut[core.currentLevel] ?? DEFAULT_CUT_HEIGHT;
+  const cut = planCut[core.currentLevel] ?? DEFAULT_CUT_HEIGHT * metre();
   const display = rangeDisplay(classifyRange(element, cut), rcp, aboveCut);
   return (
     <ElementNodeBody

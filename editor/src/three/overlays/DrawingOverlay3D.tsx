@@ -10,6 +10,7 @@ import { formatLength, getProjectUnits } from '../../utils/units.ts';
 import type { ProjectUnit } from '../../types.ts';
 import type { CanonicalElement, Point } from '../../model/elements.ts';
 import { toElementId } from '../../model/ids.ts';
+import { metre, lengthOr } from '../../annotation/geometry.ts';
 
 // ─── Shared geometries & materials ───────────────────────────────────────────
 const SPHERE_GEO_LG = new SphereGeometry(0.15, 8, 8);
@@ -35,14 +36,14 @@ const DEFAULT_SLAB_THICKNESS = 0.2;
 const DEFAULT_MEP_SIZE = 0.3;
 
 function resolveHeightFallback(tableName: string, attrs: Record<string, string>): number {
-  if (['wall', 'structure_wall', 'curtain_wall'].includes(tableName)) return DEFAULT_WALL_HEIGHT;
-  if (['column', 'structure_column'].includes(tableName)) return DEFAULT_COLUMN_HEIGHT;
-  if (tableName === 'door') return parseFloat(attrs.height) || 2.1;
-  if (tableName === 'window') return parseFloat(attrs.height) || 1.2;
-  if (['duct', 'pipe', 'conduit', 'cable_tray', 'beam', 'brace'].includes(tableName)) return DEFAULT_MEP_SIZE;
-  if (['slab', 'structure_slab'].includes(tableName)) return parseFloat(attrs.thickness) || DEFAULT_SLAB_THICKNESS;
-  if (['equipment', 'terminal'].includes(tableName)) return DEFAULT_POINT_HEIGHT;
-  return DEFAULT_WALL_HEIGHT;
+  if (['wall', 'structure_wall', 'curtain_wall'].includes(tableName)) return DEFAULT_WALL_HEIGHT * metre();
+  if (['column', 'structure_column'].includes(tableName)) return DEFAULT_COLUMN_HEIGHT * metre();
+  if (tableName === 'door') return parseFloat(attrs.height) || 2.1 * metre();
+  if (tableName === 'window') return parseFloat(attrs.height) || 1.2 * metre();
+  if (['duct', 'pipe', 'conduit', 'cable_tray', 'beam', 'brace'].includes(tableName)) return DEFAULT_MEP_SIZE * metre();
+  if (['slab', 'structure_slab'].includes(tableName)) return parseFloat(attrs.thickness) || DEFAULT_SLAB_THICKNESS * metre();
+  if (['equipment', 'terminal'].includes(tableName)) return DEFAULT_POINT_HEIGHT * metre();
+  return DEFAULT_WALL_HEIGHT * metre();
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -57,11 +58,11 @@ function LengthLabel3D({ from, to, elevation, projectUnit }: { from: Point; to: 
   const my = (from.y + to.y) / 2;
   const nx = -dy / len;
   const ny = dx / len;
-  const offset = 0.3;
+  const offset = 0.3 * metre();
 
   return (
     <Html
-      position={[mx + nx * offset, elevation + 0.15, -(my + ny * offset)]}
+      position={[mx + nx * offset, elevation + 0.15 * metre(), -(my + ny * offset)]}
       style={{
         color: '#4fc3f7',
         fontSize: '11px',
@@ -80,7 +81,7 @@ function LengthLabel3D({ from, to, elevation, projectUnit }: { from: Point; to: 
 
 /** Convert model (x, y) to 3D position at given elevation. */
 function toWorld(x: number, y: number, elev: number): [number, number, number] {
-  return [x, elev + 0.05, -y]; // slightly above floor to avoid z-fighting
+  return [x, elev + 0.05 * metre(), -y]; // slightly above floor to avoid z-fighting
 }
 
 /** 3D box preview (semi-transparent fill + wireframe outline). */
@@ -129,12 +130,12 @@ function GhostPreview({ el, elevation }: { el: CanonicalElement; elevation: numb
   const y = elevation + (parseFloat(el.attrs.base_offset) || 0) + height / 2;
   if (el.geometry === 'point') {
     const turn = (parseFloat(el.attrs.rotation) || 0) * Math.PI / 180;
-    return <BoxPreview position={[el.position.x, y, -el.position.y]} rotation={[0, turn, 0]} args={[Math.max(el.width, 0.1), height, Math.max(el.height, 0.1)]} />;
+    return <BoxPreview position={[el.position.x, y, -el.position.y]} rotation={[0, turn, 0]} args={[Math.max(el.width, 0.1 * metre()), height, Math.max(el.height, 0.1 * metre())]} />;
   }
   const dx = el.end.x - el.start.x, dy = el.end.y - el.start.y;
   return (
     <BoxPreview position={[(el.start.x + el.end.x) / 2, y, -(el.start.y + el.end.y) / 2]} rotation={[0, Math.atan2(dy, dx), 0]}
-      args={[Math.hypot(dx, dy), height, Math.max(el.strokeWidth, 0.1)]} />
+      args={[Math.hypot(dx, dy), height, Math.max(el.strokeWidth, 0.1 * metre())]} />
   );
 }
 
@@ -169,7 +170,7 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
       const rawAngle = Math.atan2(dy, dx) * 180 / Math.PI;
       const angleDeg = Math.round(rawAngle / 15) * 15;
       const rad = angleDeg * Math.PI / 180;
-      const r = 0.8;
+      const r = 0.8 * metre();
       const ex = center.x + r * Math.cos(rad);
       const ey = center.y + r * Math.sin(rad);
       return (
@@ -178,24 +179,24 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
           <Line
             points={Array.from({ length: 49 }, (_, i) => {
               const a = (i / 48) * Math.PI * 2;
-              return [center.x + r * Math.cos(a), elevation + 0.05, -(center.y + r * Math.sin(a))] as [number, number, number];
+              return [center.x + r * Math.cos(a), elevation + 0.05 * metre(), -(center.y + r * Math.sin(a))] as [number, number, number];
             })}
             color="#4fc3f7" lineWidth={1} opacity={0.4}
           />
           {/* Angle line */}
           <Line
             points={[
-              [center.x, elevation + 0.05, -center.y],
-              [ex, elevation + 0.05, -ey],
+              [center.x, elevation + 0.05 * metre(), -center.y],
+              [ex, elevation + 0.05 * metre(), -ey],
             ]}
             color="#4fc3f7" lineWidth={2}
           />
           {/* Center dot */}
-          <mesh position={[center.x, elevation + 0.05, -center.y]} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL} />
+          <mesh scale={metre()} position={[center.x, elevation + 0.05 * metre(), -center.y]} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL} />
           {/* Endpoint dot */}
-          <mesh position={[ex, elevation + 0.05, -ey]} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL_FADED} />
+          <mesh scale={metre()} position={[ex, elevation + 0.05 * metre(), -ey]} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL_FADED} />
           {/* Angle label */}
-          <Html position={[center.x, elevation + 0.5, -center.y]} center style={{ pointerEvents: 'none' }}>
+          <Html position={[center.x, elevation + 0.5 * metre(), -center.y]} center style={{ pointerEvents: 'none' }}>
             <span style={{ color: '#4fc3f7', fontSize: 12, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{angleDeg}°</span>
           </Html>
         </group>
@@ -218,7 +219,7 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
       const dx = cursor.x - points[0].x;
       const dy = cursor.y - points[0].y;
       const length = Math.sqrt(dx * dx + dy * dy);
-      const fallbackH = hostedTable ? resolveHeightFallback(hostedTable, hostedAttrs) : DEFAULT_WALL_HEIGHT;
+      const fallbackH = hostedTable ? resolveHeightFallback(hostedTable, hostedAttrs) : DEFAULT_WALL_HEIGHT * metre();
       const height = parseFloat(hostedAttrs.height) || fallbackH;
       const hostedBaseOffset = drawingState.baseOffset ?? 0;
       const baseY = elevation + hostedBaseOffset;
@@ -226,19 +227,19 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
       const cz = -(points[0].y + cursor.y) / 2;
       const cy = baseY + height / 2;
       const rotY = Math.atan2(dy, dx);
-      const thickness = 0.15; // visual thickness for preview
+      const thickness = 0.15 * metre(); // visual thickness for preview
 
       return (
         <group>
-          {length > 0.001 && (
+          {length > 0.001 * metre() && (
             <HostedBoxPreview
               position={[cx, cy, cz]}
               rotation={[0, rotY, 0]}
               args={[length, height, thickness]}
             />
           )}
-          <mesh position={toWorld(points[0].x, points[0].y, elevation)} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL} />
-          <mesh position={toWorld(cursor.x, cursor.y, elevation)} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL} />
+          <mesh scale={metre()} position={toWorld(points[0].x, points[0].y, elevation)} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL} />
+          <mesh scale={metre()} position={toWorld(cursor.x, cursor.y, elevation)} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL} />
         </group>
       );
     }
@@ -247,7 +248,7 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
     if (points.length === 0 && cursor) {
       return (
         <group>
-          <mesh position={toWorld(cursor.x, cursor.y, elevation)} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL_FADED} />
+          <mesh scale={metre()} position={toWorld(cursor.x, cursor.y, elevation)} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL_FADED} />
         </group>
       );
     }
@@ -264,7 +265,7 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
       const dx = cursor.x - points[0].x;
       const dy = cursor.y - points[0].y;
       const length = Math.sqrt(dx * dx + dy * dy);
-      const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_WALL_HEIGHT;
+      const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_WALL_HEIGHT * metre();
       const { height, baseOffset } = resolveHeight(drawingAttrs, elevation, levelElevations, fallbackH);
       const baseY = elevation + baseOffset;
       const cx = (points[0].x + cursor.x) / 2;
@@ -275,7 +276,7 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
       return (
         <group>
           {/* 3D volume preview */}
-          {length > 0.001 && thickness > 0 && (
+          {length > 0.001 * metre() && thickness > 0 && (
             <BoxPreview
               position={[cx, cy, cz]}
               rotation={[0, rotY, 0]}
@@ -288,13 +289,13 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
             color="#4fc3f7"
             lineWidth={2}
             dashed
-            dashSize={0.3}
-            gapSize={0.15}
+            dashSize={0.3 * metre()}
+            gapSize={0.15 * metre()}
           />
           {/* Start dot */}
-          <mesh position={toWorld(points[0].x, points[0].y, elevation)} geometry={SPHERE_GEO_LG} material={DOT_MATERIAL} />
+          <mesh scale={metre()} position={toWorld(points[0].x, points[0].y, elevation)} geometry={SPHERE_GEO_LG} material={DOT_MATERIAL} />
           {/* Cursor dot */}
-          <mesh position={toWorld(cursor.x, cursor.y, elevation)} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL_FADED} />
+          <mesh scale={metre()} position={toWorld(cursor.x, cursor.y, elevation)} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL_FADED} />
           <LengthLabel3D from={points[0]} to={cursor} elevation={elevation} projectUnit={projectUnit} />
         </group>
       );
@@ -306,9 +307,9 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
   // ─── Point preview (draw_point) ────────────────────────────────────────────
   if (activeTool === 'draw_point') {
     if (cursor) {
-      const w = parseFloat(drawingAttrs.size_x || '0.3');
-      const d = parseFloat(drawingAttrs.size_y || '0.3');
-      const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_POINT_HEIGHT;
+      const w = lengthOr(drawingAttrs.size_x, 0.3);
+      const d = lengthOr(drawingAttrs.size_y, 0.3);
+      const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_POINT_HEIGHT * metre();
       const { height, baseOffset } = resolveHeight(drawingAttrs, elevation, levelElevations, fallbackH);
       const baseY = elevation + baseOffset;
       const cy = baseY + height / 2;
@@ -324,8 +325,8 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
           {/* Crosshair lines on floor */}
           <Line
             points={[
-              [cursor.x - w, elevation + 0.05, -cursor.y],
-              [cursor.x + w, elevation + 0.05, -cursor.y],
+              [cursor.x - w, elevation + 0.05 * metre(), -cursor.y],
+              [cursor.x + w, elevation + 0.05 * metre(), -cursor.y],
             ]}
             color="#4fc3f7"
             lineWidth={1}
@@ -333,8 +334,8 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
           />
           <Line
             points={[
-              [cursor.x, elevation + 0.05, -cursor.y - d],
-              [cursor.x, elevation + 0.05, -cursor.y + d],
+              [cursor.x, elevation + 0.05 * metre(), -cursor.y - d],
+              [cursor.x, elevation + 0.05 * metre(), -cursor.y + d],
             ]}
             color="#4fc3f7"
             lineWidth={1}
@@ -353,14 +354,14 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
     const allPts = cursor ? [...points, cursor] : points;
 
     // Compute extrusion parameters for 3D preview
-    const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_SLAB_THICKNESS;
+    const fallbackH = tableName ? resolveHeightFallback(tableName, drawingAttrs) : DEFAULT_SLAB_THICKNESS * metre();
     const baseOffset = parseFloat(drawingAttrs.base_offset) || 0;
     let baseY = elevation + baseOffset;
     let extrudeHeight = fallbackH;
     if (['slab', 'structure_slab', 'foundation'].includes(tableName ?? '')) {
       // Top-anchored: level + base_offset is the top face, body hangs down.
       extrudeHeight = parseFloat(drawingAttrs.thickness)
-        || (tableName === 'foundation' ? 0.4 : DEFAULT_SLAB_THICKNESS);
+        || (tableName === 'foundation' ? 0.4 * metre() : DEFAULT_SLAB_THICKNESS * metre());
       baseY -= extrudeHeight;
     } else {
       const resolved = resolveHeight(drawingAttrs, elevation, levelElevations, fallbackH);
@@ -396,18 +397,18 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
             color="#4fc3f7"
             lineWidth={1}
             dashed
-            dashSize={0.2}
-            gapSize={0.15}
+            dashSize={0.2 * metre()}
+            gapSize={0.15 * metre()}
             opacity={0.5}
           />
         )}
         {/* Vertex dots */}
         {points.map((p, i) => (
-          <mesh key={i} position={toWorld(p.x, p.y, elevation)} geometry={SPHERE_GEO_MD} material={DOT_MATERIAL} />
+          <mesh key={i} scale={metre()} position={toWorld(p.x, p.y, elevation)} geometry={SPHERE_GEO_MD} material={DOT_MATERIAL} />
         ))}
         {/* Cursor dot */}
         {cursor && (
-          <mesh position={toWorld(cursor.x, cursor.y, elevation)} geometry={SPHERE_GEO_XS} material={DOT_MATERIAL_FADED} />
+          <mesh scale={metre()} position={toWorld(cursor.x, cursor.y, elevation)} geometry={SPHERE_GEO_XS} material={DOT_MATERIAL_FADED} />
         )}
       </group>
     );

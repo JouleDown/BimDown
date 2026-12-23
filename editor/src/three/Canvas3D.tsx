@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import { useCallback, useRef, useMemo, useState, useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -25,10 +26,10 @@ function useInitialCamera(): { position: [number, number, number]; far: number }
       const cx = bounds.x + bounds.w / 2;
       const cz = -(bounds.y + bounds.h / 2);
       const dist = Math.max(bounds.w, bounds.h) * 2;
-      Object.assign(found, { model: modelName, camera: { position: [cx + dist, dist, cz + dist], far: Math.max(2000, dist * 10) } });
+      Object.assign(found, { model: modelName, camera: { position: [cx + dist, dist, cz + dist], far: Math.max(2000 * metre(), dist * 10) } });
       return found.camera!;
     }
-    return { position: [30, 40, 30], far: 2000 };
+    return { position: [30 * metre(), 40 * metre(), 30 * metre()], far: 2000 * metre() };
   }, [project, currentLevel, modelName, found]);
 }
 

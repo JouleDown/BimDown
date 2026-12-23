@@ -6,6 +6,7 @@
  * m²K/W. An air-gap layer without λ counts as an unventilated cavity
  * (0.18 m²K/W). Undefined when another layer has no conductivity.
  */
+import { metre } from '../../annotation/geometry.ts';
 import type { ElementType, TypeLayer } from './catalog.ts';
 
 const SURFACE: Record<string, [rsi: number, rse: number]> = {
@@ -17,7 +18,7 @@ const SURFACE: Record<string, [rsi: number, rse: number]> = {
 const AIR_GAP_R = 0.18;
 
 /** U-value (W/(m²·K)) of `layers` (thickness in project units, `upm` per metre). */
-export function layersUValue(layers: readonly TypeLayer[], typeTable: string, upm = 1): number | undefined {
+export function layersUValue(layers: readonly TypeLayer[], typeTable: string, upm = metre()): number | undefined {
   const surf = SURFACE[typeTable];
   if (!surf || layers.length === 0) return undefined;
   let r = surf[0] + surf[1];
@@ -30,6 +31,6 @@ export function layersUValue(layers: readonly TypeLayer[], typeTable: string, up
   return 1 / r;
 }
 
-export function typeUValue(t: ElementType, upm = 1): number | undefined {
+export function typeUValue(t: ElementType, upm = metre()): number | undefined {
   return layersUValue(t.layers, t.table, upm);
 }

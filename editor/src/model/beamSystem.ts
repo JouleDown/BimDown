@@ -9,6 +9,7 @@ import type { CanonicalElement, Point, PolygonElement, SpatialLineElement } from
 import { generateId, type TakenIds } from './ids.ts';
 import { retypeAttrs, type TypeCatalog } from './types/catalog.ts';
 import type { Segment } from './structuralLayout.ts';
+import { lengthOr } from '../annotation/geometry.ts';
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -89,7 +90,7 @@ export function regenerateBeamSystem(
   attrs.beam_system_id = sys.id;
   const startZ = first?.startZ ?? (parseFloat(attrs.start_z ?? '0') || 0);
   const endZ = first?.endZ ?? (parseFloat(attrs.end_z ?? `${startZ}`) || startZ);
-  const strokeWidth = parseFloat(attrs.size_x || '0.25') || 0.25;
+  const strokeWidth = lengthOr(attrs.size_x, 0.25);
   segs.forEach(([s, e], i) => {
     const old = own[i];
     const id = old?.id ?? generateId('beam', ids);

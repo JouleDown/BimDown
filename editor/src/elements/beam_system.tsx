@@ -4,6 +4,7 @@
  * "spacing" label; no 3D body (its beams are the members). Editing it
  * regenerates the beams (model/beamSystem.ts, state/editorReducer.ts).
  */
+import { dash, metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -54,15 +55,15 @@ export const beamSystemModule: ElementModule<BeamSystemFacts> = {
   draw2D(facts, drawCtx): ReactNode {
     const stroke = drawCtx.selected ? '#3a7bff' : (drawCtx.hovered ? '#06b6d4' : '#8d6e63');
     const a = (facts.direction * Math.PI) / 180;
-    const c = facts.center, r = 0.8;
+    const c = facts.center, r = 0.8 * metre();
     const p1 = { x: c.x - Math.cos(a) * r, y: c.y - Math.sin(a) * r }, p2 = { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
     const pts = facts.vertices.map(p => `${p.x},${p.y}`).join(' ');
     return (
       <g data-id={facts.id}>
         <polygon points={pts} fill={drawCtx.selected ? 'rgba(58,123,255,0.08)' : 'transparent'} stroke={stroke}
-          strokeWidth={0.015} strokeDasharray="0.3 0.08 0.05 0.08" />
-        <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={0.02} />
-        <PlanTag x={c.x} y={c.y + 0.3} text={`${facts.number ? `${facts.number} ` : ''}@${Math.round(facts.spacing * 1000) / 1000}`}
+          strokeWidth={0.015 * metre()} strokeDasharray={dash(0.3, 0.08, 0.05, 0.08)} />
+        <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={0.02 * metre()} />
+        <PlanTag x={c.x} y={c.y + 0.3 * metre()} text={`${facts.number ? `${facts.number} ` : ''}@${Math.round(facts.spacing * 1000) / 1000}`}
           color={stroke} angleDeg={0} size={0.22} />
       </g>
     );

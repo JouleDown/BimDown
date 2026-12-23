@@ -19,6 +19,7 @@ import {
   BASE_OFFSET_FIELD, FOUNDATION_KIND_OPTIONS, MATERIAL_GRADE_FIELD, MATERIAL_OPTIONS,
 } from './_options.ts';
 import { PlanTag, tagText } from './_planTag.tsx';
+import { metre, dash } from '../annotation/geometry.ts';
 
 const DEFAULT_THICKNESS = 0.4;
 const DEFAULT_PAD_SIZE = 1.5;
@@ -127,7 +128,7 @@ export const foundationModule: ElementModule<FoundationFacts> = {
 
   geometry(el: CanonicalElement, ctx: GeometryContext): FoundationFacts | null {
     const baseOffset = parseFloat(el.attrs.base_offset || '0') || 0;
-    const thickness = num(el.attrs.thickness) || DEFAULT_THICKNESS;
+    const thickness = num(el.attrs.thickness) || DEFAULT_THICKNESS * metre();
     // Top face at level + base_offset; the body hangs down by thickness.
     const base = {
       id: el.id,
@@ -141,7 +142,7 @@ export const foundationModule: ElementModule<FoundationFacts> = {
     if (el.geometry === 'point') {
       const p = el as PointElement;
       const isPile = base.kind === 'pile';
-      const fallback = isPile ? DEFAULT_PILE_DIAMETER : DEFAULT_PAD_SIZE;
+      const fallback = isPile ? DEFAULT_PILE_DIAMETER * metre() : DEFAULT_PAD_SIZE * metre();
       // CSV width/length are the source of truth (parse maps them onto the
       // point's width/height too, which drives selection + resize).
       const width = num(p.attrs.width) || (isPile ? fallback : p.width) || fallback;
@@ -160,9 +161,9 @@ export const foundationModule: ElementModule<FoundationFacts> = {
       const dx = ln.end.x - ln.start.x;
       const dy = ln.end.y - ln.start.y;
       const len = Math.sqrt(dx * dx + dy * dy);
-      if (len < 0.001) return null;
+      if (len < 0.001 * metre()) return null;
       // Strip width is the CSV `width` (not `thickness`, which is the depth).
-      const w = num(ln.attrs.width) || ln.strokeWidth || DEFAULT_STRIP_WIDTH;
+      const w = num(ln.attrs.width) || ln.strokeWidth || DEFAULT_STRIP_WIDTH * metre();
       const nx = -dy / len, ny = dx / len;
       const hw = w / 2;
       const footprint2D: Point[] = [
@@ -189,8 +190,8 @@ export const foundationModule: ElementModule<FoundationFacts> = {
     const stroke = drawCtx.selected ? '#3a7bff' : (drawCtx.hovered ? '#06b6d4' : '#6d4c41');
     const fill = 'rgba(141,110,99,0.10)';
     // Below the cut plane: dashed outline (hidden-line convention).
-    const dash = '0.16 0.08';
-    const sw = 0.025;
+    const dashes = dash(0.16, 0.08);
+    const sw = 0.025 * metre();
     const tag = drawCtx.showNumbers && facts.number;
 
     if (facts.form === 'point') {
@@ -200,10 +201,10 @@ export const foundationModule: ElementModule<FoundationFacts> = {
           <g transform={`translate(${facts.position.x},${facts.position.y}) rotate(${facts.rotationDeg})`}>
             {facts.round ? (
               <ellipse cx={0} cy={0} rx={w / 2} ry={h / 2}
-                fill={fill} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />
+                fill={fill} stroke={stroke} strokeWidth={sw} strokeDasharray={dashes} />
             ) : (
               <rect x={-w / 2} y={-h / 2} width={w} height={h}
-                fill={fill} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />
+                fill={fill} stroke={stroke} strokeWidth={sw} strokeDasharray={dashes} />
             )}
             {facts.kind === 'pile' && (
               // Pile centre mark.
@@ -211,7 +212,7 @@ export const foundationModule: ElementModule<FoundationFacts> = {
                 stroke={stroke} strokeWidth={sw * 0.7} />
             )}
           </g>
-          {tag && <PlanTag x={facts.position.x + w / 2 + 0.05} y={facts.position.y - h / 2 - 0.2} text={facts.number} color={stroke} />}
+          {tag && <PlanTag x={facts.position.x + w / 2 + 0.05 * metre()} y={facts.position.y - h / 2 - 0.2 * metre()} text={facts.number} color={stroke} />}
         </g>
       );
     }
@@ -221,10 +222,10 @@ export const foundationModule: ElementModule<FoundationFacts> = {
       return (
         <g data-id={facts.id}>
           <polygon points={facts.footprint2D.map(p => `${p.x},${p.y}`).join(' ')} fill={fill} stroke="none" />
-          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />
-          <line x1={c.x} y1={c.y} x2={d.x} y2={d.y} stroke={stroke} strokeWidth={sw} strokeDasharray={dash} />
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={stroke} strokeWidth={sw} strokeDasharray={dashes} />
+          <line x1={c.x} y1={c.y} x2={d.x} y2={d.y} stroke={stroke} strokeWidth={sw} strokeDasharray={dashes} />
           <line x1={facts.start.x} y1={facts.start.y} x2={facts.end.x} y2={facts.end.y}
-            stroke={stroke} strokeWidth={0.012} strokeDasharray="0.4 0.08 0.05 0.08" opacity={0.6} />
+            stroke={stroke} strokeWidth={0.012 * metre()} strokeDasharray={dash(0.4, 0.08, 0.05, 0.08)} opacity={0.6} />
           {tag && <PlanTag x={(facts.start.x + facts.end.x) / 2} y={(facts.start.y + facts.end.y) / 2}
             text={facts.number} color={stroke} angleDeg={angle} />}
         </g>
@@ -237,7 +238,7 @@ export const foundationModule: ElementModule<FoundationFacts> = {
     return (
       <g data-id={facts.id}>
         <path d={d} fillRule="evenodd" fill={fill} stroke={stroke}
-          strokeWidth={facts.kind === 'pile_cap' ? sw * 1.4 : sw} strokeDasharray={dash} />
+          strokeWidth={facts.kind === 'pile_cap' ? sw * 1.4 : sw} strokeDasharray={dashes} />
         {tag && <PlanTag x={c.x} y={c.y} text={facts.number} color={stroke} />}
       </g>
     );

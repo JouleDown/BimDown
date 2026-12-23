@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import { memo, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
@@ -551,7 +552,7 @@ function LeftPanel({
           });
         }}
         defaultName={levelLabel(t, newLevel)}
-        defaultElevation={levels.length > 0 ? Math.max(...levels.map(l => l.elevation)) + 3 : 0}
+        defaultElevation={levels.length > 0 ? Math.max(...levels.map(l => l.elevation)) + Number((3 * metre()).toFixed(3)) : 0}
       />
 
       {deleteTarget && (

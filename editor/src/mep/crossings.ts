@@ -6,6 +6,7 @@
  * Result per curve: gap intervals as plan distances from the (effective)
  * start, sorted and merged.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { GeometryContext } from '../elements/archetypes.ts';
 import type { LineElement, SpatialLineElement } from '../model/elements.ts';
 import { MEP_LINE_TABLES } from '../model/mepTopology.ts';
@@ -38,7 +39,7 @@ export function mepCrossingGaps(ctx: GeometryContext): Map<string, [number, numb
         const ln = effectiveMepLine(el as MepCurve, ctx);
         const dx = ln.end.x - ln.start.x, dy = ln.end.y - ln.start.y;
         const len = Math.hypot(dx, dy);
-        if (len < 0.05) continue;
+        if (len < 0.05 * metre()) continue;
         const { startZ, endZ } = curveZ(ln);
         const sec = curveSection(ln);
         const hosts = new Set<string>();
@@ -48,8 +49,8 @@ export function mepCrossingGaps(ctx: GeometryContext): Map<string, [number, numb
     }
     const grid = new Map<string, number[]>();
     segs.forEach((s, i) => {
-      const x0 = Math.floor(Math.min(s.ax, s.bx) / CELL), x1 = Math.floor(Math.max(s.ax, s.bx) / CELL);
-      const y0 = Math.floor(Math.min(s.ay, s.by) / CELL), y1 = Math.floor(Math.max(s.ay, s.by) / CELL);
+      const x0 = Math.floor(Math.min(s.ax, s.bx) / (CELL * metre())), x1 = Math.floor(Math.max(s.ax, s.bx) / (CELL * metre()));
+      const y0 = Math.floor(Math.min(s.ay, s.by) / (CELL * metre())), y1 = Math.floor(Math.max(s.ay, s.by) / (CELL * metre()));
       for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
         const k = `${x}|${y}`;
         const list = grid.get(k);
@@ -70,12 +71,12 @@ export function mepCrossingGaps(ctx: GeometryContext): Map<string, [number, numb
         if (!hit) continue;
         const za = a.za + (a.zb - a.za) * hit.ta;
         const zb = b.za + (b.zb - b.za) * hit.tb;
-        if (Math.abs(za - zb) < LEVEL_EPS) continue;
+        if (Math.abs(za - zb) < LEVEL_EPS * metre()) continue;
         const [lower, upper, t] = za < zb ? [a, b, hit.ta] : [b, a, hit.tb];
         const s = t * lower.len;
         // Keep ends clear: a crossing right at a fitting is not an over/under.
         if (s < upper.half || s > lower.len - upper.half) continue;
-        const g = (upper.half + 0.06) / Math.max(hit.sin, 0.2);
+        const g = (upper.half + 0.06 * metre()) / Math.max(hit.sin, 0.2);
         const list2 = gaps.get(lower.id) ?? [];
         list2.push([Math.max(0, s - g), Math.min(lower.len, s + g)]);
         gaps.set(lower.id, list2);

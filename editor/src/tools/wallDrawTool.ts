@@ -33,6 +33,7 @@ import { resolveNextLevelId } from './levelUtil.ts';
 import { variantDefaults } from './variantDefaults.ts';
 import { needsPoint } from './typedPoint.ts';
 import { isTypedZero, sayNotPlaced, typedKey, resolveTypedPoint, resolveTypedRectCorner } from './typedInput.ts';
+import { metre } from '../annotation/geometry.ts';
 
 export const WALL_DRAW_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall', 'room_separator']);
 
@@ -91,7 +92,7 @@ const FALLBACK_STROKE: Record<string, number> = { wall: 0.2, structure_wall: 0.2
 
 function thicknessOf(state: ToolStateSnapshot): number {
   const table = state.drawingTarget?.tableName ?? 'wall';
-  return resolveLineStrokeWidth(table, state.drawingAttrs) ?? FALLBACK_STROKE[table] ?? 0.1;
+  return resolveLineStrokeWidth(table, state.drawingAttrs) ?? (FALLBACK_STROKE[table] ?? 0.1) * metre();
 }
 
 /** Signed shift of the centreline from the clicked path (+ = left of travel). */
@@ -156,7 +157,7 @@ export function seatOnWalls(
     const f = wallFrame(el);
     const pr = projectOnWall(el, p);
     if (!f || !pr) continue;
-    const hw = el.strokeWidth / 2 + 0.005;
+    const hw = el.strokeWidth / 2 + 0.005 * metre();
     if (Math.abs(pr.offset) > hw || pr.along < -hw || pr.along > f.len + hw) continue;
     // Near an end: snap to it (corner join) rather than the body.
     for (const e of [el.start, el.end]) {
@@ -301,7 +302,7 @@ function commitPlan(ctx: ToolContext, plan: Plan): string[] {
   const ids: string[] = [];
   for (const span of plan.spans) {
     // `!(>=)` also drops non-finite spans.
-    if (!(Math.hypot(span.end.x - span.start.x, span.end.y - span.start.y) >= 1e-4)) continue;
+    if (!(Math.hypot(span.end.x - span.start.x, span.end.y - span.start.y) >= 1e-4 * metre())) continue;
     const id = generateId(state.drawingTarget.tableName, existing);
     existing.add(id);
     patches.set(id, buildWall(state, span, id));

@@ -19,6 +19,7 @@
  * for merging the result into the document map AND the history before/after
  * maps so undo restores the un-bonded state cleanly.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement } from './elements.ts';
 import { generateId, type TakenIds } from './ids.ts';
 import { isMepLineTable, systemsJoin } from './mepTopology.ts';
@@ -89,7 +90,7 @@ export function bondEndpoints(
   usedIds: TakenIds,
   opts: BondEndpointsOptions = {},
 ): BondingResult | null {
-  const tol = opts.tolerance ?? DEFAULT_TOLERANCE;
+  const tol = opts.tolerance ?? DEFAULT_TOLERANCE * metre();
   const tolSq = tol * tol;
   const reuseExisting = opts.reuseExistingNodes ?? true;
 
@@ -137,7 +138,7 @@ export function bondEndpoints(
 
   // Bucket all MEP curve endpoints by rounded position so the inner search
   // stays O(neighbors) instead of O(curves).
-  const cellSize = Math.max(tol * 4, 0.05);
+  const cellSize = Math.max(tol * 4, 0.05 * metre());
   const bucketKey = (pos: { x: number; y: number }) =>
     `${Math.round(pos.x / cellSize)}|${Math.round(pos.y / cellSize)}`;
   type EndpointEntry = { id: string; side: 'start' | 'end'; table: string; sysType: string; pos: { x: number; y: number }; z: number };
@@ -219,8 +220,8 @@ export function bondEndpoints(
         // the target's stroke half-width + a pick-padding on top of this
         // floor, so big ducts get fatter hit zones automatically.
         const bodyHit = findPipeBodyHit(endpoint, liveTargets, {
-          tolerance: 0.15,
-          pickPadding: 0.15,
+          tolerance: 0.15 * metre(),
+          pickPadding: 0.15 * metre(),
           systemType: sysType || undefined,
           excludeIds,
         });

@@ -17,6 +17,7 @@
 import type { CanonicalElement, LineElement, PolygonElement, SpatialLineElement, Point } from '../model/elements.ts';
 import { LANDING_DEFAULT_THICKNESS, STAIR_DEFAULT_STEPS, arcFromEnds, STAIR_LIMITS, STAIR_RUN_DEFAULT_WIDTH, layoutStair, runPlan, stairRepetitions, winderGeometry } from './stairCore.ts';
 import type { StairAssembly, StairLanding, StairLayout, StairRepetition, StairRun } from './stairCore.ts';
+import { metre, lengthOr } from '../annotation/geometry.ts';
 
 export * from './stairCore.ts';
 
@@ -39,7 +40,7 @@ export function runOf(el: CanonicalElement): StairRun | null {
   const ln = el as LineElement;
   const d = sub(ln.end, ln.start);
   const chord = len(d);
-  if (chord < 1e-3) return null;
+  if (chord < 1e-3 * metre()) return null;
   const arc = ln.arc ? arcFromEnds(ln.start, ln.end, (ln.arc.rx + ln.arc.ry) / 2, ln.arc.largeArc, ln.arc.sweep) ?? undefined : undefined;
   const length = arc ? Math.abs(arc.sweep) * arc.r : chord;
   let startZ: number, endZ: number;
@@ -48,12 +49,12 @@ export function runOf(el: CanonicalElement): StairRun | null {
     endZ = (el as SpatialLineElement).endZ;
   } else {
     startZ = num(ln.attrs.start_z, 0);
-    endZ = num(ln.attrs.end_z, 3);
+    endZ = num(ln.attrs.end_z, 3 * metre());
   }
   return {
     id: el.id, table: el.tableName,
     start: ln.start, end: ln.end, startZ, endZ,
-    width: num(ln.attrs.width, STAIR_RUN_DEFAULT_WIDTH) || STAIR_RUN_DEFAULT_WIDTH,
+    width: lengthOr(ln.attrs.width, STAIR_RUN_DEFAULT_WIDTH),
     stepCount: Math.max(1, Math.round(num(ln.attrs.step_count, STAIR_DEFAULT_STEPS)) || STAIR_DEFAULT_STEPS),
     length, u: { x: d.x / chord, y: d.y / chord },
     ...(arc ? { arc } : {}),
@@ -69,7 +70,7 @@ export function landingOf(el: CanonicalElement): StairLanding | null {
   return {
     id: el.id, vertices,
     top: num(p.attrs.base_offset, 0),
-    thickness: num(p.attrs.thickness, LANDING_DEFAULT_THICKNESS) || LANDING_DEFAULT_THICKNESS,
+    thickness: lengthOr(p.attrs.thickness, LANDING_DEFAULT_THICKNESS),
     ...(num(p.attrs.step_count, 0) > 0 ? { steps: Math.round(num(p.attrs.step_count, 0)) } : {}),
   };
 }
@@ -93,8 +94,8 @@ export function assembleStair(stair: CanonicalElement, children: Iterable<Canoni
   // A stair line with the same bottom and top as its stair_run rows is the
   // stair's overall axis (exporter form), not a flight of its own.
   const ownIsRun = !!own && !(extra.length > 0
-    && Math.abs(Math.min(own.startZ, own.endZ) - Math.min(...extra.map(r => Math.min(r.startZ, r.endZ)))) < 1e-3
-    && Math.abs(Math.max(own.startZ, own.endZ) - Math.max(...extra.map(r => Math.max(r.startZ, r.endZ)))) < 1e-3);
+    && Math.abs(Math.min(own.startZ, own.endZ) - Math.min(...extra.map(r => Math.min(r.startZ, r.endZ)))) < 1e-3 * metre()
+    && Math.abs(Math.max(own.startZ, own.endZ) - Math.max(...extra.map(r => Math.max(r.startZ, r.endZ)))) < 1e-3 * metre());
   if (own && ownIsRun) runs.push(own);
   runs.push(...extra);
   return { stairId: stair.id, runs, landings, ownIsRun };
@@ -277,7 +278,7 @@ export function layoutPlan(layout: StairLayout, width: number): { runs: { outlin
   const runs = layout.runs.map((r, i) => runFromLayout(r, width, `r${i}`));
   const asm: StairAssembly = {
     stairId: '', runs, ownIsRun: true,
-    landings: layout.landings.map((l, i) => ({ id: `l${i}`, vertices: l.vertices, top: l.top, thickness: LANDING_DEFAULT_THICKNESS, steps: l.steps })),
+    landings: layout.landings.map((l, i) => ({ id: `l${i}`, vertices: l.vertices, top: l.top, thickness: LANDING_DEFAULT_THICKNESS * metre(), steps: l.steps })),
   };
   return {
     runs: runs.map(r => {

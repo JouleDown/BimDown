@@ -22,6 +22,7 @@ import { Accessory2D, Accessory3D, Fitting2D, Fitting3D, accessoryLength, type A
 import { resolveMepSystemColor } from './_mepLineShared.tsx';
 import type { V3 } from '../mep/geom3d.ts';
 import { ACCESSORY_KIND_OPTIONS, FITTING_OPTIONS } from './_options.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 export type EffectiveKind =
   | 'orphan' | 'cap' | 'coupling' | 'reducer' | 'transition' | 'elbow'
@@ -101,8 +102,8 @@ function findConnected(node: PointElement, ctx: GeometryContext): ConnectedPipe[
         dirX: (dx / len) * sign,
         dirY: (dy / len) * sign,
         dirZ: (dz / len) * sign,
-        sizeX: parseFloat(ln.attrs.size_x || '0.2') || 0.2,
-        sizeY: parseFloat(ln.attrs.size_y || '0.2') || 0.2,
+        sizeX: lengthOr(ln.attrs.size_x, 0.2),
+        sizeY: lengthOr(ln.attrs.size_y, 0.2),
         shape: ln.attrs.shape || (tbl === 'pipe' || tbl === 'conduit' ? 'round' : 'rect'),
       });
     }
@@ -122,7 +123,7 @@ function deriveKind(connected: ConnectedPipe[]): EffectiveKind {
     const collinear = dot < COLLINEAR_DOT_THRESHOLD;
     if (collinear) {
       const sameShape = a.shape === b.shape;
-      const sameSize = Math.abs(a.sizeX - b.sizeX) < 1e-3 && Math.abs(a.sizeY - b.sizeY) < 1e-3;
+      const sameSize = Math.abs(a.sizeX - b.sizeX) < 1e-3 * metre() && Math.abs(a.sizeY - b.sizeY) < 1e-3 * metre();
       if (!sameShape) return 'transition';
       if (!sameSize)  return 'reducer';
       return 'coupling';
@@ -197,7 +198,7 @@ export const mepNodeModule: ElementModule<MepNodeFacts> = {
       const dir = h > 1e-6 ? { x: dir3[0] / h, y: dir3[1] / h } : { x: 1, y: 0 };
       const first = connected[0];
       const table = first?.table ?? 'pipe';
-      const width = parseFloat(p.attrs.size_w || '') || first?.sizeX || 0.05;
+      const width = parseFloat(p.attrs.size_w || '') || first?.sizeX || 0.05 * metre();
       const height = parseFloat(p.attrs.size_h || '') || first?.sizeY || width;
       const round = (p.attrs.shape || first?.shape || 'round') === 'round';
       accessory = {
@@ -247,7 +248,7 @@ export const mepNodeModule: ElementModule<MepNodeFacts> = {
   },
 
   bbox(facts) {
-    const r = facts.accessory ? facts.accessory.length / 2 : 0.1;
+    const r = facts.accessory ? facts.accessory.length / 2 : 0.1 * metre();
     return { x: facts.position.x - r, y: facts.position.y - r, w: 2 * r, h: 2 * r };
   },
 };

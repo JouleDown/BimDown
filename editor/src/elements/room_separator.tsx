@@ -1,3 +1,4 @@
+import { PICK_BAND, metre, dash } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -30,16 +31,18 @@ export const roomSeparatorModule: ElementModule<RoomSeparatorFacts> = {
 
   draw2D(facts, drawCtx): ReactNode {
     const stroke = drawCtx.selected ? '#3a7bff' : (drawCtx.hovered ? '#06b6d4' : '#000');
-    return (
+    return (<>
+      <line x1={facts.start.x} y1={facts.start.y} x2={facts.end.x} y2={facts.end.y}
+        fill="none" stroke="transparent" strokeWidth={PICK_BAND * metre()} pointerEvents="stroke" data-id={facts.id} />
       <line
         x1={facts.start.x} y1={facts.start.y}
         x2={facts.end.x} y2={facts.end.y}
-        stroke={stroke} strokeWidth={0.03}
-        strokeDasharray="0.15 0.08"
+        stroke={stroke} strokeWidth={0.03 * metre()}
+        strokeDasharray={dash(0.15, 0.08)}
         strokeLinecap="butt"
         data-id={facts.id}
       />
-    );
+    </>);
   },
 
   draw3D(): ReactNode {

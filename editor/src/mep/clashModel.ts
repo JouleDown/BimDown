@@ -4,6 +4,7 @@
  * above (the ceiling side of this level). Coordinates stay in the current
  * level's frame (z relative to its elevation).
  */
+import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement, Point, PointElement, PolygonElement, SpatialLineElement } from '../model/elements.ts';
 import { isMepLineTable } from '../model/mepTopology.ts';
 import { endZ } from '../model/mepSplit.ts';
@@ -68,7 +69,7 @@ export function buildClashModel(
   elements: ReadonlyMap<string, CanonicalElement>,
   opts: { project?: ProjectData | null; levelId?: string; unitsPerMetre?: number } = {},
 ): ClashModelIn {
-  const upm = opts.unitsPerMetre ?? 1;
+  const upm = opts.unitsPerMetre ?? metre();
   const project = opts.project ?? null;
   const levelId = opts.levelId ?? '';
   const elevations = new Map((project?.levels ?? []).map(l => [l.id, l.elevation]));

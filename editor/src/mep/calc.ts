@@ -9,6 +9,7 @@
  * pump), else an open end; terminals with a flow are the loads. Loops
  * are cut by the traversal (spanning tree), which is fine for sizing.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { TakenIds } from '../model/ids.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement } from '../model/elements.ts';
 import { isMepLineTable } from '../model/mepTopology.ts';
@@ -372,7 +373,7 @@ export function sizeSystem(elements: ReadonlyMap<string, CanonicalElement>, syst
 /** A short run at a device port's size (a transition stub or a neck): sizing leaves it. */
 function isPortStub(c: MepCurve, elements: ReadonlyMap<string, CanonicalElement>): boolean {
   const len = Math.hypot(c.end.x - c.start.x, c.end.y - c.start.y, endZ(c, 'end') - endZ(c, 'start'));
-  if (len > 1.0) return false;
+  if (len > 1.0 * metre()) return false;
   return [c.attrs.from, c.attrs.to].some(r => {
     const p = portSection(r, elements);
     return !!p && parseFloat(p.w) > 0 && sameSize(c.attrs, p, c.tableName);

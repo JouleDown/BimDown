@@ -25,6 +25,7 @@ import { COLUMN_TABLES } from '../elements/_framing.ts';
 import { columnsToppingAt } from '../model/framingLevels.ts';
 
 import { BEAM_SPACING_KEY, BEAM_SPAN_KEY } from '../model/structuralLayout.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 export { BEAM_SPACING_KEY, BEAM_SPAN_KEY };
 
 /** Screen-pixel drag below which pointer-up counts as a click. */
@@ -74,12 +75,12 @@ export function columnsAtGrids(state: ToolStateSnapshot, a: Point, b: Point, cli
     pts = pts.filter(p => inRect(p, a, b));
   }
   const occupied = existingColumnPoints(state);
-  pts = pts.filter(p => !occupied.some(q => Math.hypot(p.x - q.x, p.y - q.y) < 0.05));
+  pts = pts.filter(p => !occupied.some(q => Math.hypot(p.x - q.x, p.y - q.y) < 0.05 * metre()));
   if (pts.length === 0) return [];
 
   const ids = takenIds(state);
   const base = memberAttrs(state, target.tableName, target.variantId);
-  const w = parseFloat(base.size_x || '0.3') || 0.3;
+  const w = lengthOr(base.size_x, 0.3);
   const h = parseFloat(base.size_y || '') || w;
   return pts.map(p => {
     const id = generateId(target.tableName, ids);
@@ -110,7 +111,7 @@ export function framingColumnPoints(state: ToolStateSnapshot): Point[] {
   const levelId = state.document?.levelId;
   if (!state.project || !levelId) return out;
   for (const c of columnsToppingAt(state.project, levelId)) {
-    if (!out.some(q => Math.hypot(q.x - c.position.x, q.y - c.position.y) < 0.05)) out.push(c.position);
+    if (!out.some(q => Math.hypot(q.x - c.position.x, q.y - c.position.y) < 0.05 * metre())) out.push(c.position);
   }
   return out;
 }
@@ -129,7 +130,7 @@ function existingBeamSegments(state: ToolStateSnapshot): Segment[] {
 export function beamElements(segments: Segment[], attrs: Record<string, string>, ids: TakenIds): SpatialLineElement[] {
   const startZ = parseFloat(attrs.start_z ?? '0') || 0;
   const endZ = parseFloat(attrs.end_z ?? `${startZ}`) || startZ;
-  const strokeWidth = parseFloat(attrs.size_x || '0.3') || 0.3;
+  const strokeWidth = lengthOr(attrs.size_x, 0.3);
   return segments.map(([s, e]) => {
     const id = generateId('beam', ids);
     ids.add(id);
@@ -157,7 +158,7 @@ export function beamsBetweenColumnsIn(state: ToolStateSnapshot, a: Point, b: Poi
     lo = { x: Math.min(...xs), y: Math.min(...ys) };
     hi = { x: Math.max(...xs), y: Math.max(...ys) };
   }
-  const cols = framingColumnPoints(state).filter(p => inRect(p, lo, hi, 0.05));
+  const cols = framingColumnPoints(state).filter(p => inRect(p, lo, hi, 0.05 * metre()));
   const segs = beamsBetweenColumns(cols, gridDirections(state.grids), existingBeamSegments(state));
   return beamsAlong(state, segs, state.drawingTarget?.variantId);
 }
@@ -170,7 +171,7 @@ export function beamsBetweenColumnsIn(state: ToolStateSnapshot, a: Point, b: Poi
 export function beamSystemIn(state: ToolStateSnapshot, a: Point, b: Point, click: boolean): CanonicalElement[] {
   const bay = click ? gridBayAt(a, state.grids) : rectBay(a, b);
   if (!bay) return [];
-  const spacing = parseFloat(state.drawingAttrs[BEAM_SPACING_KEY] ?? '2') || 2;
+  const spacing = lengthOr(state.drawingAttrs[BEAM_SPACING_KEY], 2);
   const span = state.drawingAttrs[BEAM_SPAN_KEY] === 'long' ? 'long' : 'short';
   if (!state.drawingTarget || beamSystemLines(bay, spacing, span).length === 0) return [];
   const ids = takenIds(state);

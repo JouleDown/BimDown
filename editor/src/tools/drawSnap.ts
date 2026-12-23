@@ -8,6 +8,7 @@
  *   4. else a round length, in a step that follows the zoom.
  * Alt takes the pointer as it is.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { ToolContext } from './types.ts';
 import type { GridData, ProjectUnit } from '../types.ts';
 import type { Point } from '../model/elements.ts';
@@ -224,7 +225,7 @@ export function drawSnap(ctx: ToolContext, e: { clientX: number; clientY: number
   if (e.altKey) return { point: raw, snapX: null, snapY: null, guides: [] };
   const s = ctx.getState();
   const next = ctx.screenToSvg(e.clientX + 1, e.clientY);
-  const px = (next && Math.hypot(next.x - raw.x, next.y - raw.y)) || 0.01;
+  const px = (next && Math.hypot(next.x - raw.x, next.y - raw.y)) || 0.01 * metre();
   const unit = getProjectUnits(s);
   const disabled = new Set<SnapType>([...s.disabledSnapTypes, ...OWN]);
   const obj = computeSnap(raw, px, snapElements(s) ?? new Map(), o.exclude, undefined, undefined, s.grids, o.extra, o.connectors, unit, disabled);

@@ -11,6 +11,7 @@
  * boundaries. Sizes that belong to the paper (text, bubbles, arrows) are given
  * in millimetres and converted with `pm` (model units per paper mm).
  */
+import { metre } from '../../annotation/geometry.ts';
 import '../../elements/registerAll.ts';
 import { levelNameIn } from '../../model/displayNames.ts';
 import type { ProjectData, GridData, Level, ProjectUnit } from '../../types.ts';
@@ -442,7 +443,7 @@ function drawCurtainWall(env: DrawEnv, f: CurtainWallFacts) {
   if (whole) e.poly(LAYERS.curtainWall, f.footprint2D, true);
   else for (const [t0, t1] of runs) e.poly(LAYERS.curtainWall, cwBand(f, t0, t1, hw), true);
   for (const [t0, t1] of runs) {
-    if (f.arc) e.poly(LAYERS.curtainWall, cwBand(f, t0, t1, 0).slice(0, Math.max(2, Math.ceil((t1 - t0) / 0.15) + 1)), false, { weight: 0.13 });
+    if (f.arc) e.poly(LAYERS.curtainWall, cwBand(f, t0, t1, 0).slice(0, Math.max(2, Math.ceil((t1 - t0) / (0.15 * metre())) + 1)), false, { weight: 0.13 });
     else e.line(LAYERS.curtainWall, at(t0), at(t1), { weight: 0.13 });
   }
   for (const x of f.grid.xs) e.line(LAYERS.curtainWall, at(x, -half * 1.6), at(x, half * 1.6));
@@ -779,7 +780,7 @@ function drawMepLine(env: DrawEnv, f: MepLineFacts) {
     for (const side of [1, -1]) e.line(layer, along(0, side * off), along(f.horLen, side * off), { dash: 'dashed', weight: 0.09 });
   }
   if (f.flexible) {
-    const hw = f.sizeX / 2, step = Math.max(0.08, Math.min(0.2, f.sizeX / 2));
+    const hw = f.sizeX / 2, step = Math.max(0.08 * metre(), Math.min(0.2 * metre(), f.sizeX / 2));
     const pts: Point[] = [];
     for (let s0 = 0, k = 0; s0 <= f.horLen + 1e-9; s0 += step, k++) pts.push(along(Math.min(s0, f.horLen), (k % 2 ? 1 : -1) * hw * 0.85));
     e.poly(layer, pts, false, { weight: 0.09 });
@@ -789,16 +790,16 @@ function drawMepLine(env: DrawEnv, f: MepLineFacts) {
     // System + size tag beside the run (paper-sized), slope for sloped pipes
     const h = 1.8 * pm;
     const text = f.label + (slope ? `  i=${(Math.abs(f.slope) * 100).toFixed(1)}%` : '');
-    if (f.horLen >= Math.max(1.0, approxTextWidth(text, h) + 2 * pm)) {
+    if (f.horLen >= Math.max(1.0 * metre(), approxTextWidth(text, h) + 2 * pm)) {
       e.phase = Phase.Tags;
       e.text(LAYERS.mepIden, along(f.horLen / 2, f.sizeX / 2 + f.insulation + h), text, h, { rotation: uprightAngle(u), color });
       e.phase = mepPhase(env);
     }
   }
-  if (slope && f.horLen > 0.6) {
+  if (slope && f.horLen > 0.6 * metre()) {
     // Arrow pointing downhill, beside the pipe
     const dn = f.slope < 0 ? 1 : -1;
-    const L = Math.min(0.6, f.horLen * 0.3), hh = 1.2 * pm;
+    const L = Math.min(0.6 * metre(), f.horLen * 0.3), hh = 1.2 * pm;
     const c = along(f.horLen / 2, -(f.sizeX / 2 + f.insulation + 1.5 * pm));
     const a = add(c, u, -dn * L / 2), b = add(c, u, dn * L / 2);
     e.line(LAYERS.mepIden, a, b, { color });
@@ -862,7 +863,7 @@ function drawMepNode(env: DrawEnv, f: MepNodeFacts) {
     // Valve / damper symbol along the run
     const look = f.accessory;
     const ang = (Math.atan2(look.dir.y, look.dir.x) * 180) / Math.PI;
-    const H = Math.max(look.width * (look.kind.includes('damper') ? 1 : 1.6), 0.09);
+    const H = Math.max(look.width * (look.kind.includes('damper') ? 1 : 1.6), 0.09 * metre());
     const m = affMul(affTranslate(look.at.x, look.at.y), rotateDeg(ang));
     const L = LAYERS.mFitting;
     svgToItems(accessorySymbol(look.kind, look.length, H, color, '#ffffff'), m, { layer: e.layer(L), layerColor: L.color, push: it => e.push(it) });

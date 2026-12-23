@@ -17,6 +17,7 @@
 import type { CanonicalElement, SpatialLineElement, PointElement, Point } from '../model/elements.ts';
 import { generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 const EPS = 1e-4;
 
@@ -41,9 +42,9 @@ export function orthoRoute(
   const dy = b.y - a.y;
 
   // Degenerate / single-axis cases first.
-  if (Math.abs(dx) < EPS && Math.abs(dy) < EPS) return [a];
-  if (Math.abs(dy) < EPS) return [a, b];
-  if (Math.abs(dx) < EPS) return [a, b];
+  if (Math.abs(dx) < EPS * metre() && Math.abs(dy) < EPS * metre()) return [a];
+  if (Math.abs(dy) < EPS * metre()) return [a, b];
+  if (Math.abs(dx) < EPS * metre()) return [a, b];
 
   // Decide which axis the first leg should follow.
   const sourceAxis = pickAxis(opts.sourceDir);
@@ -69,7 +70,7 @@ function pickAxis(dir: { x: number; y: number } | undefined): 'h' | 'v' | null {
   if (!dir) return null;
   const ax = Math.abs(dir.x);
   const ay = Math.abs(dir.y);
-  if (ax < EPS && ay < EPS) return null;
+  if (ax < EPS * metre() && ay < EPS * metre()) return null;
   return ax >= ay ? 'h' : 'v';
 }
 
@@ -112,7 +113,7 @@ export function materialiseRoute(
   if (polyline.length < 2) return [];
 
   const pts = polyline.map(p => ({ x: p.x, y: p.y, z: opts.z }));
-  if (opts.endZ !== undefined && Math.abs(opts.endZ - opts.z) > 1e-3) {
+  if (opts.endZ !== undefined && Math.abs(opts.endZ - opts.z) > 1e-3 * metre()) {
     const last = pts[pts.length - 1];
     pts.push({ x: last.x, y: last.y, z: opts.endZ });
   }
@@ -164,7 +165,7 @@ export function materialiseRoute(
       end: { x: end.x, y: end.y },
       startZ: start.z,
       endZ: end.z,
-      strokeWidth: parseFloat(opts.sizeX) || 0.05,
+      strokeWidth: lengthOr(opts.sizeX, 0.05),
       attrs,
     };
     out.push(pipe);

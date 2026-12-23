@@ -1,5 +1,6 @@
 import { verticalSpan } from '../../geometry/verticalSpan.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, PolygonElement } from '../../model/elements.ts';
+import { metre } from '../../annotation/geometry.ts';
 
 export interface BoxParams {
   kind: 'box';
@@ -44,7 +45,7 @@ export function resolveHeight(
   levelElevations: Map<string, number>,
   fallback: number,
 ): { height: number; baseOffset: number } {
-  const { height, baseOffset } = verticalSpan(attrs, levelElevation, levelElevations, fallback);
+  const { height, baseOffset } = verticalSpan(attrs, levelElevation, levelElevations, fallback, 0.01 * metre());
   return { height, baseOffset };
 }
 
@@ -57,14 +58,14 @@ function lineToBox(
   const dx = el.end.x - el.start.x;
   const dy = el.end.y - el.start.y;
   const length = Math.sqrt(dx * dx + dy * dy);
-  if (length < 0.001) return null;
+  if (length < 0.001 * metre()) return null;
 
   const table = el.tableName;
-  let fallbackH = DEFAULT_WALL_HEIGHT;
-  if (table === 'door') fallbackH = parseFloat(el.attrs.height) || 2.1;
-  else if (table === 'window') fallbackH = parseFloat(el.attrs.height) || 1.2;
-  else if (['duct', 'pipe', 'conduit', 'cable_tray'].includes(table)) fallbackH = DEFAULT_MEP_SIZE;
-  else if (['beam', 'brace'].includes(table)) fallbackH = DEFAULT_MEP_SIZE;
+  let fallbackH = DEFAULT_WALL_HEIGHT * metre();
+  if (table === 'door') fallbackH = parseFloat(el.attrs.height) || 2.1 * metre();
+  else if (table === 'window') fallbackH = parseFloat(el.attrs.height) || 1.2 * metre();
+  else if (['duct', 'pipe', 'conduit', 'cable_tray'].includes(table)) fallbackH = DEFAULT_MEP_SIZE * metre();
+  else if (['beam', 'brace'].includes(table)) fallbackH = DEFAULT_MEP_SIZE * metre();
 
   // MEP elements with start_z/end_z use absolute Z positioning
   const hasMepZ = el.attrs.start_z !== undefined && el.attrs.start_z !== '';
@@ -111,8 +112,8 @@ function pointToBox(
   levelElevations: Map<string, number>,
 ): BoxParams {
   const fallback = ['column', 'structure_column'].includes(el.tableName)
-    ? DEFAULT_COLUMN_HEIGHT
-    : DEFAULT_POINT_HEIGHT;
+    ? DEFAULT_COLUMN_HEIGHT * metre()
+    : DEFAULT_POINT_HEIGHT * metre();
 
   const { height, baseOffset } = resolveHeight(el.attrs, levelElevation, levelElevations, fallback);
   const baseY = levelElevation + baseOffset;
@@ -142,14 +143,14 @@ function polygonToExtrude(
   let height: number;
 
   if (TOP_ANCHORED_POLYGONS.includes(el.tableName)) {
-    const fallback = el.tableName === 'foundation' ? DEFAULT_FOUNDATION_THICKNESS : DEFAULT_SLAB_THICKNESS;
+    const fallback = el.tableName === 'foundation' ? DEFAULT_FOUNDATION_THICKNESS * metre() : DEFAULT_SLAB_THICKNESS * metre();
     height = parseFloat(el.attrs.thickness) || fallback;
     baseY -= height;
   } else if (el.tableName === 'roof') {
-    height = parseFloat(el.attrs.thickness) || DEFAULT_SLAB_THICKNESS;
+    height = parseFloat(el.attrs.thickness) || DEFAULT_SLAB_THICKNESS * metre();
   } else {
     // Space: use next level height or default
-    const resolved = resolveHeight(el.attrs, levelElevation, levelElevations, DEFAULT_ROOM_HEIGHT);
+    const resolved = resolveHeight(el.attrs, levelElevation, levelElevations, DEFAULT_ROOM_HEIGHT * metre());
     height = resolved.height;
   }
 
@@ -177,7 +178,7 @@ function spatialLineToBox(el: SpatialLineElement, levelElevation: number): BoxPa
   const dx = el.end.x - el.start.x;
   const dy = el.end.y - el.start.y;
   const length = Math.sqrt(dx * dx + dy * dy);
-  if (length < 0.001) return null;
+  if (length < 0.001 * metre()) return null;
 
   const sizeY = parseFloat(el.attrs.size_y) || el.strokeWidth;
   const baseY = levelElevation + Math.min(el.startZ, el.endZ) - (TOP_LINE_TABLES.includes(el.tableName) ? sizeY : sizeY / 2);

@@ -23,6 +23,7 @@ import { resolveNextLevelId } from './levelUtil.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { findPipeBodyHit, type PipeBodyHit } from '../utils/pipeBodyHit.ts';
+import { metre } from '../annotation/geometry.ts';
 
 interface PortDragState {
   /** True while the gesture is in flight. */
@@ -224,7 +225,7 @@ export function updatePortDrag(ctx: ToolContext, e: React.PointerEvent): void {
   // pixelSize via the cursor delta (not perfect but close enough for the
   // gesture).
   if (!state.targetRef && elements) {
-    const tolerance = 0.2; // ~20cm world; refined by scale-aware overlay if needed
+    const tolerance = 0.2 * metre(); // ~20cm world; refined by scale-aware overlay if needed
     state.pipeHit = findPipeBodyHit(state.cursor, elements, {
       tolerance,
       systemType: state.systemType || undefined,
@@ -259,7 +260,7 @@ export function finishPortDrag(ctx: ToolContext): void {
     polyline = orthoRoute(state.origin, state.pipeHit.point, { sourceDir: state.outwardDir });
   } else {
     // Cursor on empty space: an open-ended run to where the user released.
-    if (Math.hypot(state.cursor.x - state.origin.x, state.cursor.y - state.origin.y) < 0.001) { reset(); return; }
+    if (Math.hypot(state.cursor.x - state.origin.x, state.cursor.y - state.origin.y) < 0.001 * metre()) { reset(); return; }
     polyline = orthoRoute(state.origin, state.cursor, { sourceDir: state.outwardDir });
   }
   if (polyline && polyline.length >= 2) routeAlong(ctx, polyline, toRef);
@@ -278,8 +279,8 @@ function routeAlong(ctx: ToolContext, polyline: Point[], toRef: string | undefin
     ...getDefaultDrawingAttrs(table, live.currentLevel, live.project?.levels),
     system_type: state.systemType,
     shape: state.shape || (table === 'pipe' || table === 'conduit' ? 'round' : 'rect'),
-    size_x: state.sizeX || '0.05',
-    size_y: state.sizeY || state.sizeX || '0.05',
+    size_x: state.sizeX || String(0.05 * metre()),
+    size_y: state.sizeY || state.sizeX || String(0.05 * metre()),
     start_z: String(state.z),
   };
   // Drainage keeps falling at the slope last used for pipes.

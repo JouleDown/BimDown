@@ -19,6 +19,7 @@ import { sketchToLayout, type StairSketch } from '../geometry/stairSketch.ts';
 import { SKETCH_MODE_KEY, stairElements, STAIR_RAILINGS_KEY } from '../model/stairElements.ts';
 import { showNotice } from '../state/modifyUi.ts';
 import { stairSpan } from './drawStairTool.ts';
+import { metre } from '../annotation/geometry.ts';
 
 
 export function sketchMode(da: Record<string, string>): 'boundary' | 'riser' {
@@ -141,7 +142,7 @@ export function finishSketch(ctx: ToolContext, state: ToolStateSnapshot, sketch:
     return false;
   }
   const da = state.drawingAttrs;
-  const width = layout.runs[0].width ?? 1.2;
+  const width = layout.runs[0].width ?? 1.2 * metre();
   const stairType = layout.landings.some(l => l.steps) ? 'winder'
     : layout.runs.length === 1 ? 'straight'
     : layout.runs.length === 2 ? turnType(layout.runs[0].start, layout.runs[0].end, layout.runs[1].start, layout.runs[1].end) : 'straight';

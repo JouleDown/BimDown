@@ -3,6 +3,7 @@
  * slabs and railings (top rail + balusters / glass) along a rail path. World
  * frame: X = plan x, Y = up, Z = −plan y.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import {
   BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Matrix4, Quaternion, Shape, Vector3,
@@ -88,7 +89,7 @@ export function treadsMesh(
     shape.moveTo(b.poly[0].x, b.poly[0].y);
     for (let i = 1; i < b.poly.length; i++) shape.lineTo(b.poly[i].x, b.poly[i].y);
     shape.closePath();
-    const g = new ExtrudeGeometry(shape, { depth: Math.max(0.01, top - bottom), bevelEnabled: false });
+    const g = new ExtrudeGeometry(shape, { depth: Math.max(0.01 * metre(), top - bottom), bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
     g.translate(0, baseY + bottom, 0);
     parts.push(g.index ? g.toNonIndexed() : g);
@@ -132,7 +133,7 @@ function bar(key: string, a: Vector3, b: Vector3, size: number, round: boolean, 
 
 /** Vertical glass panel under one rail segment (quad, both faces). */
 function panel(key: string, s: RailSegment, baseY: number, top: number, material: Material, highlighted: boolean, elementId: string): ReactNode {
-  const bottom = 0.05;
+  const bottom = 0.05 * metre();
   const p = (pt: Point, z: number) => [pt.x, baseY + z, -pt.y];
   const v = [
     ...p(s.a, s.a.z + bottom), ...p(s.b, s.b.z + bottom), ...p(s.b, s.b.z + top),
@@ -158,7 +159,7 @@ export function railingMeshes(
   const railZ = style.height - style.railSize / 2;
   segs.forEach((s, i) => {
     out.push(bar(`${keyPrefix}r${i}`, w(s.a, railZ), w(s.b, railZ), style.railSize, style.railShape === 'round', material, highlighted, elementId));
-    if (style.infill === 'glass') out.push(panel(`${keyPrefix}g${i}`, s, baseY, style.height - style.railSize - 0.04, glass, highlighted, elementId));
+    if (style.infill === 'glass') out.push(panel(`${keyPrefix}g${i}`, s, baseY, style.height - style.railSize - 0.04 * metre(), glass, highlighted, elementId));
   });
   // Posts at the ends (glass / none) or balusters along the path
   const spacing = style.infill === 'balusters' ? style.balusterSpacing : 1e9;

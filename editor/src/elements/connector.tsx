@@ -18,6 +18,7 @@
  * Phase 1 (this module): render-only. No drag-from-connector-to-connector,
  * no automatic routing, no library of Revit-family-style presets.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -202,10 +203,10 @@ export const connectorModule: ElementModule<ConnectorFacts> = {
     const stroke = highlight ? '#3a7bff' : facts.color;
     const fill = facts.isConnected ? facts.color : 'transparent';
     // 1.5× radius when hovered to telegraph the drag-affordance.
-    const baseRadius = highlight ? CONNECTOR_RING_RADIUS * 1.5 : CONNECTOR_RING_RADIUS;
+    const baseRadius = highlight ? CONNECTOR_RING_RADIUS * metre() * 1.5 : CONNECTOR_RING_RADIUS * metre();
     const tickEnd: Point = {
-      x: facts.position.x + facts.dir2D.x * CONNECTOR_TICK_LENGTH,
-      y: facts.position.y + facts.dir2D.y * CONNECTOR_TICK_LENGTH,
+      x: facts.position.x + facts.dir2D.x * CONNECTOR_TICK_LENGTH * metre(),
+      y: facts.position.y + facts.dir2D.y * CONNECTOR_TICK_LENGTH * metre(),
     };
 
     // Hover badge: "{port_name} · {system_type} · {size} · {open|connected}".
@@ -218,19 +219,19 @@ export const connectorModule: ElementModule<ConnectorFacts> = {
       const stateLabel = facts.isConnected ? '已接' : '空口';
       const parts = [facts.portName, facts.systemType, sizeLabel, stateLabel].filter((s) => !!s);
       const labelText = parts.join(' · ');
-      const labelX = facts.position.x + baseRadius + 0.05;
+      const labelX = facts.position.x + baseRadius + 0.05 * metre();
       // SVG world is Y-down via outer scale(1,-1). Counter-flip the text so it
       // reads properly; mirror Y so the badge sits *above* the dot.
-      const labelY = -(facts.position.y + baseRadius + 0.02);
+      const labelY = -(facts.position.y + baseRadius + 0.02 * metre());
       badge = (
         <text
           x={labelX} y={labelY}
           fill={facts.color}
-          fontSize={0.12}
+          fontSize={0.12 * metre()}
           fontFamily="ui-sans-serif, system-ui, sans-serif"
           fontWeight={600}
           transform="scale(1,-1)"
-          style={{ paintOrder: 'stroke', stroke: '#0a0a0a', strokeWidth: 0.03, strokeLinejoin: 'round' }}
+          style={{ paintOrder: 'stroke', stroke: '#0a0a0a', strokeWidth: 0.03 * metre(), strokeLinejoin: 'round' }}
         >
           {labelText}
         </text>
@@ -241,16 +242,16 @@ export const connectorModule: ElementModule<ConnectorFacts> = {
       <g data-id={facts.id}>
         <circle
           cx={facts.position.x} cy={facts.position.y} r={baseRadius}
-          fill={fill} stroke={stroke} strokeWidth={0.015}
+          fill={fill} stroke={stroke} strokeWidth={0.015 * metre()}
         />
         <line
           x1={facts.position.x} y1={facts.position.y}
           x2={tickEnd.x} y2={tickEnd.y}
-          stroke={stroke} strokeWidth={0.015}
+          stroke={stroke} strokeWidth={0.015 * metre()}
         />
         {/* Slightly larger transparent hit zone so the connector is clickable. */}
         <circle
-          cx={facts.position.x} cy={facts.position.y} r={0.1}
+          cx={facts.position.x} cy={facts.position.y} r={0.1 * metre()}
           fill="transparent" data-id={facts.id}
         />
         {badge}
@@ -260,12 +261,12 @@ export const connectorModule: ElementModule<ConnectorFacts> = {
 
   draw3D(facts, drawCtx): ReactNode {
     const isHL = drawCtx.selected || drawCtx.hovered;
-    const r = 0.04;
+    const r = 0.04 * metre();
     const color = isHL ? '#06b6d4' : facts.color;
     // R3F coords: x=world x, y=elevation, z=-world y.
     const pos: [number, number, number] = [facts.position.x, facts.baseY, -facts.position.y];
     // Tip of the direction arrow in R3F coords.
-    const arrowLen = 0.18;
+    const arrowLen = 0.18 * metre();
     const tip: [number, number, number] = [
       pos[0] + facts.dir2D.x * arrowLen,
       pos[1] + facts.dirZ * arrowLen,
@@ -288,10 +289,10 @@ export const connectorModule: ElementModule<ConnectorFacts> = {
 
   bbox(facts) {
     return {
-      x: facts.position.x - CONNECTOR_RING_RADIUS,
-      y: facts.position.y - CONNECTOR_RING_RADIUS,
-      w: CONNECTOR_RING_RADIUS * 2,
-      h: CONNECTOR_RING_RADIUS * 2,
+      x: facts.position.x - CONNECTOR_RING_RADIUS * metre(),
+      y: facts.position.y - CONNECTOR_RING_RADIUS * metre(),
+      w: CONNECTOR_RING_RADIUS * metre() * 2,
+      h: CONNECTOR_RING_RADIUS * metre() * 2,
     };
   },
 };

@@ -4,6 +4,7 @@
  * adapters/r3f's MeshInstances component (FloorGroup routes mesh_file elements
  * there separately). This module only owns the 2D bbox annotation.
  */
+import { dash, metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -52,8 +53,8 @@ export const meshModule: ElementModule<MeshFacts> = {
           x={-facts.width / 2} y={-facts.height / 2}
           width={facts.width} height={facts.height}
           fill="rgba(100,100,200,0.08)"
-          stroke="#7c8aad" strokeWidth={0.02}
-          strokeDasharray="0.1 0.06"
+          stroke="#7c8aad" strokeWidth={0.02 * metre()}
+          strokeDasharray={dash(0.1, 0.06)}
         />
       </g>
     );

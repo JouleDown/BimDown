@@ -88,7 +88,7 @@ export function pickReferences(p: Point, elements: Iterable<CanonicalElement>, t
       }
       const s = dot(sub(p, ln.start), n); // signed distance from the centre line
       const options: [DimensionAnchor, number][] = [['', Math.abs(s)]];
-      if (half > 0.01) options.push(['left', Math.abs(s - half)], ['right', Math.abs(s + half)]);
+      if (half > 0.01 * metre()) options.push(['left', Math.abs(s - half)], ['right', Math.abs(s + half)]);
       for (const [anchor, dist] of options) {
         const shift = anchor === 'left' ? half : anchor === 'right' ? -half : 0;
         const a = add(ln.start, mul(n, shift)), b = add(ln.end, mul(n, shift));
@@ -197,7 +197,7 @@ export function dimensionElements(rows: DimRowDraft[], ids: TakenIds): LineEleme
     ids.add(id);
     return {
       geometry: 'line', id, tableName: 'dimension', discipline: ANNOTATION_DISCIPLINE,
-      start: r.p1, end: r.p2, strokeWidth: 0.02,
+      start: r.p1, end: r.p2, strokeWidth: 0.02 * metre(),
       attrs: {
         start_x: fmtCoord(r.p1.x), start_y: fmtCoord(r.p1.y),
         end_x: fmtCoord(r.p2.x), end_y: fmtCoord(r.p2.y),

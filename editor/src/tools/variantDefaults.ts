@@ -14,10 +14,11 @@
  * hit, so callers don't need to branch.
  */
 import { getElementModule } from '../elements/registry.ts';
+import { defaultLengths } from '../model/defaultLengths.ts';
 
 export function variantDefaults(tableName: string, variantId: string | undefined): Record<string, string> {
   if (!variantId) return {};
   const mod = getElementModule(tableName);
   const variant = mod?.toolbarVariants?.find(v => v.id === variantId);
-  return variant?.defaults ?? {};
+  return defaultLengths(variant?.defaults ?? {});
 }

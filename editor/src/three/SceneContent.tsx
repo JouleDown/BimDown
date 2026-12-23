@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import { useRef, useEffect, useMemo, useCallback, useState, Suspense } from 'react';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { OrbitControls, Environment } from '@react-three/drei';
@@ -124,7 +125,7 @@ function selectionBox({ document, project, selectedIds, currentLevel }: EditorSt
 }
 
 /** Makes the shadow-casting light follow the orbit target so shadows always cover the visible area. */
-function ShadowLight({ castShadow = true }: { castShadow?: boolean }) {
+function ShadowLight({ castShadow = true, upm }: { castShadow?: boolean; upm: number }) {
   const lightRef = useRef<DirectionalLight>(null);
   const controls = useThree(s => s.controls) as OrbitControlsImpl | null;
 
@@ -134,7 +135,7 @@ function ShadowLight({ castShadow = true }: { castShadow?: boolean }) {
 
     const update = () => {
       const target = (controls as any).target as Vector3;
-      light.position.set(target.x + 60, target.y + 100, target.z + 40);
+      light.position.set(target.x + 60 * upm, target.y + 100 * upm, target.z + 40 * upm);
       light.target.position.copy(target);
       light.target.updateMatrixWorld();
     };
@@ -142,22 +143,23 @@ function ShadowLight({ castShadow = true }: { castShadow?: boolean }) {
     update();
     controls.addEventListener('change', update);
     return () => controls.removeEventListener('change', update);
-  }, [controls]);
+  }, [controls, upm]);
 
   return (
     <directionalLight
+      key={upm}
       ref={lightRef}
       intensity={2.0}
       castShadow={castShadow}
       shadow-mapSize={[1024, 1024]}
       shadow-bias={-0.0002}
       shadow-radius={8}
-      shadow-camera-left={-60}
-      shadow-camera-right={60}
-      shadow-camera-top={60}
-      shadow-camera-bottom={-60}
-      shadow-camera-near={10}
-      shadow-camera-far={300}
+      shadow-camera-left={-60 * upm}
+      shadow-camera-right={60 * upm}
+      shadow-camera-top={60 * upm}
+      shadow-camera-bottom={-60 * upm}
+      shadow-camera-near={10 * upm}
+      shadow-camera-far={300 * upm}
     />
   );
 }
@@ -171,10 +173,10 @@ function useFloorZRange(): [number, number] | null {
     const idx = sorted.findIndex(l => l.id === currentLevel);
     if (idx < 0) return null;
     const bottomIdx = floor3DMode === 'current+below' && idx > 0 ? idx - 1 : idx;
-    const bottomElev = sorted[bottomIdx].elevation - 0.5; // margin below to avoid z-fighting
+    const bottomElev = sorted[bottomIdx].elevation - 0.5 * metre(); // margin below to avoid z-fighting
     const topElev = (idx < sorted.length - 1
       ? sorted[idx + 1].elevation
-      : sorted[idx].elevation + 10) + 0.01; // margin above to avoid z-fighting with slab tops
+      : sorted[idx].elevation + 10 * metre()) + 0.01 * metre(); // margin above to avoid z-fighting with slab tops
     return [bottomElev, topElev];
   }, [currentLevel, floor3DMode, project]);
 }
@@ -305,7 +307,7 @@ export default function SceneContent({ sectionBox, stateRef, view, onMenu }: {
       <ambientLight intensity={0.25} />
 
       {/* Key light: follows camera target, casts shadows */}
-      <ShadowLight castShadow={!boxOn} />
+      <ShadowLight castShadow={!boxOn} upm={upm} />
 
       {/* Fill lights for depth */}
       <directionalLight position={[-40, 60, -30]} intensity={0.4} color="#c4d4e8" />

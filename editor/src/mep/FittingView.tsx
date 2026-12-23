@@ -5,6 +5,7 @@
  * crosses with collars, taps, reducer / transition cones, caps. Accessories
  * (valves, dampers, …): plan symbol across the run and a simple 3D body.
  */
+import { metre } from '../annotation/geometry.ts';
 import { useMemo } from 'react';
 import { BufferGeometry, CylinderGeometry, BoxGeometry, Matrix4, Quaternion, Vector3 } from 'three';
 import type { FittingInfo, FittingLeg } from './fittings.ts';
@@ -121,7 +122,7 @@ export function fittingPlan(info: FittingInfo): Plan2D {
   }
   if (info.kind === 'cap' && legs[0] && isHoriz(legs[0])) {
     const d = planDir(legs[0]);
-    const p = band({ x: c.x - d.x * 0.02, y: c.y - d.y * 0.02 }, d, 0.02, legs[0].planWidth * 1.06);
+    const p = band({ x: c.x - d.x * 0.02 * metre(), y: c.y - d.y * 0.02 * metre() }, d, 0.02 * metre(), legs[0].planWidth * 1.06);
     fills.push(p);
     edges.push([p[0], p[1]], [p[1], p[2]], [p[2], p[3]], [p[3], p[0]]);
     return { fills, edges };
@@ -152,7 +153,7 @@ export function Fitting2D({ info, id, color, selected }: { info: FittingInfo; id
   const markers = view.showProblems ? view.problemMarkers.get(id) : undefined;
   if (plan.fills.length === 0 && !markers) return null;
   const stroke = selected ? '#3a7bff' : color;
-  const sw = info.table === 'duct' || info.table === 'cable_tray' ? 0.025 : 0.02;
+  const sw = info.table === 'duct' || info.table === 'cable_tray' ? 0.025 * metre() : 0.02 * metre();
   const opacity = isolateOpacity(view, info.system);
   // One fill and one outline path per fitting, both carrying the id (no group unless needed)
   const body = <>
@@ -198,12 +199,12 @@ export function fittingGeometry(info: FittingInfo, baseY: number, riserRight: Ma
     }
     case 'tap': {
       const br = legs.find((_, i) => !info.main || (i !== info.main[0] && i !== info.main[1]));
-      if (br) parts.push(straightBody(endOf(br, -0.01), endOf(br, 0.05), sectionOf(br, 1.08), hintOf(br)));
+      if (br) parts.push(straightBody(endOf(br, -0.01 * metre()), endOf(br, 0.05 * metre()), sectionOf(br, 1.08), hintOf(br)));
       break;
     }
     case 'cap': {
       const l = legs[0];
-      if (l) parts.push(straightBody(cW, add(cW, mul(dirToWorld(l.dir), -0.02)), sectionOf(l, 1.04), hintOf(l)));
+      if (l) parts.push(straightBody(cW, add(cW, mul(dirToWorld(l.dir), -0.02 * metre())), sectionOf(l, 1.04), hintOf(l)));
       break;
     }
     case 'tee':
@@ -213,7 +214,7 @@ export function fittingGeometry(info: FittingInfo, baseY: number, riserRight: Ma
       for (const l of legs) {
         if (l.trim <= 1e-4) continue;
         parts.push(straightBody(cW, endOf(l), sectionOf(l), hintOf(l)));
-        if (info.table === 'duct') parts.push(straightBody(endOf(l, -0.03), endOf(l), sectionOf(l, 1.06), hintOf(l)));
+        if (info.table === 'duct') parts.push(straightBody(endOf(l, -0.03 * metre()), endOf(l), sectionOf(l, 1.06), hintOf(l)));
       }
       break;
     default:
@@ -256,16 +257,16 @@ export interface AccessoryLook {
 
 /** Default body length for an inline accessory on a run of size `w`. */
 export function accessoryLength(kind: string, table: string, w: number): number {
-  if (table === 'duct') return kind === 'fire_damper' ? 0.3 : 0.2;
-  if (kind === 'flow_meter' || kind === 'strainer') return Math.max(0.2, Math.min(0.6, w * 4));
-  return Math.max(0.15, Math.min(0.5, w * 3));
+  if (table === 'duct') return kind === 'fire_damper' ? 0.3 * metre() : 0.2 * metre();
+  if (kind === 'flow_meter' || kind === 'strainer') return Math.max(0.2 * metre(), Math.min(0.6 * metre(), w * 4));
+  return Math.max(0.15 * metre(), Math.min(0.5 * metre(), w * 3));
 }
 
 export function Accessory2D({ look, id, color, selected, system }: { look: AccessoryLook; id: string; color: string; selected: boolean; system: string }) {
   const view = useMepView();
   const stroke = selected ? '#3a7bff' : color;
   const ang = (Math.atan2(look.dir.y, look.dir.x) * 180) / Math.PI;
-  const H = Math.max(look.width * (look.kind.includes('damper') ? 1 : 1.6), 0.09);
+  const H = Math.max(look.width * (look.kind.includes('damper') ? 1 : 1.6), 0.09 * metre());
   const markers = view.showProblems ? view.problemMarkers.get(id) : undefined;
   const opacity = isolateOpacity(view, system);
   const highlighted = !!view.highlight && inSystem(system, view.highlight);
@@ -282,7 +283,7 @@ export function Accessory2D({ look, id, color, selected, system }: { look: Acces
       {body}
       {markers && <ProblemMarkers points={markers} />}
       {highlighted && (
-        <circle cx={look.at.x} cy={look.at.y} r={look.length} fill="none" stroke={stroke} strokeWidth={0.1} strokeOpacity={0.3} />
+        <circle cx={look.at.x} cy={look.at.y} r={look.length} fill="none" stroke={stroke} strokeWidth={0.1 * metre()} strokeOpacity={0.3} />
       )}
     </g>
   );
@@ -294,7 +295,7 @@ export function accessoryGeometry(look: AccessoryLook): BufferGeometry[] {
   const L = look.length, r = look.width / 2;
   if (look.kind.includes('damper')) {
     out.push(new BoxGeometry(L, look.round ? look.width * 1.08 : look.height * 1.08, look.width * 1.08));
-    const shaft = new CylinderGeometry(0.012, 0.012, look.width * 1.3, 8);
+    const shaft = new CylinderGeometry(0.012 * metre(), 0.012 * metre(), look.width * 1.3, 8);
     shaft.rotateX(Math.PI / 2);
     out.push(shaft);
     return out;
@@ -313,9 +314,9 @@ export function accessoryGeometry(look: AccessoryLook): BufferGeometry[] {
   };
   out.push(cone(1), cone(-1));
   if (look.kind !== 'check_valve') {
-    const stemH = Math.max(0.08, r * 2.5);
+    const stemH = Math.max(0.08 * metre(), r * 2.5);
     out.push(new CylinderGeometry(r * 0.18, r * 0.18, stemH, 8).translate(0, stemH / 2, 0));
-    out.push(new BoxGeometry(Math.max(0.1, r * 3), 0.015, 0.03).translate(0, stemH, 0));
+    out.push(new BoxGeometry(Math.max(0.1 * metre(), r * 3), 0.015 * metre(), 0.03 * metre()).translate(0, stemH, 0));
   }
   return out;
 }

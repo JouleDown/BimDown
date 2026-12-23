@@ -12,6 +12,7 @@ import type { CanonicalElement, Point, PointElement, PolygonElement } from './el
 import { generateId, type TakenIds } from './ids.ts';
 import { columnFootprint, insideFootprint } from '../elements/_framing.ts';
 import { foundationKind } from '../elements/foundation.tsx';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -19,7 +20,7 @@ const round3 = (v: number) => Math.round(v * 1000) / 1000;
 function pointFoundation(p: Point, attrs: Record<string, string>, ids: TakenIds): PointElement {
   const id = generateId('foundation', ids);
   ids.add(id);
-  const w = parseFloat(attrs.width || '1.5') || 1.5;
+  const w = lengthOr(attrs.width, 1.5);
   const l = parseFloat(attrs.length || '') || w;
   return {
     id, tableName: 'foundation', discipline: 'structure', geometry: 'point',
@@ -44,7 +45,7 @@ export function padsUnderColumns(
   for (const c of columns) {
     if (c.geometry !== 'point') continue;
     const fp = columnFootprint(c);
-    if (fp && present.some(f => f.geometry === 'point' && insideFootprint(fp, f.position, 0.01))) continue;
+    if (fp && present.some(f => f.geometry === 'point' && insideFootprint(fp, f.position, 0.01 * metre()))) continue;
     const a: Record<string, string> = { kind: 'pad', ...attrs, base_offset: c.attrs.base_offset || '0' };
     if (c.attrs.rotation && parseFloat(c.attrs.rotation)) a.rotation = c.attrs.rotation;
     out.push(pointFoundation(c.position, a, ids));
@@ -123,7 +124,7 @@ export function pilesInCap(
   existing: Iterable<CanonicalElement> = [],
 ): { piles: PointElement[]; replace: string[] } {
   const capTop = parseFloat(cap.attrs.base_offset || '0') || 0;
-  const capT = parseFloat(cap.attrs.thickness || '1') || 1;
+  const capT = lengthOr(cap.attrs.thickness, 1);
   const base = { kind: 'pile', ...attrs, base_offset: String(round3(capTop - capT)) };
   const piles = capPilePositions(cap.vertices, count, spacing).map(p => pointFoundation(p, base, ids));
   const replace = [...existing]
@@ -136,7 +137,7 @@ export function pilesInCap(
  * Least pile-centre to cap-edge distance (JGJ 94 4.2.3 / GB 50007 8.5.3):
  * at least the pile diameter, and the pile's outer edge at least 150 mm in.
  */
-export function pileEdgeMin(diameter: number, upm = 1): number {
+export function pileEdgeMin(diameter: number, upm = metre()): number {
   return Math.max(diameter, diameter / 2 + 0.15 * upm);
 }
 
@@ -154,7 +155,7 @@ export function edgeDistance(p: Point, vs: readonly Point[]): number {
 }
 
 /** Edge-distance check of piles in a cap: the worst (least) signed centre-to-edge distance and the required one. */
-export function pileEdgeCheck(cap: readonly Point[], piles: readonly Point[], diameter: number, upm = 1): { least: number; required: number; ok: boolean; outside: number } {
+export function pileEdgeCheck(cap: readonly Point[], piles: readonly Point[], diameter: number, upm = metre()): { least: number; required: number; ok: boolean; outside: number } {
   const required = pileEdgeMin(diameter, upm);
   let least = Infinity, outside = 0;
   for (const p of piles) {
@@ -177,7 +178,7 @@ export function capPilePositions(cap: readonly Point[], count: number, spacing: 
  * Largest spacing (rounded down to 10 mm) at which `count` piles of `diameter`
  * keep the edge distance in the cap; 0 when even touching piles don't fit.
  */
-export function maxPileSpacing(cap: readonly Point[], count: number, diameter: number, upm = 1): number {
+export function maxPileSpacing(cap: readonly Point[], count: number, diameter: number, upm = metre()): number {
   const fits = (s: number) => pileEdgeCheck(cap, capPilePositions(cap, count, s), diameter, upm).ok;
   if (count <= 1) return 0;
   let lo = 0, hi = 0;
@@ -190,7 +191,7 @@ export function maxPileSpacing(cap: readonly Point[], count: number, diameter: n
 }
 
 /** Rectangle (local, centred) of a cap holding `count` piles at `spacing` with the edge distance. */
-export function capSizeFor(count: number, spacing: number, diameter: number, upm = 1): { x: number; y: number } {
+export function capSizeFor(count: number, spacing: number, diameter: number, upm = metre()): { x: number; y: number } {
   const pts = pilePattern(count, spacing);
   const e = pileEdgeMin(diameter, upm);
   const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
@@ -212,7 +213,7 @@ export function capsUnderColumns(
   capAttrs: Record<string, string>,
   pileAttrs: Record<string, string>,
   ids: TakenIds,
-  upm = 1,
+  upm = metre(),
 ): CanonicalElement[] {
   const caps = [...existing].filter((e): e is PolygonElement => e.tableName === 'foundation' && e.geometry === 'polygon' && foundationKind(e) === 'pile_cap');
   const d = parseFloat(pileAttrs.width || '') || 0.6 * upm;

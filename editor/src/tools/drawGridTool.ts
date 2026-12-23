@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext } from './types.ts';
 import type { LineElement, Point } from '../model/elements.ts';
@@ -121,7 +122,7 @@ function place(ctx: ToolContext, pt: Point) {
     });
   } else {
     const first = points[0];
-    if (Math.hypot(pt.x - first.x, pt.y - first.y) < 1e-3) return;
+    if (Math.hypot(pt.x - first.x, pt.y - first.y) < 1e-3 * metre()) return;
 
     const existingIds = takenIds(state);
     const id = generateId('grid', existingIds);
@@ -136,7 +137,7 @@ function place(ctx: ToolContext, pt: Point) {
       discipline: 'reference',
       geometry: 'line',
       ...gridFromClicks(first, pt),
-      strokeWidth: 0.06,
+      strokeWidth: 0.06 * metre(),
       attrs: { number: name },
     };
 

@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { ProjectUnit } from '../types.ts';
 import { exportUnitOf, useDisplayUnit } from '../utils/displayUnit.ts';
 import { useMemo, useState } from 'react';
@@ -112,11 +113,11 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
     const zoom = (el: Parameters<typeof elementBounds>[0] | undefined) => {
       if (!el) return;
       const b = elementBounds(el);
-      const pad = 3;
-      const h = Math.max(b.maxY - b.minY, 6) + 2 * pad;
+      const pad = 3 * metre();
+      const h = Math.max(b.maxY - b.minY, 6 * metre()) + 2 * pad;
       // The panel covers the lower part of the canvas: extend the box downwards
       // so the element lands in the visible upper part
-      window.dispatchEvent(new CustomEvent(ZOOM_TO_EVENT, { detail: { minX: b.minX - pad - 4, minY: b.minY - pad - h * 0.9, maxX: b.maxX + pad + 4, maxY: b.maxY + pad } }));
+      window.dispatchEvent(new CustomEvent(ZOOM_TO_EVENT, { detail: { minX: b.minX - pad - 4 * metre(), minY: b.minY - pad - h * 0.9, maxX: b.maxX + pad + 4 * metre(), maxY: b.maxY + pad } }));
     };
     if (levelId === 'global') {
       dispatch({ type: 'SELECT', ids: sids });

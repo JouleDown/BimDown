@@ -13,7 +13,7 @@ import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { ANNOTATION_DISCIPLINE, isAnnotationTable } from '../annotation/model.ts';
 import { pickReference, pickReferences, chainDirection, chainRows, wallRunPicks, dimensionElements, type PickedRef, type DimMode } from '../annotation/pick.ts';
-import { thicknessOf, sub, mul, dot, len, add, draft } from '../annotation/geometry.ts';
+import { thicknessOf, sub, mul, dot, len, add, draft, metre } from '../annotation/geometry.ts';
 
 export const annotationToolState = {
   /** Dimension tool: references picked so far. */
@@ -51,7 +51,7 @@ function aim(p: Point, elements: Iterable<CanonicalElement>, tol: number, lookup
 function pxToModel(ctx: ToolContext, e: React.PointerEvent): number {
   const a = ctx.screenToSvg(e.clientX, e.clientY);
   const b = ctx.screenToSvg(e.clientX + 10, e.clientY);
-  return a && b ? Math.abs(b.x - a.x) / 10 : 0.02;
+  return a && b ? Math.abs(b.x - a.x) / 10 : 0.02 * metre();
 }
 
 function refresh(ctx: ToolContext, cursor: Point | null) {
@@ -208,7 +208,7 @@ export function newTag(host: CanonicalElement, content: string, taken: TakenIds)
   const id = generateId('tag', taken);
   return {
     geometry: 'point', id, tableName: 'tag', discipline: ANNOTATION_DISCIPLINE,
-    position: { x: 0, y: 0 }, width: 0.3, height: 0.3,
+    position: { x: 0, y: 0 }, width: 0.3 * metre(), height: 0.3 * metre(),
     attrs: { host_id: host.id, x: '', y: '', content: content || 'auto' },
   };
 }

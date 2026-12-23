@@ -15,6 +15,7 @@ import type { ProjectUnit } from '../types.ts';
 import { convertLength, unitsPerMetreOf } from '../utils/units.ts';
 import { displayUnitOf, lengthDigits } from '../utils/displayUnit.ts';
 import { readTypedLength } from '../utils/lengthText.ts';
+import { setStairMetre } from '../geometry/stairCore.ts';
 import { nearestPointOnArc, pointOnArc } from '../geometry/arc.ts';
 
 export type Lookup = (id: string) => CanonicalElement | undefined;
@@ -27,10 +28,18 @@ const UNIT_TO_M: Record<ProjectUnit, number> = { m: 1, ft: 0.3048, in: 0.0254, m
 // ─── Project units (set once per project by the shell) ──────────────────────
 
 let currentUnit: ProjectUnit = 'm';
-export function setAnnotationUnits(unit: ProjectUnit): void { currentUnit = unit; }
+let currentMetre = 1;
+export function setAnnotationUnits(unit: ProjectUnit): void { currentUnit = unit; currentMetre = 1 / UNIT_TO_M[unit]; setStairMetre(currentMetre); }
 export function annotationUnits(): ProjectUnit { return currentUnit; }
-/** One metre in project units. */
-export function metre(unit: ProjectUnit = currentUnit): number { return 1 / UNIT_TO_M[unit]; }
+/** One metre in project units. Coordinates and lengths in the model are project units, so every
+ *  size written in the code (line weight, text height, tolerance) is `metres * metre()`. */
+export function metre(unit?: ProjectUnit): number { return unit === undefined ? currentMetre : 1 / UNIT_TO_M[unit]; }
+/** `strokeDasharray` of lengths in metres. */
+export const dash = (...metres: number[]): string => metres.map(l => l * currentMetre).join(' ');
+/** Width in metres of the invisible band a thin line is picked by. */
+export const PICK_BAND = 0.2;
+/** A length attribute in project units; `metres` where it is empty, 0 or no number. */
+export const lengthOr = (raw: string | undefined, metres: number): number => parseFloat(raw ?? '') || metres * metre();
 
 // ─── Annotation scale (set by the shell from the plan's view scale) ─────────
 
@@ -112,7 +121,7 @@ export function thicknessOf(el: CanonicalElement, lookup: Lookup): number {
   if (DATUM_TABLES.has(el.tableName)) return 0; // its stroke is a drawn line, not a body with faces
   if (isHostedOpening(el)) {
     const host = lookup(el.hostId!);
-    return host && (host.geometry === 'line' || host.geometry === 'spatial_line') ? host.strokeWidth : 0.2;
+    return host && (host.geometry === 'line' || host.geometry === 'spatial_line') ? host.strokeWidth : 0.2 * metre();
   }
   if (el.geometry === 'line' || el.geometry === 'spatial_line') {
     const t = parseFloat(el.attrs.thickness ?? '');

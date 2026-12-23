@@ -4,12 +4,14 @@
  * clicked path, the chain start to close on, a length + angle readout and the
  * typed-dimension badge.
  */
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { readsAsBuilt } from '../tools/typedInput.ts';
 import type { DrawingState, TypedInput } from '../state/editorTypes.ts';
 import type { Point } from '../model/elements.ts';
 import type { ProjectUnit } from '../types.ts';
 import { tessellateArc, pointOnArc } from '../geometry/arc.ts';
-import { textWidth } from '../annotation/geometry.ts';
+import { textWidth, metre } from '../annotation/geometry.ts';
 import { formatLength } from '../utils/units.ts';
 import { typedReading } from '../utils/lengthText.ts';
 import { wallDrawOptions } from '../tools/wallDrawTool.ts';
@@ -17,9 +19,9 @@ import { wallDrawOptions } from '../tools/wallDrawTool.ts';
 const C = '#4fc3f7';
 
 function footprint(span: NonNullable<DrawingState['ghost']>[number], t: number): Point[] {
-  const hw = Math.max(t, 0.02) / 2;
+  const hw = Math.max(t, 0.02 * metre()) / 2;
   if (span.arc) {
-    const pts = tessellateArc(span.start, span.end, span.arc, 0.15);
+    const pts = tessellateArc(span.start, span.end, span.arc, 0.15 * metre());
     const left: Point[] = [], right: Point[] = [];
     pts.forEach((p, i) => {
       const { tangent } = pointOnArc(span.start, span.end, span.arc!, i / (pts.length - 1));
@@ -38,6 +40,18 @@ function footprint(span: NonNullable<DrawingState['ghost']>[number], t: number):
   ];
 }
 
+/** How far left (user units) a badge at `x` must go to stay on screen, `whole` wide on one line and `w` as it is now. */
+function badgeFit(g: SVGGElement | null, x: number, whole: number, w: number): { left: number; stacked: boolean } | null {
+  const m = g?.getScreenCTM();
+  const box = g?.closest('.canvas')?.getBoundingClientRect();
+  if (!m || !box || !m.a) return null;
+  const margin = 8;
+  const stacked = whole * m.a > box.width - 2 * margin;
+  const right = m.a * x + m.e + (stacked ? w : whole) * m.a;
+  const room = m.a * x + m.e - box.left - margin;
+  return { stacked, left: Math.max(0, Math.min(room, right - (box.right - margin))) / m.a };
+}
+
 /** Typed length / angle readout next to the cursor (also used by Move / Copy). */
 export function TypedBadge({ at, typed, scale, labels, unit, lengths, built }: {
   at: Point; typed: TypedInput; scale: number; /** The second is empty where the tool takes one value. */
@@ -48,20 +62,32 @@ export function TypedBadge({ at, typed, scale, labels, unit, lengths, built }: {
   built?: boolean;
 }) {
   const fs = 0.9 / scale;
+  const ref = useRef<SVGGElement>(null);
+  const [fit, setFit] = useState({ left: 0, stacked: false });
   if (typed.relative) { labels = ['ΔX', 'ΔY']; lengths = true; }
   const caret = (f: TypedInput['field']) => (typed.field === f ? '▏' : '');
+  const asBuilt = readsAsBuilt(typed, unit, built);
   // The unit the number is read in; typed after it, it shows already
-  const after = (raw: string) => typedReading(raw, unit, built && !typed.relative);
-  const text = `${labels[0]} ${typed.length}${caret('length')}${after(typed.length)}`
-    + (labels[1] ? `   ${labels[1]} ${typed.angle}${caret('angle')}${lengths ? after(typed.angle) : '°'}` : '');
-  const w = Math.max(6 * fs, textWidth(text, fs) + 0.8 * fs);
+  const after = (raw: string) => typedReading(raw, unit, asBuilt);
+  const parts = [`${labels[0]} ${typed.length}${caret('length')}${after(typed.length)}`,
+    ...(labels[1] ? [`${labels[1]} ${typed.angle}${caret('angle')}${lengths ? after(typed.angle) : '°'}`] : [])];
+  const widthOf = (text: string) => Math.max(6 * fs, textWidth(text, fs) + 0.8 * fs);
+  const whole = widthOf(parts.join('   '));
+  const lines = fit.stacked ? parts : [parts.join('   ')];
+  const w = Math.max(...lines.map(widthOf));
   // SVG (y-down) coordinates, just below-right of the cursor.
   const x = at.x + 0.8 / scale, y = -at.y + 2.2 / scale;
+  // Kept inside the canvas: moved left, and on two lines where one is wider than it (a phone)
+  useLayoutEffect(() => {
+    const next = badgeFit(ref.current, x, whole, w);
+    if (next && (Math.abs(next.left - fit.left) > fs * 0.01 || next.stacked !== fit.stacked)) setFit(next);
+  });
+  const left = x - fit.left;
   return (
-    <g pointerEvents="none">
-      <rect x={x} y={y - fs * 1.1} width={w} height={fs * 1.5} rx={fs * 0.3}
+    <g pointerEvents="none" ref={ref} data-testid="typed-badge">
+      <rect x={left} y={y - fs * 1.1} width={w} height={fs * (1.5 + 1.3 * (lines.length - 1))} rx={fs * 0.3}
         fill="#0b1724" fillOpacity={0.85} stroke={C} strokeWidth={0.04 / scale} />
-      <text x={x + fs * 0.4} y={y} fill="#fff" fontSize={fs} fontFamily="monospace">{text}</text>
+      {lines.map((text, i) => <text key={i} x={left + fs * 0.4} y={y + i * fs * 1.3} fill="#fff" fontSize={fs} fontFamily="monospace">{text}</text>)}
     </g>
   );
 }

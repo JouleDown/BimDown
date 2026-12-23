@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { EditorState, ProcessedLayer, LayerGroup } from './editorTypes.ts';
 import type { LayerData, CsvRow } from '../types.ts';
 import { DISCIPLINE_TABLES, TABLE_TO_DISCIPLINE } from '../types.ts';
@@ -130,7 +131,7 @@ function extentBounds(elements: CanonicalElement[]) {
   if (!model) return null;
 
   const reach = GRID_BUBBLE_REACH * Math.max(model.w, model.h);
-  const r = GRID_BUBBLE_EXTENT;
+  const r = GRID_BUBBLE_EXTENT * metre();
   let x0 = model.x, y0 = model.y, x1 = model.x + model.w, y1 = model.y + model.h;
   for (const g of elements) {
     if (g.tableName !== 'grid' || g.geometry !== 'line') continue;

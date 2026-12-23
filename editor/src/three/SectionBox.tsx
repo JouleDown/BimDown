@@ -9,6 +9,7 @@
  * The gizmo is DOM/SVG over the canvas, so the clipping never trims it and its
  * handles take pointer events before OrbitControls sees them.
  */
+import { metre } from '../annotation/geometry.ts';
 import { useEffect, useRef, useCallback } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Box3, Vector3, type Camera, type InstancedMesh, type Object3D, type BufferGeometry, Matrix4 } from 'three';
@@ -81,7 +82,7 @@ export function modelSectionBounds(root: Object3D, zRange: [number, number] | nu
   if (!box) return null;
   const b = worldBoxToBounds(box.min, box.max);
   if (zRange) { b.minZ = Math.max(b.minZ, zRange[0]); b.maxZ = Math.min(b.maxZ, zRange[1]); }
-  return { minX: b.minX - PAD, maxX: b.maxX + PAD, minY: b.minY - PAD, maxY: b.maxY + PAD, minZ: b.minZ - PAD, maxZ: b.maxZ + PAD };
+  return { minX: b.minX - PAD * metre(), maxX: b.maxX + PAD * metre(), minY: b.minY - PAD * metre(), maxY: b.maxY + PAD * metre(), minZ: b.minZ - PAD * metre(), maxZ: b.maxZ + PAD * metre() };
 }
 
 /** Padded box of the selected elements' geometry, or null when none is drawn. */
@@ -234,8 +235,8 @@ export function SectionBoxGizmo({ bridge }: { bridge: SectionBoxBridge }) {
     const units = ((e.clientX - d.x) * d.px.x + (e.clientY - d.y) * d.px.y) / len2;
     const b = { ...d.start };
     const lo = `min${d.axis}` as FaceKey, hi = `max${d.axis}` as FaceKey;
-    if (d.key === lo) b[lo] = Math.min(d.start[lo] + units, b[hi] - MIN_SIZE);
-    else b[hi] = Math.max(d.start[hi] + units, b[lo] + MIN_SIZE);
+    if (d.key === lo) b[lo] = Math.min(d.start[lo] + units, b[hi] - MIN_SIZE * metre());
+    else b[hi] = Math.max(d.start[hi] + units, b[lo] + MIN_SIZE * metre());
     bridge.bounds = b;
     bridge.applyLive?.(b);
   };

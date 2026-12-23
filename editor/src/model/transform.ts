@@ -19,6 +19,7 @@ import type { CanonicalElement, LineElement, Point, PointElement, PolygonElement
 import { resolveHostedGeometry } from '../geometry/hosted.ts';
 import { JOIN_TABLES, wallLength } from '../geometry/wallJoins.ts';
 import { isCsvOnlyTable } from './serialize.ts';
+import { metre } from '../annotation/geometry.ts';
 
 /** x' = a·x + c·y + tx, y' = b·x + d·y + ty */
 export interface Xform { a: number; b: number; c: number; d: number; tx: number; ty: number }
@@ -254,7 +255,7 @@ export function transformElements(
     if (!isLineHost(newHost) || !isLineHost(oldHost)) continue;
     const reversed = mirror && SIDED_TABLES.has(oldHost.tableName);
     const ln = el as LineElement;
-    const width = parseFloat(ln.attrs.width ?? '') || Math.hypot(ln.end.x - ln.start.x, ln.end.y - ln.start.y) || 0.9;
+    const width = parseFloat(ln.attrs.width ?? '') || Math.hypot(ln.end.x - ln.start.x, ln.end.y - ln.start.y) || 0.9 * metre();
     let pos = ln.locationParam ?? (parseFloat(ln.attrs.position ?? '') || 0);
     if (reversed) pos = wallLength(newHost) - pos;
     const { start, end } = resolveHostedGeometry(newHost, pos, width);

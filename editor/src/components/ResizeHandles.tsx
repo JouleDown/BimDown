@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import { takenIds } from '../model/takenIds.ts';
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -271,7 +272,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
           const elements = stateRef.current.document?.elements;
           const cursor = side === 'start' ? live.start : live.end;
           const hit = findPipeBodyHit(cursor, elements, {
-            tolerance: 0.2,
+            tolerance: 0.2 * metre(),
             systemType: live.attrs.system_type ?? '',
             excludeIds: new Set([element.id]),
           });
@@ -495,8 +496,8 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
               // Project dragged point back to local space to compute new size
               const opposite = corners[(i + 2) % 4];
               const dx = x - opposite.x, dy = y - opposite.y;
-              const newW = Math.max(Math.abs(dx * cos + dy * sin), 0.05);
-              const newH = Math.max(Math.abs(dy * cos - dx * sin), 0.05);
+              const newW = Math.max(Math.abs(dx * cos + dy * sin), 0.05 * metre());
+              const newH = Math.max(Math.abs(dy * cos - dx * sin), 0.05 * metre());
               const centerX = (x + opposite.x) / 2;
               const centerY = (y + opposite.y) / 2;
               dispatch({

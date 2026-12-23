@@ -1,3 +1,4 @@
+import { metre } from '../../annotation/geometry.ts';
 import { Html } from '@react-three/drei';
 import { Line } from '../primitives/Line.tsx';
 import type { SnapResult, SnapType } from '../../utils/snap.ts';
@@ -29,7 +30,7 @@ function SnapMarker3D({ x, z, y, snapType }: {
   x: number; z: number; y: number; snapType?: SnapType;
 }) {
   const color = colorForSnapType(snapType);
-  const s = 0.06;
+  const s = 0.06 * metre();
 
   switch (snapType) {
     case 'endpoint':
@@ -79,11 +80,11 @@ function SnapMarker3D({ x, z, y, snapType }: {
       return (
         <group>
           <mesh position={[x, y, z]} renderOrder={RENDER_ORDER}>
-            <torusGeometry args={[0.12, 0.02, 8, 24]} />
+            <torusGeometry args={[0.12 * metre(), 0.02 * metre(), 8, 24]} />
             <meshBasicMaterial color={color} depthTest={false} />
           </mesh>
           <mesh position={[x, y, z]} renderOrder={RENDER_ORDER}>
-            <sphereGeometry args={[0.04, 8, 8]} />
+            <sphereGeometry args={[0.04 * metre(), 8, 8]} />
             <meshBasicMaterial color={color} depthTest={false} />
           </mesh>
         </group>
@@ -96,7 +97,7 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
   const { guides } = snap;
   if (guides.length === 0) return null;
 
-  const y = elevation + 0.06;
+  const y = elevation + 0.06 * metre();
 
   return (
     <group>
@@ -106,14 +107,14 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
             <Line
               key={i}
               points={[
-                [g.x, y, -g.y - GUIDE_EXTENT],
-                [g.x, y, -g.y + GUIDE_EXTENT],
+                [g.x, y, -g.y - GUIDE_EXTENT * metre()],
+                [g.x, y, -g.y + GUIDE_EXTENT * metre()],
               ]}
               color={colorForSnapType(g.snapType)}
               lineWidth={1}
               dashed
-              dashSize={0.3}
-              gapSize={0.2}
+              dashSize={0.3 * metre()}
+              gapSize={0.2 * metre()}
               opacity={0.7}
               depthTest={false}
               renderOrder={RENDER_ORDER}
@@ -125,14 +126,14 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
             <Line
               key={i}
               points={[
-                [g.x - GUIDE_EXTENT, y, -g.y],
-                [g.x + GUIDE_EXTENT, y, -g.y],
+                [g.x - GUIDE_EXTENT * metre(), y, -g.y],
+                [g.x + GUIDE_EXTENT * metre(), y, -g.y],
               ]}
               color={colorForSnapType(g.snapType)}
               lineWidth={1}
               dashed
-              dashSize={0.3}
-              gapSize={0.2}
+              dashSize={0.3 * metre()}
+              gapSize={0.2 * metre()}
               opacity={0.7}
               depthTest={false}
               renderOrder={RENDER_ORDER}
@@ -175,8 +176,8 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
                 color={ANGLE_COLOR}
                 lineWidth={1}
                 dashed
-                dashSize={0.3}
-                gapSize={0.2}
+                dashSize={0.3 * metre()}
+                gapSize={0.2 * metre()}
                 opacity={0.6}
                 depthTest={false}
                 renderOrder={RENDER_ORDER}
@@ -185,7 +186,7 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
                 <Html
                   position={[
                     g.x + (g.x2 - g.x) * 0.15,
-                    y + 0.15,
+                    y + 0.15 * metre(),
                     -(g.y + (g.y2! - g.y) * 0.15),
                   ]}
                   style={{
@@ -208,12 +209,12 @@ export default function SnapOverlay3D({ snap, elevation }: SnapOverlay3DProps) {
           return (
             <group key={i}>
               <mesh position={[g.x, y, -g.y]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={RENDER_ORDER}>
-                <ringGeometry args={[radius - 0.01, radius + 0.01, 64]} />
+                <ringGeometry args={[radius - 0.01 * metre(), radius + 0.01 * metre(), 64]} />
                 <meshBasicMaterial color="#ffa07a" transparent opacity={0.35} side={2} depthTest={false} />
               </mesh>
               {g.label && (
                 <Html
-                  position={[g.x + radius + 0.15, y + 0.15, -g.y]}
+                  position={[g.x + radius + 0.15 * metre(), y + 0.15 * metre(), -g.y]}
                   style={{
                     color: '#ffa07a',
                     fontSize: '11px',

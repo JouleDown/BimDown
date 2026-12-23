@@ -22,6 +22,7 @@
  * but visit candidates in the original order, so the result is identical
  * to the plain O(n²) version (spaceBoundary.legacy.ts, checked by tests).
  */
+import { metre } from '../annotation/geometry.ts';
 import type { LineElement, Point } from '../model/elements.ts';
 import { tessellateArc } from './arc.ts';
 
@@ -187,16 +188,16 @@ function collectSegments(walls: LineElement[]): Segment[] {
     if (w.arc) {
       // Tessellate arc into a small polyline. Use coarser sampling than the
       // renderer (we only need topological fidelity, not pixel smoothness).
-      const pts = tessellateArc(w.start, w.end, w.arc, 0.25);
+      const pts = tessellateArc(w.start, w.end, w.arc, 0.25 * metre());
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i];
         const dx = b.x - a.x, dy = b.y - a.y;
-        if (dx * dx + dy * dy < TOLERANCE * TOLERANCE) continue;
+        if (dx * dx + dy * dy < TOLERANCE * metre() * TOLERANCE * metre()) continue;
         segments.push({ startX: a.x, startY: a.y, endX: b.x, endY: b.y, id: w.id });
       }
     } else {
       const dx = w.end.x - w.start.x, dy = w.end.y - w.start.y;
-      if (dx * dx + dy * dy < TOLERANCE * TOLERANCE) continue;
+      if (dx * dx + dy * dy < TOLERANCE * metre() * TOLERANCE * metre()) continue;
       segments.push({
         startX: w.start.x, startY: w.start.y,
         endX: w.end.x, endY: w.end.y,
@@ -235,11 +236,11 @@ class SegmentGrid {
       minY = Math.min(minY, s.startY, s.endY); maxY = Math.max(maxY, s.startY, s.endY);
       sumLen += Math.hypot(s.endX - s.startX, s.endY - s.startY);
     }
-    this.minX = minX - GRID_PAD;
-    this.minY = minY - GRID_PAD;
-    const w = maxX - minX + 2 * GRID_PAD, h = maxY - minY + 2 * GRID_PAD;
+    this.minX = minX - GRID_PAD * metre();
+    this.minY = minY - GRID_PAD * metre();
+    const w = maxX - minX + 2 * GRID_PAD * metre(), h = maxY - minY + 2 * GRID_PAD * metre();
     // About one average segment per cell, at most ~1M cells.
-    let cell = Math.max(sumLen / Math.max(1, segments.length), 4 * TOLERANCE);
+    let cell = Math.max(sumLen / Math.max(1, segments.length), 4 * TOLERANCE * metre());
     cell = Math.max(cell, Math.sqrt((w * h) / 1e6));
     this.cell = cell;
     this.cols = Math.floor(w / cell) + 1;
@@ -249,8 +250,8 @@ class SegmentGrid {
     for (let i = 0; i < segments.length; i++) {
       const s = segments[i];
       const [c0, r0, c1, r1] = this.range(
-        Math.min(s.startX, s.endX) - GRID_PAD, Math.min(s.startY, s.endY) - GRID_PAD,
-        Math.max(s.startX, s.endX) + GRID_PAD, Math.max(s.startY, s.endY) + GRID_PAD,
+        Math.min(s.startX, s.endX) - GRID_PAD * metre(), Math.min(s.startY, s.endY) - GRID_PAD * metre(),
+        Math.max(s.startX, s.endX) + GRID_PAD * metre(), Math.max(s.startY, s.endY) + GRID_PAD * metre(),
       );
       if ((c1 - c0 + 1) * (r1 - r0 + 1) > MAX_CELLS_PER_SEGMENT) {
         this.bigSegments.push(i);
@@ -283,8 +284,8 @@ class SegmentGrid {
   /** Endpoint indices that may lie within the padded bbox of `s`, ascending. */
   endpointsNear(s: Segment): number[] {
     const [c0, r0, c1, r1] = this.range(
-      Math.min(s.startX, s.endX) - GRID_PAD, Math.min(s.startY, s.endY) - GRID_PAD,
-      Math.max(s.startX, s.endX) + GRID_PAD, Math.max(s.startY, s.endY) + GRID_PAD,
+      Math.min(s.startX, s.endX) - GRID_PAD * metre(), Math.min(s.startY, s.endY) - GRID_PAD * metre(),
+      Math.max(s.startX, s.endX) + GRID_PAD * metre(), Math.max(s.startY, s.endY) + GRID_PAD * metre(),
     );
     const out: number[] = [];
     for (let r = r0; r <= r1; r++) {
@@ -299,8 +300,8 @@ class SegmentGrid {
   /** Segment indices whose padded bbox may overlap that of `s`, ascending. */
   segmentsNear(s: Segment): number[] {
     const [c0, r0, c1, r1] = this.range(
-      Math.min(s.startX, s.endX) - GRID_PAD, Math.min(s.startY, s.endY) - GRID_PAD,
-      Math.max(s.startX, s.endX) + GRID_PAD, Math.max(s.startY, s.endY) + GRID_PAD,
+      Math.min(s.startX, s.endX) - GRID_PAD * metre(), Math.min(s.startY, s.endY) - GRID_PAD * metre(),
+      Math.max(s.startX, s.endX) + GRID_PAD * metre(), Math.max(s.startY, s.endY) + GRID_PAD * metre(),
     );
     const stamp = ++this.stampValue;
     const out: number[] = [];
@@ -350,7 +351,7 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
       const lenSq = dx * dx + dy * dy;
       // Tolerances below are distances along the segment (1 cm), not fractions of it
       const segLen = Math.sqrt(lenSq);
-      if (lenSq < TOLERANCE * TOLERANCE) {
+      if (lenSq < TOLERANCE * metre() * TOLERANCE * metre()) {
         nextResult.push(seg);
         continue;
       }
@@ -362,16 +363,16 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
         const src = result[e >> 1];
         const epX = e & 1 ? src.endX : src.startX;
         const epY = e & 1 ? src.endY : src.startY;
-        if (Math.abs(epX - seg.startX) < TOLERANCE && Math.abs(epY - seg.startY) < TOLERANCE) continue;
-        if (Math.abs(epX - seg.endX) < TOLERANCE && Math.abs(epY - seg.endY) < TOLERANCE) continue;
+        if (Math.abs(epX - seg.startX) < TOLERANCE * metre() && Math.abs(epY - seg.startY) < TOLERANCE * metre()) continue;
+        if (Math.abs(epX - seg.endX) < TOLERANCE * metre() && Math.abs(epY - seg.endY) < TOLERANCE * metre()) continue;
 
         const t = ((epX - seg.startX) * dx + (epY - seg.startY) * dy) / lenSq;
-        if (t * segLen <= TOLERANCE || (1 - t) * segLen <= TOLERANCE) continue;
+        if (t * segLen <= TOLERANCE * metre() || (1 - t) * segLen <= TOLERANCE * metre()) continue;
 
         const closestX = seg.startX + t * dx;
         const closestY = seg.startY + t * dy;
         const dxe = epX - closestX, dye = epY - closestY;
-        if (dxe * dxe + dye * dye < TOLERANCE * TOLERANCE) {
+        if (dxe * dxe + dye * dye < TOLERANCE * metre() * TOLERANCE * metre()) {
           splitPoints.push({ x: epX, y: epY, t });
         }
       }
@@ -390,9 +391,9 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
         const t = (rx * oy - ry * ox) / det;
         const s = (rx * dy - ry * dx) / det;
 
-        if (t * segLen <= TOLERANCE || (1 - t) * segLen <= TOLERANCE) continue;
+        if (t * segLen <= TOLERANCE * metre() || (1 - t) * segLen <= TOLERANCE * metre()) continue;
         const otherLen = Math.hypot(ox, oy);
-        if (s * otherLen <= TOLERANCE || (1 - s) * otherLen <= TOLERANCE) continue;
+        if (s * otherLen <= TOLERANCE * metre() || (1 - s) * otherLen <= TOLERANCE * metre()) continue;
 
         splitPoints.push({ x: seg.startX + t * dx, y: seg.startY + t * dy, t });
       }
@@ -405,7 +406,7 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
 
         const unique = [splitPoints[0]];
         for (let k = 1; k < splitPoints.length; k++) {
-          if (Math.abs(splitPoints[k].t - unique[unique.length - 1].t) * segLen > TOLERANCE) {
+          if (Math.abs(splitPoints[k].t - unique[unique.length - 1].t) * segLen > TOLERANCE * metre()) {
             unique.push(splitPoints[k]);
           }
         }
@@ -437,7 +438,7 @@ function buildHalfEdgeStructure(segments: Segment[]): { vertices: Vertex[]; half
   const cellKey = (cx: number, cy: number) => `${cx},${cy}`;
 
   function findOrCreateVertex(x: number, y: number): Vertex {
-    const cx = Math.floor(x / TOLERANCE), cy = Math.floor(y / TOLERANCE);
+    const cx = Math.floor(x / (TOLERANCE * metre())), cy = Math.floor(y / (TOLERANCE * metre()));
     let found: Vertex | null = null;
     for (let i = -2; i <= 2; i++) {
       for (let j = -2; j <= 2; j++) {
@@ -445,7 +446,7 @@ function buildHalfEdgeStructure(segments: Segment[]): { vertices: Vertex[]; half
         if (!list) continue;
         for (const v of list) {
           if (found && v.index >= found.index) break; // lists are in creation order
-          if (Math.abs(v.x - x) < TOLERANCE && Math.abs(v.y - y) < TOLERANCE) found = v;
+          if (Math.abs(v.x - x) < TOLERANCE * metre() && Math.abs(v.y - y) < TOLERANCE * metre()) found = v;
         }
       }
     }

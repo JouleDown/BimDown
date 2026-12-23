@@ -8,6 +8,8 @@
  * `plan-fine`, `plan-coarse`).
  */
 
+import { metre } from '../annotation/geometry.ts';
+
 export type PlanDetail = 'coarse' | 'medium' | 'fine';
 
 /** Pixels per metre at which layered walls show their layers (≈ 1:50 on paper). */
@@ -26,9 +28,9 @@ export function planDetailFor(pxPerMetre: number): PlanDetail {
   return pxPerMetre >= FINE_PX_PER_M ? 'fine' : pxPerMetre >= MEDIUM_PX_PER_M ? 'medium' : 'coarse';
 }
 
-/** Pen widths in plan units for a zoom: the bucket's pixels per unit (power of 2). */
-export function planPens(pxPerUnit: number, detail: PlanDetail): { cut: number; med: number; thin: number; hair: number; bucket: number } {
-  const bucket = Math.pow(2, Math.round(Math.log2(Math.max(pxPerUnit, 1e-9))));
+/** Pen widths in plan units for a zoom: the bucket's pixels per unit. Buckets are powers of 2 in pixels per metre, so they change at the same zoom in every unit. */
+export function planPens(pxPerUnit: number, detail: PlanDetail, unitsPerMetre: number = metre()): { cut: number; med: number; thin: number; hair: number; bucket: number } {
+  const bucket = Math.pow(2, Math.round(Math.log2(Math.max(pxPerUnit * unitsPerMetre, 1e-9)))) / unitsPerMetre;
   const px = PENS_PX[detail];
   return { cut: px.cut / bucket, med: px.med / bucket, thin: px.thin / bucket, hair: px.hair / bucket, bucket };
 }
@@ -38,7 +40,7 @@ const applied = new WeakMap<SVGSVGElement, string>();
 /** Set detail level and pens on the plan's SVG root (no-op unless the bucket changed). */
 export function applyPlanDetail(svg: SVGSVGElement, pxPerUnit: number, unitsPerMetre: number): void {
   const detail = planDetailFor(pxPerUnit * unitsPerMetre);
-  const pens = planPens(pxPerUnit, detail);
+  const pens = planPens(pxPerUnit, detail, unitsPerMetre);
   const key = `${detail}:${pens.bucket}`;
   if (applied.get(svg) === key) return;
   applied.set(svg, key);

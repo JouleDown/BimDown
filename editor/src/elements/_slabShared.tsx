@@ -13,6 +13,7 @@ import { isShaft } from '../model/crossLevel.ts';
 import { shaftHolesFor } from './_shafts.ts';
 import { parseSlopeArrow, planeRange, slopePlane, type SlopeArrow, type SlopePlane } from '../geometry/slabSlope.ts';
 import { slabBodyGeometry } from '../three/utils/slabGeometry.ts';
+import { lengthOr, dash, metre } from '../annotation/geometry.ts';
 
 const DEFAULT_THICKNESS = 0.2;
 
@@ -55,7 +56,7 @@ export function polygonCentroid(vs: Point[]): Point {
 }
 
 /** Polylines of the one-way span symbol (shaft, two arrow heads, tick) — editor, PDF / DXF. */
-export function spanSymbolLines(vertices: readonly Point[], at: Point, deg: number, head = 0.25, tick = 0.3): Point[][] {
+export function spanSymbolLines(vertices: readonly Point[], at: Point, deg: number, head = 0.25 * metre(), tick = 0.3 * metre()): Point[][] {
   const a = (deg * Math.PI) / 180;
   const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
   let lo = Infinity, hi = -Infinity;
@@ -63,7 +64,7 @@ export function spanSymbolLines(vertices: readonly Point[], at: Point, deg: numb
     const t = (v.x - at.x) * ux + (v.y - at.y) * uy;
     lo = Math.min(lo, t); hi = Math.max(hi, t);
   }
-  const half = Math.max(0.5, Math.min(2, (hi - lo) * 0.2));
+  const half = Math.max(0.5 * metre(), Math.min(2 * metre(), (hi - lo) * 0.2));
   const p1 = { x: at.x - ux * half, y: at.y - uy * half };
   const p2 = { x: at.x + ux * half, y: at.y + uy * half };
   const arrow = (tip: Point, d: number) => [
@@ -87,20 +88,20 @@ export function spanSymbol2D(facts: SlabFacts, stroke: string): ReactNode {
     const t = (v.x - facts.labelAt.x) * ux + (v.y - facts.labelAt.y) * uy;
     lo = Math.min(lo, t); hi = Math.max(hi, t);
   }
-  const half = Math.max(0.5, Math.min(2, (hi - lo) * 0.2));
+  const half = Math.max(0.5 * metre(), Math.min(2 * metre(), (hi - lo) * 0.2));
   const c = facts.labelAt;
   const p1 = { x: c.x - ux * half, y: c.y - uy * half };
   const p2 = { x: c.x + ux * half, y: c.y + uy * half };
-  const head = 0.25;
+  const head = 0.25 * metre();
   const nx = -uy, ny = ux;
   const arrow = (tip: { x: number; y: number }, dir: number) =>
     `M ${tip.x - dir * ux * head + nx * head * 0.5},${tip.y - dir * uy * head + ny * head * 0.5} L ${tip.x},${tip.y} L ${tip.x - dir * ux * head - nx * head * 0.5},${tip.y - dir * uy * head - ny * head * 0.5}`;
   return (
     <g pointerEvents="none">
-      <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={0.03} />
-      <path d={`${arrow(p2, 1)} ${arrow(p1, -1)}`} fill="none" stroke={stroke} strokeWidth={0.03} />
-      <line x1={c.x - nx * 0.3} y1={c.y - ny * 0.3} x2={c.x + nx * 0.3} y2={c.y + ny * 0.3}
-        stroke={stroke} strokeWidth={0.02} />
+      <line x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} stroke={stroke} strokeWidth={0.03 * metre()} />
+      <path d={`${arrow(p2, 1)} ${arrow(p1, -1)}`} fill="none" stroke={stroke} strokeWidth={0.03 * metre()} />
+      <line x1={c.x - nx * 0.3 * metre()} y1={c.y - ny * 0.3 * metre()} x2={c.x + nx * 0.3 * metre()} y2={c.y + ny * 0.3 * metre()}
+        stroke={stroke} strokeWidth={0.02 * metre()} />
     </g>
   );
 }
@@ -136,7 +137,7 @@ export function slabGeometryFor(
 ): SlabFacts | null {
   if (el.vertices.length < 3) return null;
   const baseOffset = parseFloat(el.attrs.base_offset || '0') || 0;
-  const thickness = parseFloat(el.attrs.thickness || `${DEFAULT_THICKNESS}`) || DEFAULT_THICKNESS;
+  const thickness = lengthOr(el.attrs.thickness, DEFAULT_THICKNESS);
   const baseY = ctx.levelElevation + baseOffset + extraOffset - (topAnchored ? thickness : 0);
   // Sloped floor: only slabs (not ceilings) carry a slope arrow.
   const slopeArrow = topAnchored ? parseSlopeArrow(el.attrs.slope_arrow) : null;
@@ -170,15 +171,15 @@ export function slabDraw2D(facts: SlabFacts, fill: string, stroke: string): Reac
   const points = facts.vertices.map(v => `${v.x},${v.y}`).join(' ');
   return (
     <g data-id={facts.id}>
-      <polygon points={points} fill={fill} stroke={stroke} strokeWidth={0.02} data-id={facts.id} />
+      <polygon points={points} fill={fill} stroke={stroke} strokeWidth={0.02 * metre()} data-id={facts.id} />
       {facts.holes.map((hole, i) => (
         <polygon
           key={i}
           points={hole.map(v => `${v.x},${v.y}`).join(' ')}
           fill="white"
           stroke={stroke}
-          strokeWidth={0.02}
-          strokeDasharray="0.05 0.03"
+          strokeWidth={0.02 * metre()}
+          strokeDasharray={dash(0.05, 0.03)}
           data-id={facts.id}
         />
       ))}
@@ -189,7 +190,7 @@ export function slabDraw2D(facts: SlabFacts, fill: string, stroke: string): Reac
 }
 
 /** Plan lines of a slope arrow (shaft + head), editor and PDF / DXF. */
-export function slopeArrowLines(a: SlopeArrow, head = 0.3): { x: number; y: number }[][] {
+export function slopeArrowLines(a: SlopeArrow, head = 0.3 * metre()): { x: number; y: number }[][] {
   const dx = a.head.x - a.tail.x, dy = a.head.y - a.tail.y;
   const l = Math.hypot(dx, dy) || 1;
   const ux = dx / l, uy = dy / l, nx = -uy, ny = ux;
@@ -206,9 +207,9 @@ function SlopeArrow2D({ arrow, stroke }: { arrow: SlopeArrow; stroke: string }) 
   const [shaft, head] = slopeArrowLines(arrow);
   return (
     <g pointerEvents="none" data-slope-arrow="1">
-      <circle cx={arrow.tail.x} cy={arrow.tail.y} r={0.06} fill={stroke} />
-      <line x1={shaft[0].x} y1={shaft[0].y} x2={shaft[1].x} y2={shaft[1].y} stroke={stroke} strokeWidth={0.03} />
-      <polyline points={head.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={stroke} strokeWidth={0.03} />
+      <circle cx={arrow.tail.x} cy={arrow.tail.y} r={0.06 * metre()} fill={stroke} />
+      <line x1={shaft[0].x} y1={shaft[0].y} x2={shaft[1].x} y2={shaft[1].y} stroke={stroke} strokeWidth={0.03 * metre()} />
+      <polyline points={head.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={stroke} strokeWidth={0.03 * metre()} />
     </g>
   );
 }
@@ -220,8 +221,8 @@ export function ShaftCross({ poly, stroke }: { poly: Point[]; stroke: string }) 
   const b = poly.length === 4 ? poly[1] : null, d = poly.length === 4 ? poly[3] : null;
   return (
     <g pointerEvents="none">
-      <line x1={a.x} y1={a.y} x2={c.x} y2={c.y} stroke={stroke} strokeWidth={0.015} />
-      {b && d && <line x1={b.x} y1={b.y} x2={d.x} y2={d.y} stroke={stroke} strokeWidth={0.015} />}
+      <line x1={a.x} y1={a.y} x2={c.x} y2={c.y} stroke={stroke} strokeWidth={0.015 * metre()} />
+      {b && d && <line x1={b.x} y1={b.y} x2={d.x} y2={d.y} stroke={stroke} strokeWidth={0.015 * metre()} />}
     </g>
   );
 }

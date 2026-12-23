@@ -6,6 +6,7 @@
  * 2D: treads split at the plan cut (the parent stair draws the walking line).
  * 3D: solid flight, repeated with the parent's multi-storey repetitions.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -58,7 +59,7 @@ export const stairRunModule: ElementModule<StairRunFacts> = {
     const run = runOf(el);
     if (!run) return null;
     // Plan outline (an annular band for a curved run)
-    const footprint2D: Point[] = runPlan(run, STAIR_CUT_HEIGHT).outline;
+    const footprint2D: Point[] = runPlan(run, STAIR_CUT_HEIGHT * metre()).outline;
     const host = findStair(ctx, hostRefOf(el), el.id);
     return {
       id: el.id,

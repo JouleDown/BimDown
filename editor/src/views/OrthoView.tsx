@@ -4,6 +4,7 @@
  * Sections clip the model at the cut line (renderer planes, this canvas only) and
  * paint cut faces with a dark poche (clipCaps).
  */
+import { metre } from '../annotation/geometry.ts';
 import { drawingLang } from '../export/drawing/labels.ts';
 import { convertLength, getProjectUnits } from '../utils/units.ts';
 import { useDisplayUnit } from '../utils/displayUnit.ts';
@@ -22,8 +23,7 @@ import { toLevelId } from '../model/ids.ts';
 import type { OpenView } from './viewTypes.ts';
 import {
   viewFrame, toWorldPlane, worldBoxToBounds, projectBounds, levelLines, gridMarks, formatLevelElevation,
-  type ViewFrame, type P2,
-} from './viewGeometry.ts';
+  type ViewFrame, type P2, orthoFitZoom } from './viewGeometry.ts';
 
 const CUT_COLOR = '#1f2937';
 
@@ -98,19 +98,17 @@ function Scene({ view, bridge }: { view: OpenView; bridge: Bridge }) {
     bridge.extents = { r, z, depth: depthAxis };
     // Pixel margins: level heads on the right, grid bubbles on top.
     const M = { left: 24, right: 150, top: 56, bottom: 28 };
-    const zoom = Math.max(0.5, Math.min(
-      (size.width - M.left - M.right) / Math.max(r[1] - r[0], 1),
-      (size.height - M.top - M.bottom) / Math.max(z[1] - z[0], 1)));
+    const zoom = orthoFitZoom(r, z, size.width - M.left - M.right, size.height - M.top - M.bottom);
     const rc = (r[0] + r[1]) / 2 + (M.right - M.left) / 2 / zoom;
     const zc = (z[0] + z[1]) / 2 + (M.top - M.bottom) / 2 / zoom;
     // Stand well in front of everything, looking along the view direction.
-    const near = (frame.cutDepth ?? depthAxis[0]) - 200;
+    const near = (frame.cutDepth ?? depthAxis[0]) - 200 * metre();
     const pos = worldAt(frame, rc, near, zc);
     const target = worldAt(frame, rc, near + 1, zc);
     camera.position.copy(pos);
     camera.up.set(0, 1, 0);
-    camera.near = 0.1;
-    camera.far = 200 + (depthAxis[1] - depthAxis[0]) + 400;
+    camera.near = 0.1 * metre();
+    camera.far = 200 * metre() + (depthAxis[1] - depthAxis[0]) + 400 * metre();
     camera.zoom = zoom;
     camera.updateProjectionMatrix();
     controls.target.copy(target);
@@ -148,7 +146,7 @@ function Scene({ view, bridge }: { view: OpenView; bridge: Bridge }) {
       return { x: (v.x * 0.5 + 0.5) * size.width, y: (-v.y * 0.5 + 0.5) * size.height };
     };
     const span = ext.r[1] - ext.r[0];
-    const pad = Math.max(1, span * 0.04);
+    const pad = Math.max(1 * metre(), span * 0.04);
     svg.querySelectorAll<SVGGElement>('g[data-level]').forEach(g => {
       const lv = levels.find(l => l.id === g.dataset.level);
       if (!lv) return;
@@ -159,11 +157,11 @@ function Scene({ view, bridge }: { view: OpenView; bridge: Bridge }) {
       line.setAttribute('x2', String(b.x)); line.setAttribute('y2', String(b.y));
       g.querySelector('g')!.setAttribute('transform', `translate(${b.x},${b.y})`);
     });
-    const zTop = ext.z[1] + 1.2, zBot = ext.z[0] - 0.6;
+    const zTop = ext.z[1] + 1.2 * metre(), zBot = ext.z[0] - 0.6 * metre();
     const marks = gridMarks(grids, frame, d);
     svg.querySelectorAll<SVGGElement>('g[data-grid]').forEach(g => {
       const m = marks.find(x => x.id === g.dataset.grid);
-      const outside = !m || (frame.crop && (m.at < frame.crop[0] - 0.01 || m.at > frame.crop[1] + 0.01));
+      const outside = !m || (frame.crop && (m.at < frame.crop[0] - 0.01 * metre() || m.at > frame.crop[1] + 0.01 * metre()));
       g.style.display = outside ? 'none' : '';
       if (!m || outside) return;
       const top = toScreen(m.at, zTop), bot = toScreen(m.at, zBot);
@@ -209,7 +207,7 @@ function Interaction({ onPick }: { onPick: (id: string | null, additive: boolean
       const ndc = new Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       const ray = new Raycaster();
       ray.setFromCamera(ndc, camera);
-      ray.params.Line = { threshold: 0.2 };
+      ray.params.Line = { threshold: 0.2 * metre() };
       for (const hit of ray.intersectObjects(scene.children, true)) {
         if (!isPointVisible(hit.point, gl.clippingPlanes)) continue;
         let o: Object3D | null = hit.object, hidden = false;
@@ -255,7 +253,7 @@ export default function OrthoView({ view }: { view: OpenView }) {
       <Canvas
         orthographic
         frameloop="demand"
-        camera={{ position: [0, 0, 100], zoom: 10, near: 0.1, far: 5000 }}
+        camera={{ position: [0, 0, 100 * metre()], zoom: 10, near: 0.1 * metre(), far: 5000 * metre() }}
         gl={{ antialias: true, toneMapping: 4 }}
       >
         <color attach="background" args={['#f8fafc']} />

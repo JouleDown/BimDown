@@ -14,6 +14,7 @@
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import { resolveHostedGeometry } from './hosted.ts';
 import { arcLength } from './arc.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 /** Tables that join each other (and bound rooms). */
 export const JOIN_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall', 'room_separator']);
@@ -91,8 +92,8 @@ function onBody(w: LineElement, p: Point): { offset: number } | null {
   const pr = projectOnWall(w, p);
   const f = wallFrame(w);
   if (!pr || !f) return null;
-  if (pr.along <= END_TOL || pr.along >= f.len - END_TOL) return null;
-  if (Math.abs(pr.offset) > w.strokeWidth / 2 + END_TOL) return null;
+  if (pr.along <= END_TOL * metre() || pr.along >= f.len - END_TOL * metre()) return null;
+  if (Math.abs(pr.offset) > w.strokeWidth / 2 + END_TOL * metre()) return null;
   return { offset: pr.offset };
 }
 
@@ -116,7 +117,7 @@ export function findWallJoins(
     for (const o of others) {
       for (const we of ['start', 'end'] as const) {
         for (const oe of ['start', 'end'] as const) {
-          if (dist(endPoint(w, we), endPoint(o, oe)) <= END_TOL) {
+          if (dist(endPoint(w, we), endPoint(o, oe)) <= END_TOL * metre()) {
             joins.push({ kind: 'corner', driverId: id, driverEnd: we, otherId: o.id, otherEnd: oe });
           }
         }
@@ -138,8 +139,8 @@ export function findWallJoins(
 export function staysJoined(w: LineLike, join: WallJoin, other: LineLike): boolean {
   if (join.kind === 'abut') return true; // (dragged away it detaches)
   const p = endPoint(other, join.otherEnd!);
-  if (join.kind === 'corner') return dist(endPoint(w, join.driverEnd!), p) <= END_TOL;
-  return !!onBody(w, p) || dist(w.start, p) <= END_TOL || dist(w.end, p) <= END_TOL;
+  if (join.kind === 'corner') return dist(endPoint(w, join.driverEnd!), p) <= END_TOL * metre();
+  return !!onBody(w, p) || dist(w.start, p) <= END_TOL * metre() || dist(w.end, p) <= END_TOL * metre();
 }
 
 /** Ids a join cascade may touch (followers plus every hosted child of a driver
@@ -185,7 +186,7 @@ function landOnLine(follower: LineElement, end: WallEnd, linePt: Point, lineDir:
   if (Math.hypot(d.x, d.y) < 1e-9) return fallback;
   const x = intersectLines(fixed, d, linePt, lineDir);
   // Nearly parallel lines meet far away: translate instead of shooting off.
-  if (!x || dist(x, fallback) > 10 * Math.max(1, dist(cur, fallback))) return fallback;
+  if (!x || dist(x, fallback) > 10 * Math.max(1 * metre(), dist(cur, fallback))) return fallback;
   return x;
 }
 
@@ -329,7 +330,7 @@ export function rehostChildren(
   for (const [id, el] of next) {
     if (el.hostId !== newWall.id || (el.geometry !== 'line' && el.geometry !== 'spatial_line')) continue;
     const h = el as LineElement;
-    const width = parseFloat(h.attrs.width ?? '0.9') || 0.9;
+    const width = lengthOr(h.attrs.width, 0.9);
     const oldPos = h.locationParam ?? (parseFloat(h.attrs.position ?? '') || 0);
     let pos: number;
     if (newWall.arc || oldWall.arc) {

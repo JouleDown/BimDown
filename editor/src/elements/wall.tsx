@@ -1,3 +1,4 @@
+import { metre } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -38,7 +39,7 @@ export const wallModule: ElementModule<WallFacts> = {
   draw2D(facts, drawCtx): ReactNode {
     const fill = wallFillFor(facts.material);
     const stroke = drawCtx.selected ? '#3a7bff' : '#1a1a2e';
-    const strokeWidth = drawCtx.selected ? 0.04 : 0.03;
+    const strokeWidth = drawCtx.selected ? 0.04 * metre() : 0.03 * metre();
     return wallDraw2D(facts, fill, stroke, strokeWidth);
   },
 

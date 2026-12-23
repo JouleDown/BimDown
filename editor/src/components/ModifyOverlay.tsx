@@ -3,6 +3,7 @@
  * paste): ghost outlines of the result, the rotate centre and rays, the
  * mirror axis or align reference, the candidate line under the cursor.
  */
+import { metre } from '../annotation/geometry.ts';
 import type { DrawingState } from '../state/editorTypes.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
 import { tessellateArc } from '../geometry/arc.ts';
@@ -18,7 +19,7 @@ function Ghost({ el, scale }: { el: CanonicalElement; scale: number }) {
     case 'line':
     case 'spatial_line': {
       if (el.tableName === 'connector') return null;
-      const w = Math.max(el.strokeWidth, 0.04);
+      const w = Math.max(el.strokeWidth, 0.04 * metre());
       const pts = el.arc ? tessellateArc(el.start, el.end, el.arc) : [el.start, el.end];
       const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
       return (
@@ -31,7 +32,7 @@ function Ghost({ el, scale }: { el: CanonicalElement; scale: number }) {
     case 'point': {
       if (el.tableName === 'connector' || el.tableName === 'tag' && (el.attrs.x ?? '') === '') return null;
       const rot = parseFloat(el.attrs.rotation ?? '') || 0;
-      const w = Math.max(el.width, 0.1), h = Math.max(el.height, 0.1);
+      const w = Math.max(el.width, 0.1 * metre()), h = Math.max(el.height, 0.1 * metre());
       return (
         <rect x={-w / 2} y={-h / 2} width={w} height={h} transform={`translate(${el.position.x},${el.position.y}) rotate(${rot})`}
           fill={GHOST} fillOpacity={0.15} stroke={GHOST} strokeWidth={sw} />
@@ -69,7 +70,7 @@ export default function ModifyOverlay({ drawingState, activeTool, scale }: { dra
       {m.preview?.map((el, i) => <Ghost key={i} el={el} scale={scale} />)}
       {m.cut?.map((c, i) => <Line key={`c${i}`} a={c.start} b={c.end} scale={scale} dashed color={CUT} />)}
       {m.axis && (() => {
-        const [a, b] = activeTool === 'mirror' ? extend(m.axis.start, m.axis.end, 50 / Math.max(scale, 0.01)) : [m.axis.start, m.axis.end];
+        const [a, b] = activeTool === 'mirror' ? extend(m.axis.start, m.axis.end, 50 / Math.max(scale, 0.01 / metre())) : [m.axis.start, m.axis.end];
         return <Line a={a} b={b} scale={scale} dashed />;
       })()}
       {m.hoverLine && <Line a={m.hoverLine.start} b={m.hoverLine.end} scale={scale} color={activeTool === 'mirror' ? INK : GHOST} dashed={activeTool === 'mirror'} />}

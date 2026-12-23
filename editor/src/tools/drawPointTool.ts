@@ -22,6 +22,7 @@ import type { Point } from '../model/elements.ts';
 import { inlinePorts, insertInlineEquipment } from '../mep/inlineEquipment.ts';
 import { wallMount } from '../mep/wallMount.ts';
 import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 /** A module's own place tool (e.g. library furniture), if it declares one. */
 function moduleTool(ctx: ToolContext): ToolHandler | undefined {
@@ -124,7 +125,7 @@ const NEAR_GEOMETRY = 2;
 
 /** Snap types off for a point placement at `p`: the round-distance (0.1 / 0.5 m) snap near existing geometry. */
 function pointSnapTypes(state: ReturnType<ToolContext['getState']>, p: { x: number; y: number }): ReadonlySet<SnapType> {
-  if (state.disabledSnapTypes.has('grid') || !nearGeometry(state.document?.elements.values(), p, NEAR_GEOMETRY)) return state.disabledSnapTypes;
+  if (state.disabledSnapTypes.has('grid') || !nearGeometry(state.document?.elements.values(), p, NEAR_GEOMETRY * metre())) return state.disabledSnapTypes;
   return new Set([...state.disabledSnapTypes, 'grid']);
 }
 
@@ -178,7 +179,7 @@ function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, click
     // Inline devices (VAV, pump, inline fan, coil) clicked onto a run go into it.
     const inline = inlinePorts(starter);
     if (inline && doc) {
-      const hit = findPipeBodyHit(clicked, doc, { tolerance: 0.2, pickPadding: 0.15, endZoneRatio: 0.02 });
+      const hit = findPipeBodyHit(clicked, doc, { tolerance: 0.2 * metre(), pickPadding: 0.15 * metre(), endZoneRatio: 0.02 });
       if (hit && hit.pipe.tableName === inline.table) {
         const inserted = insertInlineEquipment(hit.pipe, hit.point, starter, levelId, takenIds(state), doc);
         // The new device takes its mark like any placed equipment (VAV-3, P-2 …)
@@ -207,7 +208,7 @@ function elementsAt(state: ReturnType<ToolContext['getState']>, pt: Point, click
 
   // Plan size attrs: size_x/size_y, or width/length for foundation pads.
   const [sxKey, syKey] = pointSizeAttrsForTable(target.tableName);
-  const w = parseFloat(mergedAttrs[sxKey] || '0.3') || 0.3;
+  const w = lengthOr(mergedAttrs[sxKey], 0.3);
   const h = parseFloat(mergedAttrs[syKey] || '') || w;
 
   const existingIds = takenIds(state);

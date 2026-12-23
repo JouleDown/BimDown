@@ -1,3 +1,4 @@
+import { metre } from '../../annotation/geometry.ts';
 import { Shape, ExtrudeGeometry, BoxGeometry, CylinderGeometry, Matrix4, type BufferGeometry } from 'three';
 import { SUBTRACTION, Evaluator, Brush } from 'three-bvh-csg';
 import type { SurfacePrimitive, OpeningDecl } from '../primitives/types.ts';
@@ -90,7 +91,7 @@ function buildParametricBrush(
     const start = { x: meta.startX, y: meta.startY };
     const end = { x: meta.endX, y: meta.endY };
     const wallLen = arcLength(start, end, meta.arc);
-    if (wallLen < 0.001) return null;
+    if (wallLen < 0.001 * metre()) return null;
     const t = Math.max(0, Math.min(1, tCenter / wallLen));
     const { point, tangent } = pointOnArc(start, end, meta.arc, t);
     worldX = point.x;
@@ -101,7 +102,7 @@ function buildParametricBrush(
     const dx = meta.endX - meta.startX;
     const dy = meta.endY - meta.startY;
     const wallLen = Math.sqrt(dx * dx + dy * dy);
-    if (wallLen < 0.001) return null;
+    if (wallLen < 0.001 * metre()) return null;
     const ux = dx / wallLen;
     const uy = dy / wallLen;
     worldX = meta.startX + ux * tCenter;

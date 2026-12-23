@@ -1,3 +1,4 @@
+import { metre, dash } from '../annotation/geometry.ts';
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
@@ -53,20 +54,20 @@ export const gridModule: ElementModule<GridFacts> = {
             convention. Stroke a touch thicker + higher opacity than before so
             grids actually read as reference lines instead of ghosts. */}
         <line x1={facts.ex1} y1={facts.ey1} x2={facts.ex2} y2={facts.ey2}
-          stroke={color} strokeWidth={0.04}
-          strokeDasharray="0.6 0.12 0.04 0.12" opacity={0.85} />
+          stroke={color} strokeWidth={0.04 * metre()}
+          strokeDasharray={dash(0.6, 0.12, 0.04, 0.12)} opacity={0.85} />
         {/* Transparent fat hit line for selection. */}
         <line x1={facts.ex1} y1={facts.ey1} x2={facts.ex2} y2={facts.ey2}
-          stroke="transparent" strokeWidth={0.6} data-id={facts.id} />
+          stroke="transparent" strokeWidth={0.6 * metre()} data-id={facts.id} />
         {/* Bubble label at the start endpoint (both ends when the view option
             is on) — Revit-style filled circle so the grid id pops against
             the floor plan instead of blending in. */}
         {(drawCtx.gridBubblesBothEnds ? [facts.startLabel, facts.endLabel] : [facts.startLabel]).map((p, i) => (
           <g key={i} transform={`translate(${p.x},${p.y}) scale(1,-1)`}>
-            <circle cx={0} cy={0} r={GRID_BUBBLE_RADIUS} fill="#ffffff" stroke={color}
-              strokeWidth={0.05} opacity={0.95} />
+            <circle cx={0} cy={0} r={GRID_BUBBLE_RADIUS * metre()} fill="#ffffff" stroke={color}
+              strokeWidth={0.05 * metre()} opacity={0.95} />
             <text x={0} y={0} textAnchor="middle" dominantBaseline="central"
-              fontSize={0.45} fontFamily="Inter, sans-serif" fontWeight="700"
+              fontSize={0.45 * metre()} fontFamily="Inter, sans-serif" fontWeight="700"
               fill={color}>
               {facts.label}
             </text>

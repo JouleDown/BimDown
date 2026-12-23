@@ -9,6 +9,7 @@ import { defaultAttrs } from './defaults.ts';
 import type { Level } from '../types.ts';
 import { arcHint, assembleStair, hostRefOf, planStairZ, type RailSide, type RunArc, type StairLayout } from '../geometry/stair.ts';
 import type { ArcParams } from '../geometry/arc.ts';
+import { metre } from '../annotation/geometry.ts';
 
 /** Editor arc params of a curved run. */
 function arcParams(a: RunArc | undefined): { arc?: ArcParams } {
@@ -47,11 +48,10 @@ export function stairRailingElement(id: string, stairId: string, side: RailSide,
     discipline: 'architecture',
     geometry: 'line',
     start: { x: 0, y: 0 }, end: { x: 0, y: 0 },
-    strokeWidth: 0.05,
+    strokeWidth: 0.05 * metre(),
     hostId: stairId,
     attrs: {
       ...defaultAttrs('railing', levelId),
-      height: '1.0',
       ...attrs,
       id, host_id: stairId, side,
     },
@@ -173,7 +173,7 @@ export function applyStairConsistency(
       const t = top.elevation - here.elevation + num(stair.attrs.top_offset, 0);
       if (t > baseZ + 1e-6) topZ = t;
     }
-    if (topZ <= baseZ + 1e-6) topZ = curTop > baseZ + 1e-6 ? curTop : baseZ + 3;
+    if (topZ <= baseZ + 1e-6) topZ = curTop > baseZ + 1e-6 ? curTop : baseZ + 3 * metre();
     const plan = planStairZ(asm, baseZ, topZ);
     // An overall stair axis (not a flight) spans the whole rise.
     if (!asm.ownIsRun && stair.geometry === 'spatial_line') plan.runs.set(stair.id, { startZ: baseZ, endZ: topZ });

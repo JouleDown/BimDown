@@ -28,6 +28,7 @@ import { mepCrossingGaps } from '../mep/crossings.ts';
 import { parsePortRef } from '../utils/portRef.ts';
 import { MepLine2D, MepLine3D } from '../mep/MepLineView.tsx';
 import { systemPreset } from '../mep/systemPresets.ts';
+import { lengthOr, metre } from '../annotation/geometry.ts';
 
 export interface MepLineFacts {
   id: string;
@@ -193,8 +194,8 @@ export function mepLineGeometry(
   const dy = ln.end.y - ln.start.y;
   const horLen = Math.sqrt(dx * dx + dy * dy);
 
-  const sizeX = parseFloat(ln.attrs.size_x || '0.2') || 0.2;
-  const sizeY = parseFloat(ln.attrs.size_y || '0.2') || 0.2;
+  const sizeX = lengthOr(ln.attrs.size_x, 0.2);
+  const sizeY = lengthOr(ln.attrs.size_y, 0.2);
   const shape = ln.attrs.shape || defaultShape;
   const fittings = analyzeFittings(ctx);
 
@@ -204,7 +205,7 @@ export function mepLineGeometry(
   // still be vertical; a trimmed horizontal run never becomes vertical).
   const raw = el as LineElement;
   const rawHor = Math.hypot(raw.end.x - raw.start.x, raw.end.y - raw.start.y);
-  if (horLen < 0.001 || rawHor < 0.001) {
+  if (horLen < 0.001 * metre() || rawHor < 0.001 * metre()) {
     // Vertical run (start.xy == end.xy): no chord direction, so the regular
     // miter-aware footprint builder bails out. Synthesize a small square /
     // diamond at the point so the riser is visible in plan view. No network
@@ -246,7 +247,7 @@ export function mepLineGeometry(
     }
   }
 
-  const vertical = horLen < 0.001 || rawHor < 0.001;
+  const vertical = horLen < 0.001 * metre() || rawHor < 0.001 * metre();
   const rawZ = curveZ(raw);
   return {
     id: ln.id,
@@ -307,7 +308,7 @@ function riserDirection(
 
 /** Plan tag text: "SA 600×400", "CHWS DN100", "DCW de32", "Ø200" (mm; inches in imperial projects). Sizes in project units. */
 export function mepSizeLabel(table: string, system: string, shape: string, sizeX: number, sizeY: number, opts: { material?: string; unitsPerMetre?: number } = {}): string {
-  const upm = opts.unitsPerMetre ?? 1;
+  const upm = opts.unitsPerMetre ?? metre();
   const unit = upm === 1000 ? 'mm' : Math.abs(upm - 1 / 0.3048) < 1e-6 ? 'ft' : Math.abs(upm - 1 / 0.0254) < 1e-6 ? 'in' : 'm';
   const size = formatMepSize(table, shape, sizeX / upm, sizeY / upm, { material: opts.material, unit });
   return system.trim() ? `${system.trim()} ${size}` : size;
@@ -324,7 +325,7 @@ function buildVerticalRiserFootprint(
   rightHint?: [number, number, number],
 ): Point[] {
   if (shape === 'round') {
-    const r = Math.max(sizeX, 0.01) / 2;
+    const r = Math.max(sizeX, 0.01 * metre()) / 2;
     const pts: Point[] = [];
     const N = 16;
     for (let i = 0; i < N; i++) {
@@ -333,8 +334,8 @@ function buildVerticalRiserFootprint(
     }
     return pts;
   }
-  const hx = Math.max(sizeX, 0.01) / 2;
-  const hy = Math.max(sizeY, 0.01) / 2;
+  const hx = Math.max(sizeX, 0.01 * metre()) / 2;
+  const hy = Math.max(sizeY, 0.01 * metre()) / 2;
   // Width (size_x) along the run the riser joins, like its 3D section.
   const r = rightHint ? { x: rightHint[0], y: rightHint[1] } : { x: 0, y: -1 };
   const rl = Math.hypot(r.x, r.y) || 1;

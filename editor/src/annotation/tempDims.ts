@@ -8,7 +8,7 @@
  */
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
-import { formatRef, thicknessOf, isHostedOpening, sub, add, mul, dot, len, draft, type Lookup } from './geometry.ts';
+import { formatRef, thicknessOf, isHostedOpening, sub, add, mul, dot, len, draft, type Lookup, metre } from './geometry.ts';
 import type { DimRowDraft } from './pick.ts';
 import { isAnnotationTable } from './model.ts';
 
@@ -59,7 +59,7 @@ export function parallelTempDims(
   for (const seg of straightSegments(elements, lookup, new Set([...WALLISH, 'grid']))) {
     if (seg.id === selfId || Math.abs(cross(u, seg.u)) > SIN_1DEG) continue;
     const s = dot(sub(seg.a, a), n);
-    if (Math.abs(s) < 1e-3) continue;
+    if (Math.abs(s) < 1e-3 * metre()) continue;
     const t0 = Math.max(0, Math.min(dot(sub(seg.a, a), u), dot(sub(seg.b, a), u)));
     const t1 = Math.min(L, Math.max(dot(sub(seg.a, a), u), dot(sub(seg.b, a), u)));
     if (t1 - t0 < -1e-6 && seg.table !== 'grid') continue; // no overlap (grids reach across)
@@ -116,7 +116,7 @@ export function openingTempDims(opening: CanonicalElement, elements: Iterable<Ca
     const t = cross(w, seg.u) / denom;
     const s = cross(w, u) / denom;
     // A meeting wall may stop at the host's face rather than its centre line
-    const reach = (hostHalf + 0.02) / Math.abs(denom);
+    const reach = (hostHalf + 0.02 * metre()) / Math.abs(denom);
     // Corner walls at the host's ends count too (their inner face is the stop)
     if (t < -hostHalf || t > L + hostHalf || s < -reach || s > seg.L + reach) continue;
     // Faces of the meeting wall along the host
@@ -170,7 +170,7 @@ export function pointTempDims(el: CanonicalElement, elements: Iterable<Canonical
       const w = sub(seg.a, c);
       const t = cross(w, seg.u) / denom; // along the ray
       const s = cross(w, r) / denom;     // along the wall
-      if (t <= 1e-3 || s < -1e-3 || s > seg.L + 1e-3) continue;
+      if (t <= 1e-3 * metre() || s < -1e-3 * metre() || s > seg.L + 1e-3 * metre()) continue;
       if (!best || t < best.dist) best = { dist: t, seg };
     }
     if (best) picks.push({ key, dist: best.dist, dir: r, seg: best.seg });
