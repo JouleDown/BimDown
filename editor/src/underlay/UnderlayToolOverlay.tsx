@@ -2,7 +2,7 @@ import { useCoreEditorState } from '../state/EditorContext.tsx';
 import type { Point } from '../model/elements.ts';
 import { useUnderlaySnapshot, useUnderlayStore } from './UnderlayContext.tsx';
 import { assetKey, localBounds } from './store.ts';
-import { localToWorld } from './transform.ts';
+import { cornersOf } from './transform.ts';
 import { TypedBadge } from '../components/WallDrawPreview.tsx';
 import { getProjectUnits } from '../utils/units.ts';
 
@@ -22,17 +22,17 @@ export default function UnderlayToolOverlay({ scale }: { scale: number }) {
   const sw = 0.12 / scale;
   const r = 0.35 / scale;
 
-  let outline: string | null = null;
+  let corners: Point[] = [];
   if (selected?.visible) {
     const asset = snap.assets.get(assetKey(selected));
     const b = asset && localBounds(asset);
     if (b) {
-      const placed = store.displayed(selected);
-      outline = [
-        { x: b.minX, y: b.minY }, { x: b.maxX, y: b.minY }, { x: b.maxX, y: b.maxY }, { x: b.minX, y: b.maxY },
-      ].map(p => localToWorld(placed, p)).map(p => `${p.x},${p.y}`).join(' ');
+      corners = cornersOf(store.displayed(selected), b);
     }
   }
+
+  // Draggable by hand: a grip at each corner
+  const loose = !!snap.loose && !selected?.locked && !state.readonly && state.activeTool === 'select', grip = 0.6 / scale;
 
   const { mode, cursor, calibration } = snap;
   const picks: Point[] = [];
@@ -61,12 +61,16 @@ export default function UnderlayToolOverlay({ scale }: { scale: number }) {
     lines.push([calibration.p1, calibration.p2]);
   }
 
-  if (!outline && picks.length === 0 && lines.length === 0) return null;
+  if (!corners.length && picks.length === 0 && lines.length === 0) return null;
   return (
     <g className="underlay-tool-overlay" transform="scale(1,-1)" pointerEvents="none">
-      {outline && (
-        <polygon points={outline} fill="none" stroke={ACCENT} strokeWidth={sw} strokeDasharray={`${sw * 6} ${sw * 4}`} opacity={0.8} />
+      {corners.length > 0 && (
+        <polygon points={corners.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={ACCENT} strokeWidth={sw} strokeDasharray={`${sw * 6} ${sw * 4}`} opacity={0.8} />
       )}
+      {loose && corners.map((p, i) => (
+        <rect key={i} x={p.x - grip / 2} y={p.y - grip / 2} width={grip} height={grip} fill="white" stroke={ACCENT} strokeWidth={sw} pointerEvents="all" data-testid="underlay-grip"
+          style={{ cursor: (p.x - corners[(i + 2) % 4].x) * (p.y - corners[(i + 2) % 4].y) > 0 ? 'nesw-resize' : 'nwse-resize' }} />
+      ))}
       {lines.map(([a, b], i) => (
         <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={ACCENT} strokeWidth={sw * 1.5} />
       ))}

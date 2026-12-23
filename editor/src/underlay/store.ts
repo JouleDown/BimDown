@@ -14,7 +14,7 @@ import type { TypedInput } from '../state/editorTypes.ts';
 import type { ExternalSnapTarget } from '../utils/snap.ts';
 import { IMAGE_MIME, MAX_UNDERLAY_BYTES, UNDERLAY_CSV, underlayKind, type Underlay, type UnderlayKind } from './types.ts';
 import { nextUnderlayId, parseUnderlayCsv, serializeUnderlayCsv, underlayFileName } from './csv.ts';
-import { calibrate, localToWorld, moveBy, placeInView, rotateAbout, steppedTurn, worldBounds, type Bounds, type Placement } from './transform.ts';
+import { calibrate, cornersOf, localToWorld, moveBy, placeInView, rotateAbout, scaleAbout, steppedTurn, worldBounds, type Bounds, type Placement } from './transform.ts';
 import type { DxfDrawing } from './dxf.ts';
 import { dxfUnitToMeters } from './dxfUnits.ts';
 import { typedFrom } from '../tools/typedPoint.ts';
@@ -48,11 +48,18 @@ export interface PdfChoice { ratio: number | null; measure?: boolean; pages: { p
 
 export interface PendingCalibration { id: string; p1: Point; p2: Point }
 
+/** A drag of an underlay: as it was, where it was taken, and at which corner. */
+export interface UnderlayGrab { u: Underlay; from: Point; corner?: Point; opposite?: Point }
+
 export interface UnderlaySnapshot {
   underlays: readonly Underlay[];
   /** Keyed by assetKey(underlay) */
   assets: ReadonlyMap<string, AssetState>;
   selectedId: string | null;
+  /** The selected one can be dragged with the select tool: just picked, nothing else since. */
+  loose?: boolean;
+  /** Where a drag has it now. */
+  dragged?: { id: string; placement: Placement } | null;
   mode: UnderlayMode | null;
   cursor: Point | null;
   calibration: PendingCalibration | null;
@@ -401,7 +408,7 @@ export class UnderlayStore {
       this.setAsset(assetKey({ file: path, page: first.page }), asset);
       const rows = this.addRows(row, choice.pages, (pages?.length ?? 1) > 1);
       const u = rows[choice.pages.indexOf(first)];
-      this.set({ selectedId: u.levelId === this.levelId ? u.id : null });
+      this.set({ selectedId: u.levelId === this.levelId ? u.id : null, loose: true });
       if ((kind === 'dxf' || choice.ratio) && !this.inView(u, asset)) this.fitView?.();
       if (pages?.length === 1 && choice.ratio && pages[0].ratio) showNotice('underlay.scaleRead', { ratio: choice.ratio });
       if (choice.measure && u.levelId === this.levelId) this.startMode('calibrate', u.id);
@@ -671,7 +678,56 @@ export class UnderlayStore {
 
   select(id: string | null) {
     if (this.snap.mode && this.snap.mode.id !== id) this.cancelMode();
-    this.set({ selectedId: id });
+    this.set({ selectedId: id, loose: id !== null, dragged: null });
+  }
+
+  /** Something else is worked on: the select tool leaves it where it is. */
+  letGo() {
+    if (this.snap.loose) this.set({ loose: false, dragged: null });
+  }
+
+  // ── dragged by hand (tools/selectTool.ts) ──
+
+  /** The selected underlay on the plan, if it can be dragged. */
+  private grabbable(): { u: Underlay; corners: Point[] } | null {
+    const u = this.snap.loose && !this.isReadonly ? this.snap.underlays.find(x => x.id === this.snap.selectedId) : undefined;
+    if (!u || u.locked || !u.visible || u.levelId !== this.levelId) return null;
+    const asset = this.snap.assets.get(assetKey(u)), b = asset && localBounds(asset);
+    return b ? { u, corners: cornersOf(u, b) } : null;
+  }
+
+  /** What a press at `p` takes: a corner within `reach`, which scales it about the one opposite, or the whole of it. */
+  grabAt(p: Point, reach: number): UnderlayGrab | null {
+    const g = this.grabbable();
+    if (!g) return null;
+    const { u, corners } = g;
+    const i = corners.findIndex(c => Math.hypot(c.x - p.x, c.y - p.y) <= reach);
+    if (i >= 0) return { u, from: p, corner: corners[i], opposite: corners[(i + 2) % 4] };
+    const side = corners.map((a, k) => { const b = corners[(k + 1) % 4]; return Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)); });
+    return side.every(v => v >= 0) || side.every(v => v <= 0) ? { u, from: p } : null;
+  }
+
+  /** Show it where the pointer has taken it. */
+  dragTo({ u, from, corner, opposite }: UnderlayGrab, p: Point, straight = false) {
+    let placement: Placement;
+    if (corner && opposite) {
+      // Along the diagonal: it keeps its shape
+      const d = { x: corner.x - opposite.x, y: corner.y - opposite.y }, at = { x: corner.x + p.x - from.x, y: corner.y + p.y - from.y };
+      const k = ((at.x - opposite.x) * d.x + (at.y - opposite.y) * d.y) / (d.x * d.x + d.y * d.y || 1);
+      placement = scaleAbout(u, opposite, Math.max(k, 0.02));
+    } else {
+      const dx = p.x - from.x, dy = p.y - from.y, alongX = Math.abs(dx) >= Math.abs(dy);
+      placement = moveBy(u, straight && !alongX ? 0 : dx, straight && alongX ? 0 : dy);
+    }
+    this.set({ dragged: { id: u.id, placement } });
+  }
+
+  /** The drag ends: it stays there, as one undo step, or goes back. */
+  dragEnd(keep: boolean) {
+    const d = this.snap.dragged;
+    if (!d) return;
+    this.set({ dragged: null });
+    if (keep) this.place(d.id, d.placement);
   }
 
   // ── interactions (driven by tools/underlayTool.ts) ──
@@ -775,7 +831,8 @@ export class UnderlayStore {
 
   /** Placement to draw, including a live move/rotate preview. */
   displayed(u: Underlay): Underlay {
-    const { mode, cursor } = this.snap;
+    const { mode, cursor, dragged } = this.snap;
+    if (dragged?.id === u.id) return { ...u, ...dragged.placement };
     if (!mode || mode.id !== u.id || !cursor) return u;
     if (mode.kind === 'move' && mode.base) {
       const to = typedFrom(mode.base, cursor, this.snap.typed, this.unit);

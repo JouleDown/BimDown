@@ -6,7 +6,7 @@ import { useCoreEditorState, useSelectionState, useEditorDispatch } from '../sta
 import type { ProcessedLayer, EditorAction } from '../state/editorTypes.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { getToolHandler } from '../tools/registry.ts';
-import { hoverStack, pickNear, picksAt, pressSelected, selectedNear, selectTool } from '../tools/selectTool.ts';
+import { hoverStack, pickNear, picksAt, pressSelected, pressUnderlay, selectedNear, selectTool, underlayAt } from '../tools/selectTool.ts';
 import { TouchGesture, type Pt } from '../tools/touchGesture.ts';
 import { GRAB_REACH_PX, TAP_REACH_PX, touchDrawing, touchEvent } from '../tools/touchDrawing.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
@@ -295,23 +295,27 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     const selecting = () => stateRef.current.readonly || handler() === selectTool || ['pan', 'zoom'].includes(stateRef.current.activeTool);
     /** The selected element the finger pressed on. */
     let grabbed: string | null = null;
+    /** Else the underlay picked in its panel. */
+    let underlay: ReturnType<typeof underlayAt> = null;
     return new TouchGesture({
       ...drawing,
       press(p) {
-        grabbed = null;
+        grabbed = underlay = null;
         if (!selecting()) return handler().dragsBox ? 'drag' : 'point';
         if (!stateRef.current.readonly && handler() === selectTool) grabbed = selectedNear(ctx, p.x, p.y, GRAB_REACH_PX);
-        return grabbed ? 'drag' : 'pan';
+        if (!stateRef.current.readonly && handler() === selectTool && !grabbed) underlay = underlayAt(ctx, p.x, p.y);
+        return grabbed || underlay ? 'drag' : 'pan';
       },
       aim(p) { setAim(p); drawing.aim(p); },
       place(p) { setAim(null); drawing.place(p); },
       cancelAim() { setAim(null); drawing.cancelAim(); },
       dragStart(p) {
         if (grabbed) pressSelected(ctx, eventAt(p), grabbed);
+        else if (underlay) pressUnderlay(ctx, eventAt(p), underlay);
         else drawing.dragStart(p);
       },
       dragCancel() {
-        if (grabbed) selectTool.onPointerCancel?.(ctx);
+        if (grabbed || underlay) selectTool.onPointerCancel?.(ctx);
         else drawing.dragCancel();
       },
       tap(p) {
@@ -323,6 +327,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
           return;
         }
         const hit = pickNear(ctx, p.x, p.y);
+        if (!hit && !underlayAt(ctx, p.x, p.y)) underlayStore?.letGo();
         globalDispatch(hit ? { type: 'SELECT', ids: [hit.pick.sid] } : { type: 'CLEAR_SELECTION' });
       },
       doubleTap(p) {
@@ -335,7 +340,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
         if (zoom !== 1 && rect) applyZoomBy(zoom, mid.x - rect.left, mid.y - rect.top);
       },
     });
-  }, [toolCtx, globalDispatch, updateTransform, applyZoomBy, openPart]);
+  }, [toolCtx, globalDispatch, updateTransform, applyZoomBy, openPart, underlayStore]);
   // The one in use lives until its last finger lifts: moving an element re-renders the canvas
   const touchRef = useRef(nextTouch);
 
