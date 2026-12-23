@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { VERTICAL, spanHeight, withHeight } from '../schedule/quantities.ts';
 import { getDrawingFields, type DrawingField } from '../model/drawingSchema.ts';
-import { LAYER_STYLES, DISCIPLINE_COLORS } from '../types.ts';
+import { LAYER_STYLES } from '../types.ts';
 import { TextInput } from './TextInput.tsx';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { Button } from './ui/button';
@@ -27,7 +27,7 @@ import WallDrawOptionsBar from './WallDrawOptionsBar.tsx';
 import { SnapButton, SnapOnlyBar } from './SnapSettingsPanel.tsx';
 import GridDrawOptionsBar from './GridDrawOptionsBar.tsx';
 import { useState } from 'react';
-import { Pencil } from 'lucide-react';
+import { Pencil, X } from 'lucide-react';
 import { TypeSelect } from './TypeSelect.tsx';
 import EditTypeDialog from './EditTypeDialog.tsx';
 import { findType, isTypedTable, typeParamKeys } from '../model/types/catalog.ts';
@@ -80,7 +80,6 @@ export default function DrawingPropertiesBar() {
   const projectUnit = getProjectUnits(state);
 
   const style = LAYER_STYLES[target.tableName];
-  const disciplineColor = DISCIPLINE_COLORS[target.discipline] || '#888';
   const span = base && spanHeight({ attrs: state.drawingAttrs }, base, levels);
   const attrs = span === undefined ? state.drawingAttrs : { ...state.drawingAttrs, height: String(Number(span.toFixed(6))) };
 
@@ -124,10 +123,9 @@ export default function DrawingPropertiesBar() {
   return (
     <div
       data-dock
-      data-canvas-overlay="bottom" className="options-bar absolute bottom-[80px] mid-free z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap glass-panel rounded-[10px] border border-border px-3 py-[5px] shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-1.5 duration-200"
-      style={{ '--dp-color': disciplineColor } as React.CSSProperties}
+      data-canvas-overlay="bottom" className="options-bar absolute bottom-[80px] mid-free z-30 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap glass-panel rounded-xl border border-border px-3 py-[5px] shadow-[var(--shadow-panel)] animate-in fade-in slide-in-from-bottom-1.5 duration-200"
     >
-      <span className="flex shrink-0 items-center gap-1.5 text-2xs font-semibold select-none" style={{ color: disciplineColor }}>
+      <span className="flex shrink-0 items-center gap-1.5 text-2xs font-semibold text-foreground select-none">
         <Icon name={variant?.iconName ?? target.tableName} width={20} height={20} /> {variant ? t(variant.label) : style ? t(`display.${style.displayName}`) : target.tableName}
       </span>
       <Separator orientation="vertical" className="h-4" />
@@ -225,9 +223,9 @@ export default function DrawingPropertiesBar() {
             variant="ghost"
             size="sm"
             className={cn(
-              'h-7 rounded-md px-2 text-2xs font-medium uppercase tracking-wide',
+              'h-7 rounded-md px-2 text-2xs font-medium',
               verticalOn
-                ? 'bg-[var(--dp-color)]/20 text-[var(--dp-color)] hover:bg-[var(--dp-color)]/30 hover:text-[var(--dp-color)]'
+                ? 'bg-[var(--accent-dim)] text-primary hover:text-primary'
                 : 'text-muted-foreground',
             )}
             onClick={toggleVertical}
@@ -254,7 +252,7 @@ export default function DrawingPropertiesBar() {
         }}
         title="Cancel (Esc)"
       >
-        &#x2715;
+        <X size={14} aria-hidden />
       </Button>
     </div>
   );

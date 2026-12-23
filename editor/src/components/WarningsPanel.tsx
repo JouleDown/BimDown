@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { levelLabel } from '../model/displayNames.ts';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -220,14 +221,14 @@ export default function WarningsPanel({ warnings, onClose }: { warnings: ModelWa
         <span className="flex-1 text-2xs font-semibold">{t('warnings.title')}</span>
         <span className="text-2xs tabular-nums text-muted-foreground">{t('warnings.count', { count: warnings.length })}</span>
         <button className="ml-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
-          onClick={onClose} title={t('warnings.close')} data-testid="warnings-close">✕</button>
+          onClick={onClose} title={t('warnings.close')} data-testid="warnings-close"><X size={14} aria-hidden /></button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto py-1">
         {warnings.length === 0 ? (
           <div className="px-3 py-4 text-center text-2xs text-success" data-testid="warnings-clean">{t('warnings.none')}</div>
         ) : groups.map(g => (
           <div key={g.kind} data-kind={g.kind}>
-            <button className="flex w-full items-center gap-1.5 px-2.5 py-1 text-left text-2xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
+            <button className="flex w-full items-center gap-1.5 px-2.5 py-1 text-left text-2xs font-medium text-muted-foreground hover:text-foreground"
               onClick={() => toggle(g.kind)}>
               <span className="w-2.5">{collapsed.has(g.kind) ? '▸' : '▾'}</span>
               <span className="flex-1">{t(`warnings.kind.${g.kind}`)}</span>

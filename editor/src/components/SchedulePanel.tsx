@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { metre } from '../annotation/geometry.ts';
 import type { ProjectUnit } from '../types.ts';
 import { exportUnitOf, useDisplayUnit } from '../utils/displayUnit.ts';
@@ -210,7 +211,7 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
         </Popover>
         <button className="max-md:order-2 h-7 shrink-0 rounded-md px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground" onClick={exportCsv} data-testid="schedule-csv">CSV</button>
         <button className="max-md:order-2 h-7 shrink-0 rounded-md px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { void exportXlsx(); }} data-testid="schedule-xlsx">XLSX</button>
-        <button className="ml-1 max-md:ml-auto flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onClose} title={t('schedule.close')} data-testid="schedule-close">✕</button>
+        <button className="ml-1 max-md:ml-auto flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onClose} title={t('schedule.close')} data-testid="schedule-close"><X size={14} aria-hidden /></button>
       </div>
 
       {/* Table */}

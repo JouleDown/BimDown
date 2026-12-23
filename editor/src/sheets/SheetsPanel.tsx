@@ -7,6 +7,7 @@
  * global/sheet.csv + sheet_viewport.csv; title-block project fields to
  * project_metadata.json. Export: the set as one PDF, or one DXF per sheet.
  */
+import { X } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
@@ -40,14 +41,14 @@ const ELEVATIONS = ['north', 'south', 'east', 'west'] as const;
 
 type ViewSpec = Pick<ViewportDef, 'type' | 'levelId' | 'viewId' | 'schedule' | 'discipline'>;
 
-const BTN = 'flex h-7 cursor-pointer items-center gap-1 rounded-md border-none bg-transparent px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-40';
+const BTN = 'flex h-7 cursor-pointer items-center gap-1 rounded-md border-none bg-transparent px-2 text-2xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-40';
 /** A side column on a phone */
 const DRAWER = 'phone:absolute phone:inset-y-0 phone:z-10 phone:w-[min(300px,85%)] phone:bg-[var(--bg-canvas)] phone:shadow-[var(--shadow-panel)]';
-const INPUT = 'h-6 w-full rounded-md border border-border bg-[var(--bg-input)] px-1.5 text-[11px] disabled:opacity-60';
+const INPUT = 'h-7 w-full rounded-md border border-border bg-[var(--bg-input)] px-1.5 text-2xs disabled:opacity-60';
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
-    <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground" title={hint}>
+    <label className="flex flex-col gap-0.5 text-2xs text-muted-foreground" title={hint}>
       <span>{label}</span>
       {children}
     </label>
@@ -191,17 +192,17 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
       className="absolute inset-3 z-40 flex flex-col overflow-hidden rounded-xl border border-border bg-[var(--bg-canvas)] shadow-[var(--shadow-panel)] animate-in fade-in duration-150">
       {/* Header */}
       <div className="glass-panel flex shrink-0 items-center gap-1 border-b border-border/60 px-2 py-1.5">
-        <span className="mr-2 text-[12px] font-semibold phone:hidden">{t('sheets.title')}</span>
+        <span className="mr-2 text-xs font-semibold phone:hidden">{t('sheets.title')}</span>
         {phone && (
           <>
-            <button className={cn(BTN, drawer === 'list' && 'bg-[var(--accent-dim)] text-[var(--color-accent)]')} aria-pressed={drawer === 'list'} onClick={() => toggleDrawer('list')} data-testid="sheets-list-toggle">{t('sheets.title')}</button>
-            <button className={cn(BTN, drawer === 'views' && 'bg-[var(--accent-dim)] text-[var(--color-accent)]')} aria-pressed={drawer === 'views'} onClick={() => toggleDrawer('views')} data-testid="sheets-views-toggle">{t(vp ? 'sheets.viewport' : 'sheets.views')}</button>
+            <button className={cn(BTN, drawer === 'list' && 'bg-[var(--accent-dim)] text-primary')} aria-pressed={drawer === 'list'} onClick={() => toggleDrawer('list')} data-testid="sheets-list-toggle">{t('sheets.title')}</button>
+            <button className={cn(BTN, drawer === 'views' && 'bg-[var(--accent-dim)] text-primary')} aria-pressed={drawer === 'views'} onClick={() => toggleDrawer('views')} data-testid="sheets-views-toggle">{t(vp ? 'sheets.viewport' : 'sheets.views')}</button>
           </>
         )}
-        {readonly && <span className="text-[10px] text-muted-foreground">{t('sheets.readonly')}</span>}
+        {readonly && <span className="text-2xs text-muted-foreground">{t('sheets.readonly')}</span>}
         <div className="ml-auto flex items-center gap-1">
-          {exported && <span className="text-[10px] text-muted-foreground" role="status" data-testid="sheets-exported">{t('sheets.exported', { file: exported })}</span>}
-          {error && <span className="text-[10px] text-destructive">{error}</span>}
+          {exported && <span className="text-2xs text-muted-foreground" role="status" data-testid="sheets-exported">{t('sheets.exported', { file: exported })}</span>}
+          {error && <span className="text-2xs text-destructive">{error}</span>}
           <button className={BTN} disabled={!set.sheets.length || !!busy} onClick={() => runExport('pdf')} data-testid="sheets-export-pdf">
             {busy === 'pdf' ? t('sheets.exporting') : t('sheets.exportPdf')}
           </button>
@@ -218,24 +219,24 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
         {/* Sheet list + project info */}
         <div className={cn('flex w-56 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border/60 p-2', DRAWER, 'phone:left-0', drawer !== 'list' && 'phone:hidden')}>
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('sheets.title')}</span>
+            <span className="text-2xs font-semibold text-muted-foreground">{t('sheets.title')}</span>
             {!readonly && <button className={BTN} onClick={createSheet} data-testid="sheets-new">+ {t('sheets.new')}</button>}
           </div>
-          {!set.sheets.length && <p className="px-1 text-[11px] text-muted-foreground">{tt('sheets.empty')}</p>}
+          {!set.sheets.length && <p className="px-1 text-2xs text-muted-foreground">{tt('sheets.empty')}</p>}
           <div className="flex flex-col gap-0.5" data-testid="sheet-list">
             {set.sheets.map(s => (
               <div key={s.id} className="group flex items-center">
                 <button
-                  className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border-none px-2 py-1 text-left text-[11px]',
-                    s.id === sheet?.id ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]' : 'bg-transparent hover:bg-accent')}
+                  className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border-none px-2 h-7 text-left text-2xs',
+                    s.id === sheet?.id ? 'bg-[var(--accent-dim)] text-primary' : 'bg-transparent hover:bg-accent')}
                   onClick={() => { setCurrentId(s.id); setSelectedVp(null); setDrawer(null); }} data-testid={`sheet-${s.number}`}>
                   <span className="shrink-0 font-semibold tabular-nums">{s.number}</span>
                   <span className="truncate text-muted-foreground">{s.name}</span>
-                  <span className="ml-auto shrink-0 text-[9px] text-muted-foreground">{s.paper}</span>
+                  <span className="ml-auto shrink-0 text-2xs text-muted-foreground">{s.paper}</span>
                 </button>
                 {!readonly && (
-                  <button className="ml-0.5 hidden size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground hover:text-destructive group-hover:flex pointer-coarse:flex"
-                    title={t('sheets.delete')} onClick={() => setConfirmDelete(s)}>×</button>
+                  <button className="ml-0.5 hidden size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted-foreground hover:text-destructive group-hover:flex pointer-coarse:flex"
+                    title={t('sheets.delete')} onClick={() => setConfirmDelete(s)}><X size={14} aria-hidden /></button>
                 )}
               </div>
             ))}
@@ -296,7 +297,7 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
               onDrop={(spec, x, y) => place(spec, { x, y })}
             />
           ) : (
-            <div className="flex h-full items-center justify-center px-6 text-center text-[12px] text-muted-foreground">{tt('sheets.empty')}</div>
+            <div className="flex h-full items-center justify-center px-6 text-center text-xs text-muted-foreground">{tt('sheets.empty')}</div>
           )}
         </div>
 
@@ -304,8 +305,8 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
         <div className={cn('flex w-60 shrink-0 flex-col gap-2 overflow-y-auto border-l border-border/60 p-2', DRAWER, 'phone:right-0', drawer !== 'views' && 'phone:hidden')}>
           {vp && sheet ? (
             <div className="flex flex-col gap-1.5" data-testid="viewport-props">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('sheets.viewport')}</span>
-              <div className="text-[11px] font-medium">{composed?.viewports.find(p => p.vp.id === vp.id)?.title}</div>
+              <span className="text-2xs font-semibold text-muted-foreground">{t('sheets.viewport')}</span>
+              <div className="text-2xs font-medium">{composed?.viewports.find(p => p.vp.id === vp.id)?.title}</div>
               {(vp.type === 'plan' || vp.type === 'section' || vp.type === 'elevation') && (
                 <Field label={t('sheets.scale')}>
                   <select className={INPUT} value={vp.scale} disabled={readonly} data-testid="viewport-scale"
@@ -323,12 +324,12 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
                 </Field>
               )}
               {composed?.outside.includes(vp.id) && (
-                <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-700 dark:text-amber-400" data-testid="viewport-outside">
+                <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-2xs text-warning" data-testid="viewport-outside">
                   {t('sheets.vpOutside')}
                 </div>
               )}
               {composed?.overlaps.includes(vp.id) && (
-                <div className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-700 dark:text-amber-400" data-testid="viewport-overlap">
+                <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-2xs text-warning" data-testid="viewport-overlap">
                   {t('sheets.vpOverlap')}
                 </div>
               )}
@@ -358,12 +359,12 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
           {/* The views stay listed under the viewport properties: drop one view after another */}
           <>
               <div className={cn(vp && sheet && 'mt-1 border-t border-border/60 pt-2')} data-testid="views-palette">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t('sheets.views')}</span>
-                <p className="text-[10px] text-muted-foreground">{tt('sheets.viewsHint')}</p>
+                <span className="text-2xs font-semibold text-muted-foreground">{t('sheets.views')}</span>
+                <p className="text-2xs text-muted-foreground">{tt('sheets.viewsHint')}</p>
               </div>
               {palette.map(g => (
                 <div key={g.group} className="flex flex-col gap-0.5">
-                  <span className="px-1 text-[10px] font-medium text-muted-foreground">{g.group}</span>
+                  <span className="px-1 text-2xs font-medium text-muted-foreground">{g.group}</span>
                   {g.items.map(it => {
                     const on = placedOn(it.spec);
                     return (
@@ -371,10 +372,10 @@ export default function SheetsPanel({ onClose }: { onClose: () => void }) {
                         onDragStart={e => { e.dataTransfer.setData(DRAG_MIME, JSON.stringify(it.spec)); e.dataTransfer.effectAllowed = 'copy'; }}
                         onDoubleClick={() => { if (!touchInput) place(it.spec, null); }}
                         onClick={() => { if (touchInput) place(it.spec, null); }}
-                        className={cn('flex cursor-grab items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-[11px] hover:border-border hover:bg-accent active:cursor-grabbing',
+                        className={cn('flex cursor-grab items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-2xs hover:border-border hover:bg-accent active:cursor-grabbing',
                           (readonly || !sheet) && 'cursor-default opacity-60')}>
                         <span className="truncate">{it.label}</span>
-                        {on.length > 0 && <span className="ml-auto shrink-0 rounded bg-[var(--accent-dim)] px-1 text-[9px] text-[var(--color-accent)]">{on.join(', ')}</span>}
+                        {on.length > 0 && <span className="ml-auto shrink-0 rounded-sm bg-[var(--accent-dim)] px-1 text-2xs text-primary">{on.join(', ')}</span>}
                       </div>
                     );
                   })}
@@ -544,7 +545,7 @@ function SheetCanvas({ composed, selected, readonly, onSelect, onTouch, onMove, 
           </g>
         </g>
       </svg>
-      <button className="glass-panel absolute bottom-2 right-2 rounded-md border border-border px-2 py-1 text-[10px] text-muted-foreground hover:text-foreground"
+      <button className="glass-panel absolute bottom-2 right-2 rounded-xl border border-border px-2 py-1 text-2xs text-muted-foreground hover:text-foreground"
         onClick={fit} data-testid="sheet-fit">{t('sheets.zoomFit')}</button>
     </div>
   );

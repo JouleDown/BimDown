@@ -96,7 +96,7 @@ function usePlacementKeys(active: boolean, fixture = false) {
   }, [active, fixture, attrs, ds, dispatch]);
 }
 
-export default function LibraryButton({ disciplineColor }: { disciplineColor: string }) {
+export default function LibraryButton() {
   const { t, i18n } = useTranslation();
   const tt = useTouchText();
   const state = useEditorState();
@@ -152,13 +152,9 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
       <Tooltip open={!open && tipOpen} onOpenChange={setTipOpen}>
         <TooltipTrigger
           className={cn(
-            'flex h-auto w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
-            placing || open ? 'text-[var(--tool-color)]' : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground',
+            'flex h-auto w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none py-1.5 transition-all',
+            placing || open ? 'bg-[var(--accent-dim)] text-primary' : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground',
           )}
-          style={{
-            '--tool-color': disciplineColor,
-            background: placing || open ? `color-mix(in srgb, ${disciplineColor} 20%, transparent)` : undefined,
-          } as React.CSSProperties}
           onClick={() => setOpen(o => !o)}
         >
           <span className="relative text-base leading-none"><Icon name="furniture" /></span>
@@ -171,7 +167,7 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
         <PopoverContent anchor={buttonRef} side="top" align="center" sideOffset={8} initialFocus={searchRef} data-testid="library-panel"
           className="flex h-[min(520px,var(--available-height))] w-[380px] flex-col">
           <div className="flex items-center gap-2 border-b border-border/60 px-3 pb-2 pt-2.5">
-            <span className="text-[12px] font-semibold">{t('library.title')}</span>
+            <span className="text-xs font-semibold">{t('library.title')}</span>
             <span className="ml-auto text-2xs text-muted-foreground">{t('library.count', { count: families.length + fixtures.length })}</span>
           </div>
           <div className="px-3 pt-2">
@@ -181,7 +177,7 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
               onChange={e => setQuery(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { if (families[0]) startPlacing(families[0]); else if (fixtures[0]) startFixture(fixtures[0]); } }}
               placeholder={t('library.search')}
-              className="h-7 w-full rounded-md border border-input bg-[var(--bg-input)] px-2 text-[12px] outline-none focus:border-[var(--color-accent)]"
+              className="h-7 w-full rounded-md border border-input bg-[var(--bg-input)] px-2 text-xs outline-none focus:border-primary"
               data-testid="library-search"
             />
           </div>
@@ -189,10 +185,9 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
             {(['all', ...categories, FIXTURE_CATEGORY] as const).map(c => (
               <button key={c}
                 className={cn(
-                  'rounded-full border px-2 py-0.5 text-[10px] transition-colors',
-                  category === c ? 'border-transparent text-white' : 'border-border text-muted-foreground hover:text-foreground',
+                  'h-7 rounded-md border px-2 text-2xs transition-colors',
+                  category === c ? 'border-transparent bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:text-foreground',
                 )}
-                style={category === c ? { background: disciplineColor } : undefined}
                 onClick={() => setCategory(c)}
               >
                 {c === 'all' ? t('library.all') : c === FIXTURE_CATEGORY ? pick(FIXTURE_LABEL, lang) : pick(CATEGORY_LABELS[c], lang)}
@@ -211,14 +206,13 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
                     <button key={f.id} data-family={f.id}
                       title={`${pick(f, lang)} — ${w}×${d}×${h} m`}
                       className={cn(
-                        'flex flex-col items-center gap-1 rounded-lg border px-1 pb-1.5 pt-2 text-center transition-colors',
-                        active ? 'border-[var(--tool-color)] bg-accent' : 'border-transparent hover:bg-accent',
+                        'flex flex-col items-center gap-1 rounded-md border px-1 pb-1.5 pt-2 text-center transition-colors',
+                        active ? 'border-primary bg-accent' : 'border-transparent hover:bg-accent',
                       )}
-                      style={{ '--tool-color': disciplineColor } as React.CSSProperties}
                       onClick={() => startPlacing(f)}
                     >
-                      <span className="text-foreground/75"><FamilyThumb family={f} /></span>
-                      <span className="line-clamp-2 text-[10px] leading-tight">{pick(f, lang)}</span>
+                      <span className="text-foreground"><FamilyThumb family={f} /></span>
+                      <span className="line-clamp-2 text-2xs leading-tight">{pick(f, lang)}</span>
                     </button>
                   );
                 })}
@@ -229,14 +223,13 @@ export default function LibraryButton({ disciplineColor }: { disciplineColor: st
                     <button key={`fx-${f.key}`} data-fixture={f.key}
                       title={`${lang.startsWith('zh') ? f.label_zh : f.label_en} — ${w}×${d} m · ${t('library.fixtureTip')}`}
                       className={cn(
-                        'flex flex-col items-center gap-1 rounded-lg border px-1 pb-1.5 pt-2 text-center transition-colors',
-                        active ? 'border-[var(--tool-color)] bg-accent' : 'border-transparent hover:bg-accent',
+                        'flex flex-col items-center gap-1 rounded-md border px-1 pb-1.5 pt-2 text-center transition-colors',
+                        active ? 'border-primary bg-accent' : 'border-transparent hover:bg-accent',
                       )}
-                      style={{ '--tool-color': disciplineColor } as React.CSSProperties}
                       onClick={() => startFixture(f)}
                     >
-                      <span className="text-foreground/75"><FixtureThumb starter={f} /></span>
-                      <span className="line-clamp-2 text-[10px] leading-tight">{lang.startsWith('zh') ? f.label_zh : f.label_en}</span>
+                      <span className="text-foreground"><FixtureThumb starter={f} /></span>
+                      <span className="line-clamp-2 text-2xs leading-tight">{lang.startsWith('zh') ? f.label_zh : f.label_en}</span>
                     </button>
                   );
                 })}

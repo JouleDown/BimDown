@@ -1,7 +1,7 @@
 import { memo, useState, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCoreEditorState, useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
-import { LAYER_STYLES, DISCIPLINE_TABLES, DISCIPLINE_COLORS } from '../types.ts';
+import { LAYER_STYLES, DISCIPLINE_TABLES } from '../types.ts';
 import { placementTypeForTable } from '../model/elements.ts';
 import { getElementModule } from '../elements/registry.ts';
 import type { PlacementType } from '../model/tableRegistry.ts';
@@ -226,14 +226,13 @@ function EntryIcon({ entry, size = 22 }: { entry: ToolbarEntry; size?: number })
 interface ToolGroupButtonProps {
   entries: ToolbarEntry[];
   discipline: string;
-  disciplineColor: string;
   activeTable: string | null;
   activeVariantId: string | null;
   activeDiscipline: string | null;
   onToolClick: (table: string, discipline: string, variantId?: string) => void;
 }
 
-function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, activeVariantId, activeDiscipline, onToolClick }: ToolGroupButtonProps) {
+function ToolGroupButton({ entries, discipline, activeTable, activeVariantId, activeDiscipline, onToolClick }: ToolGroupButtonProps) {
   const { t } = useTranslation();
   const drawTip = useDrawTip();
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -288,16 +287,12 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
       <Tooltip open={!open && tipOpen} onOpenChange={setTipOpen}>
         <TooltipTrigger
           className={cn(
-            'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+            'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none py-1.5 transition-all',
             isActive
-              ? 'text-[var(--tool-color)]'
+              ? 'bg-[var(--accent-dim)] text-primary'
               : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
           )}
           aria-pressed={isActive}
-          style={{
-            '--tool-color': disciplineColor,
-            background: isActive ? `color-mix(in srgb, ${disciplineColor} 20%, transparent)` : undefined,
-          } as React.CSSProperties}
           onClick={handleMainClick}
           onContextMenu={handleContextMenu}
         >
@@ -341,7 +336,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
         <DropdownMenuContent anchor={containerRef} side="top" align="center" sideOffset={6} className="w-max min-w-28" data-testid="tool-variants">
           {entries.map((entry, idx) => (
             <DropdownMenuItem key={entry.key} onClick={() => handleSelect(entry, idx)}
-              className={cn('gap-2', isEntryActive(entry) && 'text-(--tool-color)')} style={{ '--tool-color': disciplineColor } as React.CSSProperties}>
+              className={cn('gap-2', isEntryActive(entry) && 'text-primary')}>
               <EntryIcon entry={entry} size={16} />
               {t(entryLabelKey(entry))}
             </DropdownMenuItem>
@@ -371,7 +366,6 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
         return !getElementModule(t)?.hiddenFromToolbar;
       })
     : [];
-  const disciplineColor = activeDiscipline ? (DISCIPLINE_COLORS[activeDiscipline] || '#888') : '#888';
 
   const handleDrawToolClick = useCallback((tableName: string, discipline: string, variantId?: string) => {
     const currentTarget = state.drawingTarget;
@@ -451,11 +445,11 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
           <Tooltip key={tool.tool}>
             <TooltipTrigger
               className={cn(
-                'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+                'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none py-1.5 transition-all',
                 // A finger always pans
                 tool.tool === 'pan' && 'pointer-coarse:hidden',
                 state.activeTool === tool.tool
-                  ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
+                  ? 'bg-[var(--accent-dim)] text-primary'
                   : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
               )}
               aria-pressed={state.activeTool === tool.tool}
@@ -487,9 +481,9 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
         <Tooltip>
           <TooltipTrigger
             className={cn(
-              'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+              'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none py-1.5 transition-all',
               state.activeTool === 'draw_grid'
-                ? 'bg-[color-mix(in_srgb,#ef476f_20%,transparent)] text-[#ef476f]'
+                ? 'bg-[var(--accent-dim)] text-primary'
                 : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
             )}
             aria-pressed={state.activeTool === 'draw_grid'}
@@ -529,7 +523,6 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
                     key={i}
                     entries={expandToolbarEntries(item.tools)}
                     discipline={activeDiscipline!}
-                    disciplineColor={disciplineColor}
                     activeTable={activeTable}
                     activeVariantId={activeVariantId}
                     activeDiscipline={state.drawingTarget?.discipline ?? null}
@@ -540,14 +533,13 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
                     key={item.table}
                     table={item.table}
                     discipline={activeDiscipline!}
-                    disciplineColor={disciplineColor}
                     isActive={activeTable === item.table && state.drawingTarget?.discipline === activeDiscipline}
                     onClick={handleDrawToolClick}
                   />
                 )
               )}
               {/* Component library (furniture, casework, …) */}
-              <LibraryButton disciplineColor={disciplineColor} />
+              <LibraryButton />
             </>
           ) : (
             // Non-architecture: flat list. Variants of one table (e.g. the
@@ -559,7 +551,6 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
                   key={`g${i}`}
                   entries={group}
                   discipline={activeDiscipline!}
-                  disciplineColor={disciplineColor}
                   activeTable={activeTable}
                   activeVariantId={activeVariantId}
                   activeDiscipline={state.drawingTarget?.discipline ?? null}
@@ -571,7 +562,6 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
                   table={group[0].table}
                   variant={group[0].variant}
                   discipline={activeDiscipline!}
-                  disciplineColor={disciplineColor}
                   isActive={activeTable === group[0].table
                     && state.drawingTarget?.discipline === activeDiscipline
                     && (activeVariantId ?? undefined) === group[0].variantId}
@@ -586,7 +576,6 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
             <ToolGroupButton
               entries={expandToolbarEntries(['opening'])}
               discipline="architecture"
-              disciplineColor={disciplineColor}
               activeTable={activeTable}
               activeVariantId={activeVariantId}
               activeDiscipline={state.drawingTarget?.discipline ?? null}
@@ -609,7 +598,7 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
         <Tooltip>
           <TooltipTrigger
             className={cn(
-              'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+              'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none py-1.5 transition-all',
               'bg-transparent text-foreground hover:bg-accent hover:text-foreground',
               !canUndo && 'pointer-events-none opacity-40'
             )}
@@ -626,7 +615,7 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
         <Tooltip>
           <TooltipTrigger
             className={cn(
-              'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+              'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none py-1.5 transition-all',
               'bg-transparent text-foreground hover:bg-accent hover:text-foreground',
               !canRedo && 'pointer-events-none opacity-40'
             )}
@@ -647,12 +636,11 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
 
 // ─── SingleToolButton ────────────────────────────────────────────────────────
 
-function SingleToolButton({ table, variant, discipline, disciplineColor, isActive, onClick }: {
+function SingleToolButton({ table, variant, discipline, isActive, onClick }: {
   table: string;
   /** When present, this button represents one toolbarVariant of `table`. */
   variant?: ToolbarVariant;
   discipline: string;
-  disciplineColor: string;
   isActive: boolean;
   onClick: (table: string, discipline: string, variantId?: string) => void;
 }) {
@@ -670,16 +658,12 @@ function SingleToolButton({ table, variant, discipline, disciplineColor, isActiv
     <Tooltip>
       <TooltipTrigger
         className={cn(
-          'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
+          'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none py-1.5 transition-all',
           isActive
-            ? 'text-[var(--tool-color)]'
+            ? 'bg-[var(--accent-dim)] text-primary'
             : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground'
         )}
         aria-pressed={isActive}
-        style={{
-          '--tool-color': disciplineColor,
-          background: isActive ? `color-mix(in srgb, ${disciplineColor} 20%, transparent)` : undefined,
-        } as React.CSSProperties}
         onClick={() => onClick(table, discipline, variant?.id)}
       >
         <span className="relative text-base leading-none">

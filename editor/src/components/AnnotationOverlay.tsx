@@ -309,14 +309,14 @@ function TempDimEditor({ dim, rect, onApply, onPin, onClose, pinLabel }: {
   });
   useEffect(() => { ref.current?.focus(); ref.current?.select(); }, []);
   return (
-    <div className="fixed z-[60] flex items-center gap-1 rounded-md border border-border bg-background p-1 shadow-lg"
+    <div className="fixed z-[60] flex items-center gap-1 rounded-xl border border-border bg-background p-1 shadow-lg"
       style={{ left: rect.left + rect.width / 2, top: rect.top + rect.height / 2, transform: 'translate(-50%, -50%)' }}
       onPointerDown={e => e.stopPropagation()}>
       {dim.apply && (
         <input
           ref={ref}
           data-testid="temp-dim-input"
-          className="h-6 w-20 rounded border border-input bg-transparent px-1.5 text-right text-[12px] tabular-nums outline-none focus:border-[var(--color-accent)]"
+          className="h-7 w-20 rounded-md border border-input bg-transparent px-1.5 text-right text-xs tabular-nums outline-none focus:border-primary"
           value={draft ?? shown}
           aria-invalid={!!refused || undefined}
           onChange={e => { setRefused(''); setDraft(e.target.value); }}
@@ -325,13 +325,13 @@ function TempDimEditor({ dim, rect, onApply, onPin, onClose, pinLabel }: {
           onBlur={() => { onBlur(); onClose(); }}
         />
       )}
-      {dim.apply && <span className="text-[10px] text-muted-foreground select-none">{typedUnit(draft ?? shown, annotationUnits())}</span>}
+      {dim.apply && <span className="text-2xs text-muted-foreground select-none">{typedUnit(draft ?? shown, annotationUnits())}</span>}
       {refused && (
-        <div role="alert" className="absolute left-0 top-full mt-1 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[11px] text-background">{t(refused)}</div>
+        <div role="alert" className="absolute left-0 top-full mt-1 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-2xs text-background">{t(refused)}</div>
       )}
       {dim.row && (
         <button
-          className="h-6 rounded px-1.5 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="h-7 rounded-md px-1.5 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
           onPointerDown={e => e.preventDefault()}
           onClick={onPin}
           title={pinLabel}

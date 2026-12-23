@@ -12,8 +12,8 @@ import { lengthLimitOf } from '../utils/lengthText.ts';
 import { LengthInput } from './LengthInput.tsx';
 import { toShown } from '../utils/displayUnit.ts';
 
-const INPUT = 'h-[20px] w-[64px] rounded-md border border-transparent bg-transparent px-1 text-right text-[11px] tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)] focus-visible:bg-[var(--bg-input)]';
-const BTN = 'cursor-pointer rounded border border-border/60 bg-transparent px-1.5 py-0.5 text-[10px] text-foreground/80 hover:bg-foreground/[0.06]';
+const INPUT = 'h-[20px] w-[64px] rounded-md border border-transparent bg-transparent px-1 text-right text-2xs tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-primary focus-visible:bg-[var(--bg-input)]';
+const BTN = 'cursor-pointer rounded-md border border-border/60 bg-transparent h-7 px-2 text-2xs text-foreground hover:bg-foreground/[0.06]';
 
 export default function SlabSlopePanel({ element, editable }: PropertyPanelProps) {
   const { t } = useTranslation();
@@ -30,22 +30,22 @@ export default function SlabSlopePanel({ element, editable }: PropertyPanelProps
   const deg = arrow ? slopeDegrees(slopePlane(arrow)) : 0;
   return (
     <div className="mt-1" data-testid="slab-slope-panel">
-      <div className="bg-foreground/[0.05] px-3 py-1.5 text-[10px] font-semibold text-foreground/65">{t('slab.slopeArrow')}</div>
+      <div className="bg-foreground/[0.05] px-3 py-1.5 text-2xs font-semibold text-muted-foreground">{t('slab.slopeArrow')}</div>
       <div className="px-3 pb-1.5 pt-1">
-        {!arrow && <p className="mb-1 text-[10px] leading-snug text-muted-foreground">{t('slab.slopeHint')}</p>}
+        {!arrow && <p className="mb-1 text-2xs leading-snug text-muted-foreground">{t('slab.slopeHint')}</p>}
         {arrow && (
           <div className="flex flex-col gap-[2px]">
             {(['tail', 'head'] as const).map(end => (
-              <div key={end} className="flex items-center gap-1.5 text-[10px]" data-testid={`slab-slope-${end}`}>
+              <div key={end} className="flex items-center gap-1.5 text-2xs" data-testid={`slab-slope-${end}`}>
                 <span className="w-[76px] shrink-0 text-muted-foreground">{t(end === 'tail' ? 'slab.tailHeight' : 'slab.headHeight')}</span>
                 {editable ? (
                   <LengthInput unit={unit} className={INPUT} value={String(arrow[end].z)} step={0.01}
                     limit={lengthLimitOf('slab', 'base_offset', unit)} onCommit={v => setZ(end, v)} />
                 ) : <span className="w-[64px] text-right tabular-nums">{toShown(String(arrow[end].z), unit)}</span>}
-                <span className="text-[9px] text-muted-foreground/60">{shownUnitLabel(unit)}</span>
+                <span className="text-2xs text-muted-foreground">{shownUnitLabel(unit)}</span>
               </div>
             ))}
-            <div className="text-[10px] tabular-nums text-muted-foreground" data-testid="slab-slope-value">
+            <div className="text-2xs tabular-nums text-muted-foreground" data-testid="slab-slope-value">
               {t('slab.slopeValue', { deg: deg.toFixed(2), pct: (Math.tan((deg * Math.PI) / 180) * 100).toFixed(1) })}
             </div>
           </div>

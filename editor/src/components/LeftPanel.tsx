@@ -7,7 +7,7 @@ import { LAYER_STYLES } from '../types.ts';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { LayerGroup } from '../state/editorTypes.ts';
 import { STRUCTURE_IN_ARCH_TABLES } from '../state/selectors.ts';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal, Plus, X } from 'lucide-react';
 import { ScrollArea } from './ui/scroll-area';
 import { Icon } from './Icons.tsx';
 import { cn } from '../lib/utils';
@@ -67,7 +67,7 @@ function LevelRow({ level, current, readonly, elevation, onMenu }: {
   const [renaming, setRenaming] = useState(false);
   const name = levelLabel(t, level);
   const color = current
-    ? 'border-[var(--color-accent)] bg-[var(--accent-dim)] font-medium text-[var(--color-accent)]'
+    ? 'border-primary bg-[var(--accent-dim)] font-medium text-primary'
     : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground';
 
   if (renaming) {
@@ -78,7 +78,7 @@ function LevelRow({ level, current, readonly, elevation, onMenu }: {
     };
     return (
       <input autoFocus defaultValue={name} aria-label={t('dialog.name')} data-testid="level-rename"
-        className="w-full rounded border border-[var(--color-accent)] bg-background px-2 py-[5px] text-[11px] text-foreground outline-none select-text"
+        className="w-full rounded-md border border-primary bg-background px-2 py-[5px] text-2xs text-foreground outline-none select-text"
         onFocus={e => e.target.select()}
         onBlur={e => commit(e.target.value)}
         onKeyDown={e => {
@@ -90,7 +90,7 @@ function LevelRow({ level, current, readonly, elevation, onMenu }: {
   return (
     <div className="group relative flex">
       <button
-        className={cn('flex min-w-0 flex-1 items-center justify-between rounded px-2 py-[5px] text-[11px] transition-all', 'border cursor-pointer text-left', color)}
+        className={cn('flex min-w-0 flex-1 items-center justify-between rounded-md px-2 py-[5px] text-2xs transition-all', 'border cursor-pointer text-left', color)}
         onClick={() => dispatch({ type: 'SET_LEVEL', levelId: level.id })}
         onDoubleClick={() => { if (!readonly) setRenaming(true); }}
         onContextMenu={e => {
@@ -100,14 +100,13 @@ function LevelRow({ level, current, readonly, elevation, onMenu }: {
         title={`${name} (${elevation})`}
       >
         <span className="flex-1 truncate">{name}</span>
-        <span className={cn('ml-2 text-[9px] tabular-nums', !readonly && 'group-hover:invisible group-focus-within:invisible pointer-coarse:visible! pointer-coarse:mr-10',
-          current ? 'text-[var(--color-accent)] opacity-60' : 'text-muted-foreground')}>
+        <span className={cn('ml-2 text-2xs tabular-nums text-muted-foreground', !readonly && 'group-hover:invisible group-focus-within:invisible pointer-coarse:visible! pointer-coarse:mr-10')}>
           {elevation}
         </span>
       </button>
       {!readonly && (
         <button
-          className="absolute inset-y-0 right-1 my-auto flex size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-muted-foreground opacity-0 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:right-0 pointer-coarse:opacity-100"
+          className="absolute inset-y-0 right-1 my-auto flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted-foreground opacity-0 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:right-0 pointer-coarse:opacity-100"
           onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.right + 6, r.top); }}
           title={t('levels.more')} aria-label={`${name}: ${t('levels.more')}`} aria-haspopup="menu" data-testid="level-menu"
         >
@@ -124,7 +123,7 @@ function HiddenRow({ text, action, onClick }: { text: string; action: string; on
     <div className="flex items-center gap-2">
       <span className="min-w-0 flex-1">{text}</span>
       <button type="button" onClick={onClick}
-        className="shrink-0 cursor-pointer border-none bg-transparent p-0 text-[10px] font-medium text-[var(--color-accent)] hover:underline pointer-coarse:min-h-10 pointer-coarse:px-1">{action}</button>
+        className="shrink-0 cursor-pointer border-none bg-transparent p-0 text-2xs font-medium text-primary hover:underline pointer-coarse:min-h-10 pointer-coarse:px-1">{action}</button>
     </div>
   );
 }
@@ -231,17 +230,17 @@ function LeftPanel({
       {/* Floor Switcher */}
       <div data-tour="floors" className="glass-panel flex min-h-24 shrink max-h-[40%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
         <div className="flex shrink-0 items-center justify-between px-4 pb-1.5 pt-2.5">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          <span className="whitespace-nowrap text-2xs font-semibold text-muted-foreground">
             {t('panel.floors')}
           </span>
           {!readonly && (
             <button
-              className="flex size-4 cursor-pointer items-center justify-center rounded border-none bg-transparent text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="-my-1.5 -mr-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               onClick={() => setShowAddLevel(true)}
               title={t('panel.addLevel')}
               aria-label={t('panel.addLevel')}
             >
-              +
+              <Plus size={14} aria-hidden />
             </button>
           )}
         </div>
@@ -259,10 +258,10 @@ function LeftPanel({
       {/* Layers: never squeezed below ~4 rows by the panels under it (MEP view) */}
       <div data-testid="layers-panel" className="glass-panel flex min-h-[7.5rem] shrink-[20] flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
         <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('panel.layers')}</span>
+          <span className="whitespace-nowrap text-2xs font-semibold text-muted-foreground">{t('panel.layers')}</span>
         </div>
         {(tempHide || hiddenHere.length > 0) && (
-          <div className="mx-2 mb-1 flex shrink-0 flex-col gap-1 rounded-md bg-accent/60 px-2 py-1 text-[10px] text-muted-foreground" data-testid="hidden-content">
+          <div className="mx-2 mb-1 flex shrink-0 flex-col gap-1 rounded-md bg-accent/60 px-2 py-1 text-2xs text-muted-foreground" data-testid="hidden-content">
             {hiddenHere.length > 0 && (
               <HiddenRow text={t('panel.layersHidden', { count: hiddenHere.length })} action={t('panel.showAll')}
                 onClick={() => dispatch({ type: 'SET_VISIBLE_LAYERS', keys: new Set([...visibleLayers, ...hiddenLayers]) })} />
@@ -281,7 +280,7 @@ function LeftPanel({
                   <div key={key}>
                     <button
                       className={cn(
-                        'flex w-full items-center gap-1.5 rounded px-2 py-1 text-[11px] transition-all hover:bg-accent',
+                        'flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-2xs transition-all hover:bg-accent',
                         'border-none cursor-pointer text-left',
                         isVisible ? 'text-muted-foreground' : 'text-muted-foreground opacity-35',
                         isExpanded && 'bg-accent/50'
@@ -296,9 +295,9 @@ function LeftPanel({
                       </svg>
                       <span className="w-4.5 shrink-0 text-center"><Icon name={layer.tableName} width={16} height={16} /></span>
                       <span className="flex-1">{style ? t(`display.${style.displayName}`) : layer.tableName}</span>
-                      <span className="text-[9px] text-muted-foreground tabular-nums">{layer.csvRows.size}</span>
+                      <span className="text-2xs text-muted-foreground tabular-nums">{layer.csvRows.size}</span>
                       <span
-                        className={cn('hover:opacity-100', isVisible ? 'text-[var(--color-accent)]' : 'text-muted-foreground')}
+                        className={cn('hover:opacity-100', isVisible ? 'text-primary' : 'text-muted-foreground')}
                         onClick={(e) => { e.stopPropagation(); dispatch({ type: 'TOGGLE_LAYER', key }); }}
                       >
                         <Icon name={isVisible ? 'eye-visible' : 'eye-hidden'} width={18} height={18} />
@@ -321,14 +320,14 @@ function LeftPanel({
       {showMepSystemsPanel && (
         <div className="glass-panel flex min-h-[5rem] shrink max-h-[30%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
           <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+            <span className="whitespace-nowrap text-2xs font-semibold text-muted-foreground">
               {t('panel.mepSystems', 'MEP Systems')}
             </span>
             <div className="flex items-center gap-1">
-              <span className="text-[9px] text-muted-foreground tabular-nums">{mepSystems.length}</span>
+              <span className="text-2xs text-muted-foreground tabular-nums">{mepSystems.length}</span>
               {!readonly && (
                 <button
-                  className="flex h-4 cursor-pointer items-center justify-center rounded border-none bg-transparent px-1 text-[9px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  className="-my-1.5 flex h-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent px-1.5 text-2xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                   onClick={openPresets}
                   title={t('panel.mepSystem.presetsHint')}
                   data-testid="mep-system-presets-open"
@@ -338,21 +337,21 @@ function LeftPanel({
               )}
               {!readonly && (
                 <button
-                  className="flex size-4 cursor-pointer items-center justify-center rounded border-none bg-transparent text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                  className="-my-1.5 -mr-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                   onClick={() => setMepSystemDialog({ open: true })}
                   title={t('panel.addMepSystem', 'Add system')}
                 >
-                  +
+                  <Plus size={14} aria-hidden />
                 </button>
               )}
             </div>
           </div>
           <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
             {mepSystems.length === 0 ? (
-              <div className="px-2 py-3 text-center text-[10px] text-muted-foreground/70">
+              <div className="px-2 py-3 text-center text-2xs text-muted-foreground">
                 {tt('panel.mepSystem.empty')}
                 {!readonly && (
-                  <button type="button" className="mt-1 block w-full cursor-pointer border-none bg-transparent p-0 text-[10px] text-[var(--color-accent)] hover:underline"
+                  <button type="button" className="mt-1 block w-full cursor-pointer border-none bg-transparent p-0 text-2xs text-primary hover:underline"
                     onClick={openPresets}>{t('panel.mepSystem.addPresets')}</button>
                 )}
               </div>
@@ -364,7 +363,7 @@ function LeftPanel({
                   return (
                     <div
                       key={sys.id || `${sys.system_type}-${sys.name}`}
-                      className="group flex items-center gap-2 rounded px-2 py-[3px] text-[11px] text-muted-foreground hover:bg-accent"
+                      className="group flex items-center gap-2 rounded-md px-2 py-[3px] text-2xs text-muted-foreground hover:bg-accent"
                       title={sys.discipline ? `${label} · ${t(`mepDiscipline.${sys.discipline}`, sys.discipline)}` : label}
                     >
                       <span
@@ -379,17 +378,17 @@ function LeftPanel({
                       >
                         {label}
                       </button>
-                      <span className="shrink-0 text-[9px] uppercase tracking-[0.05em] text-muted-foreground/70 tabular-nums">
+                      <span className="shrink-0 text-2xs uppercase tracking-[0.05em] text-muted-foreground tabular-nums">
                         {sys.system_type}
                       </span>
                       {!readonly && (
                         <button
                           type="button"
-                          className="shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive cursor-pointer bg-transparent border-none p-0 text-[11px] leading-none"
+                          className="shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive cursor-pointer bg-transparent border-none p-0 text-2xs leading-none"
                           onClick={(e) => { e.stopPropagation(); handleMepSystemDelete(sys.id); }}
                           title={t('panel.mepSystem.delete', 'Delete system')}
                         >
-                          ×
+                          <X size={14} aria-hidden />
                         </button>
                       )}
                     </div>

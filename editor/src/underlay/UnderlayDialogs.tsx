@@ -28,8 +28,8 @@ export function UnderlayHint() {
   if (!mode) return null;
   return (
     <div data-dock="text" className="pointer-events-none absolute top-16 mid-free z-20 -translate-x-1/2 animate-in fade-in slide-in-from-top-1 duration-200">
-      <div className="glass-panel rounded-lg border border-border px-3 py-1.5 shadow-[var(--shadow-panel)]">
-        <span className="select-none text-[11px] text-muted-foreground" data-testid="underlay-hint">
+      <div className="glass-panel rounded-xl border border-border px-3 py-1.5 shadow-[var(--shadow-panel)]">
+        <span className="select-none text-2xs text-muted-foreground" data-testid="underlay-hint">
           {t(hintKey(mode))}<span className="pointer-coarse:hidden"> · {t('underlay.hint.esc')}</span>
         </span>
       </div>

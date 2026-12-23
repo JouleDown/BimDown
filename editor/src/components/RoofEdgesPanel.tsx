@@ -13,7 +13,7 @@ import type { CanonicalElement, LineElement } from '../model/elements.ts';
 import { NumberInput } from './NumberInput.tsx';
 import { cn } from '../lib/utils';
 
-const INPUT = 'h-[20px] w-[46px] rounded-md border border-transparent bg-transparent px-1 text-right text-2xs tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)] focus-visible:bg-[var(--bg-input)]';
+const INPUT = 'h-[20px] w-[46px] rounded-md border border-transparent bg-transparent px-1 text-right text-2xs tabular-nums hover:bg-[var(--bg-input)] focus-visible:border-primary focus-visible:bg-[var(--bg-input)]';
 const PRESETS = ['hip', 'gable', 'shed', 'flat'] as const;
 
 export default function RoofEdgesPanel({ element, editable }: PropertyPanelProps) {
@@ -62,7 +62,7 @@ export default function RoofEdgesPanel({ element, editable }: PropertyPanelProps
         <div className="mb-1 flex flex-wrap gap-1" data-testid="roof-presets">
           {PRESETS.map(k => (
             <button key={k} type="button" onClick={() => preset(k)}
-              className="cursor-pointer rounded border border-border/60 bg-transparent px-1.5 py-0.5 text-2xs text-foreground hover:bg-foreground/[0.06]">
+              className="cursor-pointer rounded-md border border-border/60 bg-transparent h-7 px-2 text-2xs text-foreground hover:bg-foreground/[0.06]">
               {t(`option.${k[0].toUpperCase()}${k.slice(1)}`, k)}
             </button>
           ))}
@@ -77,7 +77,7 @@ export default function RoofEdgesPanel({ element, editable }: PropertyPanelProps
           const on = slopes[i] > 0;
           return (
             <div key={i} className="-mx-1 flex items-center gap-1.5 rounded-md px-1 py-[2px] hover:bg-foreground/[0.03]" data-testid={`roof-edge-${i + 1}`}>
-              <span className={cn('w-4 shrink-0 text-right text-2xs font-semibold tabular-nums', on ? 'text-[#3a7bff]' : 'text-muted-foreground')}>{i + 1}</span>
+              <span className={cn('w-4 shrink-0 text-right text-2xs font-semibold tabular-nums', on ? 'text-primary' : 'text-muted-foreground')}>{i + 1}</span>
               <span className="w-[58px] shrink-0 whitespace-nowrap text-2xs tabular-nums text-muted-foreground">{formatLength(len, annotationUnits())}</span>
               <label className="flex min-w-0 flex-1 cursor-pointer items-center justify-end" title={t('roof.definesSlope')}>
                 <input type="checkbox" checked={on} disabled={!editable} aria-label={t('roof.definesSlope')} className="size-3 accent-[var(--color-accent)]"
@@ -123,7 +123,7 @@ function AttachWalls({ roof, elements }: { roof: CanonicalElement; elements: Rea
     else if (pointInPolygon(mid, roof.vertices)) under.push(el.id);
   }
   if (under.length === 0 && attached.length === 0) return null;
-  const btn = 'cursor-pointer rounded border border-border/60 bg-transparent px-1.5 py-0.5 text-2xs text-foreground hover:bg-foreground/[0.06]';
+  const btn = 'cursor-pointer rounded-md border border-border/60 bg-transparent h-7 px-2 text-2xs text-foreground hover:bg-foreground/[0.06]';
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1" data-testid="roof-attach">
       {under.length > 0 && (
@@ -145,7 +145,7 @@ function AttachWalls({ roof, elements }: { roof: CanonicalElement; elements: Rea
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mt-1" data-testid="roof-edges-panel">
-      <div className="bg-foreground/[0.05] px-3 py-1.5 text-2xs font-semibold text-foreground/65">{title}</div>
+      <div className="bg-foreground/[0.05] px-3 py-1.5 text-2xs font-semibold text-muted-foreground">{title}</div>
       <div className="px-3 pb-1.5 pt-1">{children}</div>
     </div>
   );

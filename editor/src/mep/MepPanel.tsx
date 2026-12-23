@@ -79,7 +79,7 @@ export default function MepPanel() {
       <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pb-1 pt-2">
         {(['systems', 'check', 'circuits', 'clash'] as Tab[]).map(k => (
           <button key={k} type="button" onClick={() => setTab(k)}
-            className={cn('shrink-0 cursor-pointer whitespace-nowrap rounded-md border-none px-2 py-[2px] text-2xs font-semibold uppercase tracking-[0.06em]',
+            className={cn('shrink-0 cursor-pointer whitespace-nowrap rounded-md border-none px-2 py-[2px] text-2xs font-semibold',
               tab === k ? 'bg-accent text-foreground' : 'bg-transparent text-muted-foreground hover:text-foreground')}>
             {t(`mep.tab.${k}`)}{k === 'check' && warnings.length > 0 ? ` (${warnings.length})` : ''}
           </button>

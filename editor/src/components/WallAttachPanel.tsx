@@ -11,7 +11,7 @@ import { crossLevelIndex } from '../model/crossLevel.ts';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 
 const NONE = '__none__';
-const SELECT = 'h-[22px] min-w-0 flex-1 gap-0.5 rounded-md border border-transparent bg-transparent px-1.5 text-left text-[11px] hover:bg-[var(--bg-input)]';
+const SELECT = 'h-[22px] min-w-0 flex-1 gap-0.5 rounded-md border border-transparent bg-transparent px-1.5 text-left text-2xs hover:bg-[var(--bg-input)]';
 
 export default function WallAttachPanel({ element, editable }: PropertyPanelProps) {
   const { t } = useTranslation();
@@ -35,7 +35,7 @@ export default function WallAttachPanel({ element, editable }: PropertyPanelProp
   };
   return (
     <div className="mt-1" data-testid="wall-attach-panel">
-      <div className="bg-foreground/[0.05] px-3 py-1.5 text-[10px] font-semibold text-foreground/65">{t('wall.attachTop')}</div>
+      <div className="bg-foreground/[0.05] px-3 py-1.5 text-2xs font-semibold text-muted-foreground">{t('wall.attachTop')}</div>
       <div className="px-3 pb-1.5 pt-1">
         <div className="flex items-center gap-2">
           <Select value={value} disabled={!editable}
@@ -49,7 +49,7 @@ export default function WallAttachPanel({ element, editable }: PropertyPanelProp
             </SelectContent>
           </Select>
         </div>
-        <p className="mt-1 text-[10px] leading-snug text-muted-foreground">{t('wall.attachHint')}</p>
+        <p className="mt-1 text-2xs leading-snug text-muted-foreground">{t('wall.attachHint')}</p>
       </div>
     </div>
   );

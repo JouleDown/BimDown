@@ -32,9 +32,9 @@ const KIND_FILL: Record<PanelKind, string> = {
   glass: '#cfe8f6', solid: '#9aa3ad', door: '#cfe8f6', double_door: '#cfe8f6', empty: 'transparent',
 };
 
-const INPUT = 'h-[22px] w-[64px] rounded-md border border-border/60 bg-transparent px-1.5 text-right text-[11px] tabular-nums';
-const BTN = 'inline-flex h-[22px] items-center gap-1 rounded-md border border-border/60 px-1.5 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
-const SECTION = 'mt-2 mb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground';
+const INPUT = 'h-7 w-[64px] rounded-md border border-border/60 bg-transparent px-1.5 text-right text-2xs tabular-nums';
+const BTN = 'inline-flex h-7 items-center gap-1 rounded-md border border-border/60 px-1.5 text-2xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40';
+const SECTION = 'mt-2 mb-1 text-2xs font-medium text-muted-foreground';
 
 type Cell = { col: number; row: number };
 
@@ -108,14 +108,14 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
             <Plus className="size-3" />{t('cw.add')}
           </button>
         </div>
-        {lines.length === 0 && <div className="text-[10px] text-muted-foreground/60">{t('cw.noLines')}</div>}
+        {lines.length === 0 && <div className="text-2xs text-muted-foreground">{t('cw.noLines')}</div>}
         <div className="flex flex-wrap gap-1">
           {lines.map((v, i) => (
             <div key={`${axis}${i}`} className="flex items-center">
               <LengthInput unit={unit} className={INPUT} value={String(Number(v.toFixed(6)))} disabled={!editable} testId={`cw-${axis}-line-${i}`}
                 limit={{ min: Math.min(v, b[i] + MIN_CELL * metre()), max: Math.max(v, b[i + 2] - MIN_CELL * metre()), positive: true, pointBelow: 100 }}
                 onCommit={val => apply(moveGridLine(grid, axis, i, parseFloat(val)))} />
-              <button type="button" className="inline-flex size-4 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30"
+              <button type="button" className="inline-flex size-7 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30"
                 title={t('cw.remove')} aria-label={t('cw.remove')} disabled={!editable}
                 onClick={() => { apply(removeGridLine(grid, axis, i)); setSelected([]); }} data-testid={`cw-remove-${axis}-${i}`}>
                 <X className="size-3" />
@@ -138,7 +138,7 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
   return (
     <div className="border-b border-border/50 px-3 py-2" data-testid="cw-panel">
       <div className="flex items-center gap-1">
-        <div className="flex-1 text-[11px] font-semibold">{t('cw.title')}</div>
+        <div className="flex-1 text-2xs font-semibold">{t('cw.title')}</div>
         <button type="button" className={BTN} disabled={!editable || (!grid.explicitV && !grid.explicitU)}
           title={t('cw.uniformHint')} onClick={() => apply(uniformGrid(grid))} data-testid="cw-uniform">{t('cw.uniform')}</button>
         <button type="button" className={BTN} disabled={!editable || !attrs.panels}
@@ -167,11 +167,11 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
           <line key={`u${j}`} x1={0} x2={W} y1={toY(y)} y2={toY(y)} stroke="#4b5563" strokeWidth={j === 0 || j === rows ? 1.5 : 1} pointerEvents="none" />
         ))}
       </svg>
-      <div className="mt-1 text-[10px] text-muted-foreground">{tt('cw.pickCell')}</div>
+      <div className="mt-1 text-2xs text-muted-foreground">{tt('cw.pickCell')}</div>
       <div className="mt-1 flex flex-wrap gap-1" data-testid="cw-kinds">
         {PANEL_KINDS.map(k => (
           <button key={k} type="button" disabled={!editable || cells.length === 0}
-            className={cn(BTN, kindOfSelection === k && 'border-[var(--color-accent)] text-foreground')}
+            className={cn(BTN, kindOfSelection === k && 'border-primary text-foreground')}
             onClick={() => apply(setPanelKinds(grid, cells, k))} data-testid={`cw-kind-${k}`}>
             {t(`cw.kind.${k}`)}
           </button>
@@ -182,7 +182,7 @@ export default function CurtainWallPanel({ element, editable }: PropertyPanelPro
       {lineList('u')}
 
       <div className={SECTION}>{t('cw.mullions')}</div>
-      <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
+      <div className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 text-2xs text-muted-foreground">
         <span>{t('cw.mullionWidth')} ({shownUnitLabel(unit)})</span>
         <LengthInput unit={unit} className={INPUT} value={attrs.mullion_width ?? ''} placeholder={String(DEFAULT_MULLION * metre())} allowEmpty disabled={!editable}
           limit={lengthLimitOf('curtain_wall', 'mullion_width', unit)} onCommit={v => apply({ mullion_width: v })} />

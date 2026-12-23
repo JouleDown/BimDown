@@ -56,7 +56,7 @@ export function TypeSelect({ instanceTable, value, onChange, triggerClassName, s
         ))}
         {starter && (
           <SelectItem value={ADD_STARTER} data-testid="type-add-starter">
-            <span className="text-[var(--color-accent)]">{t('type.addStarter')}</span>
+            <span className="text-primary">{t('type.addStarter')}</span>
           </SelectItem>
         )}
       </SelectContent>

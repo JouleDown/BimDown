@@ -35,7 +35,7 @@ export function ColumnEdge({ id, width, onResize }: { id: ColumnId; width: numbe
         onResize(id, width + (e.key === 'ArrowLeft' ? 16 : -16));
       }}
     >
-      <span className="my-4 w-0.5 rounded-full transition-colors group-hover:bg-[var(--color-accent)] group-focus-visible:bg-[var(--color-accent)] group-active:bg-[var(--color-accent)]" />
+      <span className="my-4 w-0.5 rounded-full transition-colors group-hover:bg-primary group-focus-visible:bg-primary group-active:bg-primary" />
     </div>
   );
 }

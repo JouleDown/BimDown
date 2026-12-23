@@ -30,12 +30,12 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
     <div data-tour="topbar" data-bar data-canvas-overlay="top" className="absolute top-3 left-1/2 pointer-fine:lg:max-[1119px]:left-[calc(50%-24px)] z-30 flex -translate-x-1/2 items-center gap-0.5 compact:top-[72px] compact:max-w-[calc(100%-1.5rem)] compact:overflow-x-auto compact:[scrollbar-width:none] short:top-3 short:left-auto short:right-[160px] short:max-w-[calc(100%-370px)] short:translate-x-0 glass-panel rounded-xl border border-border px-1.5 py-1 phone:gap-0 phone:px-0.5 shadow-[var(--shadow-panel)] select-none animate-in fade-in slide-in-from-top-2 duration-200">
       {/* Discipline selector */}
       <Select value={activeDiscipline ?? DISCIPLINES[0]} onValueChange={(v) => { if (v) dispatch({ type: 'SET_DISCIPLINE', discipline: v }); }}>
-        <SelectTrigger aria-label={t('discipline.label')} className="h-8 shrink-0 gap-1.5 border-none bg-transparent px-2.5 phone:gap-1 phone:px-1.5 text-[11px] font-medium shadow-none hover:bg-accent">
+        <SelectTrigger aria-label={t('discipline.label')} className="h-8 shrink-0 gap-1.5 border-none bg-transparent px-2.5 phone:gap-1 phone:px-1.5 text-2xs font-medium shadow-none hover:bg-accent dark:bg-transparent dark:hover:bg-accent">
           <span>{t(`discipline.${activeDiscipline}`, activeDiscipline ? activeDiscipline.charAt(0).toUpperCase() + activeDiscipline.slice(1) : '')}</span>
         </SelectTrigger>
         <SelectContent side="bottom" sideOffset={8} alignItemWithTrigger={false}>
           {DISCIPLINES.map(d => (
-            <SelectItem key={d} value={d} className="text-[11px]">
+            <SelectItem key={d} value={d} className="text-2xs">
               {t(`discipline.${d}`, d.charAt(0).toUpperCase() + d.slice(1))}
             </SelectItem>
           ))}
@@ -46,9 +46,9 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
       {showArchToggle && (
         <button
           className={cn(
-            'flex h-8 shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-1 rounded-lg border-none px-2 text-[10px] transition-all',
+            'flex h-8 shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-1 rounded-md border-none px-2 text-2xs transition-all',
             showArchContext
-              ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
+              ? 'bg-[var(--accent-dim)] text-primary'
               : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
           )}
           onClick={() => dispatch({ type: 'TOGGLE_ARCH_CONTEXT' })}
@@ -62,9 +62,9 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
       {activeDiscipline === 'architecture' && (
         <button
           className={cn(
-            'flex h-8 shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-1 rounded-lg border-none px-2 text-[10px] transition-all',
+            'flex h-8 shrink-0 whitespace-nowrap cursor-pointer items-center justify-center gap-1 rounded-md border-none px-2 text-2xs transition-all',
             state.viewOptions.showStructureInArch
-              ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
+              ? 'bg-[var(--accent-dim)] text-primary'
               : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
           )}
           onClick={() => dispatch({ type: 'TOGGLE_VIEW_OPTION', key: 'showStructureInArch' })}
@@ -79,12 +79,12 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
       {/* Unit lengths are shown and typed in; the files keep the project's (last on phones, where the bar scrolls) */}
       <Select<string> value={unit} onValueChange={v => { if (v === SETTINGS) openDialog({ kind: 'projectSettings' }); else if (v) setDisplayUnit(v === defaultUnitOf(projectUnit) ? null : v as ProjectUnit); }}>
         <SelectTrigger aria-label={`${t('topbar.unit')}: ${unit}`} title={t('topbar.unit')} data-testid="project-unit"
-          className="h-8 shrink-0 gap-1 border-none bg-transparent px-2 text-[11px] font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground phone:order-last phone:px-1.5">
+          className="h-8 shrink-0 gap-1 border-none bg-transparent px-2 text-2xs font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground dark:bg-transparent dark:hover:bg-accent phone:order-last phone:px-1.5">
           <span>{unit}</span>
         </SelectTrigger>
         <SelectContent side="bottom" sideOffset={8} alignItemWithTrigger={false}>
           {DISPLAY_UNITS.map(u => (
-            <SelectItem key={u} value={u} className="text-[11px]" data-testid={`unit-${u}`}>
+            <SelectItem key={u} value={u} className="text-2xs" data-testid={`unit-${u}`}>
               <span className="w-6 tabular-nums">{u}</span><span className="text-muted-foreground">{t(`unit.name.${u}`)}</span>
             </SelectItem>
           ))}
@@ -101,9 +101,9 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
           <button
             key={mode}
             className={cn(
-              'flex size-8 cursor-pointer items-center justify-center rounded-lg border-none text-[11px] font-semibold uppercase transition-all',
+              'flex size-8 cursor-pointer items-center justify-center rounded-md border-none text-2xs font-semibold uppercase transition-all',
               viewMode === mode
-                ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
+                ? 'bg-[var(--accent-dim)] text-primary'
                 : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
             )}
             onClick={() => dispatch({ type: 'SET_VIEW_MODE', mode, explicit: true })}
@@ -117,7 +117,7 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
 
       {/* Schedules (quantities) */}
       <button
-        className="flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-transparent px-2 text-[10px] text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+        className="flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border-none bg-transparent px-2 text-2xs text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
         onClick={() => window.dispatchEvent(new CustomEvent('bimdown:toggle-schedule'))}
         title={t('schedule.open')}
         data-testid="open-schedule"
@@ -129,8 +129,8 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
       {/* Warnings (Review Warnings): count badge, opens the warnings panel */}
       <button
         className={cn(
-          'relative flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-transparent px-2 text-[10px] transition-all hover:bg-accent hover:text-foreground',
-          warningCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-muted-foreground',
+          'relative flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border-none bg-transparent px-2 text-2xs transition-all hover:bg-accent hover:text-foreground',
+          warningCount > 0 ? 'text-warning' : 'text-muted-foreground',
         )}
         onClick={() => window.dispatchEvent(new CustomEvent(WARNINGS_TOGGLE_EVENT))}
         title={t('warnings.open', { count: warningCount })}
@@ -138,7 +138,7 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
       >
         <WarnIcon />
         {warningCount > 0 && (
-          <span data-testid="warnings-badge" className="min-w-4 rounded-full phone:absolute phone:right-0 phone:top-0 bg-amber-700 px-1 text-center text-[9px] font-semibold leading-4 text-white tabular-nums">
+          <span data-testid="warnings-badge" className="min-w-4 rounded-full phone:absolute phone:right-0 phone:top-0 bg-amber-700 px-1 text-center text-2xs font-semibold leading-4 text-white tabular-nums">
             {warningCount > 99 ? '99+' : warningCount}
           </span>
         )}
@@ -146,7 +146,7 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
 
       {/* Sheets (title block + placed views, PDF / DXF sheet sets) */}
       <button
-        className="flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border-none bg-transparent px-2 text-[10px] text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+        className="flex h-8 cursor-pointer items-center justify-center gap-1 rounded-md border-none bg-transparent px-2 text-2xs text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
         onClick={() => window.dispatchEvent(new CustomEvent(SHEETS_TOGGLE_EVENT))}
         title={t('sheets.open')}
         data-testid="open-sheets"

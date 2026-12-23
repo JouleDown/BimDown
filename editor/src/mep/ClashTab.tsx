@@ -124,7 +124,7 @@ export default function ClashTab() {
       )}
       {clashes && counts && SEVERITIES.filter(s => counts[s] > 0).map(sev => (
         <div key={sev} className="flex flex-col gap-px" data-testid={`clash-group-${sev}`}>
-          <div className="flex items-center gap-1.5 px-1 pt-1 text-2xs font-semibold uppercase tracking-[0.06em]" style={{ color: SEVERITY_COLOR[sev] }}>
+          <div className="flex items-center gap-1.5 px-1 pt-1 text-2xs font-semibold" style={{ color: SEVERITY_COLOR[sev] }}>
             <span className="size-2 rounded-full" style={{ backgroundColor: SEVERITY_COLOR[sev] }} />
             {t(`mep.clash.severity.${sev}`)} ({counts[sev]})
           </div>

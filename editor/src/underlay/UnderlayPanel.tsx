@@ -38,7 +38,7 @@ export default function UnderlayPanel() {
   return (
     <div data-tour="underlays" className="glass-panel flex shrink-0 max-h-[45%] flex-col rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]">
       <div className="flex shrink-0 items-center justify-between px-4 pb-1 pt-2.5">
-        <span className="text-2xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('underlay.title')}</span>
+        <span className="text-2xs font-semibold text-muted-foreground">{t('underlay.title')}</span>
         {editable && store.canEdit && (
           <button
             className="-my-1.5 -mr-1.5 flex size-7 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
@@ -172,7 +172,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
           <div className="break-words text-destructive">{t(asset.missing ? 'underlay.missing' : 'underlay.loadError', { file: u.file.split('/').pop() })}</div>
           {editable && store.canEdit && (
             <button
-              className="cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-2xs text-foreground hover:bg-accent"
+              className="cursor-pointer rounded-md border border-border bg-transparent h-7 px-2 text-2xs text-foreground hover:bg-accent"
               onClick={() => pickUnderlayFile(u.id)}
               data-testid="underlay-choose-again"
             >
@@ -260,7 +260,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
       )}
       {pageCount > 1 && editable && store.canEdit && (
         <button
-          className="cursor-pointer rounded-md border border-border bg-transparent px-2 py-1 text-2xs text-foreground hover:bg-accent"
+          className="cursor-pointer rounded-md border border-border bg-transparent h-7 px-2 text-2xs text-foreground hover:bg-accent"
           onClick={() => { void store.addPages(u.id); }}
           data-testid="underlay-add-pages"
         >
@@ -293,7 +293,7 @@ function UnderlaySettings({ u, asset, mode, editable, unit, onStart }: {
 
       {editable && (
         <button
-          className="flex cursor-pointer items-center justify-center gap-1 rounded-md border border-border bg-transparent px-2 py-1 text-2xs text-destructive hover:bg-accent"
+          className="flex cursor-pointer items-center justify-center gap-1 rounded-md border border-border bg-transparent h-7 px-2 text-2xs text-destructive hover:bg-accent"
           onClick={() => { store.remove(u.id); showNotice('notice.deleted', { what: u.name, undo: keyText('⌘Z') }); }}
           data-testid="underlay-delete"
         >

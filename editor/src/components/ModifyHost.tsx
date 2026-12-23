@@ -193,11 +193,11 @@ function GroupEditBar() {
   const canRemove = sel.some(e => e.attrs.group_id === ge.groupId);
   const btn = 'flex h-7 cursor-pointer items-center gap-1 rounded-md border-none px-2 text-2xs transition-colors';
   return (
-    <div data-testid="group-edit-bar" data-dock className="absolute top-16 mid-free z-30 mt-10 flex -translate-x-1/2 items-center gap-2 rounded-[10px] border border-[#2f9e44] bg-card/95 px-3 py-1 shadow-[var(--shadow-panel)]">
-      <span className="text-2xs font-medium text-[#2f9e44]">{t('group.editing', { name: groupLabel(t, name) })}</span>
+    <div data-testid="group-edit-bar" data-dock className="absolute top-16 mid-free z-30 mt-10 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-success bg-card/95 px-3 py-1 shadow-[var(--shadow-panel)]">
+      <span className="text-2xs font-medium text-success">{t('group.editing', { name: groupLabel(t, name) })}</span>
       <button type="button" disabled={!canAdd} className={`${btn} bg-transparent text-muted-foreground hover:bg-accent disabled:opacity-40`} onClick={() => addToEditedGroup(state, dispatch)}>{t('group.add')}</button>
       <button type="button" disabled={!canRemove} className={`${btn} bg-transparent text-muted-foreground hover:bg-accent disabled:opacity-40`} onClick={() => removeFromEditedGroup(state, dispatch)}>{t('group.remove')}</button>
-      <button type="button" data-testid="group-finish" className={`${btn} bg-[#2f9e44] text-white hover:opacity-90`} onClick={() => dispatch({ type: 'FINISH_GROUP_EDIT' })}><Check size={13} />{t('group.finish')}</button>
+      <button type="button" data-testid="group-finish" className={`${btn} bg-success text-background hover:opacity-90`} onClick={() => dispatch({ type: 'FINISH_GROUP_EDIT' })}><Check size={13} />{t('group.finish')}</button>
       <button type="button" data-testid="group-cancel" className={`${btn} bg-transparent text-muted-foreground hover:bg-accent`} onClick={() => dispatch({ type: 'CANCEL_GROUP_EDIT' })}><X size={13} />{t('dialog.cancel')}</button>
     </div>
   );

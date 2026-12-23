@@ -505,7 +505,7 @@ function LayerPreview({ layers, outerLabel, innerLabel }: { layers: TypeLayer[];
   return (
     <div className="flex items-center gap-2">
       <span className="w-14 shrink-0 text-right text-2xs text-muted-foreground">{outerLabel}</span>
-      <svg viewBox={`0 0 ${total} ${h}`} preserveAspectRatio="none" className="h-10 min-w-0 flex-1 rounded border border-border" data-testid="type-preview">
+      <svg viewBox={`0 0 ${total} ${h}`} preserveAspectRatio="none" className="h-10 min-w-0 flex-1 rounded-md border border-border" data-testid="type-preview">
         <LayerHatchDefs />
         {layers.map((l, i) => (
           <rect key={l.id} x={xs[i]} y={0} width={l.thickness} height={h} fill={layerFill(l)} stroke="#4b5563" strokeWidth={total / 400} />

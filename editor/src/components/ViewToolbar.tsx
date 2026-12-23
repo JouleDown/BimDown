@@ -29,7 +29,7 @@ function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
 
           <Tooltip>
             <TooltipTrigger
-              className="flex size-8 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+              className="flex size-8 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
               onClick={onZoomToFit}
               aria-label={t('view.zoomToFit')}
             >
@@ -45,7 +45,7 @@ function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
 
       {/* 2D-only: scale display */}
       {viewMode === '2d' && scale != null && (
-        <span className="px-1 text-[10px] tabular-nums text-muted-foreground phone:hidden">
+        <span className="px-1 text-2xs tabular-nums text-muted-foreground phone:hidden">
           {(scale * 100).toFixed(scale < 0.01 ? 1 : 0)}%
         </span>
       )}
@@ -108,9 +108,9 @@ function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
           <Tooltip>
             <TooltipTrigger
               className={cn(
-                'phone:hidden flex size-8 cursor-pointer items-center justify-center rounded-lg border-none transition-all',
+                'phone:hidden flex size-8 cursor-pointer items-center justify-center rounded-md border-none transition-all',
                 showMinimap
-                  ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
+                  ? 'bg-[var(--accent-dim)] text-primary'
                   : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
               )}
               onClick={() => dispatch({ type: 'TOGGLE_MINIMAP' })}
@@ -132,7 +132,7 @@ function ViewToolbar({ onZoomToFit, scale }: ViewToolbarProps) {
       {/* The shortcut list: also the ? key (nothing to show without a keyboard) */}
       <Tooltip>
         <TooltipTrigger
-          className="pointer-coarse:hidden flex size-8 cursor-pointer items-center justify-center rounded-lg border-none bg-transparent text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+          className="pointer-coarse:hidden flex size-8 cursor-pointer items-center justify-center rounded-md border-none bg-transparent text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
           onClick={toggleShortcuts}
           aria-label={t('shortcut.title')}
           data-testid="open-shortcuts"
@@ -154,9 +154,9 @@ function ViewOptionToggle({ on, onClick, label, children }: { on: boolean; onCli
     <Tooltip>
       <TooltipTrigger
         className={cn(
-          'flex size-8 cursor-pointer items-center justify-center rounded-lg border-none transition-all',
+          'flex size-8 cursor-pointer items-center justify-center rounded-md border-none transition-all',
           on
-            ? 'bg-[var(--accent-dim)] text-[var(--color-accent)]'
+            ? 'bg-[var(--accent-dim)] text-primary'
             : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
         )}
         onClick={onClick}
@@ -183,12 +183,12 @@ function FloorModeDropdown({ floor3DMode, onChange }: { floor3DMode: Floor3DMode
 
   return (
     <Select value={floor3DMode} onValueChange={(v) => onChange(v as Floor3DMode)}>
-      <SelectTrigger size="sm" aria-label={t('view.floor.label')} className="h-7 border-none bg-transparent px-2 text-[10px] font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground">
+      <SelectTrigger size="sm" aria-label={t('view.floor.label')} className="h-7 border-none bg-transparent px-2 text-2xs font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground">
         <span className="truncate">{t(FLOOR_3D_OPTIONS.find(o => o.mode === floor3DMode)?.labelKey ?? '')}</span>
       </SelectTrigger>
       <SelectContent side="top" sideOffset={8} alignItemWithTrigger={false}>
         {FLOOR_3D_OPTIONS.map(({ mode, labelKey }) => (
-          <SelectItem key={mode} value={mode} className="text-[11px]">
+          <SelectItem key={mode} value={mode} className="text-2xs">
             {t(labelKey)}
           </SelectItem>
         ))}

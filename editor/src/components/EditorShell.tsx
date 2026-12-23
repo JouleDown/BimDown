@@ -1,3 +1,4 @@
+import { Info, Menu, X } from 'lucide-react';
 import { setNamesSource } from '../model/displayNames.ts';
 import { useDisplayUnit } from '../utils/displayUnit.ts';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -275,25 +276,25 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
         {/* Buttons that open the side panels as drawers */}
         {phone && !drawer && (
           <div className="absolute left-[var(--bars-left)] top-[var(--bars-top)] z-30 flex flex-col gap-1">
-            <DrawerButton label={t('panel.floorsLayers')} testId="open-floors" onClick={() => setDrawer('left')}>☰</DrawerButton>
-            {hasSelection && <DrawerButton label={t('panel.properties')} testId="open-properties" onClick={() => setDrawer('right')}>ⓘ</DrawerButton>}
+            <DrawerButton label={t('panel.floorsLayers')} testId="open-floors" onClick={() => setDrawer('left')}><Menu size={16} aria-hidden /></DrawerButton>
+            {hasSelection && <DrawerButton label={t('panel.properties')} testId="open-properties" onClick={() => setDrawer('right')}><Info size={16} aria-hidden /></DrawerButton>}
           </div>
         )}
         {folded && (
           <div className="absolute left-3 top-[var(--bars-top)] z-40" style={leftOver ? { left: 'calc(var(--spacing) * 52 + 20px)' } : undefined}>
-            <DrawerButton label={t(leftOver ? 'panel.close' : 'panel.floorsLayers')} testId="open-floors" onClick={() => setLeftOver(o => !o)}>{leftOver ? '✕' : '☰'}</DrawerButton>
+            <DrawerButton label={t(leftOver ? 'panel.close' : 'panel.floorsLayers')} testId="open-floors" onClick={() => setLeftOver(o => !o)}>{leftOver ? <X size={16} aria-hidden /> : <Menu size={16} aria-hidden />}</DrawerButton>
           </div>
         )}
         {/* Closed, the properties leave a button where they were */}
         {!phone && !columns.wanted && (hasSelection || !compact) && !state.readonly && (
           <div className="absolute right-[var(--free-right)] top-[var(--bars-top)] z-30">
-            <DrawerButton label={t('panel.properties')} testId="open-properties" onClick={() => columns.setPropertiesOpen(true)}>ⓘ</DrawerButton>
+            <DrawerButton label={t('panel.properties')} testId="open-properties" onClick={() => columns.setPropertiesOpen(true)}><Info size={16} aria-hidden /></DrawerButton>
           </div>
         )}
         {phone && drawer === 'left' && (
           <div className="absolute inset-0 z-[45] bg-black/30" onClick={() => setDrawer(null)} data-testid="drawer-backdrop">
             <div className="absolute left-[calc(var(--spacing)*72+20px)] top-3">
-              <DrawerButton label={t('panel.close')} testId="close-drawer" onClick={() => setDrawer(null)}>✕</DrawerButton>
+              <DrawerButton label={t('panel.close')} testId="close-drawer" onClick={() => setDrawer(null)}><X size={16} aria-hidden /></DrawerButton>
             </div>
           </div>
         )}
@@ -332,7 +333,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
         {selectionContent && !snapping && (
           <div className="pointer-events-none absolute left-[var(--free-left)] right-[var(--free-right)] top-[60px] z-30 flex justify-center compact:top-[var(--bars-top)] phone:contents">
           <div data-testid="selection-bar" data-bar data-canvas-overlay="top" className={cn('pointer-events-auto',
-            'max-w-full overflow-x-auto rounded-lg [scrollbar-width:none] phone:absolute phone:z-30 phone:top-[var(--bars-top)] phone:left-[calc(var(--bars-left)+52px)] phone:max-w-[calc(100%-var(--bars-left)-64px)]')}>{selectionContent}</div>
+            'max-w-full overflow-x-auto rounded-md [scrollbar-width:none] phone:absolute phone:z-30 phone:top-[var(--bars-top)] phone:left-[calc(var(--bars-left)+52px)] phone:max-w-[calc(100%-var(--bars-left)-64px)]')}>{selectionContent}</div>
           </div>
         )}
         <div className={docked ? (drawBar ? 'dock' : 'dock dock-over-view-bar') : 'contents'}>
@@ -399,10 +400,10 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   );
 }
 
-function DrawerButton({ label, testId, onClick, children }: { label: string; testId: string; onClick: () => void; children: string }) {
+function DrawerButton({ label, testId, onClick, children }: { label: string; testId: string; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" title={label} aria-label={label} data-testid={testId} data-tour={testId} onClick={onClick}
-      className="glass-panel flex size-9 items-center justify-center rounded-lg border border-[var(--panel-border)] text-[14px] text-muted-foreground shadow-sm hover:text-foreground pointer-coarse:size-11">
+      className="glass-panel flex size-9 items-center justify-center rounded-xl border border-[var(--panel-border)] text-sm text-muted-foreground shadow-sm hover:text-foreground pointer-coarse:size-11">
       {children}
     </button>
   );

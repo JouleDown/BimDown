@@ -17,7 +17,7 @@ import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from './ui/collapsible';
 import { Button } from './ui/button';
 import { Icon } from './Icons.tsx';
-import { ChevronRight, Pencil, RotateCcw } from 'lucide-react';
+import { ChevronRight, Pencil, RotateCcw, X } from 'lucide-react';
 import { LevelSelect } from './LevelSelect.tsx';
 import { NumberField } from './LengthInput.tsx';
 import { TextInput, TextLinesInput } from './TextInput.tsx';
@@ -47,7 +47,7 @@ import { NON_NEGATIVE_FIELDS, POSITIVE_FIELDS } from '../geometry/modelChecks.ts
 // system: transparent until interaction, soft fill on hover, accent border on
 // focus. Keeps the panel calm at rest instead of a grid of grey boxes.
 const FIELD_INPUT =
-  'h-[22px] min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-right text-[11px] tabular-nums transition-colors hover:bg-[var(--bg-input)] focus-visible:border-[var(--color-accent)] focus-visible:bg-[var(--bg-input)]';
+  'h-[22px] min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 text-right text-2xs tabular-nums transition-colors hover:bg-[var(--bg-input)] focus-visible:border-primary focus-visible:bg-[var(--bg-input)]';
 const FIELD_SELECT = `${FIELD_INPUT} gap-0.5`;
 
 interface RightPanelProps {
@@ -76,7 +76,7 @@ function PanelClose({ onClick, className }: { onClick: () => void; className?: s
   const { t } = useTranslation();
   return (
     <Button variant="ghost" size="icon-xs" className={cn('size-7 text-muted-foreground pointer-coarse:size-11', className)}
-      onClick={onClick} aria-label={t('panel.close')} data-testid="properties-close">&#x2715;</Button>
+      onClick={onClick} aria-label={t('panel.close')} data-testid="properties-close"><X size={14} aria-hidden /></Button>
   );
 }
 
@@ -94,7 +94,7 @@ function NothingSelected({ onClose }: { onClose?: () => void }) {
     <>
       <div className="relative flex h-[43px] shrink-0 items-center border-b border-border/50 px-3 pr-9">
         <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{level ? levelLabel(t, level) : t('panel.properties')}</span>
-        {onClose && <PanelClose className="absolute right-1 top-1 pointer-coarse:right-0 pointer-coarse:top-0" onClick={onClose} />}
+        {onClose && <PanelClose className="absolute right-1.5 top-1.5 pointer-coarse:right-0 pointer-coarse:top-0" onClick={onClose} />}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2 text-xs">
         <p className="mb-2 text-muted-foreground">{t('panel.nothingSelected')}</p>
@@ -233,7 +233,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
       <div className="relative shrink-0 border-b border-border/50 px-3 pb-2 pt-2.5">
         <div className="flex items-center gap-2 pr-6">
           <span
-            className="flex size-6 shrink-0 items-center justify-center rounded-md"
+            className="flex size-7 shrink-0 items-center justify-center rounded-md"
             style={{
               color: style?.color,
               backgroundColor: style?.color ? `color-mix(in srgb, ${style.color} 14%, transparent)` : undefined,
@@ -248,17 +248,17 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
           </span>
           {isSingleSelection && (
             // The mark people use; the file id only as a fallback (full id on hover)
-            <span className="shrink-0 rounded bg-[var(--bg-input)] px-1.5 py-0.5 text-[9px] text-muted-foreground tabular-nums" title={firstId} data-testid="selection-mark">
+            <span className="shrink-0 rounded-sm bg-[var(--bg-input)] px-1.5 py-0.5 text-2xs text-muted-foreground tabular-nums" title={firstId} data-testid="selection-mark">
               {csv.number || shownName(csv.name) || toElementId(firstId)}
             </span>
           )}
         </div>
-        <PanelClose className="absolute right-1 top-1 pointer-coarse:right-0 pointer-coarse:top-0" onClick={onClose ?? (() => dispatch({ type: 'CLEAR_SELECTION' }))} />
+        <PanelClose className="absolute right-1.5 top-1.5 pointer-coarse:right-0 pointer-coarse:top-0" onClick={onClose ?? (() => dispatch({ type: 'CLEAR_SELECTION' }))} />
         {!editableSelection && !readonly && (
-          <div className="mt-1 text-[10px] text-muted-foreground" data-testid="prop-global">{t('notice.globalElement')}</div>
+          <div className="mt-1 text-2xs text-muted-foreground" data-testid="prop-global">{t('notice.globalElement')}</div>
         )}
         {(selectedData.size > 1 || elsewhere > 0) && (
-          <div className="mt-1 text-[10px] text-muted-foreground" data-testid="prop-selected-count">
+          <div className="mt-1 text-2xs text-muted-foreground" data-testid="prop-selected-count">
             {elsewhere > 0
               ? t('prop.elementsSelectedLevels', { count: selectedData.size + elsewhere, elsewhere })
               : t('prop.elementsSelected', { count: selectedData.size })}
@@ -268,7 +268,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
 
       {showType && (
         <div className="flex shrink-0 items-center gap-1 border-b border-border/50 px-3 py-1.5" data-testid="prop-type-row">
-          <Label className="w-[34px] shrink-0 text-[10px] text-muted-foreground">{t('type.label')}</Label>
+          <Label className="w-[34px] shrink-0 text-2xs text-muted-foreground">{t('type.label')}</Label>
           <TypeSelect
             instanceTable={firstData.tableName}
             value={typeId}
@@ -309,9 +309,9 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
 
       {/* Mesh fallback indicator */}
       {csv.mesh_file && (
-        <div className="mx-3 my-1.5 flex shrink-0 items-center gap-1.5 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1">
-          <span className="text-[10px] text-amber-600 dark:text-amber-400">{t('prop.meshFallback')}</span>
-          <span className="ml-auto max-w-[120px] truncate text-[9px] text-muted-foreground" title={csv.mesh_file}>{csv.mesh_file}</span>
+        <div className="mx-3 my-1.5 flex shrink-0 items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1">
+          <span className="text-2xs text-warning">{t('prop.meshFallback')}</span>
+          <span className="ml-auto max-w-[120px] truncate text-2xs text-muted-foreground" title={csv.mesh_file}>{csv.mesh_file}</span>
         </div>
       )}
 
@@ -326,11 +326,11 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
             return (
               <Collapsible key={group.labelKey} open={!isCollapsed} onOpenChange={() => toggleGroup(group.labelKey)}>
                 <CollapsibleTrigger className={cn(
-                  'flex w-full cursor-pointer items-center border-none bg-foreground/[0.05] px-3 py-1.5 text-left text-[10px] font-semibold text-foreground/65 transition-colors hover:bg-foreground/[0.08] hover:text-foreground',
+                  'flex w-full cursor-pointer items-center border-none bg-foreground/[0.05] px-3 py-1.5 text-left text-2xs font-semibold text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground',
                   gi > 0 && 'mt-1',
                 )}>
                   <span>{t(group.labelKey)}</span>
-                  <ChevronRight className={cn('ml-auto size-3.5 shrink-0 text-muted-foreground/70 transition-transform', !isCollapsed && 'rotate-90')} />
+                  <ChevronRight className={cn('ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform', !isCollapsed && 'rotate-90')} />
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                   <div className="px-3 pb-1.5 pt-1">
@@ -425,14 +425,14 @@ function PropertyRow({
 
   return (
     <div className="-mx-1 flex items-center gap-2 rounded-md px-1 py-[3px] transition-colors hover:bg-foreground/[0.03]">
-      <span className="flex w-[72px] shrink-0 items-center gap-0.5 truncate text-[10px] text-muted-foreground" title={label}>
+      <span className="flex w-[72px] shrink-0 items-center gap-0.5 truncate text-2xs text-muted-foreground" title={label}>
         <Label nested className="truncate">{label}</Label>
         {typeState === 'type' && (
-          <span className="size-1 shrink-0 rounded-full bg-[var(--color-accent)]/60" title={t('type.fromType')} data-testid={`from-type-${f.key}`} />
+          <span className="size-1 shrink-0 rounded-full bg-primary/60" title={t('type.fromType')} data-testid={`from-type-${f.key}`} />
         )}
         {typeState === 'override' && (
           editable && onResetToType ? (
-            <button type="button" className="inline-flex shrink-0 cursor-pointer border-none bg-transparent p-0 text-amber-600 hover:text-foreground"
+            <button type="button" className="inline-flex shrink-0 cursor-pointer border-none bg-transparent p-0 text-warning hover:text-foreground"
               title={t('type.override')} aria-label={t('type.override')} onClick={onResetToType} data-testid={`reset-type-${f.key}`}>
               <RotateCcw className="size-2.5" />
             </button>
@@ -449,15 +449,15 @@ function PropertyRow({
             triggerClassName={FIELD_SELECT}
           />
         ) : f.type === 'readonly' || !editable ? (
-          <span className="truncate px-1.5 text-right text-[11px] tabular-nums text-foreground/70">
-            {value !== '' ? (f.unit === 'm' ? toShown(value, projectUnit, f.kind) : f.key === 'top_level_id' ? f.options?.find(o => o.value === value)?.label ?? value : value) : <span className="text-muted-foreground/40">{mixed ? mixedLabel : <>&mdash;</>}</span>}
-            {value !== '' && f.type === 'readonly' && f.unit === 'm' && <span className="ml-1 select-none text-[9px] text-muted-foreground/60">{renderedUnit}</span>}
+          <span className="truncate px-1.5 text-right text-2xs tabular-nums text-muted-foreground">
+            {value !== '' ? (f.unit === 'm' ? toShown(value, projectUnit, f.kind) : f.key === 'top_level_id' ? f.options?.find(o => o.value === value)?.label ?? value : value) : <span className="text-muted-foreground">{mixed ? mixedLabel : <>&mdash;</>}</span>}
+            {value !== '' && f.type === 'readonly' && f.unit === 'm' && <span className="ml-1 select-none text-2xs text-muted-foreground">{renderedUnit}</span>}
           </span>
         ) : f.type === 'select' && f.options ? (
           <Select value={value} onValueChange={(v) => { if (v) onChange(f.key, v); }}>
             <SelectTrigger className={FIELD_SELECT}>
               <span className="truncate">{(() => {
-                if (mixed) return <span className="text-muted-foreground/60">{mixedLabel}</span>;
+                if (mixed) return <span className="text-muted-foreground">{mixedLabel}</span>;
                 const o = f.options!.find(o => o.value === value);
                 // system_type labels are user-defined project names, not i18n keys.
                 const labelOf = (lbl: string) => f.key === 'system_type' ? lbl : t(`option.${lbl}`, lbl);
@@ -493,7 +493,7 @@ function PropertyRow({
               min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min ?? (NON_NEGATIVE_FIELDS.has(f.key) ? 0 : undefined)}
               max={f.max}
             />
-            <span className="w-4 shrink-0 select-none text-left text-[9px] text-muted-foreground/60">{renderedUnit ?? ''}</span>
+            <span className="w-4 shrink-0 select-none text-left text-2xs text-muted-foreground">{renderedUnit ?? ''}</span>
           </>
         ) : table === 'text_note' && f.key === 'text' && !mixed ? (
           <TextLinesInput

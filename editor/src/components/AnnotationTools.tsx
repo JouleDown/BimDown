@@ -12,7 +12,6 @@ import { Separator } from './ui/separator';
 import { Icon } from './Icons.tsx';
 import { cn } from '../lib/utils';
 
-const ANNOTATION_COLOR = '#1d3557';
 
 export const ANNOTATION_ENTRIES: { tool: Tool; table: string; labelKey: string; tipKey: string; shortcut?: string }[] = [
   { tool: 'draw_dimension', table: 'dimension', labelKey: 'annot.dimension', tipKey: 'annot.dimensionTip', shortcut: 'M' },
@@ -64,13 +63,9 @@ export default function AnnotationTools() {
             <Tooltip key={entry.tool}>
               <TooltipTrigger
                 className={cn(
-                  'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border-none py-1.5 transition-all',
-                  active ? 'text-[var(--tool-color)]' : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground',
+                  'flex h-auto min-w-9 pointer-coarse:min-w-11 px-0.5 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md border-none py-1.5 transition-all',
+                  active ? 'bg-[var(--accent-dim)] text-primary' : 'bg-transparent text-foreground hover:bg-accent hover:text-foreground',
                 )}
-                style={{
-                  '--tool-color': ANNOTATION_COLOR,
-                  background: active ? `color-mix(in srgb, ${ANNOTATION_COLOR} 18%, transparent)` : undefined,
-                } as React.CSSProperties}
                 onClick={() => activate(entry.tool, entry.table)}
               >
                 <span className="relative text-base leading-none">
@@ -100,7 +95,7 @@ export function TagAllButton() {
   };
   return (
     <button
-      className="h-7 rounded-md px-2 text-[10px] font-medium text-[var(--color-accent)] hover:bg-accent"
+      className="h-7 rounded-md px-2 text-2xs font-medium text-primary hover:bg-accent"
       onClick={onClick}
       title={t('annot.tagAllTip')}
     >

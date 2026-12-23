@@ -60,7 +60,7 @@ export default function LayerElementList({ tableName, csvRows }: { tableName: st
             key={id}
             title={text ? `${mark} · ${text}` : mark}
             className={cn(
-              'flex min-h-6 w-full cursor-pointer items-center gap-1.5 rounded-md border-none px-2 text-left text-2xs transition-colors pointer-coarse:min-h-10',
+              'flex min-h-7 w-full cursor-pointer items-center gap-1.5 rounded-md border-none px-2 text-left text-2xs transition-colors pointer-coarse:min-h-10',
               selectedIds.has(id) ? 'bg-[var(--accent-dim)] text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
             )}
             onPointerEnter={e => { if (e.pointerType === 'mouse') dispatch({ type: 'SET_HOVER', id }); }}
