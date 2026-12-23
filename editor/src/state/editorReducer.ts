@@ -404,9 +404,10 @@ function cascadeBeamSystems(prev: EditorState, next: EditorState, action: Editor
   if (touched.length === 0) return next;
   const elements = new Map(next.document.elements);
   const before = new Map(cmd.before), after = new Map(cmd.after);
-  let changed = false;
+  let changed = false, drawn = false;
   for (const id of touched) {
     const sys = elements.get(id);
+    if (sys && !before.get(id)) drawn = true;
     const patch = sys && sys.geometry === 'polygon'
       ? regenerateBeamSystem(sys, elements, next.project?.types, takenIds({ ...next, document: { levelId: next.document.levelId, elements } }))
       // Deleted system: its beams go too (unless the edit deleted them already)
@@ -422,11 +423,14 @@ function cascadeBeamSystems(prev: EditorState, next: EditorState, action: Editor
   const undoStack = [...next.history.undoStack.slice(0, -1), { ...cmd, before, after }];
   const version = next.documentVersion;
   const keys = new Set([...(next.lastMutation?.version === version ? next.lastMutation.keys : []), 'structure/beam']);
+  // A new system shows its beams; editing one leaves a layer the user switched off alone
+  const show = drawn || !prev.hiddenLayers.has('structure/beam');
   return {
     ...next,
     document: { ...next.document, elements },
     history: { ...next.history, undoStack },
     lastMutation: { version, keys: [...keys] },
+    visibleLayers: show ? new Set([...next.visibleLayers, 'structure/beam']) : next.visibleLayers,
   };
 }
 

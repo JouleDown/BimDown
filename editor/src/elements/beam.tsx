@@ -30,6 +30,8 @@ export interface BeamFacts {
   /** Part of start→end (0..1) the member really spans: cut back at girder and column faces (quantities). */
   span?: [number, number];
   number: string;
+  /** Laid out by a beam system: drawn with its centre line. */
+  ofSystem?: boolean;
 }
 
 /** The member's body ends (cut back at girder faces), z level-relative. */
@@ -62,7 +64,7 @@ export function framingStrip(start: Point, end: Point, planWidth: number, t0 = 0
  * mark along it.
  */
 export function framingDraw2D(
-  facts: { id: string; start: Point; end: Point; footprint2D: Point[]; number: string },
+  facts: { id: string; start: Point; end: Point; footprint2D: Point[]; number: string; ofSystem?: boolean },
   selected: boolean,
   hovered: boolean,
   showNumbers: boolean | undefined,
@@ -88,6 +90,10 @@ export function framingDraw2D(
       <line x1={c.x} y1={c.y} x2={d.x} y2={d.y} stroke={stroke} strokeWidth={0.02 * metre()} strokeDasharray={dashes} />
       <line x1={a.x} y1={a.y} x2={d.x} y2={d.y} stroke={stroke} strokeWidth={0.015 * metre()} />
       <line x1={b.x} y1={b.y} x2={c.x} y2={c.y} stroke={stroke} strokeWidth={0.015 * metre()} />
+      {facts.ofSystem && (
+        <line x1={(a.x + d.x) / 2} y1={(a.y + d.y) / 2} x2={(b.x + c.x) / 2} y2={(b.y + c.y) / 2} stroke={stroke}
+          strokeWidth={0.02 * metre()} strokeDasharray={dash(0.4, 0.08, 0.05, 0.08)} data-centre-line="" />
+      )}
       {showNumbers && facts.number && (
         <PlanTag x={mid.x} y={mid.y} text={facts.number} color={stroke} angleDeg={angle} size={0.24} />
       )}
@@ -183,6 +189,7 @@ export const beamModule: ElementModule<BeamFacts> = {
       body,
       span,
       number: tagText(ln.attrs),
+      ofSystem: !!ln.attrs.beam_system_id,
     };
   },
 
