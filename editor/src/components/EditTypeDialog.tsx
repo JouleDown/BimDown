@@ -98,6 +98,21 @@ const CELL_INPUT = 'h-7 w-full px-2 tabular-nums';
 const BTN = 'inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-transparent px-2 text-xs text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40';
 const ICON_BTN = 'inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-foreground hover:bg-accent disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent';
 
+/**
+ * A box for a text the app may have written (`was`, shown as `shown` in the UI
+ * language). It keeps what is typed, also where that is a name the app would
+ * translate; the shown text left as it is, or typed again, keeps the stored one.
+ */
+function AppTextInput({ stored, was, shown, onStore, className, testId }: {
+  stored: string; was?: string; shown?: string; onStore: (text: string) => void; className: string; testId?: string;
+}) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <Input className={className} data-testid={testId} value={typed ?? (was && stored === was ? shown ?? stored : stored)}
+      onChange={e => { setTyped(e.target.value); onStore(was ? typedText(e.target.value, shown ?? was, was) : e.target.value); }} />
+  );
+}
+
 interface EditTypeDialogProps {
   open: boolean;
   /** Instance table the dialog was opened from (picks the category). */
@@ -149,12 +164,10 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
 
   const layered = typeTableDef(def.table)?.layered ?? false;
   const isWall = def.table === 'wall_type';
-  // Texts the app wrote (starter types) are shown in the UI language while they are as they were;
-  // typing the shown text again keeps the stored one.
+  // Texts the app wrote (starter types) are shown in the UI language while they are as they were.
   const base = findType(baseRef.current, selId) ?? starterCatalog(upm).types.find(x => x.id === selId);
   const baseLayerName = (id: string) => base?.layers.find(l => l.id === id)?.name;
   const shownText = (text: string, was: string | undefined) => (text === was ? builtInText(text) : text);
-  const keptText = (typed: string, was: string | undefined) => (was ? typedText(typed, builtInText(was), was) : typed);
   const update = (next: ElementType) => setDraft(d => upsertType(d, next));
 
   const error = (() => {
@@ -385,12 +398,12 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
           <div className="mb-3 grid grid-cols-[1fr_1.4fr] gap-2">
             <div>
               <Label className={LABEL}>{t('type.name')}</Label>
-              <Input className={CELL_INPUT} value={typeLabel(t, sel)} data-testid="type-name"
-                onChange={e => update({ ...sel, name: base ? typedText(e.target.value, typeLabel(t, base), base.name) : e.target.value })} />
+              <AppTextInput key={sel.id} className={CELL_INPUT} stored={sel.name} was={base?.name} shown={base && typeLabel(t, base)} testId="type-name"
+                onStore={name => update({ ...sel, name })} />
             </div>
             <div>
               <Label className={LABEL}>{t('type.description')}</Label>
-              <Input className={CELL_INPUT} value={shownText(sel.description, base?.description)} data-testid="type-description" onChange={e => update({ ...sel, description: keptText(e.target.value, base?.description) })} />
+              <AppTextInput key={sel.id} className={CELL_INPUT} stored={sel.description} was={base?.description} shown={builtInText(base?.description ?? '')} testId="type-description" onStore={description => update({ ...sel, description })} />
             </div>
           </div>
 
@@ -450,7 +463,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
                           onCommit={v => setLayer(i, { conductivity: v === '' ? undefined : Number(v) })} />
                       </td>
                       <td className="py-0.5 pr-1">
-                        <Input className={CELL_INPUT} value={shownText(l.name, baseLayerName(l.id))} onChange={e => setLayer(i, { name: keptText(e.target.value, baseLayerName(l.id)) })} />
+                        <AppTextInput className={CELL_INPUT} stored={l.name} was={baseLayerName(l.id)} shown={builtInText(baseLayerName(l.id) ?? '')} onStore={name => setLayer(i, { name })} />
                       </td>
                       <td className="whitespace-nowrap py-0.5 text-right">
                         <button type="button" className={ICON_BTN} disabled={i === 0} onClick={() => moveLayer(i, -1)} title={t('type.layer.up')}><ArrowUp className="size-3.5" /></button>
