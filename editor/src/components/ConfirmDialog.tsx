@@ -50,8 +50,8 @@ export default function ConfirmDialog({ title, message, confirmLabel, onConfirm,
             ref={confirmRef}
             type="button"
             className={cn(
-              'cursor-pointer rounded border-none px-3 py-1.5 text-[11px] font-medium text-white transition-colors hover:opacity-90',
-              danger ? 'bg-red-600' : 'bg-[var(--color-accent)]',
+              'cursor-pointer rounded border-none px-3 py-1.5 text-[11px] font-medium transition-colors hover:opacity-90',
+              danger ? 'bg-destructive text-destructive-foreground' : 'bg-primary text-primary-foreground',
             )}
             onClick={() => { onConfirm(); onClose(); }}
           >

@@ -500,7 +500,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
           <div className="ml-auto flex gap-2">
             <button type="button" className={cn(BTN, 'px-3 py-1.5')} onClick={onClose}>{t('dialog.cancel')}</button>
             <button type="button" disabled={!!error || !sel} onClick={apply} data-testid="type-ok"
-              className="rounded-md border-none bg-[var(--color-accent)] px-3 py-1.5 text-[11px] font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+              className="rounded-md border-none bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
               {t('type.ok')}
             </button>
           </div>

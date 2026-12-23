@@ -137,7 +137,7 @@ function PdfForm({ pdf }: { pdf: PendingPdf }) {
             </button>
           )}
           <button type="submit" disabled={list.length === 0 || (!of && !valid)} data-testid="underlay-pdf-import"
-            className="cursor-pointer rounded border-none bg-[var(--color-accent)] px-3 py-1.5 text-[11px] font-medium text-white hover:opacity-90 disabled:cursor-default disabled:opacity-40">
+            className="cursor-pointer rounded border-none bg-primary px-3 py-1.5 text-[11px] font-medium text-primary-foreground hover:opacity-90 disabled:cursor-default disabled:opacity-40">
             {t(of ? 'underlay.pdf.add' : 'underlay.pdf.import')}
           </button>
         </div>
