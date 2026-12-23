@@ -9,6 +9,7 @@ import type { CanonicalElement, LineElement, SpatialLineElement, Point } from '.
 import { getBimMaterial, resolveBimMaterial } from '../three/utils/bimMaterials.ts';
 import { BASE_OFFSET_FIELD } from './_options.ts';
 import { drawingLabel, drawingLang } from '../export/drawing/labels.ts';
+import RampSlopePanel from '../components/RampSlopePanel.tsx';
 import { lengthOr, metre } from '../annotation/geometry.ts';
 
 const RAMP_THICKNESS = 0.15;
@@ -35,7 +36,7 @@ export const rampModule: ElementModule<RampFacts> = {
   archetype: 'spatial-line',
   prefix: 'rp',
   csvHeaders: ['number', 'base_offset', 'start_z', 'end_z', 'width'],
-  defaults: { base_offset: '0', start_z: '0', end_z: '3', width: '1.2' },
+  defaults: { base_offset: '0', start_z: '0', end_z: '', width: '1.2' },
   drawingFields: [
     { key: 'width', label: 'Width', type: 'number', unit: 'm', min: 0.3, step: 0.1 },
     { key: 'start_z', label: 'Start Z', type: 'number', unit: 'm', kind: 'elevation', step: 0.1 },
@@ -45,6 +46,7 @@ export const rampModule: ElementModule<RampFacts> = {
   propertyFields: [],
   layerStyle: { displayName: 'Ramps', color: '#7b68ee', icon: '⟋', order: 9.1 },
   renderZIndex: 31,
+  propertyPanel: RampSlopePanel,
 
   geometry(el: CanonicalElement, ctx: GeometryContext): RampFacts | null {
     if (el.geometry !== 'line' && el.geometry !== 'spatial_line') return null;

@@ -17,6 +17,7 @@ import PlacementPreview from './PlacementPreview.tsx';
 import { pointSizeAttrsForTable } from '../model/tableRegistry.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { mepDrawingPreview } from '../mep/MepDrawingPreview.tsx';
+import { rampSpan, slopeText, tooSteep } from '../geometry/rampSlope.ts';
 import { lengthOr, metre } from '../annotation/geometry.ts';
 
 /** The segment length being typed for a duct or pipe run (kept by the route tool). */
@@ -29,7 +30,7 @@ function RouteTyped({ at, scale, unit }: { at: Point; scale: number; unit: Proje
 }
 
 /** Length label positioned at the midpoint of a line, offset perpendicular to it */
-function LengthLabel({ from, to, scale, projectUnit }: { from: Point; to: Point; scale: number; projectUnit: ProjectUnit }) {
+function LengthLabel({ from, to, scale, projectUnit, note = '', color = '#4fc3f7' }: { from: Point; to: Point; scale: number; projectUnit: ProjectUnit; note?: string; color?: string }) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const len = Math.sqrt(dx * dx + dy * dy);
@@ -48,14 +49,14 @@ function LengthLabel({ from, to, scale, projectUnit }: { from: Point; to: Point;
   return (
     <text
       x={lx} y={-ly}
-      fill="#4fc3f7"
+      fill={color}
       fontSize={fontSize}
       fontFamily="monospace"
       textAnchor="middle"
       transform="scale(1,-1)"
       opacity={0.9}
     >
-      {formatLength(len, projectUnit)}
+      {formatLength(len, projectUnit)}{note}
     </text>
   );
 }
@@ -208,8 +209,12 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
       );
     }
     if (points.length === 1 && cursor) {
+      // A ramp by its width, with its slope; one too steep for a wheelchair in the warning colour
+      const run = Math.hypot(cursor.x - points[0].x, cursor.y - points[0].y);
+      const ramp = tableName === 'ramp' && run > 0 ? rampSpan(drawingAttrs, run) : null;
+      const ink = ramp && tooSteep(ramp.end - ramp.start, run) ? 'var(--warning)' : '#4fc3f7';
       // Show real thickness for walls/ducts/pipes
-      const thickness = tableName ? (resolveLineStrokeWidth(tableName, drawingAttrs) ?? 0) : 0;
+      const thickness = tableName === 'ramp' ? lengthOr(drawingAttrs.width, 1.2) : tableName ? (resolveLineStrokeWidth(tableName, drawingAttrs) ?? 0) : 0;
       const showThick = thickness > 0;
       return wrap(
         <g className="drawing-overlay" transform="scale(1,-1)">
@@ -217,18 +222,19 @@ export default function DrawingOverlay({ drawingState, activeTool, scale, drawin
             <line
               x1={points[0].x} y1={points[0].y}
               x2={cursor.x} y2={cursor.y}
-              stroke="#4fc3f7" strokeWidth={thickness} strokeLinecap="butt"
+              stroke={ink} strokeWidth={thickness} strokeLinecap="butt"
               opacity="0.35"
             />
           ) : null}
           <line
             x1={points[0].x} y1={points[0].y}
             x2={cursor.x} y2={cursor.y}
-            stroke="#4fc3f7" strokeWidth={0.12 / scale} strokeDasharray={`${0.6 / scale},${0.3 / scale}`}
+            stroke={ink} strokeWidth={0.12 / scale} strokeDasharray={`${0.6 / scale},${0.3 / scale}`}
           />
-          <circle cx={points[0].x} cy={points[0].y} r={0.45 / scale} fill="#4fc3f7" />
-          <circle cx={cursor.x} cy={cursor.y} r={0.3 / scale} fill="#4fc3f7" opacity="0.6" />
-          <LengthLabel from={points[0]} to={cursor} scale={scale} projectUnit={projectUnit} />
+          <circle cx={points[0].x} cy={points[0].y} r={0.45 / scale} fill={ink} />
+          <circle cx={cursor.x} cy={cursor.y} r={0.3 / scale} fill={ink} opacity="0.6" />
+          <LengthLabel from={points[0]} to={cursor} scale={scale} projectUnit={projectUnit}
+            note={ramp ? ` · ${slopeText(ramp.end - ramp.start, run)}` : ''} color={ink} />
           <RouteTyped at={cursor} scale={scale} unit={projectUnit ?? 'm'} />
           {drawingState.typed && <g transform="scale(1,-1)"><TypedBadge at={cursor} typed={drawingState.typed} scale={scale} unit={projectUnit ?? 'm'} built labels={['L', '∠']} /></g>}
         </g>

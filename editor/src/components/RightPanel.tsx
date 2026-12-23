@@ -146,7 +146,9 @@ function PropertiesContent({ selectedData, levels, readonly, onClose }: { onClos
           : f.key === 'top_offset' && top ? [{ ...top, group: 'geometry' }, f] : [f]);
       own.splice(0, own.length, ...own.flatMap(at));
     }
-    return own.filter(f => f.key === 'height' && spans || (!mixedTables || shared(f.key)) && !hideMep(f.key)).map(f => {
+    // The slopes of one roof are in its edge table (RoofEdgesPanel); their raw text is for the file
+    const inTable = (key: string) => firstData.tableName === 'roof' && (key === 'edge_slopes' || (key === 'profile' && csv.roof_type !== 'extrusion') || (key === 'slope' && isSingleSelection));
+    return own.filter(f => !inTable(f.key)).filter(f => f.key === 'height' && spans || (!mixedTables || shared(f.key)) && !hideMep(f.key)).map(f => {
       if (f.key === 'top_level_id' || f.key === 'base_level_id') return { ...f, options: levelOptions };
       if (f.key === 'system_type' && systemOptions.length > 0) return { ...f, options: systemOptions };
       if (f.optionsFor) return { ...f, options: f.optionsFor(csv, i18n.language) };

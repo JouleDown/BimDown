@@ -31,6 +31,8 @@ import EditTypeDialog from './EditTypeDialog.tsx';
 import { findType, isTypedTable, typeParamKeys } from '../model/types/catalog.ts';
 import { drawingAttrsForType, rememberDrawingType } from '../model/types/drawingType.ts';
 import { TagAllButton } from './AnnotationTools.tsx';
+import { rampSpan } from '../geometry/rampSlope.ts';
+import { RampDrawSlope, drawnRun } from './RampSlopePanel.tsx';
 import { StairDrawHint } from '../elements/StairPropertyPanel.tsx';
 
 const fieldInputClass = 'h-7 rounded-lg border-input bg-transparent px-2 text-[11px] tabular-nums focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
@@ -60,6 +62,8 @@ export default function DrawingPropertiesBar() {
   // Walls and columns are drawn by their height: it becomes the offset from the top level
   const base = VERTICAL.has(target.tableName) ? levels.find(l => l.id === state.currentLevel) : undefined;
   // With a type picked, its parameters come from the type (Edit Type changes them).
+  const run = target.tableName === 'ramp' ? drawnRun(state.drawingState, getProjectUnits(state)) : 0;
+  const rampEnd = run > 0 ? Number(rampSpan({ start_z: state.drawingAttrs.start_z ?? '0' }, run).end.toFixed(3)) : null;
   const typeKeys = new Set(drawingTypeId ? typeParamKeys(target.tableName) : []);
   const fields = getDrawingFields(target.tableName, levels, target.variantId)
     // A new door opens to the side the pointer is on
@@ -191,6 +195,9 @@ export default function DrawingPropertiesBar() {
                 integer={isCount(f)}
                 testId={`draw-${f.key}`}
                 step={f.step}
+                // Left empty, a ramp ends as high as 1:12 takes it: the height shown there
+                allowEmpty={f.key === 'end_z' && target.tableName === 'ramp'}
+                placeholder={rampEnd !== null && f.key === 'end_z' ? String(rampEnd) : undefined}
                 min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min}
                 max={f.max}
               />
@@ -229,6 +236,7 @@ export default function DrawingPropertiesBar() {
           </Button>
         </>
       )}
+      {target.tableName === 'ramp' && <RampDrawSlope />}
       {target.tableName === 'tag' && <TagAllButton />}
       {target.tableName === 'stair' && target.variantId !== 'sketch' && <StairDrawHint />}
       <Separator orientation="vertical" className="h-4" />

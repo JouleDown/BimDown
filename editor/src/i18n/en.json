@@ -198,8 +198,8 @@
   "field.Family": "Family",
   "field.Flow": "Flow",
   "field.Domain": "Domain",
-  "field.Start Z": "Start Z",
-  "field.End Z": "End Z",
+  "field.Start Z": "Start elevation",
+  "field.End Z": "End elevation",
   "field.Start Node": "Start Node",
   "field.End Node": "End Node",
   "field.Length": "Length",
@@ -1739,5 +1739,9 @@
   "starterType.fdt-pile-600": "Bored pile 600 x 15 m",
   "starterType.fdt-cap-1000": "Pile cap 1000",
   "type.editNone": "Choose a type first",
-  "notice.atWallEnd": "Moved to the end of its wall: there is no wall further on"
+  "notice.atWallEnd": "Moved to the end of its wall: there is no wall further on",
+  "schedule.col.slopedArea": "Sloped area",
+  "schedule.col.planArea": "Plan area",
+  "ramp.tooSteep": "Steeper than 1:12, the limit for a wheelchair ramp",
+  "ramp.slopeHint": "Rise to length. An accessible ramp is 1:12 or flatter"
 }

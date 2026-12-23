@@ -16,6 +16,7 @@ import { gatherConnectorSnapPoints, isMepLineTable } from '../utils/connectorSna
 import { wallDrawTool, isWallDrawTable } from './wallDrawTool.ts';
 import { routePointerDown, routePointerMove } from '../mep/routeTool.ts';
 import { railingSegmentHost } from './railingPlacement.ts';
+import { rampSpan } from '../geometry/rampSlope.ts';
 import { metre } from '../annotation/geometry.ts';
 
 /** Stairs (straight / L / U) use the stair placement tool: it lays down the
@@ -138,6 +139,12 @@ function placeLinePoint(ctx: ToolContext, pt: Point, portRef?: string) {
       // Keep the persisted CSV start_z/end_z in sync with the derived span.
       mergedAttrs.start_z = String(span.startZ);
       mergedAttrs.end_z = String(span.endZ);
+    }
+    if (target.tableName === 'ramp') {
+      const { start: startZ, end: endZ } = rampSpan(mergedAttrs, Math.hypot(end.x - start.x, end.y - start.y));
+      span = { startZ, endZ };
+      mergedAttrs.start_z = String(startZ);
+      mergedAttrs.end_z = String(endZ);
     }
     // Railings: a segment on / along a slab edge is hosted on the slab and
     // stands on its top.

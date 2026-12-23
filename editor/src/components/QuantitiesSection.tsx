@@ -9,8 +9,9 @@ import { cellInUnit, formatCell, unitSuffix, type ColumnKind } from '../schedule
 import { parseLayer } from '../model/parse.ts';
 import { resolveDimension, showDimension } from '../annotation/geometry.ts';
 
-const ROWS: { key: 'area' | 'perimeter' | 'length' | 'gross_area' | 'volume' | 'weight'; label: string; kind: ColumnKind }[] = [
+const ROWS: { key: 'area' | 'perimeter' | 'length' | 'gross_area' | 'sloped_area' | 'volume' | 'weight'; label: string; kind: ColumnKind }[] = [
   { key: 'area', label: 'schedule.col.area', kind: 'area' },
+  { key: 'sloped_area', label: 'schedule.col.slopedArea', kind: 'area' },
   { key: 'perimeter', label: 'schedule.col.perimeter', kind: 'length' },
   { key: 'length', label: 'schedule.col.length', kind: 'length' },
   { key: 'gross_area', label: 'schedule.col.grossArea', kind: 'area' },
@@ -42,7 +43,8 @@ export default function QuantitiesSection({ selectionId }: { selectionId: string
     const isRoom = el.tableName === 'space';
     const isWall = !isRoom && q.gross_area !== undefined;  // walls, and slabs with hosted openings
     const label = (r: typeof ROWS[number]) =>
-      r.key === 'area' && isWall ? 'schedule.col.netArea'
+      r.key === 'area' && q.sloped_area !== undefined ? 'schedule.col.planArea'
+        : r.key === 'area' && isWall ? 'schedule.col.netArea'
         : r.key === 'gross_area' && isRoom ? 'schedule.col.grossAreaCentreline'
           : r.label;
     return ROWS.filter(r => q[r.key] !== undefined).map(r => ({

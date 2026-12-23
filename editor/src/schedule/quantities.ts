@@ -15,7 +15,9 @@
  * uses model/quantities.ts: the same volume as `bimdown query` (section
  * profiles, slab holes deducted, foundation kinds).
  */
-import type { CanonicalElement, LineElement, SpatialLineElement, Point } from '../model/elements.ts';
+import { roofSolution } from '../geometry/attach.ts';
+import { signedArea, subtractHoles } from '../geometry/roofSolver.ts';
+import type { CanonicalElement, LineElement, PolygonElement, SpatialLineElement, Point } from '../model/elements.ts';
 import type { Level, ProjectData } from '../types.ts';
 import { parseLayer } from '../model/parse.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
@@ -33,6 +35,8 @@ export interface ElementQuantities {
   height?: number;
   area?: number;
   gross_area?: number;
+  /** Area of a roof along its slopes (`area` is its plan projection). */
+  sloped_area?: number;
   volume?: number;
   perimeter?: number;
   /** kg, framing and columns (volume × material density). */
@@ -115,6 +119,20 @@ export function withHeight(el: { attrs: Record<string, string> }, attrs: Record<
   return { ...rest, ...(top === undefined ? { top_level_id: base.id } : {}), top_offset: String(Number((bottom + h - from).toFixed(6))) };
 }
 
+/** Plan and sloped area of a roof, both without its openings. */
+function roofAreas(roof: PolygonElement, context: CanonicalElement[]): { plan: number; sloped: number } {
+  const holes = [...(roof.holes ?? []), ...context.flatMap(o => (o.tableName === 'opening' && o.geometry === 'polygon' && !isShaft(o)
+    && (o.attrs.host_id || o.hostId) === roof.id && o.vertices.length >= 3 ? [o.vertices] : []))];
+  const sol = roofSolution(roof);
+  let plan = 0, sloped = 0;
+  for (const p of subtractHoles(sol.pieces, holes)) {
+    const a = Math.abs(signedArea(p.poly)), { a: gx, b: gy } = sol.planes[p.plane];
+    plan += a;
+    sloped += a * Math.hypot(1, gx, gy);
+  }
+  return { plan, sloped };
+}
+
 function openingArea(wall: CanonicalElement, hosted: CanonicalElement[]): number {
   let a = 0;
   for (const h of hosted) {
@@ -191,7 +209,13 @@ export function elementQuantities(
   if (SLABS.has(el.tableName) && el.geometry === 'polygon' && el.vertices.length >= 3) {
     q.area = polygonArea(el.vertices);
     q.perimeter = polygonPerimeter(el.vertices);
-    if (Number.isFinite(thickness)) q.volume = q.area * thickness;
+    // A roof is as thick as given across its slope (spec roof.yaml), so its volume goes by the sloped area
+    const roof = el.tableName === 'roof' ? roofAreas(el, context) : null;
+    if (roof && roof.plan > 0) {
+      q.area = roof.plan;
+      if (roof.sloped > roof.plan * 1.0001) q.sloped_area = roof.sloped;
+    }
+    if (Number.isFinite(thickness)) q.volume = (q.sloped_area ?? q.area) * thickness;
   }
   if (STRUCTURAL.has(el.tableName)) {
     const s = structuralQuantities(el, level.elevation, new Map(levels.map(l => [l.id, l.elevation])));
