@@ -74,7 +74,7 @@ export default function Minimap({ layers, viewBox, transformRef, updateTransform
     <div
       ref={ref}
       onClick={handleClick}
-      className="glass-panel phone:hidden compact:bottom-[142px] compact:left-[232px] absolute bottom-3 left-[230px] z-20 h-[120px] w-[180px] cursor-pointer overflow-hidden rounded-lg border border-[var(--panel-border)] opacity-85 transition-opacity hover:opacity-100"
+      className="glass-panel phone:hidden absolute bottom-[64px] left-[var(--free-left)] compact:bottom-[var(--bars-bottom)] z-20 h-[120px] w-[180px] cursor-pointer overflow-hidden rounded-lg border border-[var(--panel-border)] opacity-85 transition-opacity hover:opacity-100"
     >
       <MinimapContent layers={layers} viewBox={vb} />
       <div
