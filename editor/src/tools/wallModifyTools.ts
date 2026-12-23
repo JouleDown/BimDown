@@ -9,6 +9,8 @@
  * The tools stay active after each operation; Esc drops the first pick, then
  * leaves the tool.
  */
+import { elementOf, isGlobalId, snapElements } from '../model/globalHosts.ts';
+import { showNotice } from '../state/modifyUi.ts';
 import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { EditorAction, ModifyState, Tool } from '../state/editorTypes.ts';
@@ -40,17 +42,24 @@ function svgAt(ctx: ToolContext, e: { clientX: number; clientY: number }): Point
   return ctx.screenToSvg(e.clientX, e.clientY);
 }
 
-/** Nearest wall-like element under `p` (within its thickness plus a few px). */
+/** Nearest wall-like element under `p` (within its thickness plus a few px); a multi-storey wall with its `global:` id. */
 export function wallAt(ctx: ToolContext, state: ToolStateSnapshot, p: Point, straightOnly: boolean): string | null {
   const tol = computePixelSize(ctx.screenToSvg) * (ctx.pickPx ?? 6);
   let best: string | null = null, bestD = Infinity;
-  for (const el of state.document?.elements.values() ?? []) {
+  for (const el of snapElements(state)?.values() ?? []) {
     if (!isJoinable(el) || (straightOnly && el.arc) || isPinned(el)) continue;
     const q = el.arc ? nearestPointOnArc(p, el.start, el.end, el.arc).point : nearestPointOnSegment(p, el.start, el.end);
     const d = Math.hypot(q.x - p.x, q.y - p.y) - el.strokeWidth / 2;
     if (d <= tol && d < bestD) { bestD = d; best = el.id; }
   }
   return best;
+}
+
+/** A multi-storey element can't be changed here: true, and says so. */
+export function refuseGlobal(id: string | null): boolean {
+  if (!id || !isGlobalId(id)) return false;
+  showNotice('notice.globalElement');
+  return true;
 }
 
 function gridAt(ctx: ToolContext, state: ToolStateSnapshot, p: Point): string | null {
@@ -71,12 +80,12 @@ function refLine(state: ToolStateSnapshot, id: string): RefLine | null {
     const len = Math.hypot(g.x2 - g.x1, g.y2 - g.y1);
     return len > 1e-9 ? { p: { x: g.x1, y: g.y1 }, d: { x: (g.x2 - g.x1) / len, y: (g.y2 - g.y1) / len } } : null;
   }
-  return refLineOfElement(state.document?.elements.get(id));
+  return refLineOfElement(elementOf(id, state.document, state.project));
 }
 
 /** Highlight the element the next click would pick (SVG data-id is the raw id). */
 function hover(ctx: ToolContext, state: ToolStateSnapshot, id: string | null) {
-  const next = id && !id.startsWith(GRID_PREFIX) ? id : null;
+  const next = id && !id.startsWith(GRID_PREFIX) && !isGlobalId(id) ? id : null;
   if (next !== state.hoveredId) ctx.dispatch({ type: 'SET_HOVER', id: next });
 }
 
@@ -86,7 +95,7 @@ function pickedLine(state: ToolStateSnapshot, id: string): { start: Point; end: 
     const g = state.grids.find(gr => gr.id === id.slice(GRID_PREFIX.length));
     return g ? { start: { x: g.x1, y: g.y1 }, end: { x: g.x2, y: g.y2 } } : undefined;
   }
-  const el = state.document?.elements.get(id);
+  const el = elementOf(id, state.document, state.project);
   return el && (el.geometry === 'line' || el.geometry === 'spatial_line') ? { start: el.start, end: el.end } : undefined;
 }
 
@@ -111,6 +120,8 @@ function twoPickTool(
   firstAt: (ctx: ToolContext, state: ToolStateSnapshot, p: Point) => string | null,
   description: string,
   patchFor: (state: ToolStateSnapshot, first: { id: string; point: Point }, secondId: string, p: Point) => Patch | null | undefined | false,
+  /** The first pick is only gone by, not changed: a multi-storey wall will do. */
+  reference = false,
 ): ToolHandler {
   return {
     cursor: 'crosshair',
@@ -122,12 +133,12 @@ function twoPickTool(
       const pick = state.drawingState?.pick;
       if (!pick) {
         const id = firstAt(ctx, state, p);
-        if (!id) return;
+        if (!id || (!reference && refuseGlobal(id))) return;
         ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: p, pick: { id, point: p, line: pickedLine(state, id) } } });
         return;
       }
       const second = wallAt(ctx, state, p, true);
-      if (!second || second === pick.id) return;
+      if (!second || second === pick.id || refuseGlobal(second)) return;
       const patch = patchFor(state, pick, second, p);
       if (!patch) return;
       ctx.dispatch({ type: 'APPLY_PATCH', description, patches: patch });
@@ -142,7 +153,7 @@ function twoPickTool(
       const id = pick ? wallAt(ctx, state, p, true) : firstAt(ctx, state, p);
       hover(ctx, state, id);
       if (!pick || !ds) return;
-      const patch = id && id !== pick.id ? patchFor(state, pick, id, p) : null;
+      const patch = id && id !== pick.id && !isGlobalId(id) ? patchFor(state, pick, id, p) : null;
       ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { ...ds, cursor: p, modify: patch ? changeOf(state, patch) : undefined } });
     },
     onKeyDown: escKey,
@@ -163,6 +174,7 @@ export const trimSingleTool = twoPickTool(
     const ref = refLine(state, first.id);
     return els && ref && straightWall(els, second) && trimExtendToReference(els, ref, second, p);
   },
+  true,
 );
 
 /** Before and after of a patch: ghosts of what stays or is added, the stretches and inserts that go. */
@@ -239,7 +251,10 @@ function showSplit(ctx: ToolContext, s: ReturnType<typeof splitOf> | null, curso
 export const splitTool: ToolHandler = {
   cursor: 'crosshair',
   onPointerDown(ctx, e) {
-    if (e.button === 0) applySplit(ctx, splitAt(ctx, e));
+    if (e.button !== 0) return;
+    const p = svgAt(ctx, e);
+    if (p && refuseGlobal(wallAt(ctx, ctx.getState(), p, false))) return;
+    applySplit(ctx, splitAt(ctx, e));
   },
   onPointerMove(ctx, e) {
     const p = svgAt(ctx, e);

@@ -7,7 +7,8 @@ import { elementOf, parseLevelLayers, snapElements } from '../model/globalHosts.
 import type { LineElement } from '../model/elements.ts';
 import { selectTool } from '../tools/selectTool.ts';
 import { startRelocate } from '../tools/relocateHostedTool.ts';
-import { enterModifyToolFor } from '../tools/modifyTools.ts';
+import { alignTool, enterModifyToolFor, offsetTool } from '../tools/modifyTools.ts';
+import { splitTool, trimCornerTool, trimSingleTool } from '../tools/wallModifyTools.ts';
 import { createNudge } from '../tools/nudge.ts';
 import { showNotice } from './modifyUi.ts';
 
@@ -80,6 +81,29 @@ describe('a multi-storey wall in the plan', () => {
     expect(said()).toBe('');
     nudge.release('ArrowUp');
     asWas();
+  });
+
+  it.each([['Align', alignTool, 2], ['Offset', offsetTool, 1], ['Trim', trimCornerTool, 1], ['Split', splitTool, 1]] as const)('%s says why it does not change it', (_, tool, clicks) => {
+    h.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null, modify: {} } });
+    if (clicks === 2) { h.use(tool, 'lv-1:w-1'); h.click(5, 40); }
+    h.use(tool, 'global:w-1');
+    h.click(5, 0);
+    expect(said()).toBe('notice.globalElement');
+    asWas();
+  });
+
+  it('is a line to align with or trim to', () => {
+    h.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null, modify: {} } });
+    h.use(alignTool, 'global:w-1'); h.click(5, 0);
+    h.use(alignTool, 'lv-1:w-1'); h.click(5, 40);
+    expect(own().start.y).toBeCloseTo(0, 6);
+    h.dispatch({ type: 'UNDO' });
+    h.pick('wall'); h.click(3, 5); h.click(3, 9); h.done();
+    h.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
+    h.use(trimSingleTool); h.click(8, 0); h.click(3, 7);
+    const w = [...h.state.document!.elements.values()].at(-1) as LineElement;
+    expect(Math.min(w.start.y, w.end.y)).toBeCloseTo(0, 6);
+    expect(said()).toBe('');
   });
 
   it('is snapped to while drawing', () => {

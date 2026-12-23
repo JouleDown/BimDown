@@ -26,7 +26,6 @@ import { nearestPointOnSegment } from '../utils/snap.ts';
 import { nearestPointOnArc } from '../geometry/arc.ts';
 import { getProjectUnits, readNumber } from '../utils/units.ts';
 import { toElementId, toSelectionId, idOnLevel } from '../model/ids.ts';
-import { isGlobalId } from '../model/globalHosts.ts';
 import { parseTypedLength, typedKey, resolveTypedPoint } from './typedInput.ts';
 import { getModifyOptions, setModifyOptions } from './modifyOptions.ts';
 import { expandCopySet } from '../model/copySet.ts';
@@ -39,10 +38,11 @@ import {
 import { nextGroupName, GROUP_TABLE } from '../model/groups.ts';
 import { withoutStacked } from '../model/stacked.ts';
 import { pasteElements, pasteNeedsTypesSaved, type ClipboardPayload } from '../model/clipboard.ts';
-import { withGlobalHosts } from '../model/globalHosts.ts';
+import { elementOf, isGlobalId, withGlobalHosts } from '../model/globalHosts.ts';
 import { isInsert, missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
 import { hostReach } from './drawHostedTool.ts';
 import { clearNotice, showNotice } from '../state/modifyUi.ts';
+import { refuseGlobal } from './wallModifyTools.ts';
 
 type Dispatch = (a: EditorAction) => void;
 
@@ -222,7 +222,8 @@ export function pickRotateCenter(dispatch: Dispatch, ds: ToolStateSnapshot['draw
 /** The centreline of the line element under the pointer (mirror axis pick). */
 function lineUnder(ctx: ToolContext, e: { target: EventTarget | null }): { start: Point; end: Point } | null {
   const sid = ctx.findElementId(e.target);
-  const el = sid ? ctx.getState().document?.elements.get(toElementId(sid)) : undefined;
+  const s = ctx.getState();
+  const el = sid ? elementOf(sid, s.document, s.project) : undefined;
   if (!el || (el.geometry !== 'line' && el.geometry !== 'spatial_line') || el.arc) return null;
   if (Math.hypot(el.end.x - el.start.x, el.end.y - el.start.y) < 1e-6) return null;
   return { start: el.start, end: el.end };
@@ -363,11 +364,16 @@ function lineSegment(l: AlignLine, el: CanonicalElement): { start: Point; end: P
   return { start: { x: l.p.x + l.d.x * lo, y: l.p.y + l.d.y * lo }, end: { x: l.p.x + l.d.x * hi, y: l.p.y + l.d.y * hi } };
 }
 
+/** What is under the pointer; a multi-storey element with its `global:` id. */
 function elementUnder(ctx: ToolContext, e: { target: EventTarget | null }): CanonicalElement | null {
   const sid = ctx.findElementId(e.target);
-  const el = sid ? ctx.getState().document?.elements.get(toElementId(sid)) : undefined;
-  return el && el.tableName !== GROUP_TABLE ? el : null;
+  const s = ctx.getState();
+  const el = sid ? elementOf(sid, s.document, s.project) : undefined;
+  if (!el || el.tableName === GROUP_TABLE) return null;
+  return isGlobalId(sid!) ? { ...el, id: sid! } : el;
 }
+
+
 
 /** Reference picked in the first step (kept in the drawing state). */
 const alignRef: { line: AlignLine | null } = { line: null };
@@ -380,9 +386,10 @@ export const alignTool: ToolHandler = {
     if (!p) return;
     const ref = ctx.getState().drawingState?.pick ? alignRef.line : null;
     let line = el ? nearestAlignLine(el, p) : null;
-    if (line && ref && !alignDelta(ref, line)) line = null;
+    if (line && ref && (isGlobalId(el!.id) || !alignDelta(ref, line))) line = null;
     setModify(ctx, { hoverLine: line && el ? lineSegment(line, el) : undefined }, p);
-    if ((el?.id ?? null) !== toElementId(ctx.getState().hoveredId ?? '')) ctx.dispatch({ type: 'SET_HOVER', id: el?.id ?? null });
+    const over = el && !isGlobalId(el.id) ? el.id : null;
+    if (over !== toElementId(ctx.getState().hoveredId ?? '')) ctx.dispatch({ type: 'SET_HOVER', id: over });
   },
   onPointerDown(ctx, e) {
     if (e.button !== 0) return;
@@ -398,6 +405,7 @@ export const alignTool: ToolHandler = {
       setModify(ctx, { axis: seg, hoverLine: undefined }, p, { pick: { id: el.id, point: p, line: seg } });
       return;
     }
+    if (refuseGlobal(el.id)) return;
     const d = alignDelta(alignRef.line, line);
     if (!d) return;
     // A group member moves its whole instance
@@ -468,13 +476,14 @@ export const offsetTool: ToolHandler = {
   cursor: 'crosshair',
   onPointerMove(ctx, e) {
     const p = ctx.screenToSvg(e.clientX, e.clientY);
-    if (p) showOffset(ctx, offsetLineAt(ctx, e, p), p, ctx.getState().drawingState?.typed);
+    const el = p && offsetLineAt(ctx, e, p);
+    if (p) showOffset(ctx, el && !isGlobalId(el.id) ? el : null, p, ctx.getState().drawingState?.typed);
   },
   onPointerDown(ctx, e) {
     if (e.button !== 0) return;
     const p = ctx.screenToSvg(e.clientX, e.clientY);
     const el = p && offsetLineAt(ctx, e, p);
-    if (p && el) applyOffset(ctx, el, p, ctx.getState().drawingState?.typed);
+    if (p && el && !refuseGlobal(el.id)) applyOffset(ctx, el, p, ctx.getState().drawingState?.typed);
   },
   /** A typed distance shows at once; Enter offsets the line pointed at, and without one keeps the distance. */
   onKeyDown(ctx, e) {
