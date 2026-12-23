@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 import type { CanonicalElement, Point, LineElement, SpatialLineElement, PointElement } from '../model/elements.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { snapElements } from '../model/globalHosts.ts';
-import { computePixelSize, snapPoint, type SnapResult } from '../utils/snap.ts';
+import { computePixelSize, type SnapResult } from '../utils/snap.ts';
+import { snapFrom } from '../tools/drawSnap.ts';
 import { arcFromMidpoint, arcMidpoint, arcLength } from '../geometry/arc.ts';
 import { formatLength, getProjectUnits } from '../utils/units.ts';
 import type { ProjectUnit } from '../types.ts';
@@ -139,21 +140,24 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
   }, [svgRef]);
 
   /** `line`: the end being dragged and the one that stays; Shift keeps the direction however far it is pulled. */
-  const snapSvgPoint = useCallback((raw: Point, line?: { fixed: Point; was: Point; shift: boolean }) => {
+  const snapSvgPoint = useCallback((raw: Point, line: { fixed: Point; was: Point; shift: boolean } | undefined, alt: boolean, bends: boolean) => {
+    // Alt: the pointer as it is, as while drawing
+    if (alt) { onSnap?.(null); return { point: raw, snapX: null, snapY: null, guides: [] } satisfies SnapResult; }
     // As they were when the drag began, but for what follows the dragged end
     const before = elementsRef.current;
     const elements = before ? snapElements({ ...stateRef.current, document: { elements: before } }) : null;
     const exclude = new Set([element.id, ...hostedBeforeRef.current.keys()]);
-    const grids = stateRef.current.grids;
-    const unit = getProjectUnits(stateRef.current);
     // MEP-curve endpoints get the same connector snap targets as the line
     // drawing tool, so dragging a pipe end onto an equipment port wires the
     // port_ref automatically (see `from`/`to` handling below).
     const connectorPoints = isMepLineTable(element.tableName)
       ? gatherConnectorSnapPoints(elements ?? undefined)
       : undefined;
-    const snapAt = (p: Point) => snapPoint(p, screenToSvg, elements, exclude, line?.fixed, undefined, grids, undefined, connectorPoints, unit, stateRef.current.disabledSnapTypes);
-    const snap = line ? keepDirection(line.fixed, line.was, raw, snapAt, computePixelSize(screenToSvg), line.shift) : snapAt(raw);
+    // An end: a round length, as when it was drawn. Another handle: a round distance from where it was
+    const px = computePixelSize(screenToSvg);
+    const rule = line ? { anchor: line.fixed } : { anchor: dragStartRef.current, move: true, free: true, round: !bends };
+    const snapAt = (p: Point) => snapFrom(p, px, elements, stateRef.current, { ...rule, exclude, connectors: connectorPoints });
+    const snap = line ? keepDirection(line.fixed, line.was, raw, snapAt, px, line.shift) : snapAt(raw);
     onSnap?.(snap.snapX || snap.snapY ? snap : null);
     return snap;
   }, [screenToSvg, element.id, element.tableName, onSnap]);
@@ -168,7 +172,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
 
   const handleDrag = useCallback((
     onMove: (svgX: number, svgY: number, snap: SnapResult) => void,
-    opts: { endpointSide?: 'start' | 'end' } = {},
+    opts: { endpointSide?: 'start' | 'end'; bends?: boolean } = {},
   ) => {
     return (e: React.PointerEvent) => {
       e.stopPropagation();
@@ -223,7 +227,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
           const along = { x: at.x + finger.x - down.x, y: at.y + finger.y - down.y };
           if (offLine(line.fixed, line.was, along) <= PULL_AWAY_PX * computePixelSize(screenToSvg)) p = along;
         }
-        const snap = p && snapSvgPoint({ x: p.x + held.x, y: p.y + held.y }, line ? { ...line, shift: me.shiftKey } : undefined);
+        const snap = p && snapSvgPoint({ x: p.x + held.x, y: p.y + held.y }, line ? { ...line, shift: me.shiftKey } : undefined, me.altKey, !!opts.bends);
         if (snap) {
           lastSnapRef.current = snap;
           onMove(snap.point.x, snap.point.y, snap);
@@ -444,7 +448,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
               onPointerDown={handleDrag((x, y) => {
                 const newArc = arcFromMidpoint(start, end, { x: x - aside.x, y: y - aside.y });
                 dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, changes: { arc: newArc }, wallJoins: joinsRef.current });
-              })}
+              }, { bends: true })}
             />
             <path pointerEvents="none" fill="none" stroke="#3a7bff" strokeWidth={1.6} strokeLinecap="round"
               transform={`translate(${bend.x + aside.x} ${bend.y + aside.y}) rotate(${Math.atan2(u.y, u.x) * 180 / Math.PI}) scale(${touch ? 1.6 * px : px})`}

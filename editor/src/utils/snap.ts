@@ -902,13 +902,14 @@ export function gridDistances(fp: Point, grids: readonly GridData[] | undefined)
 
 // ── Pixel size helper ──
 
+/** A screen pixel in plan units, at a screen point: in 3D it depends on where. */
 export function computePixelSize(
-  screenToSvg: (cx: number, cy: number) => { x: number; y: number } | null,
+  screenToSvg: (cx: number, cy: number) => { x: number; y: number } | null, x = 0, y = 0,
 ): number {
-  const a = screenToSvg(0, 0);
-  const b = screenToSvg(1, 0);
+  const a = screenToSvg(x, y);
+  const b = screenToSvg(x + 1, y);
   if (!a || !b) return 0.01 * metre();
-  return Math.abs(b.x - a.x) || 0.01 * metre();
+  return Math.hypot(b.x - a.x, b.y - a.y) || 0.01 * metre();
 }
 
 const EMPTY_MAP = new Map<string, CanonicalElement>();

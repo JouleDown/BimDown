@@ -11,7 +11,7 @@
 import { metre } from '../annotation/geometry.ts';
 import type { ToolContext } from './types.ts';
 import type { GridData, ProjectUnit } from '../types.ts';
-import type { Point } from '../model/elements.ts';
+import type { CanonicalElement, Point } from '../model/elements.ts';
 import { computeSnap, gridDistances, type ConnectorSnapPoint, type SnapGuide, type SnapResult, type SnapType } from '../utils/snap.ts';
 import { snapElements } from '../model/globalHosts.ts';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
@@ -32,6 +32,8 @@ export interface DrawSnapOptions {
   exclude?: Set<string>;
   /** A move: round across and up, so what stood on round coordinates still does. */
   move?: boolean;
+  /** No direction of its own: what is dragged goes where the pointer goes. */
+  free?: boolean;
   /** The rounding step stays at or under this (metres). */
   maxStep?: number;
   /** Off for a point that only shapes a curve. */
@@ -178,7 +180,7 @@ export function settle(raw: Point, obj: SnapResult, o: DrawSnapOptions, c: Settl
   }
   if (!forced && obj.onPoint) return done(obj.point, 'all');
   let dir = forced;
-  if (!dir && !c.disabled.has('angle')) {
+  if (!dir && !o.free && !c.disabled.has('angle')) {
     const near = compass(v);
     if (Math.abs(v.x * near.y - v.y * near.x) < reach) dir = near;
   }
@@ -218,16 +220,25 @@ export function settle(raw: Point, obj: SnapResult, o: DrawSnapOptions, c: Settl
 /** Turned into round lengths and locked directions here, not by the object snaps. */
 const OWN: SnapType[] = ['angle', 'length', 'grid'];
 
-/** The point under the pointer for a drawing tool. */
-export function drawSnap(ctx: ToolContext, e: { clientX: number; clientY: number; shiftKey?: boolean; altKey?: boolean }, o: DrawSnapOptions = {}): SnapResult | null {
+/** Where the point `raw` goes among `elements`; `px` is a screen pixel in plan units. */
+export function snapFrom(
+  raw: Point, px: number, elements: ReadonlyMap<string, CanonicalElement> | null | undefined,
+  s: { disabledSnapTypes: ReadonlySet<SnapType>; grids: readonly GridData[]; project: { metadata?: { units?: string } } | null },
+  o: DrawSnapOptions, shift?: boolean,
+): SnapResult {
+  const unit = getProjectUnits(s);
+  const disabled = new Set<SnapType>([...s.disabledSnapTypes, ...OWN]);
+  const obj = computeSnap(raw, px, elements ?? new Map(), o.exclude, undefined, undefined, s.grids, o.extra, o.connectors, unit, disabled);
+  return settle(raw, obj, o, { px, unit, grids: s.grids, disabled: s.disabledSnapTypes, shift });
+}
+
+/** The point under the pointer for a drawing tool; `at`: the point it carries instead. */
+export function drawSnap(ctx: ToolContext, e: { clientX: number; clientY: number; shiftKey?: boolean; altKey?: boolean }, o: DrawSnapOptions = {}, at?: Point): SnapResult | null {
   const raw = ctx.screenToSvg(e.clientX, e.clientY);
   if (!raw) return null;
-  if (e.altKey) return { point: raw, snapX: null, snapY: null, guides: [] };
+  if (e.altKey) return { point: at ?? raw, snapX: null, snapY: null, guides: [] };
   const s = ctx.getState();
   const next = ctx.screenToSvg(e.clientX + 1, e.clientY);
   const px = (next && Math.hypot(next.x - raw.x, next.y - raw.y)) || 0.01 * metre();
-  const unit = getProjectUnits(s);
-  const disabled = new Set<SnapType>([...s.disabledSnapTypes, ...OWN]);
-  const obj = computeSnap(raw, px, snapElements(s) ?? new Map(), o.exclude, undefined, undefined, s.grids, o.extra, o.connectors, unit, disabled);
-  return settle(raw, obj, o, { px, unit, grids: s.grids, disabled: s.disabledSnapTypes, shift: e.shiftKey });
+  return snapFrom(at ?? raw, px, snapElements(s), s, o, e.shiftKey);
 }

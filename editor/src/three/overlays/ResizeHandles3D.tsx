@@ -8,7 +8,8 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { CanonicalElement, Point, LineElement, SpatialLineElement } from '../../model/elements.ts';
 import { useEditorDispatch, useEditorState } from '../../state/EditorContext.tsx';
 import { snapElements } from '../../model/globalHosts.ts';
-import { snapPoint } from '../../utils/snap.ts';
+import { computePixelSize } from '../../utils/snap.ts';
+import { snapFrom, type DrawSnapOptions } from '../../tools/drawSnap.ts';
 import { arcFromMidpoint, arcMidpoint, tessellateArc } from '../../geometry/arc.ts';
 import { formatLength, getProjectUnits } from '../../utils/units.ts';
 import { supportsArcEdit } from '../../elements/registry.ts';
@@ -70,14 +71,14 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
   const { gl, camera, raycaster } = useThree();
   const projectUnit = getProjectUnits(state);
 
-  const snapModelPoint = useCallback((clientX: number, clientY: number) => {
+  /** `rule`: what is dragged is an end (a round length from the other one) or another handle (a round distance from where it was). */
+  const snapModelPoint = useCallback((clientX: number, clientY: number, alt: boolean, rule: DrawSnapOptions) => {
     const raw = screenToSvg(clientX, clientY);
-    if (!raw) return null;
+    if (!raw || alt) return raw;
     const elements = snapElements(stateRef.current) ?? null;
-    const exclude = new Set([element.id]);
-    const grids = stateRef.current.grids;
-    const snap = snapPoint(raw, screenToSvg, elements, exclude, undefined, undefined, grids, undefined, undefined, getProjectUnits(stateRef.current), stateRef.current.disabledSnapTypes);
-    return snap.point;
+    // (what follows the drag is no place to snap to)
+    const exclude = new Set([element.id, ...cascadeRef.current.before.keys()]);
+    return snapFrom(raw, computePixelSize(screenToSvg, clientX, clientY), elements, stateRef.current, { ...rule, exclude }).point;
   }, [element.id, screenToSvg]);
 
   /** Project the pointer onto a vertical plane through `anchorXY` (normal
@@ -138,8 +139,8 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
     window.addEventListener('keydown', onKey, true);
   }, [gl, element.id, dispatch, resizeDraggingRef, controlsRef]);
 
-  const handleDrag = useCallback((onMove: (x: number, y: number) => void) => (e: React.PointerEvent) => startDrag(e, me => {
-    const pt = snapModelPoint(me.clientX, me.clientY);
+  const handleDrag = useCallback((from: Point, onMove: (x: number, y: number) => void, bends = false) => (e: React.PointerEvent) => startDrag(e, me => {
+    const pt = snapModelPoint(me.clientX, me.clientY, me.altKey, { anchor: from, move: true, free: true, round: !bends });
     if (pt) onMove(pt.x, pt.y);
   }), [startDrag, snapModelPoint]);
 
@@ -149,6 +150,9 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
    *  Read live from `me.shiftKey` each move so the user can toggle mid-drag. */
   const handleEndpointDrag = useCallback((side: 'start' | 'end', elev: number) => {
     return (e: React.PointerEvent) => {
+      const el = stateRef.current.document?.elements.get(element.id) as LineElement | undefined;
+      if (!el) return;
+      const was = side === 'start' ? el.start : el.end;
       const moveHandler = (me: PointerEvent) => {
         const cur = stateRef.current.document?.elements.get(element.id);
         if (!cur || (cur.geometry !== 'line' && cur.geometry !== 'spatial_line')) return;
@@ -169,7 +173,7 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
           });
         } else {
           // Horizontal mode: keep Z, move in plan.
-          const pt = snapModelPoint(me.clientX, me.clientY);
+          const pt = snapModelPoint(me.clientX, me.clientY, me.altKey, ln.arc ? { anchor: was, move: true, free: true } : { anchor: side === 'start' ? ln.end : ln.start });
           if (!pt) return;
           dispatch({
             type: 'RESIZE_ELEMENT', id: element.id, preview: true, wallJoins: cascadeRef.current.joins,
@@ -223,10 +227,10 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
         <HandleSphere position={endPos} onPointerDown={handleEndpointDrag('end', elevation)} />
         {supportsArcEdit(element.tableName) && (
           <HandleSphere position={midPos} color={lineEl.arc ? '#f59e0b' : HANDLE_COLOR} size={HANDLE_SIZE * 0.75}
-            onPointerDown={handleDrag((x, yy) => {
+            onPointerDown={handleDrag(mid, (x, yy) => {
               const newArc = arcFromMidpoint(lineEl.start, lineEl.end, { x, y: yy });
               dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, wallJoins: cascadeRef.current.joins, changes: { arc: newArc } });
-            })} />
+            }, true)} />
         )}
         <LengthLabel3D from={element.start} to={element.end} midY={midY} projectUnit={projectUnit} />
       </group>
@@ -266,7 +270,7 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
           <HandleSphere
             key={i}
             position={[c.x, y, -c.y]}
-            onPointerDown={handleDrag((x, yy) => {
+            onPointerDown={handleDrag(c, (x, yy) => {
               const opposite = corners[(i + 2) % 4];
               const newW = Math.max(Math.abs(x - opposite.x), 0.05 * metre());
               const newH = Math.max(Math.abs(yy - opposite.y), 0.05 * metre());
@@ -298,7 +302,7 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
           <HandleSphere
             key={i}
             position={[v.x, y, -v.y]}
-            onPointerDown={handleDrag((x, yy) => {
+            onPointerDown={handleDrag(v, (x, yy) => {
               const newVertices = [...element.vertices];
               newVertices[i] = { x, y: yy };
               dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, wallJoins: cascadeRef.current.joins, changes: { vertices: newVertices } });

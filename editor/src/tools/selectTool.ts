@@ -1,10 +1,10 @@
 import { flushSync } from 'react-dom';
 import type { CanonicalElement, Point, PointElement } from '../model/elements.ts';
 import type { ToolHandler, ToolContext } from './types.ts';
-import { snapPoint, computePixelSize } from '../utils/snap.ts';
+import { computePixelSize } from '../utils/snap.ts';
+import { snapFrom } from './drawSnap.ts';
 import { rankPicks, wallChain, type PickCandidate, type RankedPick } from './pickPriority.ts';
 import { toSelectionId, toElementId, toLevelId } from '../model/ids.ts';
-import { getProjectUnits } from '../utils/units.ts';
 import { isBackgroundDiscipline } from '../state/selectors.ts';
 import { tryStartPortDrag, updatePortDrag, finishPortDrag, isPortDragActive } from './portDragTool.ts';
 import { metre } from '../annotation/geometry.ts';
@@ -438,14 +438,16 @@ function showMove(ctx: ToolContext, e: React.PointerEvent, m: Move) {
   if (axis === 'y') dx = 0;
   if (m.anchor) {
     const state = ctx.getState();
-    const snap = snapPoint({ x: m.anchor.x + dx, y: m.anchor.y + dy }, ctx.screenToSvg, m.elements, m.along, undefined, undefined,
-      state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
+    // It moves by round distances, unless it meets something (as Move does): what lay between round marks keeps its odd rest
+    const snap = snapFrom({ x: m.anchor.x + dx, y: m.anchor.y + dy }, computePixelSize(ctx.screenToSvg, e.clientX, e.clientY), m.elements, state,
+      { anchor: m.anchor, move: true, free: true, exclude: m.along });
     if (axis !== 'y') dx = snap.point.x - m.anchor.x;
     if (axis !== 'x') dy = snap.point.y - m.anchor.y;
     ctx.setSnap((axis === 'x' ? snap.snapX : axis === 'y' ? snap.snapY : snap.snapX || snap.snapY) ? snap : null);
   }
-  m.dx = dx;
-  m.dy = dy;
+  // (3.9999999999999996 is 4)
+  m.dx = dx = Math.round(dx * 1e9) / 1e9;
+  m.dy = dy = Math.round(dy * 1e9) / 1e9;
   if (e.altKey) {
     m.copying = true;
     ctx.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: m.copied, offset: { dx, dy }, preview: 'total' });
@@ -614,11 +616,11 @@ function finishMarquee(ctx: ToolContext, _e: React.PointerEvent) {
   }
 
   const mx0 = marqueeRect.x, my0 = marqueeRect.y, mx1 = marqueeRect.x + marqueeRect.w, my1 = marqueeRect.y + marqueeRect.h;
-  const ids = new Set<string>();
-  for (const [rawId, r] of boxes) {
   // The box in the plan: a node may be moved or turned by a transform of its own, the model is not
   const p0 = ctx.screenToSvg(mx0 + containerRect.left, my0 + containerRect.top), p1 = ctx.screenToSvg(mx1 + containerRect.left, my1 + containerRect.top);
   const planRect = p0 && p1 && { x: Math.min(p0.x, p1.x), y: Math.min(p0.y, p1.y), w: Math.abs(p1.x - p0.x), h: Math.abs(p1.y - p0.y) };
+  const ids = new Set<string>();
+  for (const [rawId, r] of boxes) {
     const canonical = elementOf(rawId, state.document, state.project);
     // Window mode tests the element's own geometry where known (its tag text may stick out of the box)
     // (a broken coordinate: by the drawn box)
