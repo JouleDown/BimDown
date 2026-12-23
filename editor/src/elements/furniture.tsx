@@ -33,8 +33,8 @@ export interface FurnitureFacts {
   prims: PlanPrim[];
 }
 
-const STROKE = '#5b6470';
-const STROKE_SELECTED = '#3a7bff';
+const STROKE = 'var(--plan-soft)';
+const STROKE_SELECTED = 'var(--plan-selected)';
 const STROKE_HOVER = '#06b6d4';
 
 /** Localized label picker: library entries carry en + zh names. */

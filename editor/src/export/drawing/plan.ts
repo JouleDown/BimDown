@@ -1175,6 +1175,32 @@ export function renderPlan(src: PlanSource, scale: number): PlanDrawing {
   };
 }
 
+/**
+ * The linework of a level as the editor has it (its elements and geometry),
+ * without grids' bubbles, room labels and tags: what labels on screen keep
+ * clear of (screenLabels.ts). `scale`: of the annotations.
+ */
+export function planLinework(ctx: GeometryContext, elements: CanonicalElement[], unit: ProjectUnit, scale: number): DrawItem[] {
+  const upm = unitsPerMetre(unit), pm = paperMm(unit, scale);
+  const byId = new Map(elements.map(el => [el.id, el]));
+  const src = { level: ctx.level, unit, upm, discipline: 'all', lang: 'en', ctx, byId } as Partial<PlanSource> as PlanSource;
+  const env: DrawEnv = { src, e: new Emitter(), pm, legend: new Map(), rooms: [] };
+  for (const el of elements) {
+    if (el.tableName === 'space' || el.tableName === 'tag' || ALWAYS_HIDDEN.has(el.tableName)) continue;
+    if (el.tableName === 'grid') { if (el.geometry === 'line') env.e.line(LAYERS.grid, el.start, el.end); continue; }
+    try {
+      const facts = getElementModule(el.tableName)?.geometry(el, ctx);
+      if (facts) drawEntry(env, { el, facts });
+    } catch { /* broken geometry has no linework */ }
+  }
+  env.e.phase = Phase.Annotation;
+  const notes = elements.filter(el => el.tableName !== 'tag');
+  for (const fn of registeredPlanAnnotators()) {
+    fn({ level: ctx.level, unit, scale, pm, upm, discipline: 'all', elements: notes, geometry: ctx, factsOf: () => null, layer: def => env.e.layer(def), add: item => env.e.push(item) });
+  }
+  return env.e.items();
+}
+
 /** Convenience: collect + render. */
 export function buildPlanDrawing(input: PlanInput, scale: number): PlanDrawing | null {
   const src = collectPlan(input);

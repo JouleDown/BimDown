@@ -10,7 +10,7 @@ import { useCoreEditorState, useSelectionState } from '../state/EditorContext.ts
 import { groupBox, outlineOf, outlinePath } from './outline.ts';
 
 /** What selected elements are drawn in too (their modules' draw2D). */
-const SELECTED = '#3a7bff';
+const SELECTED = 'var(--plan-selected)';
 const GROUP_INK = '#2f9e44';
 
 interface SelectionOverlayProps {

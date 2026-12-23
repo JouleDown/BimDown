@@ -88,7 +88,7 @@ export const rampModule: ElementModule<RampFacts> = {
 
   draw2D(facts, drawCtx): ReactNode {
     const points = facts.footprint2D.map(p => `${p.x},${p.y}`).join(' ');
-    const stroke = drawCtx.selected ? '#3a7bff' : '#7b68ee';
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : 'var(--plan-stair)';
     // Up arrow along ramp axis to show slope direction, plus "UP" label.
     const goingUp = facts.endZ > facts.startZ;
     const dx = facts.end.x - facts.start.x;

@@ -67,7 +67,7 @@ export function framingDraw2D(
   hovered: boolean,
   showNumbers: boolean | undefined,
 ): ReactNode {
-  const stroke = selected ? '#3a7bff' : (hovered ? '#06b6d4' : '#6d4c41');
+  const stroke = selected ? 'var(--plan-selected)' : (hovered ? '#06b6d4' : 'var(--plan-structure)');
   const [a, b, c, d] = facts.footprint2D;
   const angle = Math.atan2(facts.end.y - facts.start.y, facts.end.x - facts.start.x) * 180 / Math.PI;
   // Tag beside the beam (offset off its centre line, which often lies on a grid line).

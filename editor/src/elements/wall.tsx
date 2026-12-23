@@ -38,7 +38,7 @@ export const wallModule: ElementModule<WallFacts> = {
 
   draw2D(facts, drawCtx): ReactNode {
     const fill = wallFillFor(facts.material);
-    const stroke = drawCtx.selected ? '#3a7bff' : '#1a1a2e';
+    const stroke = drawCtx.selected ? 'var(--plan-selected)' : 'var(--plan-ink)';
     const strokeWidth = drawCtx.selected ? 0.04 * metre() : 0.03 * metre();
     return wallDraw2D(facts, fill, stroke, strokeWidth);
   },

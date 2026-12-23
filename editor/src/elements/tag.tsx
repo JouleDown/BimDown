@@ -89,7 +89,7 @@ export const tagModule: ElementModule<TagFacts> = {
 
   draw2D(f, ctx): ReactNode {
     const m = draft();
-    const ink = ctx.selected ? '#3a7bff' : DIM_INK;
+    const ink = ctx.selected ? 'var(--plan-selected)' : DIM_INK;
     const { x, y } = f.position;
     const lh = f.size * 1.25;
     return (

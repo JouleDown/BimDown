@@ -71,7 +71,7 @@ export const spaceModule: ElementModule<SpaceFacts> = {
     BASE_OFFSET_FIELD,
   ],
   propertyFields: [],
-  layerStyle: { displayName: 'Spaces', color: '#3a86ff', icon: '⬡', order: 6 },
+  layerStyle: { displayName: 'Spaces', color: 'var(--plan-room)', icon: '⬡', order: 6 },
   renderZIndex: 10,
   isSnapTarget: false,
 
@@ -124,7 +124,7 @@ export const spaceModule: ElementModule<SpaceFacts> = {
       <polygon
         points={facts.vertices.map(v => `${v.x},${v.y}`).join(' ')}
         fill={highlight ? 'rgba(58,134,255,0.18)' : 'rgba(58,134,255,0.06)'}
-        stroke={highlight ? '#3a7bff' : '#3a86ff'}
+        stroke={highlight ? 'var(--plan-selected)' : 'var(--plan-room)'}
         strokeWidth={highlight ? 0.05 * metre() : 0.03 * metre()}
         strokeDasharray={highlight ? undefined : dash(0.15, 0.08)}
         data-id={facts.id}
@@ -138,7 +138,7 @@ export const spaceModule: ElementModule<SpaceFacts> = {
     const marker = facts.kind === 'point' ? (
       <circle
         cx={facts.anchor.x} cy={facts.anchor.y} r={0.12 * metre()}
-        fill="rgba(58,134,255,0.2)" stroke={highlight ? '#3a7bff' : '#3a86ff'}
+        fill="rgba(58,134,255,0.2)" stroke={highlight ? 'var(--plan-selected)' : 'var(--plan-room)'}
         strokeWidth={0.025 * metre()} strokeDasharray={dash(0.05, 0.03)}
       />
     ) : null;
@@ -161,10 +161,7 @@ export const spaceModule: ElementModule<SpaceFacts> = {
 
     // The room without its label: the outline alone needs no group (it carries the id)
     const shape = outline && !marker && !redundant ? outline : <g data-id={facts.id}>{outline}{marker}{redundant}</g>;
-    if ((!facts.number && !facts.name) || facts.tagged) {
-      if (drawCtx.labels === 'only') return null;
-      return shape;
-    }
+    if ((!facts.number && !facts.name) || facts.tagged || drawCtx.noLabel) return shape;
     const { x, y } = facts.anchor;
     // Revit room tag style: the name big, the number small under it, then the area
     const big = placeName(facts.name) || facts.number;
@@ -178,20 +175,16 @@ export const spaceModule: ElementModule<SpaceFacts> = {
       </text>
     );
     const labelTexts = <>
-      {label(big, y, 0.36 * metre(), 700, '#3a86ff')}
-      {small && label(small, y - NAME_LABEL_OFFSET * metre(), 0.22 * metre(), 500, '#5a9fff')}
-      {facts.area !== undefined && facts.area > 0 && label(showArea(facts.area), areaY, 0.18 * metre(), 400, '#7aa7ff')}
+      {label(big, y, 0.36 * metre(), 700, 'var(--plan-room)')}
+      {small && label(small, y - NAME_LABEL_OFFSET * metre(), 0.22 * metre(), 500, 'var(--plan-room)')}
+      {facts.area !== undefined && facts.area > 0 && label(showArea(facts.area), areaY, 0.18 * metre(), 400, 'var(--plan-room)')}
     </>;
-    // The label pass over furniture and equipment (SVGLayers) draws the label alone, one group per room
-    if (drawCtx.labels === 'only') return <g data-id={facts.id} className="room-label">{labelTexts}</g>;
-    if (drawCtx.labels === 'none') return shape;
     return (
       <g data-id={facts.id}>
         {outline}
         {marker}
         {redundant}
-        {/* Drawn again over furniture and equipment (SVGLayers' room label pass) */}
-        <g className="room-label">{labelTexts}</g>
+        {labelTexts}
       </g>
     );
   },
