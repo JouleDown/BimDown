@@ -4,7 +4,8 @@
  * step, made when the keys are let go.
  */
 import type { EditorAction, EditorState } from '../state/editorTypes.ts';
-import { toElementId } from '../model/ids.ts';
+import { isGlobalId, selectedHere } from '../model/globalHosts.ts';
+import { showNotice } from '../state/modifyUi.ts';
 import { expandSelectionForCoMove } from '../model/mepRun.ts';
 import { findWallJoins } from '../geometry/wallJoins.ts';
 import { metre } from '../annotation/geometry.ts';
@@ -35,7 +36,12 @@ export function createNudge(getState: () => EditorState, dispatch: (a: EditorAct
       if (run && s.preview) run.shown = true;
       if (!run) {
         if (s.preview) return false;
-        const moving = expandSelectionForCoMove(s.document.elements, Array.from(s.selectedIds, toElementId));
+        // Multi-storey elements stay where they are, and say why
+        if (!held.has(key) && [...s.selectedIds].some(isGlobalId)) showNotice('notice.globalElement');
+        held.add(key);
+        const ids = selectedHere(s.selectedIds, s.document.levelId);
+        if (ids.length === 0) return false;
+        const moving = expandSelectionForCoMove(s.document.elements, ids);
         run = { of: s.selectedIds, shown: false, act: { type: 'MOVE_ELEMENTS', ids: [...moving], dx: 0, dy: 0, preview: 'total', wallJoins: findWallJoins(s.document.elements, moving) } };
       }
       const step = roundSnapStep(unitsPerPx) * (tenfold ? 10 : 1);

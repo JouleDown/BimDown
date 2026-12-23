@@ -9,6 +9,8 @@ import { isBackgroundDiscipline } from '../state/selectors.ts';
 import { tryStartPortDrag, updatePortDrag, finishPortDrag, isPortDragActive } from './portDragTool.ts';
 import { metre } from '../annotation/geometry.ts';
 import { portRefTargetsHost } from '../utils/portRef.ts';
+import { elementOf, isGlobalId, selectedHere, snapElements } from '../model/globalHosts.ts';
+import { showNotice } from '../state/modifyUi.ts';
 import { expandSelectionForCoMove } from '../model/mepRun.ts';
 import { findWallJoins, type WallJoin } from '../geometry/wallJoins.ts';
 
@@ -16,11 +18,12 @@ import { findWallJoins, type WallJoin } from '../geometry/wallJoins.ts';
 const MOVE_THRESHOLD = 3;
 
 interface Move {
-  /** Selection when the drag began. */
+  /** Selection when the drag began, and what of it can be copied (multi-storey elements can't). */
   selected: string[];
+  copied: string[];
   /** Raw ids that move: the selection plus the collinear MEP runs it is part of (mepRun.ts). */
   ids: string[];
-  /** The model when the drag began, and what in it goes along: no snapping to those. */
+  /** What it snaps to (the model when the drag began), and what in it goes along: no snapping to those. */
   elements: ReadonlyMap<string, CanonicalElement>;
   along: Set<string>;
   /** The point of the grabbed element that snaps. */
@@ -89,7 +92,7 @@ export function picksAt(ctx: ToolContext, clientX: number, clientY: number): Ran
   for (const node of document.elementsFromPoint(clientX, clientY)) {
     const sid = ctx.findElementId(node);
     if (!sid) continue;
-    const el = state.document?.elements.get(toElementId(sid));
+    const el = elementOf(sid, state.document, state.project);
     if (!el || el.tableName === 'connector' || el.tableName === 'model_group') continue;
     const tag = node.tagName.toLowerCase();
     const onLabel = tag === 'text' || (el.tableName === 'space' && tag === 'circle');
@@ -168,7 +171,7 @@ function cycleUnderPointer(ctx: ToolContext, back: boolean): boolean {
   let chained = false;
   for (const pk of picks) {
     entries.push([pk.sid]);
-    if (!chained && (pk.el.tableName === 'wall' || pk.el.tableName === 'curtain_wall' || pk.el.tableName === 'structure_wall')) {
+    if (!chained && !isGlobalId(pk.sid) && (pk.el.tableName === 'wall' || pk.el.tableName === 'curtain_wall' || pk.el.tableName === 'structure_wall')) {
       chained = true;
       const chain = wallChain(pk.el, state.document?.elements.values() ?? []);
       if (chain.length > 1) {
@@ -354,7 +357,9 @@ export const selectTool: ToolHandler = {
         if (!ctx.getState().selectedIds.has(clickedId)) {
           flushSync(() => ctx.dispatch({ type: 'SELECT', ids: [clickedId], additive: e.shiftKey }));
         }
-        gesture.move = startMove(ctx, clickedId);
+        // A multi-storey element stays where it is, and says why
+        if ([...ctx.getState().selectedIds].some(isGlobalId)) showNotice('notice.globalElement');
+        gesture.move = isGlobalId(clickedId) ? null : startMove(ctx, clickedId);
       }
       if (gesture.move) showMove(ctx, e, gesture.move);
     }
@@ -407,16 +412,18 @@ export const selectTool: ToolHandler = {
 };
 
 function startMove(ctx: ToolContext, grabbed: string): Move {
-  const { document: doc, selectedIds } = ctx.getState();
+  const state = ctx.getState();
+  const { document: doc, selectedIds } = state;
   const elements = doc?.elements ?? new Map<string, CanonicalElement>();
-  const moving = expandSelectionForCoMove(elements, Array.from(selectedIds, toElementId));
+  const moving = expandSelectionForCoMove(elements, selectedHere(selectedIds, doc?.levelId));
   const wallJoins = findWallJoins(elements, moving);
   const along = new Set(moving);
   for (const el of elements.values()) if (el.hostId && along.has(el.hostId)) along.add(el.id);
   for (const j of wallJoins) along.add(j.otherId);
   for (const id of moving) { const host = elements.get(id)?.hostId; if (host) along.add(host); }
   return {
-    selected: [...selectedIds], ids: [...moving], elements, along, wallJoins,
+    selected: [...selectedIds], copied: [...selectedIds].filter(id => !isGlobalId(id)), ids: [...moving],
+    elements: snapElements(state) ?? elements, along, wallJoins,
     anchor: anchorOf(elements.get(toElementId(grabbed))), copying: false, dx: 0, dy: 0,
   };
 }
@@ -441,7 +448,7 @@ function showMove(ctx: ToolContext, e: React.PointerEvent, m: Move) {
   m.dy = dy;
   if (e.altKey) {
     m.copying = true;
-    ctx.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: m.selected, offset: { dx, dy }, preview: 'total' });
+    ctx.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: m.copied, offset: { dx, dy }, preview: 'total' });
     return;
   }
   if (m.copying) ctx.dispatch({ type: 'SELECT', ids: m.selected, exact: true });
@@ -454,7 +461,7 @@ function endMove(ctx: ToolContext, m: Move, keep: boolean) {
   ctx.dispatch({ type: 'CANCEL_PREVIEW' });
   if (!m.copying) return;
   ctx.dispatch({ type: 'SELECT', ids: m.selected, exact: true });
-  if (keep && (m.dx || m.dy)) ctx.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: m.selected, offset: { dx: m.dx, dy: m.dy } });
+  if (keep && (m.dx || m.dy)) ctx.dispatch({ type: 'DUPLICATE_ELEMENTS', ids: m.copied, offset: { dx: m.dx, dy: m.dy } });
 }
 
 /** Resolve a connector's host element (equipment / terminal / mep_node) by
@@ -571,7 +578,6 @@ function finishMarquee(ctx: ToolContext, _e: React.PointerEvent) {
   const crossing = _e.clientX - containerRect.left < gesture.startScreen.x;
 
   const state = ctx.getState();
-  const docElements = state.document?.elements;
 
   // Screen box per element id: the union of its outermost tagged nodes
   const boxes = new Map<string, { x0: number; y0: number; x1: number; y1: number }>();
@@ -611,7 +617,7 @@ function finishMarquee(ctx: ToolContext, _e: React.PointerEvent) {
   const mx0 = marqueeRect.x, my0 = marqueeRect.y, mx1 = marqueeRect.x + marqueeRect.w, my1 = marqueeRect.y + marqueeRect.h;
   const ids = new Set<string>();
   for (const [rawId, r] of boxes) {
-    const canonical = docElements?.get(toElementId(rawId));
+    const canonical = elementOf(rawId, state.document, state.project);
     // Window mode tests the element's own geometry where known (its tag text may stick out of the box)
     const ctm = ctms.get(rawId);
     // A model point with a NaN coordinate can't go into an SVGPoint (it throws); use the drawn box then
@@ -630,7 +636,7 @@ function finishMarquee(ctx: ToolContext, _e: React.PointerEvent) {
     if (canonical && isBackgroundDiscipline(canonical.discipline, state.activeDiscipline, canonical.tableName)) continue;
     // Connectors are pure derivatives of their host — not selectable.
     if (canonical?.tableName === 'connector') continue;
-    ids.add(state.currentLevel ? toSelectionId(state.currentLevel, rawId) : rawId);
+    ids.add(state.currentLevel && !isGlobalId(rawId) ? toSelectionId(state.currentLevel, rawId) : rawId);
   }
 
   if (ids.size > 0) {

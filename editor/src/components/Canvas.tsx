@@ -16,7 +16,7 @@ import { useCanvasTransform, type PlanView } from '../hooks/useCanvasTransform.t
 import { useWheel } from '../hooks/useWheel.ts';
 import { useCanvasKeyboard } from '../hooks/useCanvasKeyboard.ts';
 import SVGLayers from './SVGLayers.tsx';
-import SelectionOverlay, { findSelected, HoverOutline } from './SelectionOverlay.tsx';
+import SelectionOverlay, { HoverOutline } from './SelectionOverlay.tsx';
 import WallFlipArrows from './WallFlipArrows.tsx';
 import TempHideFrame from './TempHideFrame.tsx';
 import MarqueeSelection from './MarqueeSelection.tsx';
@@ -47,6 +47,7 @@ import { WarningMarkers2D } from './WarningsPanel.tsx';
 import { useUnderlayStore } from '../underlay/UnderlayContext.tsx';
 
 import { computeBounds } from '../model/elements.ts';
+import { elementOf, isGlobalId } from '../model/globalHosts.ts';
 import SectionMarks2D from '../views/SectionMarks2D.tsx';
 import { escapeTool } from '../tools/drawingControl.ts';
 import { usePointerReplay } from '../hooks/usePointerReplay.ts';
@@ -334,8 +335,8 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     [toolCtx],
   );
   const zoomToSelection = useCallback(() => {
-    const { document: doc, selectedIds: ids } = stateRef.current;
-    const b = doc && computeBounds([...ids].flatMap(id => doc.elements.get(toElementId(id)) ?? []));
+    const { document: doc, project, selectedIds: ids } = stateRef.current;
+    const b = computeBounds([...ids].flatMap(id => elementOf(id, doc, project) ?? []));
     if (b) applyZoomToBBox(b.x, -b.y - b.h, b.x + b.w, -b.y);
   }, [applyZoomToBBox]);
   const unitsPerPx = useCallback(() => 1 / (15 * transformRef.current.scale * uiScaleRef.current), [transformRef]);
@@ -569,9 +570,9 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
           const handles = [];
           // One element's handles; many would cover the drawing
           for (const sid of selectedIds.size === 1 ? selectedIds : []) {
-            const el = findSelected(sid, state.document, state.project);
-            // Pinned elements show no drag handles
-            if (!el || isPinned(el)) continue;
+            const el = elementOf(sid, state.document, state.project);
+            // Pinned and multi-storey elements show no drag handles
+            if (!el || isPinned(el) || isGlobalId(sid)) continue;
             handles.push(<ResizeHandles key={sid} element={el} svgRef={svgRef} scale={scale} onSnap={setActiveSnap} />);
           }
           return handles;
@@ -658,10 +659,10 @@ function TouchCrosshair({ at, px }: { at: Pt | null; px: number }) {
 function HoverTooltip() {
   const { hoveredId } = useSelectionState();
   const { t } = useTranslation();
-  const doc = useCoreEditorState().document;
+  const { document: doc, project } = useCoreEditorState();
   if (!hoveredId) return null;
   const raw = toElementId(hoveredId);
-  const el = doc?.elements.get(raw);
+  const el = elementOf(hoveredId, doc, project);
   const table = el?.tableName ?? REVERSE_PREFIX_MAP[raw.replace(/-\d+$/, '')];
   const kind = table ? t(`layer.${table}`, { defaultValue: getElementType(raw) }) : getElementType(raw);
   const mark = [el?.attrs.number, el?.attrs.name].filter(Boolean).join(' ');

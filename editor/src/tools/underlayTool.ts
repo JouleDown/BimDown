@@ -1,5 +1,6 @@
 import type { ToolHandler, ToolContext } from './types.ts';
 import type { Point } from '../model/elements.ts';
+import { snapElements } from '../model/globalHosts.ts';
 import { snapPoint, type SnapResult, type SnapType } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { getActiveUnderlayStore } from '../underlay/UnderlayContext.tsx';
@@ -29,7 +30,7 @@ function pickAt(ctx: ToolContext, e: React.PointerEvent): Pick | null {
   const s = ctx.getState();
   const bare: SnapResult = { point: raw, snapX: null, snapY: null, guides: [] };
   const objects = (off: readonly SnapType[]) =>
-    snapPoint(raw, ctx.screenToSvg, s.document?.elements, undefined, undefined, undefined, s.grids, undefined, undefined, getProjectUnits(s), new Set([...s.disabledSnapTypes, ...off]));
+    snapPoint(raw, ctx.screenToSvg, snapElements(s), undefined, undefined, undefined, s.grids, undefined, undefined, getProjectUnits(s), new Set([...s.disabledSnapTypes, ...off]));
   if (mode.kind === 'rotate' && mode.center && mode.ref) {
     // Steps of 15°; with Alt the angle is free, and can point at something in the model
     const snap = e.altKey ? objects(['grid', 'gridline', 'length', 'angle']) : bare;

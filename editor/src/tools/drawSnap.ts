@@ -12,6 +12,7 @@ import type { ToolContext } from './types.ts';
 import type { GridData, ProjectUnit } from '../types.ts';
 import type { Point } from '../model/elements.ts';
 import { computeSnap, gridDistances, type ConnectorSnapPoint, type SnapGuide, type SnapResult, type SnapType } from '../utils/snap.ts';
+import { snapElements } from '../model/globalHosts.ts';
 import { getProjectUnits, unitsPerMetreOf } from '../utils/units.ts';
 import { displayUnitOf } from '../utils/displayUnit.ts';
 
@@ -226,6 +227,6 @@ export function drawSnap(ctx: ToolContext, e: { clientX: number; clientY: number
   const px = (next && Math.hypot(next.x - raw.x, next.y - raw.y)) || 0.01;
   const unit = getProjectUnits(s);
   const disabled = new Set<SnapType>([...s.disabledSnapTypes, ...OWN]);
-  const obj = computeSnap(raw, px, s.document?.elements ?? new Map(), o.exclude, undefined, undefined, s.grids, o.extra, o.connectors, unit, disabled);
+  const obj = computeSnap(raw, px, snapElements(s) ?? new Map(), o.exclude, undefined, undefined, s.grids, o.extra, o.connectors, unit, disabled);
   return settle(raw, obj, o, { px, unit, grids: s.grids, disabled: s.disabledSnapTypes, shift: e.shiftKey });
 }

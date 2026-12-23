@@ -6,6 +6,7 @@ import type { CanonicalElement, PointElement } from '../model/elements.ts';
 import { generateId } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 import { pointSizeAttrsForTable } from '../model/tableRegistry.ts';
+import { snapElements } from '../model/globalHosts.ts';
 import { nearestPointOnSegment, snapPoint, type SnapType } from '../utils/snap.ts';
 import { offsetFrom, parseTypedLength, typedKey } from './typedInput.ts';
 import { getProjectUnits } from '../utils/units.ts';
@@ -50,7 +51,7 @@ export const drawPointTool: ToolHandler = {
     if (!svgPt) return;
 
     const state = ctx.getState();
-    const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), pointSnapTypes(state, svgPt));
+    const snap = snapPoint(svgPt, ctx.screenToSvg, snapElements(state), undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), pointSnapTypes(state, svgPt));
     placePoint(ctx, snap.point, svgPt);
   },
 
@@ -64,7 +65,7 @@ export const drawPointTool: ToolHandler = {
     if (!svgPt) return;
 
     const state = ctx.getState();
-    const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), pointSnapTypes(state, svgPt));
+    const snap = snapPoint(svgPt, ctx.screenToSvg, snapElements(state), undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), pointSnapTypes(state, svgPt));
     const pt = snap.point;
     // While an offset is being typed the reference stays put.
     const ds = state.drawingState;

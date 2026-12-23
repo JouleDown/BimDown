@@ -12,6 +12,7 @@ import type { LayerData, ProjectData } from '../types.ts';
 import { parseFloorLayers, parseLayer } from './parse.ts';
 import { globalBaseElevation, standsOnLevel } from '../geometry/verticalSpan.ts';
 import { MEP_LINE_TABLES } from './mepTopology.ts';
+import { idOnLevel, toElementId } from './ids.ts';
 
 /** Tables a door / window / wall opening can be hosted on. */
 export const WALL_HOST_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall']);
@@ -79,6 +80,42 @@ export function withGlobalHosts(
   const out = new Map(elements);
   for (const el of hosts) out.set(el.id, el);
   return out;
+}
+
+const GLOBAL = 'global:';
+const snapCache = new WeakMap<ReadonlyMap<string, CanonicalElement>, { on: LineElement[]; out: ReadonlyMap<string, CanonicalElement> }>();
+
+/** What a pointer snaps to on the open level: its elements and the multi-storey walls shown with them. The same map until either changes. */
+export function snapElements(state: { project: ProjectData | null; currentLevel: string | null; document: { elements: ReadonlyMap<string, CanonicalElement> } | null }): ReadonlyMap<string, CanonicalElement> | undefined {
+  const elements = state.document?.elements;
+  if (!elements || !state.currentLevel) return elements;
+  const on = globalLinesOnLevel(state.project, state.currentLevel);
+  if (on.length === 0) return elements;
+  const had = snapCache.get(elements);
+  if (had?.on === on) return had.out;
+  // (an id of theirs may be one of the level's own too)
+  const out = new Map(elements);
+  for (const el of on) out.set(GLOBAL + el.id, { ...el, id: GLOBAL + el.id });
+  snapCache.set(elements, { on, out });
+  return out;
+}
+
+/** A selection id of a multi-storey element. */
+export const isGlobalId = (selectionId: string) => selectionId.startsWith(GLOBAL);
+
+/** Raw ids of what is selected on the open level (not of other levels, nor of several). */
+export const selectedHere = (selectedIds: Iterable<string>, levelId: string | undefined): string[] =>
+  Array.from(selectedIds, id => idOnLevel(id, levelId)).filter(id => id !== '');
+
+/** The element a selection id names: on the open level, or of several levels (global/). */
+export function elementOf(sid: string, document: { elements: ReadonlyMap<string, CanonicalElement> } | null | undefined, project: Pick<ProjectData, 'globalLayers'> | null | undefined): CanonicalElement | undefined {
+  if (!isGlobalId(sid) || !project) return document?.elements.get(toElementId(sid));
+  const rawId = sid.slice(GLOBAL.length);
+  for (const layer of project.globalLayers) {
+    const el = parsedHosted(layer).find(e => e.id === rawId);
+    if (el) return el;
+  }
+  return undefined;
 }
 
 /** A level's elements, doors on global walls resolved against them. */

@@ -3,6 +3,7 @@ import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanonicalElement, Point, LineElement, SpatialLineElement, PointElement } from '../model/elements.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
+import { snapElements } from '../model/globalHosts.ts';
 import { computePixelSize, snapPoint, type SnapResult } from '../utils/snap.ts';
 import { arcFromMidpoint, arcMidpoint, arcLength } from '../geometry/arc.ts';
 import { formatLength, getProjectUnits } from '../utils/units.ts';
@@ -139,7 +140,8 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
   /** `line`: the end being dragged and the one that stays; Shift keeps the direction however far it is pulled. */
   const snapSvgPoint = useCallback((raw: Point, line?: { fixed: Point; was: Point; shift: boolean }) => {
     // As they were when the drag began, but for what follows the dragged end
-    const elements = elementsRef.current ?? null;
+    const before = elementsRef.current;
+    const elements = before ? snapElements({ ...stateRef.current, document: { elements: before } }) : null;
     const exclude = new Set([element.id, ...hostedBeforeRef.current.keys()]);
     const grids = stateRef.current.grids;
     const unit = getProjectUnits(stateRef.current);

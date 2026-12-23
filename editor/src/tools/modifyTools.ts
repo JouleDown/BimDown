@@ -26,6 +26,7 @@ import { nearestPointOnSegment } from '../utils/snap.ts';
 import { nearestPointOnArc } from '../geometry/arc.ts';
 import { getProjectUnits, readNumber } from '../utils/units.ts';
 import { toElementId, toSelectionId, idOnLevel } from '../model/ids.ts';
+import { isGlobalId } from '../model/globalHosts.ts';
 import { parseTypedLength, typedKey, resolveTypedPoint } from './typedInput.ts';
 import { getModifyOptions, setModifyOptions } from './modifyOptions.ts';
 import { expandCopySet } from '../model/copySet.ts';
@@ -66,7 +67,11 @@ export function enterModifyToolFor(
   if (opts?.mirrorMode) setModifyOptions({ mirrorMode: opts.mirrorMode });
   const doc = state.document;
   const ids = doc ? [...state.selectedIds].map(id => idOnLevel(id, doc.levelId)).filter(id => doc.elements.has(id)) : [];
-  if (SELECTION_TOOLS.has(tool) && ids.length === 0) return false;
+  if (SELECTION_TOOLS.has(tool) && ids.length === 0) {
+    if (![...state.selectedIds].some(isGlobalId)) return false;
+    showNotice('notice.globalElement');
+    return true;
+  }
   const modify: ModifyState = {};
   if (tool === 'rotate' && doc) modify.center = selectionCenter(doc.elements, expandCopySet(doc.elements, ids)) ?? undefined;
   dispatch({ type: 'SET_TOOL', tool });

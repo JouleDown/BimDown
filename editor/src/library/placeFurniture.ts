@@ -10,6 +10,7 @@ import type { ToolHandler, ToolContext } from '../tools/types.ts';
 import type { PointElement, Point } from '../model/elements.ts';
 import { generateId } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
+import { snapElements } from '../model/globalHosts.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { resolveNextLevelId } from '../tools/levelUtil.ts';
@@ -27,10 +28,10 @@ function poseAt(ctx: ToolContext, e: React.PointerEvent): { pose: Pose; snap: Re
   const r = resolveFurniture(attrs, metre());
   const userRot = parseFloat(attrs.rotation || '0') || 0;
   if (r.family.wallBacked && !e.altKey && state.document) {
-    const wall = snapBackToWall(svgPt, r.size.w, r.size.d, state.document.elements);
+    const wall = snapBackToWall(svgPt, r.size.w, r.size.d, snapElements(state)!);
     if (wall) return { pose: { position: wall.position, rotationDeg: wall.rotationDeg, wallSnapped: true }, snap: null };
   }
-  const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, undefined, undefined,
+  const snap = snapPoint(svgPt, ctx.screenToSvg, snapElements(state), undefined, undefined, undefined,
     state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
   return { pose: { position: snap.point, rotationDeg: userRot, wallSnapped: false }, snap };
 }

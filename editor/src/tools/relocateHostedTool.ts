@@ -8,7 +8,7 @@ import { idOnLevel, toSelectionId } from '../model/ids.ts';
 import { cloneElements, expandCopySet } from '../model/copySet.ts';
 import { transformElements, translation } from '../model/transform.ts';
 import { insertCenter, isInsert, nearestHost, seatOnWall, type Seat } from '../model/seatInsert.ts';
-import { withGlobalHosts } from '../model/globalHosts.ts';
+import { isGlobalId, withGlobalHosts } from '../model/globalHosts.ts';
 import { projectNumbers } from '../state/levelEdits.ts';
 import { clearNotice, showNotice } from '../state/modifyUi.ts';
 import { findHostById, hostReach } from './drawHostedTool.ts';
@@ -98,6 +98,7 @@ export function startRelocate(
   dispatch: (a: EditorAction) => void,
   mode: 'move' | 'copy',
 ) {
+  if (state.selectedIds.size > 0 && [...state.selectedIds].every(isGlobalId)) { showNotice('notice.globalElement'); return; }
   const one = state.selectedIds.size === 1 ? state.document?.elements.get(idOnLevel([...state.selectedIds][0], state.document.levelId)) : undefined;
   dispatch({ type: 'SET_TOOL', tool: isInsert(one) ? 'relocate_hosted' : 'relocate' });
   dispatch({ type: 'SET_DRAWING_TARGET', target: { tableName: mode, discipline: '' } });

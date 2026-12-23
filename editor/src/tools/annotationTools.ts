@@ -8,6 +8,7 @@ import type { ToolHandler, ToolContext } from './types.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
 import type { CanonicalElement, LineElement, PointElement, Point } from '../model/elements.ts';
 import { generateId, toElementId, type TakenIds } from '../model/ids.ts';
+import { snapElements } from '../model/globalHosts.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { ANNOTATION_DISCIPLINE, isAnnotationTable } from '../annotation/model.ts';
@@ -139,7 +140,7 @@ export const drawDimensionTool: ToolHandler = {
       return;
     } else {
       // No reference here: a fixed point (snapped)
-      const snap = snapPoint(p, ctx.screenToSvg, state.document.elements, undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
+      const snap = snapPoint(p, ctx.screenToSvg, snapElements(state), undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
       picks.push({ ref: '', point: snap.point, elementId: '' });
     }
     refresh(ctx, p);
@@ -185,7 +186,7 @@ export const drawTextTool: ToolHandler = {
     const p = ctx.screenToSvg(e.clientX, e.clientY);
     const state = ctx.getState();
     if (!p || !state.document) return;
-    const snap = snapPoint(p, ctx.screenToSvg, state.document.elements, undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
+    const snap = snapPoint(p, ctx.screenToSvg, snapElements(state), undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
     annotationToolState.pendingText = { point: snap.point, client: { x: e.clientX, y: e.clientY } };
     ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [snap.point], cursor: snap.point } });
   },

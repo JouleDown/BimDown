@@ -12,6 +12,7 @@ import type { CanonicalElement, LineElement, Point, PointElement, PolygonElement
 import { bayDirection, regenerateBeamSystem } from '../model/beamSystem.ts';
 import { generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
+import { snapElements } from '../model/globalHosts.ts';
 import { snapPoint } from '../utils/snap.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { resolveNextLevelId } from './levelUtil.ts';
@@ -40,7 +41,7 @@ function snapped(ctx: ToolContext, e: React.PointerEvent): Point | null {
   const svgPt = ctx.screenToSvg(e.clientX, e.clientY);
   if (!svgPt) return null;
   const state = ctx.getState();
-  const snap = snapPoint(svgPt, ctx.screenToSvg, state.document?.elements, undefined, undefined, undefined,
+  const snap = snapPoint(svgPt, ctx.screenToSvg, snapElements(state), undefined, undefined, undefined,
     state.grids, undefined, undefined, getProjectUnits(state), state.disabledSnapTypes);
   ctx.setSnap(snap);
   return snap.point;

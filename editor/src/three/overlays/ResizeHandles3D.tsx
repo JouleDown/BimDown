@@ -6,6 +6,7 @@ import { Plane, Vector2, Vector3, type Group, type PerspectiveCamera, type Ortho
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { CanonicalElement, Point, LineElement, SpatialLineElement } from '../../model/elements.ts';
 import { useEditorDispatch, useEditorState } from '../../state/EditorContext.tsx';
+import { snapElements } from '../../model/globalHosts.ts';
 import { snapPoint } from '../../utils/snap.ts';
 import { arcFromMidpoint, arcMidpoint, tessellateArc } from '../../geometry/arc.ts';
 import { formatLength, getProjectUnits } from '../../utils/units.ts';
@@ -72,7 +73,7 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
   const snapModelPoint = useCallback((clientX: number, clientY: number) => {
     const raw = screenToSvg(clientX, clientY);
     if (!raw) return null;
-    const elements = stateRef.current.document?.elements ?? null;
+    const elements = snapElements(stateRef.current) ?? null;
     const exclude = new Set([element.id]);
     const grids = stateRef.current.grids;
     const snap = snapPoint(raw, screenToSvg, elements, exclude, undefined, undefined, grids, undefined, undefined, getProjectUnits(stateRef.current), stateRef.current.disabledSnapTypes);
