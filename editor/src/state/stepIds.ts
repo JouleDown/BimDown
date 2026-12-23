@@ -3,10 +3,10 @@
  * while another one has taken its id gets a new id, and so do the references
  * to it, in this step and in those still to be taken before the one that made it.
  */
-import type { CanonicalElement } from '../model/elements.ts';
 import type { EditCommand } from '../model/history.ts';
 import { generateId, type TakenIds } from '../model/ids.ts';
 import { parseLayer } from '../model/parse.ts';
+import { isSameElement } from '../model/rebase.ts';
 import { withRenamed } from '../model/refs.ts';
 import { takenAnywhere, takenIds } from '../model/takenIds.ts';
 import type { EditorState } from './editorTypes.ts';
@@ -18,16 +18,6 @@ type Sides = { before: ElementPatch; after: ElementPatch };
 const sidesOf = (cmd: EditCommand): Map<string, Sides> => cmd.multi?.floors ?? new Map(cmd.levelId ? [[cmd.levelId, cmd]] : []);
 const withSides = (cmd: EditCommand, levelId: string, sides: Sides): EditCommand =>
   (cmd.multi ? { ...cmd, multi: { ...cmd.multi, floors: new Map(cmd.multi.floors).set(levelId, sides) } } : { ...cmd, ...sides });
-
-const ROWS = new Set(['model_group', 'circuit']);
-/** The one that is there is the one that would come back: someone else restored it. */
-function isSame(a: CanonicalElement, b: CanonicalElement): boolean {
-  const place = (el: CanonicalElement) => {
-    const { start, end, position, vertices } = el as unknown as Record<string, unknown>;
-    return JSON.stringify([el.tableName, start, end, position, vertices, ROWS.has(el.tableName) && Object.entries(el.attrs).filter(([, v]) => v).sort()]);
-  };
-  return place(a) === place(b);
-}
 
 const renameSide = (side: ElementPatch, renamed: ReadonlyMap<string, string>): ElementPatch =>
   new Map([...side].map(([id, el]) => [renamed.get(id) ?? id, el && withRenamed(el, renamed)]));
@@ -56,7 +46,7 @@ export function withFreeIds(state: EditorState, stack: EditCommand[], n: number,
     for (const [id, el] of to) {
       if (!el || from.get(id) || el.tableName === 'grid') continue;
       const there = now.get(id);
-      if (there ? isSame(there, el) : !inGlobal.has(id)) continue;
+      if (there ? isSameElement(there, el) : !inGlobal.has(id)) continue;
       const taken = takenIds(state, levelId);
       for (const other of renamed.values()) taken.add(other);
       renamed.set(id, free(el.tableName, taken, levelId));

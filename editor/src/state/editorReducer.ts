@@ -3,8 +3,8 @@ import { withRenamed } from '../model/refs.ts';
 import type { EditorState, EditorAction, ViewMode } from './editorTypes.ts';
 import type { SnapType } from '../utils/snap.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, PolygonElement } from '../model/elements.ts';
-import { isInsert, seatTransformed } from '../model/seatInsert.ts';
-import { emptyHistory, pushCommand, pushedCommand, createCommand, stepPatch } from '../model/history.ts';
+import { isInsert, seatTransformed, type Missed } from '../model/seatInsert.ts';
+import { emptyHistory, pushCommand, pushedCommand, createCommand } from '../model/history.ts';
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
 import { generateId, toElementId, toLevelId, toSelectionId } from '../model/ids.ts';
 import { syncAnnotations } from '../annotation/sync.ts';
@@ -49,8 +49,8 @@ import { expandCopySet, cloneElements } from '../model/copySet.ts';
 import { transformElements, translation } from '../model/transform.ts';
 import { cleanupGroups, GROUP_TABLE, instanceElements, isGroupable, propagateGroupEdit } from '../model/groups.ts';
 import {
-  applyLevelPatches, beforeOf, closeLevel, copyToLevelsPatches, levelCopyIds, duplicateLevelPatches, levelElements, multiLevelCommand, projectNumbers,
-  redoMulti, settledDocument, stepLevels, undoMulti, withGrids, type LevelPatches,
+  applyLevelPatches, beforeOf, closeLevel, copyToLevelsPatches, leftOut, levelCopyIds, duplicateLevelPatches, levelElements, multiLevelCommand, projectNumbers,
+  redoMulti, settledDocument, stepLevels, stepPatch, undoMulti, withGrids, type LevelPatches,
 } from './levelEdits.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
 import { comesOff, heldBy, isPinned, lockedOf } from '../model/pins.ts';
@@ -430,7 +430,7 @@ function cascadeBoundaryWalls(prev: EditorState, next: EditorState, action: Edit
   if (!next.document || next.document.levelId !== prev.document?.levelId) return next;
   const cmd = pushedCommand(prev.history, next.history, action);
   if (!cmd || cmd.multi || cmd.level) return next;
-  const patch = followBoundaryWalls(cmd.before, cmd.after, next.document.elements, next.project?.types);
+  const patch = followBoundaryWalls(cmd.before, cmd.after, next.document.elements, next.project?.types, prev.project?.types);
   if (patch.size === 0) return next;
   const elements = new Map(next.document.elements);
   const before = new Map(cmd.before), after = new Map(cmd.after);
@@ -1747,7 +1747,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
     case 'DUPLICATE_LEVEL': {
       if (!state.project || !state.project.levels.some(l => l.id === action.levelId)) return state;
       const levels = [...state.project.levels, action.level].sort((a, b) => a.elevation - b.elevation);
-      return pushMultiLevel(state, 'Duplicate level', duplicateLevelPatches(state, action.levelId, action.level), levels);
+      const missed: Missed[] = [];
+      const next = pushMultiLevel(state, 'Duplicate level', duplicateLevelPatches(state, action.levelId, action.level, missed), levels);
+      return missed.length > 0 ? refuse(next, 'notice.insertsLeftOut') : next;
     }
 
     case 'COPY_TO_LEVELS': {
@@ -1857,8 +1859,9 @@ function stepHistory(state: EditorState, undo: boolean): EditorState {
   // What the step took away is no longer selected
   const { document: doc, selectedIds } = taken.next;
   const kept = doc ? [...selectedIds].filter(id => doc.elements.has(toElementId(id)) || (toLevelId(id) ?? doc.levelId) !== doc.levelId) : [...selectedIds];
+  const left = leftOut(taken.next, cmd, undo);
   return {
-    ...taken.next,
+    ...(left ? refuse(taken.next, left.key, left.values) : taken.next),
     selectedIds: kept.length === selectedIds.size ? selectedIds : new Set(kept),
     history: undo
       ? { undoStack: rest, redoStack: [...history.redoStack, ...done] }
@@ -1895,7 +1898,7 @@ function dropLost(state: EditorState, history: EditorState['history']): EditorSt
 function takeStep(state: EditorState, cmd: EditCommand, undo: boolean): { next: EditorState; cmd?: EditCommand } | null {
   if (cmd.level) return stepLevel(state, cmd, undo);
   if (cmd.multi) {
-    let next = (undo ? undoMulti : redoMulti)(state, cmd, openLevel);
+    let next = settleRebased((undo ? undoMulti : redoMulti)(state, cmd, openLevel), cmd, state.project?.types);
     if (cmd.toGlobal) next = moveToGlobal(next, cmd.toGlobal, !undo);
     // Seen from a level it touched, or the one it was made on
     const seen = [...cmd.multi.floors.keys()].filter(id => next.project?.levels.some(l => l.id === id));
@@ -1920,7 +1923,8 @@ function stepHere(state: EditorState, cmd: EditCommand, undo: boolean): EditorSt
   const doc = state.document!;
   const [from, to] = undo ? [cmd.after, cmd.before] : [cmd.before, cmd.after];
   const elements = new Map(doc.elements);
-  for (const [id, el] of stepPatch(cmd, doc.elements, from, to)) if (el) elements.set(id, el); else elements.delete(id);
+  const patch = stepPatch(state, cmd, doc.levelId, from, to);
+  for (const [id, el] of patch) if (el) elements.set(id, el); else elements.delete(id);
   const t = cmd.types && (undo ? [cmd.types.after, cmd.types.before] : [cmd.types.before, cmd.types.after]);
   return settleRebased({
     ...state,
@@ -1929,7 +1933,7 @@ function stepHere(state: EditorState, cmd: EditCommand, undo: boolean): EditorSt
     project: t && state.project ? reresolveProject(state.project, stepTypes(state, cmd, t[0], t[1])) : state.project,
     document: { ...doc, elements },
     documentVersion: state.documentVersion + 1,
-    lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(cmd.before, cmd.after) },
+    lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(cmd.before, cmd.after, patch) },
   }, cmd, state.project?.types);
 }
 
@@ -1948,8 +1952,7 @@ function stepElsewhere(state: EditorState, cmd: EditCommand, undo: boolean): Edi
       documentVersion: state.documentVersion + 1,
     };
   }
-  const patch = cmd.external ? stepPatch(cmd, withGrids(next, levelElements(next, levelId)), from, to) : to;
-  return applyLevelPatches(next, new Map([[levelId, new Map(patch)]]));
+  return applyLevelPatches(next, new Map([[levelId, new Map(stepPatch(next, cmd, levelId, from, to))]]));
 }
 
 /** Open a level for the step that was made on it. */

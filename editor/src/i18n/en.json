@@ -1159,6 +1159,7 @@
   "undo.sheet": "sheet",
   "undo.viewport": "view on sheet",
   "undo.system": "MEP system",
+  "notice.othersKept": "{{count}} element(s) left as they are: someone else has changed them since",
   "notice.lockedKept": "{{count}} element(s) not deleted: pinned, or holding something pinned. Unpin first",
   "notice.heldByPinned": "Not moved: it is joined to the pinned wall {{wall}}. Unpin that wall first",
   "notice.cutHere": "Only elements of the open level can be cut",

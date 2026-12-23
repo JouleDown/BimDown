@@ -17,12 +17,14 @@
  * Global (multi-storey) elements keep their absolute coordinates.
  */
 import { takenIds } from '../model/takenIds.ts';
-import { seatLoose, type Missed } from '../model/seatInsert.ts';
+import { insertCenter, isInsert, seatInsert, seatLoose, type Missed } from '../model/seatInsert.ts';
 import type { EditorState } from './editorTypes.ts';
-import type { CanonicalElement } from '../model/elements.ts';
+import type { CanonicalElement, LineElement } from '../model/elements.ts';
+import { resolveHostedGeometry } from '../geometry/hosted.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
-import { stepPatch, type EditCommand } from '../model/history.ts';
-import { rebaseList } from '../model/rebase.ts';
+import type { EditCommand } from '../model/history.ts';
+import { isSameElement, rebaseList, rebaseStep } from '../model/rebase.ts';
+import { withRenamed } from '../model/refs.ts';
 import { withoutStacked } from '../model/stacked.ts';
 import { parseLevelLayers, withGlobalHosts } from '../model/globalHosts.ts';
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
@@ -256,11 +258,73 @@ export function multiLevelCommand(description: string, before: LevelPatches, aft
   return { description, before: new Map(), after: new Map(), multi: { floors, ...(levels ? { levels } : {}) } };
 }
 
+/** The step from one side of `cmd` to the other as a patch on the elements of a level as they are now. */
+export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string, from: ElementPatch, to: ElementPatch): ElementPatch {
+  if (!cmd.external) return to;
+  const now = withGrids(state, levelElements(state, levelId));
+  const patch = rebaseStep(now, from, to, isSameElement);
+  if (cmd.toGlobal) {
+    // A wall goes to global/ or comes back, maybe under another id: what others put on it since goes with it
+    const renamed = new Map<string, string>();
+    for (const g of cmd.toGlobal) {
+      for (const el of [...from.values(), ...to.values()]) {
+        if (el && el.id !== g.id && !(from.get(el.id) && to.get(el.id)) && isSameElement(el, g)) renamed.set(...(to.get(el.id) ? [g.id, el.id] : [el.id, g.id]) as [string, string]);
+      }
+    }
+    for (const el of now.values()) {
+      const cur = patch.get(el.id) === undefined ? el : patch.get(el.id)!;
+      const next = cur && withRenamed(cur, renamed);
+      if (next !== cur && !renamed.has(el.id)) patch.set(el.id, next);
+    }
+  } else {
+    // A wall that someone else's door stands on stays with it
+    for (let held = true; held;) {
+      held = false;
+      for (const el of now.values()) if (el.hostId && patch.get(el.id) !== null && patch.get(el.hostId) === null) held = patch.delete(el.hostId);
+    }
+  }
+  // A door that comes back: on its wall, when that is still where it was, else on the wall there now
+  const back = [...patch.values()].filter((el): el is LineElement => isInsert(el) && !now.has(el.id));
+  if (back.length === 0) return patch;
+  const there = new Map(now);
+  for (const [id, el] of patch) if (el && !(isInsert(el) && !now.has(id))) there.set(id, el); else there.delete(id);
+  const gone = new Set<string>();
+  for (const el of back) {
+    const hosts = withGlobalHosts(state.project, levelId, there);
+    const wall = hosts.get(el.hostId ?? '');
+    const at = wall?.geometry === 'line' && resolveHostedGeometry(wall, el.locationParam ?? 0, parseFloat(el.attrs.width ?? '') || 0.9);
+    if (!at || Math.hypot(at.start.x - el.start.x, at.start.y - el.start.y) + Math.hypot(at.end.x - el.end.x, at.end.y - el.end.y) > 0.01) {
+      const seat = seatInsert(el, insertCenter(el), hosts, 0);
+      if ('missed' in seat) { patch.delete(el.id); gone.add(el.id); continue; }
+      patch.set(el.id, seat.el);
+    }
+    there.set(el.id, patch.get(el.id)!);
+  }
+  for (const [id, el] of patch) if (el && !now.has(id) && gone.has(el.attrs.host_id ?? '')) patch.delete(id);
+  return patch;
+}
+
+/** After a step on a model others have changed: why something of it was left, for the notice. */
+export function leftOut(state: EditorState, cmd: EditCommand, undo: boolean): Missed | null {
+  if (!cmd.external) return null;
+  let kept = 0, missing = false;
+  for (const [levelId, p] of cmd.multi?.floors ?? (cmd.levelId ? [[cmd.levelId, cmd] as const] : [])) {
+    if (!state.project?.levels.some(l => l.id === levelId)) continue;
+    const [from, to] = undo ? [p.after, p.before] : [p.before, p.after];
+    const now = withGrids(state, levelElements(state, levelId));
+    for (const id of new Set([...from.keys(), ...to.keys()])) {
+      if (from.get(id) && !to.get(id) && now.has(id)) kept++;
+      if (to.get(id) && !from.get(id) && !now.has(id)) missing = true;
+    }
+  }
+  return kept > 0 ? { key: 'notice.othersKept', values: { count: kept } } : missing ? { key: 'notice.insertsLeftOut' } : null;
+}
+
 /** Per-level patches that take `cmd` from one side to the other. */
 function patchesOf(state: EditorState, cmd: EditCommand, from: 'before' | 'after', to: 'before' | 'after'): LevelPatches {
   const out: LevelPatches = new Map();
   for (const [levelId, p] of cmd.multi!.floors) {
-    out.set(levelId, new Map(cmd.external ? stepPatch(cmd, withGrids(state, levelElements(state, levelId)), p[from], p[to]) : p[to]));
+    out.set(levelId, new Map(stepPatch(state, cmd, levelId, p[from], p[to])));
   }
   return out;
 }
@@ -384,7 +448,7 @@ export function copyToLevelsPatches(
 }
 
 /** Everything on `levelId`, copied to the new level `target` (not yet in the project). */
-export function duplicateLevelPatches(state: EditorState, levelId: string, target: Level): LevelPatches {
+export function duplicateLevelPatches(state: EditorState, levelId: string, target: Level, missed: Missed[] = []): LevelPatches {
   const source = levelElements(state, levelId);
   const levels = [...(state.project?.levels ?? []), target];
   const taken = takenIds(state, target.id);
@@ -396,8 +460,11 @@ export function duplicateLevelPatches(state: EditorState, levelId: string, targe
     const attrs = retargetLevelAttrs(el.attrs, levelId, target.id, levels);
     patch.set(id, attrs === el.attrs ? el : { ...el, attrs });
   }
-  // Doors and windows on a multi-storey wall that also stands on the new level stay on it
+  // Doors and windows on a multi-storey wall that also stands on the new level stay on it; without a wall they are left out
   const hosts = withGlobalHosts({ globalLayers: state.project?.globalLayers ?? [], levels }, target.id, new Map());
-  if (hosts.size) for (const el of seatLoose([...patch.values()].filter(el => el !== null), hosts).elements) patch.set(el.id, el);
+  const seated = seatLoose([...patch.values()].filter(el => el !== null), hosts);
+  missed.push(...seated.missed);
+  for (const el of seated.elements) patch.set(el.id, el);
+  for (const id of seated.dropped) patch.delete(id);
   return new Map([[target.id, patch]]);
 }

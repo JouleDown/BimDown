@@ -1159,6 +1159,7 @@
   "undo.sheet": "图纸",
   "undo.viewport": "图纸上的视图",
   "undo.system": "机电系统",
+  "notice.othersKept": "{{count}} 个构件保持原样：之后被其他人改动过",
   "notice.lockedKept": "{{count}} 个构件未删除：已锁定，或带有锁定的构件。请先解锁",
   "notice.heldByPinned": "没有移动：它与已锁定的墙 {{wall}} 相接。请先解锁那面墙",
   "notice.cutHere": "只能剪切当前楼层的构件",

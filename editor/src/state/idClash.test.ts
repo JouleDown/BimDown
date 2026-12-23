@@ -166,6 +166,85 @@ describe('undo after someone else took the id', () => {
     expect([at(s, 'w-3'), at(s, 'w-4'), refs(s, 'lv-1')['d-2']]).toEqual([theirs, 25, 'w-4']);
   });
 
+  /** Someone else puts another wall in the place of `id`, or moves it, in the files. */
+  async function replace(p: ProjectShell, id: string, y = 40, x = 0) {
+    const f = p.ds.files, g = JSON.parse(f['lv-1/wall.geojson']!) as { features: { properties: { id: string } }[] };
+    f['lv-1/wall.geojson'] = fc(g.features.map(w => (w.properties.id === id ? line(id, [x, y], [x + 7, y]) : w)));
+    await p.dispatch({ type: 'EXTERNAL_LAYER_UPDATE', levelId: 'lv-1', tableName: 'wall', layer: await loadLayer(p.ds, 'lv-1', 'wall', 0) });
+  }
+  /** Someone else puts door d-7 on a wall. */
+  async function theirDoor(p: ProjectShell, host_id: string, position: string) {
+    const csv = p.ds.files['lv-1/door.csv']!.trimEnd(), row: Record<string, string> = { id: 'd-7', number: 'D7', host_id, position, width: '0.9', height: '2.1' };
+    p.ds.files['lv-1/door.csv'] = `${csv}\n${csv.split('\n')[0]!.split(',').map(c => row[c] ?? '').join(',')}\n`;
+    await p.dispatch({ type: 'EXTERNAL_LAYER_UPDATE', levelId: 'lv-1', tableName: 'door', layer: await loadLayer(p.ds, 'lv-1', 'door', 0) });
+  }
+  const said = (s: EditorState) => s.refusal?.key;
+
+  it.each(['lv-1', 'lv-2'])('undoing your wall leaves the one that took its id (open: %s); done again it gets another id', async open => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, { type: 'CREATE_ELEMENT', element: wall('w-3') }, { type: 'MOVE_ELEMENTS', ids: ['lv-1:w-3'], dx: 1, dy: 1 }, { type: 'SET_LEVEL', levelId: open });
+    await replace(p, 'w-3');
+    let s = await p.dispatch({ type: 'UNDO' });
+    expect(at(s, 'w-3')).toBe(40);
+    s = await p.dispatch({ type: 'UNDO' });
+    expect([at(s, 'w-3'), said(s)]).toEqual([40, 'notice.othersKept']);
+    expect(at((await ProjectShell.open({ ...p.ds.files })).state, 'w-3')).toBe(40);
+    s = await p.dispatch({ type: 'REDO' });
+    expect([at(s, 'w-3'), at(s, 'w-4')]).toEqual([40, 20]);
+  });
+
+  it('a deletion done again leaves the wall that took the id', async () => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, { type: 'DELETE_ELEMENTS', ids: ['lv-1:w-2'] }, { type: 'UNDO' });
+    await replace(p, 'w-2');
+    const s = await p.dispatch({ type: 'REDO' });
+    expect([at(s, 'w-2'), said(s)]).toEqual([40, 'notice.othersKept']);
+  });
+
+  it('your own wall goes when others only changed its data', async () => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, { type: 'CREATE_ELEMENT', element: { ...wall('w-3'), start: { x: 1 / 3, y: 20 } } as LineElement });
+    p.ds.files['lv-1/wall.csv'] = p.ds.files['lv-1/wall.csv']!.replace(/^w-1,1/m, 'w-1,77');
+    await p.dispatch({ type: 'EXTERNAL_LAYER_UPDATE', levelId: 'lv-1', tableName: 'wall', layer: await loadLayer(p.ds, 'lv-1', 'wall', 0) });
+    expect(at(await p.dispatch({ type: 'UNDO' }), 'w-3')).toBeUndefined();
+  });
+
+  it('a deleted door comes back on its wall, or on the one there now, never on another with that id', async () => {
+    const back = async (change: (p: ProjectShell) => Promise<void>) => {
+      const p = await ProjectShell.open(files());
+      await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, { type: 'DELETE_ELEMENTS', ids: ['lv-1:d-1'] });
+      await change(p);
+      const s = await p.dispatch({ type: 'UNDO' }), d = levelElements(s, 'lv-1').get('d-1') as LineElement | undefined;
+      const reload = levelElements((await ProjectShell.open({ ...p.ds.files })).state, 'lv-1').get('d-1') as LineElement | undefined;
+      expect(reload?.start).toEqual(d?.start);
+      return [d?.hostId, d && [d.start.x, d.start.y, d.end.x].map(v => Math.round(v * 100) / 100), said(s)];
+    };
+    const place = [2.55, 0, 3.45];
+    expect(await back(p => outside(p, 'w-9'))).toEqual(['w-1', place, undefined]);
+    // The wall begins elsewhere: the door is still where it was
+    expect(await back(p => replace(p, 'w-1', 0, 1))).toEqual(['w-1', place, undefined]);
+    expect(await back(async p => { await replace(p, 'w-2', 0, 1); await replace(p, 'w-1'); })).toEqual(['w-2', place, undefined]);
+    expect(await back(p => replace(p, 'w-1'))).toEqual([undefined, undefined, 'notice.insertsLeftOut']);
+  });
+
+  it('your wall stays when someone else has put a door on it', async () => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, { type: 'CREATE_ELEMENT', element: wall('w-3') });
+    await theirDoor(p, 'w-3', '2');
+    const s = await p.dispatch({ type: 'UNDO' });
+    expect([at(s, 'w-3'), at(s, 'd-7'), said(s)]).toEqual([20, 20, 'notice.othersKept']);
+  });
+
+  it('a door someone else put on a wall goes with it to global/ and back', async () => {
+    const p = await ProjectShell.open(files());
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, raise('lv-1', ['w-1']), { type: 'UNDO' });
+    await theirDoor(p, 'w-1', '6');
+    for (const [type, host] of [['REDO', 'w-3'], ['UNDO', 'w-1'], ['REDO', 'w-3']] as const) {
+      expect(refs(await p.dispatch({ type }), 'lv-1')['d-7']).toBe(host);
+      expect(refs((await ProjectShell.open({ ...p.ds.files })).state, 'lv-1')['d-7']).toBe(host);
+    }
+  });
+
   it('the same wall restored by someone else does not come twice', async () => {
     const p = await ProjectShell.open(files());
     await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' });
