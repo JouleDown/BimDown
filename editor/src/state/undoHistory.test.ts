@@ -235,7 +235,7 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
     case 10: return levels.length < 6 ? { type: 'ADD_LEVEL', level: { id: `lv-${20 + n}`, number: '', name: `N${n}`, elevation: 20 + n } } : null;
     case 11: return levels.length > 2 ? { type: 'REMOVE_LEVEL', levelId: r.pick(levels)!.id } : null;
     case 12: { const l = r.pick(levels)!; return { type: 'RENAME_LEVEL', levelId: l.id, name: `R${n}`, elevation: l.elevation + (r.int(2) ? 0.5 : 0), moveAbove: r.int(2) === 0 }; }
-    case 13: return levels.length < 6 ? { type: 'DUPLICATE_LEVEL', levelId: r.pick(levels)!.id, level: { id: `lv-${20 + n}`, number: '', name: `D${n}`, elevation: 20 + n } } : null;
+    case 13: return levels.length < 6 ? { type: 'DUPLICATE_LEVEL', levelId: r.pick(levels)!.id, copies: [{ id: `lv-${20 + n}`, number: '', name: `D${n}`, elevation: 20 + n }] } : null;
     case 14: { const w = some('wall') ?? some('column'); return w ? { type: 'COPY_TO_LEVELS', ids: [w.id], levelIds: [r.pick(levels)!.id, r.pick(levels)!.id] } : null; }
     case 15: { const id = generateId('grid', takenIds(s)); return { type: 'CREATE_ELEMENT', element: { id, tableName: 'grid', discipline: 'reference', geometry: 'line', start: { x: n, y: 0 }, end: { x: n, y: 9 }, strokeWidth: 0.06, attrs: { number: String(n) } } as LineElement }; }
     // (never an override's thickness: a value equal to the type's follows it from then on)

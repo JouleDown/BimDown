@@ -10,7 +10,7 @@ import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { openDialog, PROJECT_SETTINGS_EVENT, showNotice, useModifyUi, type ModifyDialog } from '../state/modifyUi.ts';
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
 import { copyToLevels, pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
-import { LAYER_STYLES } from '../types.ts';
+import { LAYER_STYLES, type Level } from '../types.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import { WHEEL_DEVICES, setWheelDevice, useWheelDevice } from '../utils/wheelInput.ts';
 import { keyText } from '../utils/keyText.ts';
@@ -20,7 +20,9 @@ import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
 import ProjectSettingsDialog from './ProjectSettingsDialog.tsx';
 import RenumberDialog from './RenumberDialog.tsx';
-import { FLOOR_SLAB_TABLES, freeLevelId } from '../state/levelEdits.ts';
+import { FLOOR_SLAB_TABLES } from '../state/levelEdits.ts';
+import { MAX_COPIES, storeyHeight, typicalFloors } from '../state/typicalFloors.ts';
+import { NumberInput } from './NumberInput.tsx';
 import { idOnLevel } from '../model/ids.ts';
 import { cn } from '../lib/utils';
 import { levelLabel, typedLevelName } from '../model/displayNames.ts';
@@ -89,35 +91,54 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   const state = useEditorState();
   const dispatch = useEditorDispatch();
   const levels = state.project?.levels ?? [];
-  const src = levels.find(l => l.id === levelId);
-  const srcName = src ? levelLabel(t, src) : levelId;
   const unit = getProjectUnits(state);
-  const sorted = [...levels].sort((a, b) => a.elevation - b.elevation);
-  const top = sorted[sorted.length - 1];
-  const storey = (() => {
-    const i = sorted.findIndex(l => l.id === levelId);
-    const above = sorted[i + 1];
-    return above && src ? above.elevation - src.elevation : 0;
-  })();
-  const [name, setName] = useState(() => {
-    const names = new Set(levels.map(l => levelLabel(t, l))), first = `${srcName} ${t('levels.copySuffix')}`;
+  const [count, setCount] = useState(1);
+  const [height, setHeight] = useState(() => storeyHeight(levels, levelId) ?? 3 * unitsPerMetreOf(unit));
+  /** As typed over the name offered. */
+  const [name, setName] = useState<string | null>(null);
+  const copyName = (l: Level) => {
+    const names = new Set(levels.map(x => levelLabel(t, x))), first = `${levelLabel(t, l)} ${t('levels.copySuffix')}`;
     for (let n = 1; ; n++) { const free = n === 1 ? first : `${first} ${n}`; if (!names.has(free)) return free; }
-  });
-  const [elevation, setElevation] = useState(String(Math.round(((top?.elevation ?? 0) + (storey > 0 ? storey : 3 * unitsPerMetreOf(unit))) * 1000) / 1000));
+  };
+  const src = levels.find(l => l.id === levelId);
+  const offered = typicalFloors(state, levelId, count, height, copyName);
+  if (!src || !offered) return null;
+  const shownName = levelLabel(t, offered.copies[0]);
+  const typed = name?.trim() && name.trim() !== shownName ? name.trim() : undefined;
+  const plan = typed ? typicalFloors(state, levelId, count, height, copyName, typed)! : offered;
+
+  const range = (ls: Level[]) => { const [a, b] = [ls[0], ls[ls.length - 1]].map(l => levelLabel(t, l)); return a === b ? a : t('levels.range', { from: a, to: b }); };
+  const at = (l: Level) => formatElevation(l.elevation, unit);
+  const [first, last] = [plan.copies[0], plan.copies[count - 1]];
+  const above = levels.filter(l => l.elevation > src.elevation);
+  const lines = [
+    count > 1 ? t('levels.newMany', { names: range(plan.copies), from: at(first), to: at(last) }) : t('levels.newOne', { name: range(plan.copies), at: at(first) }),
+    above.length > 0 && t('levels.aboveMove', { names: range([...above].sort((a, b) => a.elevation - b.elevation)), by: formatElevation(count * height, unit) }),
+    plan.renamed.length > 0 && t('levels.aboveRenamed', { from: range(plan.renamed.map(r => r.from)), to: range(plan.renamed.map(r => r.to)) }),
+  ].filter(Boolean);
+
   const ok = () => {
-    const e = parseFloat(elevation);
-    if (!Number.isFinite(e)) return false;
-    const { id, n } = freeLevelId(state);
-    dispatch({ type: 'DUPLICATE_LEVEL', levelId, level: { id, number: String(n), name: name.trim() || id, elevation: e } });
-    showNotice('notice.levelDuplicated', { name: name.trim() || id });
+    dispatch({ type: 'DUPLICATE_LEVEL', levelId, copies: plan.copies, others: plan.others });
+    dispatch({ type: 'SET_LEVEL', levelId: first.id });
+    showNotice('notice.levelDuplicated', { name: range(plan.copies) });
   };
   return (
     <FormDialog title={t('levels.duplicate')} onClose={onClose} testId="duplicate-level-dialog"
-      onSubmit={ok} okLabel={t('levels.duplicate')} bodyClassName="flex flex-col gap-3" hint={t('levels.duplicateHint', { name: srcName })}>
-      <Field label={t('dialog.name')}><Input value={name} onChange={e => setName(e.target.value)} data-testid="dup-name" /></Field>
-      <Field label={t('dialog.elevation')} unit={shownUnitLabel(unit, 'elevation')}>
-        <LengthInput unit={unit} className="h-8" step={0.1} value={elevation} onCommit={setElevation} kind="elevation" testId="dup-elevation" />
+      onSubmit={ok} okLabel={t('levels.duplicate')} bodyClassName="flex flex-col gap-3" hint={t('levels.duplicateHint', { name: levelLabel(t, src) })}>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={t('levels.copies')}>
+          <NumberInput className="h-8" integer min={1} max={MAX_COPIES} value={String(count)} onCommit={v => setCount(Number(v))} testId="dup-count" />
+        </Field>
+        <Field label={t('levels.storeyHeight')} unit={shownUnitLabel(unit, 'elevation')}>
+          <LengthInput unit={unit} className="h-8" step={0.1} min={0} limit={{ positive: true }} value={String(height)} onCommit={v => setHeight(Number(v))} kind="elevation" testId="dup-height" />
+        </Field>
+      </div>
+      <Field label={t(count > 1 ? 'levels.firstName' : 'dialog.name')}>
+        <Input value={name ?? shownName} onChange={e => setName(e.target.value)} onBlur={() => { if (!typed) setName(null); }} data-testid="dup-name" />
       </Field>
+      <div className="flex min-h-14 flex-col gap-1 text-2xs leading-relaxed text-muted-foreground" data-testid="dup-plan">
+        {lines.map((line, i) => <p key={i}>{line}</p>)}
+      </div>
     </FormDialog>
   );
 }

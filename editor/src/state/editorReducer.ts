@@ -1837,9 +1837,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
 
     case 'DUPLICATE_LEVEL': {
       if (!state.project || !state.project.levels.some(l => l.id === action.levelId)) return state;
-      const levels = [...state.project.levels, action.level].sort((a, b) => a.elevation - b.elevation);
+      const levels = [...(action.others ?? state.project.levels), ...action.copies].sort((a, b) => a.elevation - b.elevation);
       const missed: Missed[] = [];
-      const next = pushMultiLevel(state, 'Duplicate level', duplicateLevelPatches(state, action.levelId, action.level, missed), levels);
+      const next = pushMultiLevel(state, 'Duplicate level', duplicateLevelPatches(state, action.levelId, action.copies, levels, missed), levels);
       return missed.length > 0 ? refuse(next, 'notice.insertsLeftOut') : next;
     }
 

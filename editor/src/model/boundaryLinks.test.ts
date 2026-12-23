@@ -50,7 +50,7 @@ describe('a copied floor', () => {
     'in an array': (h, ids) => { h.dispatch({ type: 'APPLY_PATCH', description: 'x', patches: arrayPatch(on(h), ids, linearArrayTransforms({ x: 40, y: 0 }, 2, false), takenIds(h.state, 'lv-1')).patch }); return on(h); },
     'pasted on another level': (h, ids) => { h.dispatch({ type: 'SELECT', ids: ids.map(i => `lv-1:${i}`) }); pasteAligned(h.state, h.dispatch, clipboardFromSelection(h.state)!, { levels: ['lv-2'] }); return on(h, 'lv-2'); },
     'copied to a level': (h, ids) => { h.dispatch({ type: 'COPY_TO_LEVELS', ids, levelIds: ['lv-2'] }); return on(h, 'lv-2'); },
-    'on a duplicated level': h => { h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', level: { id: 'lv-9', number: '9', name: 'N', elevation: 20 } }); return on(h, 'lv-9'); },
+    'on a duplicated level': h => { h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', copies: [{ id: 'lv-9', number: '9', name: 'N', elevation: 20 }] }); return on(h, 'lv-9'); },
   };
   it.each(Object.entries(copies))('%s with its walls follows the copies, each side its own', (_, copy) => {
     const h = room(), els = copy(h, all);

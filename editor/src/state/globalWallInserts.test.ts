@@ -88,7 +88,7 @@ describe('doors and windows on a multi-storey wall', () => {
   });
 
   it('Duplicate level: they stay on it when it stands on the new level', () => {
-    h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', level: { id: 'lv-4', number: '4', name: 'Mezzanine', elevation: 1.5 } });
+    h.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', copies: [{ id: 'lv-4', number: '4', name: 'Mezzanine', elevation: 1.5 }] });
     expect(on('lv-4', 'window').map(place)).toEqual([['w-90', 2]]);
     expect(on('lv-4', 'door').map(place)).toEqual([['w-90', 4]]);
   });
