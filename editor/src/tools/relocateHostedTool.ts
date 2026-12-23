@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext } from './types.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
 import type { CanonicalElement, LineElement } from '../model/elements.ts';
@@ -46,7 +47,7 @@ function commitCopy(ctx: ToolContext, el: LineElement, seated: LineElement) {
   const s = ctx.getState();
   const elements = s.document!.elements;
   const { clones, idMap } = cloneElements(elements, expandCopySet(elements, [el.id]), {
-    taken: new Set(elements.keys()), keepOutsideRefs: true, numbers: getModifyOptions().renumberCopies ? projectNumbers(s) : undefined,
+    taken: takenIds(s), keepOutsideRefs: true, numbers: getModifyOptions().renumberCopies ? projectNumbers(s) : undefined,
   });
   const a = insertCenter(el), b = insertCenter(seated);
   const patches = new Map<string, CanonicalElement | null>(transformElements(clones, clones.keys(), translation(b.x - a.x, b.y - a.y)));

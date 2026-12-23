@@ -11,6 +11,7 @@ import type { LineElement, PointElement, PolygonElement, SpatialLineElement } fr
 import { materialiseRoute } from '../utils/orthoRoute.ts';
 import { systemFitsTable } from '../model/mepTopology.ts';
 import type { EditorState } from './editorTypes.ts';
+import { taken } from '../test/taken.ts';
 
 beforeAll(async () => {
   if (!i18n.isInitialized) await i18n.init({ lng: 'en', resources: { en: { translation: en } } });
@@ -263,7 +264,7 @@ describe('MEP B8 a route from a port ends at the target height', () => {
     const out = materialiseRoute([{ x: 0, y: 0 }, { x: 3, y: 0 }], {
       tableName: 'duct', discipline: 'mep', z: 4.5, endZ: 5.8, fromRef: 'tm-1:in', toRef: 'mn-9',
       systemType: 'SA', shape: 'rect', sizeX: '0.3', sizeY: '0.2', levelId: 'lv-1',
-    }, new Set());
+    }, taken());
     const ducts = out.filter(e => e.tableName === 'duct') as SpatialLineElement[];
     expect(ducts.map(d => [d.startZ, d.endZ])).toEqual([[4.5, 4.5], [4.5, 5.8]]);
     expect(ducts[1].attrs.to).toBe('mn-9');

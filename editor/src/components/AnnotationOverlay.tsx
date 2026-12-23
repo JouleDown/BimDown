@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useDraft } from '../hooks/useDraft.ts';
@@ -129,7 +130,7 @@ export default function AnnotationOverlay({ scale }: Props) {
       if (e.key !== 'Enter' || isTyping(e.target)) return;
       const cursor = state.drawingState?.cursor;
       if (!cursor || annotationToolState.picks.length < 2) return;
-      placeDimensions(dispatch, state.document?.elements, (state.drawingAttrs.dim_mode || 'aligned') as DimMode, cursor);
+      placeDimensions(dispatch, state, (state.drawingAttrs.dim_mode || 'aligned') as DimMode, cursor);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -143,7 +144,7 @@ export default function AnnotationOverlay({ scale }: Props) {
   };
   const pin = (row: DimRowDraft | undefined) => {
     if (!row || !elements) return;
-    dispatch({ type: 'CREATE_ELEMENTS', elements: dimensionElements([row], elements.keys()), description: 'Add dimension', selectPrimary: false });
+    dispatch({ type: 'CREATE_ELEMENTS', elements: dimensionElements([row], takenIds(state)), description: 'Add dimension', selectPrimary: false });
   };
 
   const overlay: React.ReactNode[] = [];
@@ -213,7 +214,7 @@ export default function AnnotationOverlay({ scale }: Props) {
             annotationToolState.pendingText = null;
             dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: pending.point } });
             if (!text.trim() || !elements) return;
-            const id = generateId('text_note', new Set(elements.keys()));
+            const id = generateId('text_note', takenIds(state));
             const element: CanonicalElement = {
               geometry: 'point', id, tableName: 'text_note', discipline: ANNOTATION_DISCIPLINE,
               position: pending.point, width: 0.3, height: 0.3,

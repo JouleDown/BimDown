@@ -37,11 +37,17 @@ export const REVERSE_PREFIX_MAP: Record<string, string> = new Proxy({}, {
   },
 }) as Record<string, string>;
 
-export function generateId(tableName: string, existingIds: Set<string>): string {
+/** Ids a new element must not take: only `takenIds` (model/takenIds.ts) makes one, so nothing forgets global/. */
+export type TakenIds = Set<string> & { readonly __taken: true };
+
+/** The next free id of a table; it is taken from then on. */
+export function generateId(tableName: string, taken: TakenIds): string {
   const prefix = prefixForTable(tableName);
   let n = 1;
-  while (existingIds.has(`${prefix}-${n}`)) n++;
-  return `${prefix}-${n}`;
+  while (taken.has(`${prefix}-${n}`)) n++;
+  const id = `${prefix}-${n}`;
+  taken.add(id);
+  return id;
 }
 
 /** Create a prefixed selection ID: "levelId:elementId" */

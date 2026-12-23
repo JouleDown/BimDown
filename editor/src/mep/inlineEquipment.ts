@@ -11,7 +11,7 @@ import { materializeStarter } from '../elements/equipment_starters.ts';
 import { endZ, zAt } from '../model/mepSplit.ts';
 import { parsePortRef } from '../utils/portRef.ts';
 import { isMepLineTable } from '../model/mepTopology.ts';
-import { generateId } from '../model/ids.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
 
 type MepCurve = LineElement | SpatialLineElement;
 
@@ -93,7 +93,7 @@ export function insertInlineEquipment(
   at: { x: number; y: number },
   starter: EquipmentStarter,
   levelId: string,
-  ids: Set<string>,
+  ids: TakenIds,
   elements: ReadonlyMap<string, CanonicalElement>,
 ): CanonicalElement[] | null {
   const pair = inlinePorts(starter);

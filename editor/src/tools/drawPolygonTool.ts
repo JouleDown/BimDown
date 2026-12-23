@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
 import type { CanonicalElement, PolygonElement } from '../model/elements.ts';
@@ -129,7 +130,7 @@ export function isDrawingPolygon(state: { activeTool: string; drawingTarget: { t
  * fewer than 3 vertices are placed, so the caller can fall back to cancel.
  */
 export function finishPolygon(
-  state: Pick<ToolStateSnapshot, 'drawingTarget' | 'drawingAttrs' | 'drawingState' | 'document' | 'project' | 'currentLevel'>,
+  state: Pick<ToolStateSnapshot, 'drawingTarget' | 'drawingAttrs' | 'drawingState' | 'document' | 'project' | 'grids' | 'currentLevel'>,
   dispatch: (action: EditorAction) => void,
 ): boolean {
   const points = state.drawingState?.points ?? [];
@@ -177,14 +178,14 @@ export function polygonOpeningAttrs(
 }
 
 function createPolygon(
-  state: Pick<ToolStateSnapshot, 'drawingTarget' | 'drawingAttrs' | 'document' | 'project' | 'currentLevel'>,
+  state: Pick<ToolStateSnapshot, 'drawingTarget' | 'drawingAttrs' | 'document' | 'project' | 'grids' | 'currentLevel'>,
   dispatch: (action: EditorAction) => void,
   vertices: { x: number; y: number }[],
 ) {
   const target = state.drawingTarget;
   if (!target) return;
 
-  const existingIds = new Set(state.document?.elements.keys() ?? []);
+  const existingIds = takenIds(state);
   const id = generateId(target.tableName, existingIds);
   const baseAttrs = defaultAttrs(target.tableName, resolveNextLevelId(state));
   const vDefaults = variantDefaults(target.tableName, target.variantId);

@@ -3,13 +3,14 @@
  * selection filter, pin / group commands) shared by the context menu, the
  * selection bar and the two-letter shortcuts.
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { EditorAction, EditorState } from './editorTypes.ts';
 import type { CanonicalElement } from '../model/elements.ts';
 import { toSelectionId, idOnLevel, toLevelId } from '../model/ids.ts';
 import { isLayerSelectableInView } from './selectors.ts';
 import { isPinned } from '../model/pins.ts';
 import { createGroupPatch, GROUP_TABLE, nextGroupName, ungroupPatch } from '../model/groups.ts';
-import { takenIds, levelElements, type LevelPatches } from './levelEdits.ts';
+import { levelElements, type LevelPatches } from './levelEdits.ts';
 import { flipWalls } from './typeEdits.ts';
 
 type Dispatch = (a: EditorAction) => void;

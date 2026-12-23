@@ -11,6 +11,7 @@ import { tagAllElements } from '../tools/annotationTools.ts';
 import { drawAnnotations } from '../export/annotationExport.ts';
 import { buildPlanDrawing } from '../export/drawing/plan.ts';
 import { planToDxf } from '../export/exportDxf.ts';
+import { taken } from '../test/taken.ts';
 
 const els = (s: EditorState) => s.document!.elements;
 const lookup = (s: EditorState) => (id: string) => els(s).get(id);
@@ -35,10 +36,10 @@ describe('dimension tool picking', () => {
       const picks = [a, b].map(x => pickReference({ x, y: 30 }, all.values(), 0.15, look)!);
       expect(picks.map(p => p.ref)).toEqual(['g-1', 'g-2']);
       const rows = chainRows(picks, { x: 3, y: 35 }, chainDirection(picks, { x: 3, y: 35 }, 'aligned'));
-      expect(resolveDimension(dimensionElements(rows, [])[0], look)!.value).toBeCloseTo(7.2, 9);
+      expect(resolveDimension(dimensionElements(rows, taken())[0], look)!.value).toBeCloseTo(7.2, 9);
     }
     // One drawn on a "face" of the grid before reads right too
-    const old = dimensionElements([{ p1: { x: 0.03, y: 30 }, p2: { x: 7.17, y: 30 }, ref1: 'g-1:right', ref2: 'g-2:left', direction: 0, offset: 1 }], [])[0];
+    const old = dimensionElements([{ p1: { x: 0.03, y: 30 }, p2: { x: 7.17, y: 30 }, ref1: 'g-1:right', ref2: 'g-2:left', direction: 0, offset: 1 }], taken())[0];
     expect(resolveDimension(old, look)!.value).toBeCloseTo(7.2, 9);
   });
 
@@ -56,7 +57,7 @@ describe('dimension tool picking', () => {
     expect(Math.abs(Math.cos(dir! * Math.PI / 180))).toBeCloseTo(1); // horizontal
     const rows = chainRows(picks, { x: 5, y: 4 }, dir);
     expect(rows).toHaveLength(1);
-    const [dm] = dimensionElements(rows, els(state).keys());
+    const [dm] = dimensionElements(rows, taken(els(state)));
     expect(dm.id).toBe('dm-2');
     const g = resolveDimension(dm, lookup(state))!;
     expect(g.value).toBeCloseTo(10);
@@ -104,7 +105,7 @@ describe('temporary dimensions', () => {
 describe('tags and export', () => {
   it('tag all skips tagged elements', async () => {
     const { state } = await load();
-    const tags = tagAllElements(els(state), ['door', 'space']);
+    const tags = tagAllElements(els(state), ['door', 'space'], taken(els(state)));
     expect(tags).toHaveLength(0); // d-1 and sp-1 are already tagged
   });
 

@@ -4,6 +4,7 @@
  * centre there. Creates the roof opening, dormer roof and walls as one undo
  * step (geometry/dormer.ts, model/dormerElements.ts).
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolContext, ToolStateSnapshot } from './types.ts';
 import type { CanonicalElement, PolygonElement, Point } from '../model/elements.ts';
 import { roofSolution } from '../geometry/attach.ts';
@@ -61,7 +62,7 @@ export function buildDormer(state: ToolStateSnapshot, host: PolygonElement, layo
     layout,
     hostRoofId: host.id,
     levelId: state.document?.levelId ?? state.currentLevel,
-    existingIds: state.document?.elements.keys() ?? [],
+    taken: takenIds(state),
     wallThickness: 0.15,
     roofThickness: num(da.thickness, num(host.attrs.thickness, 0.2)) || 0.2,
     material: da.material || host.attrs.material || 'wood',

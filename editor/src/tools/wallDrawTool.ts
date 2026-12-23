@@ -16,6 +16,7 @@
  * Exterior is the left side of the drawing direction (outside when drawing
  * clockwise). Typed length / angle: see typedInput.ts.
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import type { ArcParams } from '../geometry/arc.ts';
@@ -293,7 +294,7 @@ function commitPlan(ctx: ToolContext, plan: Plan): string[] {
   const state = ctx.getState();
   const els = state.document?.elements;
   if (!els || !state.drawingTarget) return [];
-  const existing = new Set(els.keys());
+  const existing = takenIds(state);
   const patches = new Map<string, CanonicalElement | null>();
   const ids: string[] = [];
   for (const span of plan.spans) {

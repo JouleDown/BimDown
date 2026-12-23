@@ -15,7 +15,7 @@
  */
 import type { CanonicalElement } from './elements.ts';
 import type { Level } from '../types.ts';
-import { generateId } from './ids.ts';
+import { generateId, type TakenIds } from './ids.ts';
 import { parseRef, formatRef } from '../annotation/geometry.ts';
 import { parsePortRef, formatPortRef } from '../utils/portRef.ts';
 
@@ -179,7 +179,7 @@ export function expandCopySet(elements: ReadonlyMap<string, CanonicalElement>, i
 
 export interface CloneOptions {
   /** Ids already used where the copies go (they are added to as copies are made). */
-  taken: Set<string>;
+  taken: TakenIds;
   /** Keep references to elements outside the copy (copies on the same level). */
   keepOutsideRefs?: boolean;
   /** Ids to give particular copies (source id → id); the rest are generated. */

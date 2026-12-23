@@ -5,6 +5,7 @@
  * neighbours). Alt held = free placement. R / Shift+R rotate by 90°, M mirrors
  * (keys: LibraryPanel usePlacementKeys).
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext } from '../tools/types.ts';
 import type { PointElement, Point } from '../model/elements.ts';
 import { generateId } from '../model/ids.ts';
@@ -60,7 +61,7 @@ export const placeFurnitureTool: ToolHandler = {
     const merged: Record<string, string> = { ...base, ...state.drawingAttrs };
     for (const k of Object.keys(merged)) if (k.startsWith('__')) delete merged[k];
     const r = resolveFurniture(merged, metre());
-    const id = generateId(target.tableName, new Set(state.document?.elements.keys() ?? []));
+    const id = generateId(target.tableName, takenIds(state));
     const attrs: Record<string, string> = {
       ...merged,
       family: r.family.id,

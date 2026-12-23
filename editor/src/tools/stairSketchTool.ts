@@ -8,6 +8,7 @@
  * Enter turns the sketch into normal stair / stair_run / stair_landing rows
  * (geometry/stairSketch.ts) plus the drawing bar's railings, one undo step.
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { Point } from '../model/elements.ts';
 import { defaultAttrs } from '../model/defaults.ts';
@@ -128,7 +129,7 @@ export function finishSketch(ctx: ToolContext, state: ToolStateSnapshot, sketch:
     : layout.runs.length === 2 ? turnType(layout.runs[0].start, layout.runs[0].end, layout.runs[1].start, layout.runs[1].end) : 'straight';
   const elements = stairElements({
     layout,
-    existingIds: state.document?.elements.keys() ?? [],
+    taken: takenIds(state),
     levelId: state.document?.levelId ?? '',
     attrs: { ...defaultAttrs('stair', resolveNextLevelId(state)), ...da, stair_type: stairType },
     width,

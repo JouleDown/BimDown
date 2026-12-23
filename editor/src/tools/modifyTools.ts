@@ -15,6 +15,7 @@
  *            cursor's side at the typed distance.
  *   paste  — the clipboard follows the cursor; click to place.
  */
+import { takenIds } from '../model/takenIds.ts';
 import type { ToolHandler, ToolContext, ToolStateSnapshot } from './types.ts';
 import type { EditorAction, ModifyState, Tool } from '../state/editorTypes.ts';
 import type { CanonicalElement, Point } from '../model/elements.ts';
@@ -151,7 +152,7 @@ function rotateBy(ctx: ToolContext, angle: number) {
   const s = ctx.getState();
   const c = s.drawingState?.modify?.center;
   if (!s.document || !c || Math.abs(angle) < 1e-9) return;
-  commit(ctx, 'Rotate', transformPatch(s.document.elements, selRaw(s), rotationAbout(c, angle), getModifyOptions().rotateCopy, copyNumbers(s), hostsOf(s)));
+  commit(ctx, 'Rotate', transformPatch(s.document.elements, selRaw(s), rotationAbout(c, angle), getModifyOptions().rotateCopy, takenIds(s), copyNumbers(s), hostsOf(s)));
 }
 
 export const rotateTool: ToolHandler = {
@@ -227,7 +228,7 @@ function mirrorBy(ctx: ToolContext, axis: { start: Point; end: Point }) {
   const s = ctx.getState();
   if (!s.document) return;
   if (Math.hypot(axis.end.x - axis.start.x, axis.end.y - axis.start.y) < 1e-6) return;
-  commit(ctx, 'Mirror', transformPatch(s.document.elements, selRaw(s), mirrorOf(axis), getModifyOptions().mirrorCopy, copyNumbers(s), hostsOf(s)));
+  commit(ctx, 'Mirror', transformPatch(s.document.elements, selRaw(s), mirrorOf(axis), getModifyOptions().mirrorCopy, takenIds(s), copyNumbers(s), hostsOf(s)));
 }
 
 export const mirrorTool: ToolHandler = {
@@ -290,7 +291,7 @@ function arrayAt(ctx: ToolContext, p: Point) {
   if (Ts.length === 0) return;
   const o = getModifyOptions();
   const group = o.arrayGroup ? { name: nextGroupName(s.document.elements.values(), 'Array') } : undefined;
-  commit(ctx, 'Array', arrayPatch(s.document.elements, selRaw(s), Ts, group, copyNumbers(s), hostsOf(s)));
+  commit(ctx, 'Array', arrayPatch(s.document.elements, selRaw(s), Ts, takenIds(s), group, copyNumbers(s), hostsOf(s)));
 }
 
 export const arrayTool: ToolHandler = {
@@ -424,7 +425,7 @@ export const offsetTool: ToolHandler = {
     const s = ctx.getState();
     if (!p || !s.document || !canOffset(el)) return;
     const o = getModifyOptions();
-    const r = offsetPatch(s.document.elements, el.id, o.offsetDistance, offsetSide(el, p), o.offsetCopy);
+    const r = offsetPatch(s.document.elements, el.id, o.offsetDistance, offsetSide(el, p), o.offsetCopy, takenIds(s));
     if (!r) return;
     if ('move' in r) ctx.dispatch({ type: 'MOVE_ELEMENTS', ids: [el.id], dx: r.move.x, dy: r.move.y });
     else ctx.dispatch({ type: 'APPLY_PATCH', description: 'Offset', patches: r.patch });
@@ -462,14 +463,6 @@ export function startPaste(dispatch: Dispatch, payload: ClipboardPayload) {
   dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null, modify: {} } });
 }
 
-/** Ids a pasted element must not reuse: the open level's, global/'s and the grids'. */
-function takenIdsFor(s: ToolStateSnapshot): Set<string> {
-  const taken = new Set<string>(s.document?.elements.keys() ?? []);
-  for (const gl of s.project?.globalLayers ?? []) for (const id of gl.csvRows.keys()) taken.add(id);
-  for (const g of s.grids) taken.add(g.id);
-  return taken;
-}
-
 function pastePreview(p: ClipboardPayload, at: Point, elements: ReadonlyMap<string, CanonicalElement>, reach: number): CanonicalElement[] {
   const T = translation(at.x - p.base.x, at.y - p.base.y);
   const map = new Map(p.elements.slice(0, PREVIEW_CAP).map(e => [e.id, e]));
@@ -500,7 +493,7 @@ export const pasteTool: ToolHandler = {
     const s = ctx.getState();
     const at = p && pastePoint(ctx, e, p);
     if (!p || !at || !s.document || !s.project) return;
-    const { elements, selected } = pasteElements(p, s.currentLevel, s.project.levels, takenIdsFor(s), { x: at.x - p.base.x, y: at.y - p.base.y }, s.project.types, copyNumbers(s), new Set(s.grids.map(g => g.number)));
+    const { elements, selected } = pasteElements(p, s.currentLevel, s.project.levels, takenIds(s), { x: at.x - p.base.x, y: at.y - p.base.y }, s.project.types, copyNumbers(s), new Set(s.grids.map(g => g.number)));
     const fresh = withoutStacked(elements, s.document.elements.values());
     const seated = seatLoose(fresh.elements, hostsOf(s), hostReach(ctx));
     if (seated.elements.length && pasteNeedsTypesSaved(p, s.project.types)) ctx.dispatch({ type: 'SET_TYPES', types: { ...s.project.types!, saved: true, fromDisk: false } });

@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import FoundationLayoutDialog, { type FoundationLayoutMode } from './FoundationLayoutDialog.tsx';
@@ -68,7 +69,7 @@ export default function SelectionActions() {
     };
     dispatch({
       type: 'CREATE_ELEMENTS',
-      elements: beamElements(segs, attrs, doc.elements.keys()),
+      elements: beamElements(segs, attrs, takenIds(state)),
       description: `Place ${segs.length} beams`,
       selectPrimary: false,
     });

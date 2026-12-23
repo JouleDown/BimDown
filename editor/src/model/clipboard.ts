@@ -6,6 +6,7 @@
  * the editor's element form, with the source level list (to re-target top
  * constraints) and the project unit (pasting across units is refused).
  */
+import type { TakenIds } from './ids.ts';
 import type { CanonicalElement, Point } from './elements.ts';
 import type { Level, ProjectUnit } from '../types.ts';
 import type { TypeCatalog } from './types/catalog.ts';
@@ -72,7 +73,7 @@ export function pasteElements(
   p: ClipboardPayload,
   levelId: string,
   levels: readonly Level[],
-  taken: Set<string>,
+  taken: TakenIds,
   offset: Point,
   types?: TypeCatalog,
   numbers?: NumberPool,

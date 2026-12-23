@@ -57,6 +57,7 @@
   "warnings.kind.duplicate_id": "Duplicate ids",
   "warnings.duplicateId": "Id {{id}} appears more than once in {{file}}; only the first row is loaded",
   "warnings.duplicateIdTables": "Id {{id}} is used by several tables on {{level}} ({{tables}})",
+  "warnings.idInGlobal": "Id {{id}} is on {{level}} and in global/ too; elements that refer to it ({{count}}) get the one on {{level}}",
   "warnings.kind.mesh": "3D mesh files",
   "warnings.meshLoad": "{{id}}: mesh {{file}} could not be loaded",
   "warnings.meshMismatch": "{{id}}: mesh {{file}} is not where the element is (old export?); showing the element's own geometry",

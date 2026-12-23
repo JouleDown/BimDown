@@ -9,11 +9,12 @@ import { sketchToLayout } from './stairSketch.ts';
 import { applyStairConsistency, stairElements } from '../model/stairElements.ts';
 import { parseFloorLayers } from '../model/parse.ts';
 import { serializeToCsv, serializeToGeoJson } from '../model/serialize.ts';
+import { taken } from '../test/taken.ts';
 
 const near = (p: Point, x: number, y: number, eps = 1e-6) => Math.abs(p.x - x) < eps && Math.abs(p.y - y) < eps;
 
 function build(layout: StairLayout, width = 1.2) {
-  const els = stairElements({ layout, existingIds: [], levelId: 'lv-1', attrs: { stair_type: 'x' }, width, railings: 'both' });
+  const els = stairElements({ layout, taken: taken(), levelId: 'lv-1', attrs: { stair_type: 'x' }, width, railings: 'both' });
   const stair = els.find(e => e.tableName === 'stair')!;
   return { els, stair, asm: assembleStair(stair, els.filter(e => e.id !== stair.id)) };
 }

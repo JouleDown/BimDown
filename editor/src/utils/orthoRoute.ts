@@ -15,7 +15,7 @@
  * multi-bend runs in a single gesture.
  */
 import type { CanonicalElement, SpatialLineElement, PointElement, Point } from '../model/elements.ts';
-import { generateId } from '../model/ids.ts';
+import { generateId, type TakenIds } from '../model/ids.ts';
 import { defaultAttrs } from '../model/defaults.ts';
 
 const EPS = 1e-4;
@@ -107,7 +107,7 @@ export interface MaterialiseOpts {
 export function materialiseRoute(
   polyline: Point[],
   opts: MaterialiseOpts,
-  existingIds: Set<string>,
+  existingIds: TakenIds,
 ): CanonicalElement[] {
   if (polyline.length < 2) return [];
 

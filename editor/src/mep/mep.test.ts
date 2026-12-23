@@ -12,6 +12,7 @@ import { computeRunFlows, sizeDuct, sizePipe, equivalentDiameter } from './calc.
 import { commitTypedLength } from './routeTool.ts';
 import { mepCrossingGaps, clipSegment } from './crossings.ts';
 import { setMepView, UNASSIGNED } from './mepView.ts';
+import { taken } from '../test/taken.ts';
 
 const els = (s: EditorState, table: string) => [...s.document!.elements.values()].filter(e => e.tableName === table);
 const warnings = (s: EditorState) => checkDocument(s.document!.elements).filter(p => p.severity === 'warning');
@@ -133,7 +134,7 @@ describe('inline accessories', () => {
       id: 'pi-1', tableName: 'pipe', discipline: 'mep', geometry: 'spatial_line', start: { x: 0, y: 0 }, end: { x: 10, y: 0 },
       startZ: 1, endZ: 0.8, strokeWidth: 0.1, attrs: { id: 'pi-1', size_x: '0.1', system_type: 'SAN' },
     };
-    const out = insertAccessory(run, { x: 5, y: 0 }, 'check_valve', new Set(['pi-1']), 'lv-1')!;
+    const out = insertAccessory(run, { x: 5, y: 0 }, 'check_valve', taken(['pi-1']), 'lv-1')!;
     const [up, down, node] = out as [SpatialLineElement, SpatialLineElement, PointElement];
     expect(up.endZ).toBeCloseTo(0.9 + 0.0025, 3);
     expect(down.endZ).toBe(0.8);
@@ -226,7 +227,7 @@ describe('circuits', () => {
     h.done();
     const panel = els(h.state, 'equipment')[0];
     const { newCircuit } = await import('./circuits.ts');
-    const c = newCircuit(panel.id, h.state.document!.elements, 'lv-1');
+    const c = newCircuit(panel.id, h.state.document!.elements, 'lv-1', taken(h.state.document!.elements));
     h.dispatch({ type: 'CREATE_ELEMENT', element: c as CanonicalElement });
     h.dispatch({ type: 'UPDATE_ATTRS_MANY', ids: els(h.state, 'terminal').map(t => t.id), attrs: { circuit_id: c.id } });
     const files = await saveHarness(h);

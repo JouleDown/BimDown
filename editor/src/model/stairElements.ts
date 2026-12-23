@@ -4,7 +4,7 @@
  * edits (riser rule, landing heights; spec stair.yaml).
  */
 import type { CanonicalElement, LineElement, PolygonElement, SpatialLineElement } from './elements.ts';
-import { generateId } from './ids.ts';
+import { generateId, type TakenIds } from './ids.ts';
 import { defaultAttrs } from './defaults.ts';
 import type { Level } from '../types.ts';
 import { arcHint, assembleStair, hostRefOf, planStairZ, type RailSide, type RunArc, type StairLayout } from '../geometry/stair.ts';
@@ -60,7 +60,7 @@ export function stairRailingElement(id: string, stairId: string, side: RailSide,
 
 export interface StairPlacement {
   layout: StairLayout;
-  existingIds: Iterable<string>;
+  taken: TakenIds;
   levelId: string;
   /** Stair attrs (drawing attrs merged over defaults); UI-only `__` keys are dropped. */
   attrs: Record<string, string>;
@@ -70,7 +70,7 @@ export interface StairPlacement {
 
 /** The elements of a newly placed stair, parts hosted on it (one undo step). */
 export function stairElements(p: StairPlacement): CanonicalElement[] {
-  const ids = new Set(p.existingIds);
+  const ids = p.taken;
   const take = (table: string) => {
     const id = generateId(table, ids);
     ids.add(id);

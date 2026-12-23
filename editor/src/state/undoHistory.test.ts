@@ -11,7 +11,9 @@ import { generateId, toSelectionId } from '../model/ids.ts';
 import { rootReducer } from './EditorContext.tsx';
 import type { EditorAction, EditorState } from './editorTypes.ts';
 import { loadGrids, loadLayer, loadProject } from '../utils/loader.ts';
-import { takenIds } from './levelEdits.ts';
+import { takenIds } from '../model/takenIds.ts';
+import { resolveHostedGeometry } from '../geometry/hosted.ts';
+import { levelElements } from './levelEdits.ts';
 import { stepNotice } from './stepNotice.ts';
 
 const feature = (id: string, type: string, coordinates: unknown) => ({ type: 'Feature', properties: { id }, geometry: { type, coordinates } });
@@ -172,7 +174,7 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
   const d = () => (r.int(41) - 20) / 10;
   const el = some();
   const levels = p.levels;
-  switch (r.int(26)) {
+  switch (r.int(28)) {
     case 0: case 1: return { type: 'CREATE_ELEMENT', element: wall(s, r.int(40)) };
     case 2: case 3: return el ? { type: 'MOVE_ELEMENTS', ids: [r.int(2) ? toSelectionId(doc.levelId, el.id) : el.id], dx: d(), dy: d() } : null;
     case 4: { const ids = els.filter(() => r.int(4) === 0).map(e => e.id); return ids.length ? { type: 'MOVE_ELEMENTS', ids, dx: d(), dy: d() } : null; }
@@ -186,7 +188,7 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
     case 12: { const l = r.pick(levels)!; return { type: 'RENAME_LEVEL', levelId: l.id, name: `R${n}`, elevation: l.elevation + (r.int(2) ? 0.5 : 0), moveAbove: r.int(2) === 0 }; }
     case 13: return levels.length < 6 ? { type: 'DUPLICATE_LEVEL', levelId: r.pick(levels)!.id, level: { id: `lv-${20 + n}`, number: '', name: `D${n}`, elevation: 20 + n } } : null;
     case 14: { const w = some('wall') ?? some('column'); return w ? { type: 'COPY_TO_LEVELS', ids: [w.id], levelIds: [r.pick(levels)!.id, r.pick(levels)!.id] } : null; }
-    case 15: { const id = generateId('grid', new Set(doc.elements.keys())); return { type: 'CREATE_ELEMENT', element: { id, tableName: 'grid', discipline: 'reference', geometry: 'line', start: { x: n, y: 0 }, end: { x: n, y: 9 }, strokeWidth: 0.06, attrs: { number: String(n) } } as LineElement }; }
+    case 15: { const id = generateId('grid', takenIds(s)); return { type: 'CREATE_ELEMENT', element: { id, tableName: 'grid', discipline: 'reference', geometry: 'line', start: { x: n, y: 0 }, end: { x: n, y: 9 }, strokeWidth: 0.06, attrs: { number: String(n) } } as LineElement }; }
     // (never an override's thickness: a value equal to the type's follows it from then on)
     case 16: { const types = p.types!; return { type: 'UPDATE_TYPES', types: { types: types.types.map(t => (t.id === 'wt-1' ? { ...t, values: { ...t.values, thickness: String((201 + n) / 1000) } } : t)), saved: true } }; }
     case 17: { const w = some('wall'); return w ? { type: 'SET_ELEMENT_TYPE', ids: [w.id], typeId: w.attrs.type_id ? '' : 'wt-1' } : null; }
@@ -215,6 +217,10 @@ function randomEdit(s: EditorState, r: Rnd, n: number): EditorAction | null {
       return w && levels[i + 2] ? { type: 'UPDATE_ATTRS', id: w.id, attrs: { top_level_id: levels[i + 2]!.id } } : null;
     }
     case 24: { const w = some('wall'), g = some('grid'); return w && g ? { type: 'MOVE_ELEMENTS', ids: [w.id, g.id], dx: d(), dy: d() } : null; }
+    case 25: case 26: { // a door on a wall of the level
+      const w = some('wall') as LineElement | undefined;
+      return w ? { type: 'CREATE_ELEMENT', element: { ...w, ...resolveHostedGeometry(w, 1, 0.9), id: generateId('door', takenIds(s)), tableName: 'door', strokeWidth: 0.08, hostId: w.id, locationParam: 1, attrs: { host_id: w.id, position: '1', width: '0.9', height: '2.1', number: '' } } } : null;
+    }
     default: return { type: 'UPDATE_METADATA', persist: true, fields: { project_name: `Name ${n}` } };
   }
 }
@@ -238,6 +244,12 @@ function expectSame(got: unknown, want: unknown, message = '') {
   };
   expect(differs(got, want, ''), message).toBeNull();
 }
+
+/** Ids used both in global/ and on a level: a door there could mean either. */
+const sharedIds = (s: EditorState) => {
+  const global = new Set(s.project!.globalLayers.filter(l => l.tableName !== 'grid').flatMap(l => [...l.csvRows.keys()]));
+  return s.project!.levels.flatMap(l => [...levelElements(s, l.id).keys()].filter(id => global.has(id)).map(id => `${l.id}/${id}`));
+};
 
 const RUNS = Number(process.env.UNDO_RUNS ?? 25);
 
@@ -275,6 +287,7 @@ describe('random edits, level switches, undo and redo', () => {
         if (p.state.history.undoStack.length < undoStack.length + 1) { models.splice(at - 1, 1); at--; } // typed on
       }
       expectSame(modelOf(p.state), models[at], log.slice(-12).join('\n'));
+      expect(sharedIds(p.state), log.slice(-12).join('\n')).toEqual([]);
       expect(p.state.history.undoStack.length, log.slice(-12).join('\n')).toBe(at);
       if (wait) expectSame(await onDisk(p), models[at], `on disk after\n${log.slice(-12).join('\n')}`);
     }
@@ -327,6 +340,7 @@ describe('random edits with changes from outside between them', () => {
         await p.dispatch(action);
       }
     }
+    expect(sharedIds(p.state)).toEqual([]);
     while (p.state.history.undoStack.length > 0) await p.dispatch(UNDO);
     const end = modelOf(p.state);
     const elements = end.elements as Record<string, Record<string, { attrs: Record<string, string> }>>;

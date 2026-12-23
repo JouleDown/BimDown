@@ -1,3 +1,4 @@
+import { takenIds } from '../model/takenIds.ts';
 import { Label } from './ui/label';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -96,7 +97,7 @@ export default function FoundationLayoutDialog({ mode, open, onClose }: { mode: 
     if (ty && typesOfTable(state.project?.types, 'foundation_type').some(x => x.id === ty.id)) a.type_id = ty.id;
     return a;
   };
-  const taken = () => [...(doc?.elements.keys() ?? []), ...state.grids.map(g => g.id)];
+  const taken = () => takenIds(state);
 
   const count = mode === 'piles' ? (cap ? 1 : 0) : columns.length;
   const nPiles = parseInt(v.count || '4', 10) || 4;

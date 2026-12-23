@@ -10,6 +10,7 @@ import { buildGeometryContext } from '../adapters/svg/buildContext.ts';
 import { getElementModule } from '../elements/registry.ts';
 import { wallGeometryFor } from '../elements/_lineWallShared.tsx';
 import type { RoofFacts } from '../elements/roof.tsx';
+import { taken } from '../test/taken.ts';
 
 const L1: Level = { id: 'lv-1', number: '1', name: 'L1', elevation: 0 };
 
@@ -66,7 +67,7 @@ describe('dormer layout', () => {
     // North plane: uphill is −y
     expect(L.uphill.y).toBeCloseTo(-1, 9);
     const els = dormerElements({
-      layout: L, hostRoofId: 'ro-1', levelId: 'lv-1', existingIds: ['ro-1'],
+      layout: L, hostRoofId: 'ro-1', levelId: 'lv-1', taken: taken(['ro-1']),
       wallThickness: 0.15, roofThickness: 0.15, material: 'wood', wallMaterial: 'wood',
     });
     expect(els.map(e => e.tableName)).toEqual(['opening', 'roof', 'wall', 'wall', 'wall']);

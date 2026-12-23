@@ -5,6 +5,7 @@ import { fc } from '../test/memoryDataSource.ts';
 import type { CanonicalElement, SpatialLineElement } from '../model/elements.ts';
 import { autoVent } from './autoVent.ts';
 import { checkDocument } from './mepModel.ts';
+import { taken } from '../test/taken.ts';
 
 const pt = (id: string, x: number, y: number, z: number, size?: number[]) =>
   ({ type: 'Feature', properties: size ? { id, size } : { id }, geometry: { type: 'Point', coordinates: [x, y, z] } });
@@ -40,7 +41,7 @@ describe('automatic branch venting', () => {
     const { state } = await load(toilets());
     const els = state.document!.elements;
     const before = checkDocument(els).filter(p => p.severity === 'warning').map(p => `${p.code}:${p.id}`).sort();
-    const r = autoVent(els, { levelId: 'lv-1' });
+    const r = autoVent(els, { levelId: 'lv-1', taken: taken(els) });
     expect(r.skipped).toEqual([]);
     // WC + basin share a branch; the far basin has its own; both at 0.85 + 0.15
     expect(r.groups.map(g => [g.fixtures.slice().sort(), g.height])).toEqual([[['tm-1', 'tm-2'], 1], [['tm-3'], 1]]);
@@ -63,19 +64,19 @@ describe('automatic branch venting', () => {
     const after = checkDocument(live).filter(p => p.severity === 'warning').map(p => `${p.code}:${p.id}`).sort();
     expect(after.filter(w => !before.includes(w))).toEqual([]);
     // Running it again finds every fixture vented
-    expect(autoVent(live, { levelId: 'lv-1' }).skipped.map(s => s.reason)).toEqual(['vented', 'vented', 'vented']);
+    expect(autoVent(live, { levelId: 'lv-1', taken: taken(live) }).skipped.map(s => s.reason)).toEqual(['vented', 'vented', 'vented']);
   });
 
   it('reports fixtures with no drain or no stack instead of guessing', async () => {
     const f = toilets(false);
     const { state } = await load(f);
-    const r = autoVent(state.document!.elements, { levelId: 'lv-1' });
+    const r = autoVent(state.document!.elements, { levelId: 'lv-1', taken: taken(state.document!.elements) });
     expect(r.patch).toEqual([]);
     expect(r.skipped.map(s => s.reason)).toEqual(['no_stack', 'no_stack', 'no_stack']);
     const g = toilets();
     g['lv-1/terminal.csv'] += 'tm-4,,,sink\n';
     g['lv-1/terminal.geojson'] = fc([pt('tm-1', 2, 1, 0, [0.4, 0.7, 0.8]), pt('tm-2', 3.5, 1, 0, [0.55, 0.45, 0.85]), pt('tm-3', 10, 1, 0, [0.55, 0.45, 0.85]), pt('tm-4', 8, 8, 0)]);
     const { state: s2 } = await load(g);
-    expect(autoVent(s2.document!.elements, { levelId: 'lv-1' }).skipped).toEqual([{ id: 'tm-4', reason: 'no_drain' }]);
+    expect(autoVent(s2.document!.elements, { levelId: 'lv-1', taken: taken(s2.document!.elements) }).skipped).toEqual([{ id: 'tm-4', reason: 'no_drain' }]);
   });
 });

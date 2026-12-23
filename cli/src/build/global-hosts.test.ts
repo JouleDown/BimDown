@@ -45,6 +45,16 @@ describe('build — doors and rooms on a multi-storey wall of global/', () => {
     const ring = space.features[0].geometry.coordinates[0] as number[][];
     expect(Math.min(...ring.map((p) => p[1]))).toBe(0); // bounded by the global wall
   });
+
+  it('warns about a reference to an id that is on the level and in global/ too, not about the shared id alone', () => {
+    const lv = setup();
+    writeFileSync(join(testDir, 'global', 'wall.csv'), 'id,base_level_id,top_level_id,thickness\nw-1,lv-1,lv-3,0.2\nw-3,lv-1,lv-3,0.2\n');
+    writeFileSync(join(testDir, 'global', 'wall.geojson'), fc([line('w-1', [0, 0], [6, 0]), line('w-3', [0, 9], [6, 9])]));
+    const clash = () => build(testDir).warnings.filter((w) => w.includes('in global/ too'));
+    expect(clash()).toEqual([]);
+    writeFileSync(join(lv, 'door.csv'), 'id,number,host_id,position,width,height\nd-1,,w-3,3,0.9,2.1\n');
+    expect(clash()).toEqual([expect.stringMatching(/^lv-1 {2}id "w-3" is on this level and in global\/ too: d-1 refer/)]);
+  });
 });
 
 describe('standsOnLevel', () => {

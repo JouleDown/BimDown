@@ -36,13 +36,15 @@ export function annotationPatches(
   before: Map<string, CanonicalElement | null>,
   after: Map<string, CanonicalElement | null>,
   prevElements: Map<string, CanonicalElement>,
+  /** Elements the command moved to global/: still there for a tag or dimension. */
+  toGlobal: readonly CanonicalElement[] = [],
 ): Map<string, CanonicalElement | null> {
   const patches = new Map<string, CanonicalElement | null>();
   const changed = new Set<string>([...before.keys(), ...after.keys()]);
   // Nothing but annotations touched and none of them moved → cheap exit
   const lookup: Lookup = id => elements.get(id);
   const lookupBefore: Lookup = id => (before.has(id) ? before.get(id) ?? undefined : prevElements.get(id));
-  const deleted = (id: string) => changed.has(id) && !elements.has(id);
+  const deleted = (id: string) => changed.has(id) && !elements.has(id) && !toGlobal.some(el => el.id === id);
 
   for (const el of elements.values()) {
     if (!isAnnotationTable(el.tableName)) continue;
@@ -157,7 +159,7 @@ export function syncAnnotations(prev: EditorState, next: EditorState, action: Ed
   const top = pushedCommand(prev.history, next.history, action);
 
   if (top && prev.document) {
-    const patches = annotationPatches(elements, top.before, top.after, prev.document.elements);
+    const patches = annotationPatches(elements, top.before, top.after, prev.document.elements, top.toGlobal);
     if (patches.size > 0) {
       elements = new Map(elements);
       const cmdBefore = new Map(top.before);
