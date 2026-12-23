@@ -23,7 +23,7 @@ import { inlinePorts, insertInlineEquipment } from '../mep/inlineEquipment.ts';
 import { wallMount } from '../mep/wallMount.ts';
 import { findPipeBodyHit } from '../utils/pipeBodyHit.ts';
 import type { DrawingState } from '../state/editorTypes.ts';
-import { clearNotice, showNotice } from '../state/modifyUi.ts';
+import { clearNotice, saidAtCursor, showNotice } from '../state/modifyUi.ts';
 import { roomPointAt, roomRegionAt } from './roomRegion.ts';
 import { lengthOr, metre } from '../annotation/geometry.ts';
 
@@ -56,7 +56,7 @@ export const drawPointTool: ToolHandler = {
 
     const state = ctx.getState();
     const snap = snapPoint(svgPt, ctx.screenToSvg, snapElements(state), undefined, undefined, undefined, state.grids, undefined, undefined, getProjectUnits(state), pointSnapTypes(state, svgPt));
-    placePoint(ctx, snap.point, svgPt);
+    placePoint(ctx, snap.point, svgPt, saidAtCursor(state.drawingState?.note, e));
   },
 
   onPointerMove(ctx: ToolContext, e: React.PointerEvent) {
@@ -150,11 +150,11 @@ export function nearGeometry(elements: Iterable<CanonicalElement> | undefined, p
 }
 
 /** Place the drawing target's element at `pt` (click or typed coordinates). */
-function placePoint(ctx: ToolContext, pt: Point, clicked: Point = pt) {
+function placePoint(ctx: ToolContext, pt: Point, clicked: Point = pt, said = false) {
   if (ctx.getState().drawingTarget?.tableName === 'space') {
     // A room is what walls enclose: none is made in the open
     const at = roomPointAt(ctx.getState(), pt, clicked);
-    if (!at) { showNotice('notice.roomNoWalls'); return; }
+    if (!at) { if (!said) showNotice('notice.roomNoWalls'); return; }
     pt = at;
     clearNotice();
   }

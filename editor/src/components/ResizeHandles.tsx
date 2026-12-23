@@ -1,6 +1,6 @@
 import { metre } from '../annotation/geometry.ts';
 import { takenIds } from '../model/takenIds.ts';
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CanonicalElement, Point, LineElement, SpatialLineElement, PointElement } from '../model/elements.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -24,25 +24,48 @@ import { LengthBubble, lengthBubbleSize } from './CursorBubble.tsx';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { LIFT_PX, SLOP_PX } from '../tools/touchGesture.ts';
 
+/** Calls back when the plan is panned or zoomed. */
+type ViewListener = (cb: () => void) => () => void;
+
 /** `side`: 1 = left of the line, -1 = right of it. */
-function LengthLabel({ from, to, scale, length, projectUnit, side }: { side: 1 | -1; from: Point; to: Point; scale: number; length?: number; projectUnit: ProjectUnit }) {
+function LengthLabel({ from, to, scale, length, projectUnit, side, onView }: { side: 1 | -1; onView?: ViewListener; from: Point; to: Point; scale: number; length?: number; projectUnit: ProjectUnit }) {
+  const ref = useRef<SVGGElement>(null);
+  /** `across`: on the other side of the line, past the handles there; `down`: moved down the screen (px). */
+  const [move, setMove] = useState({ across: false, down: 0 });
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const chordLen = Math.sqrt(dx * dx + dy * dy);
-  const len = length ?? chordLen;
-  if (chordLen < 1e-6) return null;
-
-  const mx = (from.x + to.x) / 2;
-  const my = (from.y + to.y) / 2;
-  const nx = -dy / chordLen;
-  const ny = dx / chordLen;
-  const text = formatLength(len, projectUnit);
+  const nx = -dy / (chordLen || 1);
+  const ny = dx / (chordLen || 1);
+  const text = formatLength(length ?? chordLen, projectUnit);
   const px = 1 / (15 * scale), { w, h } = lengthBubbleSize(text);
+  // Clear of the element whichever way it runs
+  const reach = (Math.abs(nx) * w + Math.abs(ny) * h) / 2;
+  const place = (across: boolean) => {
+    const offset = (across ? -side * (38 + reach) : side * (8 + reach)) * px;
+    return { x: (from.x + to.x) / 2 + nx * offset, y: (from.y + to.y) / 2 + ny * offset };
+  };
+  // The selection's own action bar lies over the plan: keep out from under it
+  const keepClear = () => {
+    const m = ref.current?.getScreenCTM();
+    if (!m) return;
+    const bar = document.querySelector('[data-testid="selection-bar"]')?.getBoundingClientRect();
+    const covered = (p: Point) => {
+      const x = m.a * p.x + m.e, y = m.d * p.y + m.f;
+      return !!bar && x + w / 2 > bar.left && x - w / 2 < bar.right && y + h / 2 > bar.top && y - h / 2 < bar.bottom;
+    };
+    const usual = place(false);
+    const across = covered(usual) && !covered(place(true));
+    const down = covered(usual) && !across ? Math.round(bar!.bottom + 6 + h / 2 - (m.d * usual.y + m.f)) : 0;
+    if (across !== move.across || down !== move.down) setMove({ across, down });
+  };
+  const latest = useRef(keepClear);
+  useLayoutEffect(() => { latest.current = keepClear; keepClear(); });
+  useEffect(() => onView?.(() => latest.current()), [onView]);
   // Shorter than its own label: the label would lie over the element and its neighbours
   if (chordLen < w * px) return null;
-  // Clear of the element whichever way it runs
-  const offset = side * (8 + (Math.abs(nx) * w + Math.abs(ny) * h) / 2) * px;
-  return <g transform="scale(1,-1)"><LengthBubble at={{ x: mx + nx * offset, y: -(my + ny * offset) }} text={text} scale={scale} /></g>;
+  const at = place(move.across);
+  return <g ref={ref}><g transform="scale(1,-1)"><LengthBubble at={{ x: at.x, y: -at.y + move.down * px }} text={text} scale={scale} /></g></g>;
 }
 
 interface ResizeHandlesProps {
@@ -50,6 +73,7 @@ interface ResizeHandlesProps {
   svgRef: React.RefObject<SVGSVGElement | null>;
   scale: number;
   onSnap?: (snap: SnapResult | null) => void;
+  onView?: ViewListener;
 }
 
 const HANDLE_RADIUS = 0.3;
@@ -72,7 +96,7 @@ function Handle({ grab, ...dot }: { grab: number } & React.SVGProps<SVGCircleEle
   );
 }
 
-export default function ResizeHandles({ element, svgRef, scale, onSnap }: ResizeHandlesProps) {
+export default function ResizeHandles({ element, svgRef, scale, onSnap, onView }: ResizeHandlesProps) {
   // Connectors are pure derivatives of their host's position + local offset.
   // Their world position is recomputed each frame from `attrs.offset_*`, so
   // a position drag wouldn't actually persist; expose no handles at all and
@@ -437,7 +461,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap }: Resize
               d="M-5,-2.5 Q0,6.5 5,-2.5" />
           </g>
         )}
-        <LengthLabel from={element.start} to={element.end} scale={scale} length={displayLen} projectUnit={projectUnit} side={bend ? -1 : 1} />
+        <LengthLabel from={element.start} to={element.end} scale={scale} length={displayLen} projectUnit={projectUnit} side={bend ? -1 : 1} onView={onView} />
       </g>
     );
   }

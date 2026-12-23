@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import { SphereGeometry, MeshBasicMaterial } from 'three';
-import { Html } from '@react-three/drei';
+import { Bubble3D } from './Bubble3D.tsx';
+import { lineParts } from '../../components/CursorBubble.tsx';
 import { Line } from '../primitives/Line.tsx';
 import { useEditorState } from '../../state/EditorContext.tsx';
 import { resolveLineStrokeWidth } from '../../utils/geometry.ts';
 import { resolveHeight } from '../utils/elementTo3D.ts';
 import { createExtrudeGeometry } from '../utils/extrudePolygon.ts';
-import { formatLength, getProjectUnits } from '../../utils/units.ts';
+import { getProjectUnits } from '../../utils/units.ts';
 import type { ProjectUnit } from '../../types.ts';
 import type { CanonicalElement, Point } from '../../model/elements.ts';
 import { toElementId } from '../../model/ids.ts';
@@ -49,34 +50,11 @@ function resolveHeightFallback(tableName: string, attrs: Record<string, string>)
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function LengthLabel3D({ from, to, elevation, projectUnit }: { from: Point; to: Point; elevation: number; projectUnit: ProjectUnit }) {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const len = Math.sqrt(dx * dx + dy * dy);
+  const len = Math.hypot(to.x - from.x, to.y - from.y);
   if (len < 1e-6) return null;
-
-  const mx = (from.x + to.x) / 2;
-  const my = (from.y + to.y) / 2;
-  const nx = -dy / len;
-  const ny = dx / len;
-  const offset = 0.3 * metre();
-
-  return (
-    <Html
-      position={[mx + nx * offset, elevation + 0.15 * metre(), -(my + ny * offset)]}
-      style={{
-        color: '#4fc3f7',
-        fontSize: '11px',
-        fontFamily: 'monospace',
-        pointerEvents: 'none',
-        whiteSpace: 'nowrap',
-        userSelect: 'none',
-        textShadow: '0 0 3px rgba(0,0,0,0.5)',
-      }}
-      center
-    >
-      {formatLength(len, projectUnit)}
-    </Html>
-  );
+  const offset = 0.3 * metre() / len;
+  return <Bubble3D text={lineParts(from, to, projectUnit).join('   ')}
+    position={[(from.x + to.x) / 2 - (to.y - from.y) * offset, elevation + 0.15 * metre(), -((from.y + to.y) / 2 + (to.x - from.x) * offset)]} />;
 }
 
 /** Convert model (x, y) to 3D position at given elevation. */
@@ -196,9 +174,7 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
           {/* Endpoint dot */}
           <mesh scale={metre()} position={[ex, elevation + 0.05 * metre(), -ey]} geometry={SPHERE_GEO_SM} material={DOT_MATERIAL_FADED} />
           {/* Angle label */}
-          <Html position={[center.x, elevation + 0.5 * metre(), -center.y]} center style={{ pointerEvents: 'none' }}>
-            <span style={{ color: '#4fc3f7', fontSize: 12, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{angleDeg}°</span>
-          </Html>
+          <Bubble3D position={[center.x, elevation + 0.5 * metre(), -center.y]} text={`${angleDeg}°`} />
         </group>
       );
     }
@@ -207,7 +183,12 @@ export default function DrawingOverlay3D({ elevation }: DrawingOverlay3DProps) {
 
   // ─── Move / copy ───────────────────────────────────────────────────────────
   if (activeTool === 'relocate') {
-    return <group>{drawingState.modify?.preview?.map(el => <GhostPreview key={el.id} el={el} elevation={elevation} />)}</group>;
+    return (
+      <group>
+        {drawingState.modify?.preview?.map(el => <GhostPreview key={el.id} el={el} elevation={elevation} />)}
+        {points.length > 0 && cursor && !drawingState.typed && <LengthLabel3D from={points[0]} to={cursor} elevation={elevation} projectUnit={projectUnit} />}
+      </group>
+    );
   }
 
   // ─── Hosted element preview (draw_hosted, relocate_hosted) ─────────────────

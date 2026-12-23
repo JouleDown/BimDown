@@ -1,8 +1,9 @@
 import { metre } from '../../annotation/geometry.ts';
 import { useRef, useCallback } from 'react';
 import { useThree, useFrame } from '@react-three/fiber';
-import { Billboard, Html } from '@react-three/drei';
+import { Billboard } from '@react-three/drei';
 import { Line } from '../primitives/Line.tsx';
+import { Bubble3D } from './Bubble3D.tsx';
 import { Plane, Vector2, Vector3, type Group, type PerspectiveCamera, type OrthographicCamera } from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { CanonicalElement, Point, LineElement, SpatialLineElement } from '../../model/elements.ts';
@@ -10,41 +11,18 @@ import { useEditorDispatch, useEditorState } from '../../state/EditorContext.tsx
 import { snapElements } from '../../model/globalHosts.ts';
 import { computePixelSize } from '../../utils/snap.ts';
 import { snapFrom, type DrawSnapOptions } from '../../tools/drawSnap.ts';
-import { arcFromMidpoint, arcMidpoint, tessellateArc } from '../../geometry/arc.ts';
+import { arcFromMidpoint, arcLength, arcMidpoint, tessellateArc } from '../../geometry/arc.ts';
 import { formatLength, getProjectUnits } from '../../utils/units.ts';
 import { supportsArcEdit } from '../../elements/registry.ts';
 import type { ProjectUnit } from '../../types.ts';
 import { snapshotReshape, type WallJoin } from '../../geometry/wallJoins.ts';
 
-function LengthLabel3D({ from, to, midY, projectUnit }: { from: Point; to: Point; midY: number; projectUnit: ProjectUnit }) {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const len = Math.sqrt(dx * dx + dy * dy);
-  if (len < 1e-6) return null;
-
-  const mx = (from.x + to.x) / 2;
-  const my = (from.y + to.y) / 2;
-  const nx = -dy / len;
-  const ny = dx / len;
-  const offset = 0.3 * metre();
-
-  return (
-    <Html
-      position={[mx + nx * offset, midY + 0.15 * metre(), -(my + ny * offset)]}
-      style={{
-        color: '#4fc3f7',
-        fontSize: '11px',
-        fontFamily: 'monospace',
-        pointerEvents: 'none',
-        whiteSpace: 'nowrap',
-        userSelect: 'none',
-        textShadow: '0 0 3px rgba(0,0,0,0.5)',
-      }}
-      center
-    >
-      {formatLength(len, projectUnit)}
-    </Html>
-  );
+function LengthLabel3D({ from, to, length, midY, projectUnit }: { from: Point; to: Point; length?: number; midY: number; projectUnit: ProjectUnit }) {
+  const chord = Math.hypot(to.x - from.x, to.y - from.y);
+  if (chord < 1e-6) return null;
+  const offset = 0.3 * metre() / chord;
+  return <Bubble3D text={formatLength(length ?? chord, projectUnit)}
+    position={[(from.x + to.x) / 2 - (to.y - from.y) * offset, midY + 0.15 * metre(), -((from.y + to.y) / 2 + (to.x - from.x) * offset)]} />;
 }
 
 interface ResizeHandles3DProps {
@@ -232,7 +210,7 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
               dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, wallJoins: cascadeRef.current.joins, changes: { arc: newArc } });
             }, true)} />
         )}
-        <LengthLabel3D from={element.start} to={element.end} midY={midY} projectUnit={projectUnit} />
+        <LengthLabel3D from={element.start} to={element.end} length={lineEl.arc && arcLength(lineEl.start, lineEl.end, lineEl.arc)} midY={midY} projectUnit={projectUnit} />
       </group>
     );
   }

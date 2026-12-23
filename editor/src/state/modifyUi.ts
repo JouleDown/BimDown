@@ -48,6 +48,9 @@ export function showNotice(key: string, values?: Record<string, unknown>) {
   emit();
 }
 
+/** The cursor's own label gives the reason a click there does nothing (a finger has no such label). */
+export const saidAtCursor = (note: { warn?: boolean } | undefined, e: { pointerType?: string }): boolean => !!note?.warn && e.pointerType !== 'touch';
+
 /** Key of the notice on screen. */
 export const currentNotice = (): string | null => ui.notice?.key ?? null;
 
