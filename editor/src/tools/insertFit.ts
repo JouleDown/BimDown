@@ -100,11 +100,17 @@ export function meetingSpans(wall: LineElement, elements: ReadonlyMap<string, Ca
 /**
  * The first of these an insert fits with: `stub` clear of the walls that meet
  * its own, else right at their faces, else (a wall shorter than the door)
- * wherever it is wanted.
+ * wherever it is wanted. `from`: where one that is moved stands. A wall it is
+ * already closer to than the stub is not in its way, and none pushes it back.
  */
-export function besideWalls<T>(wall: LineElement, elements: ReadonlyMap<string, CanonicalElement>, spans: InsertSpan[], stub: number, fit: (spans: InsertSpan[]) => T | null): T | null {
+export function besideWalls<T>(wall: LineElement, elements: ReadonlyMap<string, CanonicalElement>, spans: InsertSpan[], stub: number, fit: (spans: InsertSpan[]) => T | null, from?: { lo: number; hi: number }): T | null {
+  const near = 1e-3 * metre();
+  const inWay = !from ? null : new Map(meetingSpans(wall, elements, stub).filter(m => m.hi <= from.lo + near || m.lo >= from.hi - near).map(m => [m.id, m.hi <= from.lo + near]));
   for (const s of stub > 0 ? [stub, 0] : [0]) {
-    const met = meetingSpans(wall, elements, s);
+    const met = meetingSpans(wall, elements, s).flatMap(m => {
+      const before = inWay?.get(m.id);
+      return !from || !inWay ? [m] : before === undefined ? [] : [before ? { ...m, hi: Math.min(m.hi, from.lo) } : { ...m, lo: Math.max(m.lo, from.hi) }];
+    });
     if (met.length === 0) break;
     const found = fit([...spans, ...met]);
     if (found !== null) return found;

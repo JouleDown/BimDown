@@ -57,7 +57,7 @@ import {
 } from './levelEdits.ts';
 import { editGlobalSpan, GLOBAL_SPAN_FIELDS, inGlobal, moveGlobal, skipsLevels, stepGlobal, withoutLost } from './globalElements.ts';
 import { isNamed, keptWithout, undoKept, withKept } from './removeLevel.ts';
-import { besideWalls, insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
+import { besideWalls, CORNER_STUB, insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
 import { metre, lengthOr } from '../annotation/geometry.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
 import { rememberedWallOptions } from '../tools/wallDrawTool.ts';
@@ -1012,9 +1012,11 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
             };
             const want = computeHostedPosition(host as LineElement, center);
             const { sill, height } = insertSill(ln.tableName, ln.attrs);
+            const at = computeHostedPosition(host as LineElement, midpoint(ln));
             // Past a neighbour it goes on where there is room again; with none left it stays
             const pos = isInsert(ln)
-              ? besideWalls(host as LineElement, next, occupiedSpans(host as LineElement, next, waiting), 0, all => nearestFree(all, want, width, wallLength(host as LineElement), sill, height, 0.005 * metre()))
+              ? besideWalls(host as LineElement, next, occupiedSpans(host as LineElement, next, waiting), CORNER_STUB * metre(),
+                all => nearestFree(all, want, width, wallLength(host as LineElement), sill, height, 0.005 * metre()), { lo: at - width / 2, hi: at + width / 2 })
               : want;
             waiting.delete(id);
             if (pos === null) continue;

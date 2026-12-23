@@ -531,13 +531,16 @@ function pastePreview(p: ClipboardPayload, at: Point, elements: ReadonlyMap<stri
   const map = new Map(p.elements.slice(0, PREVIEW_CAP).map(e => [e.id, e]));
   const free = [...transformElements(map, map.keys(), T).values()];
   // Not over a wall: the door or window still follows the cursor
-  const seated = seatLoose(free.map(e => ({ ...e, id: `paste:${e.id}`, ...(e.hostId ? { hostId: `paste:${e.hostId}` } : {}) })), elements, reach).elements;
+  const seated = seatLoose(free.map(e => ({ ...e, id: `paste:${e.id}`, ...(e.hostId ? { hostId: `paste:${e.hostId}` } : {}) })), elements, reach, alone(p)).elements;
   return seated.length ? seated : free;
 }
 
+/** A door or window alone: it is put on a wall like a new one. */
+const alone = (p: ClipboardPayload) => p.selected.length === 1 && isInsert(p.elements.find(el => el.id === p.selected[0]));
+
 /** Where the copy goes: the snapped cursor; a door or window alone takes the wall under the bare cursor. */
 function pastePoint(ctx: ToolContext, e: React.PointerEvent, p: ClipboardPayload): Point | null {
-  if (p.selected.length === 1 && isInsert(p.elements.find(el => el.id === p.selected[0]))) return ctx.screenToSvg(e.clientX, e.clientY);
+  if (alone(p)) return ctx.screenToSvg(e.clientX, e.clientY);
   return snapped(ctx, e, undefined, new Set());
 }
 
@@ -558,7 +561,7 @@ export const pasteTool: ToolHandler = {
     if (!p || !at || !s.document || !s.project) return;
     const { elements, selected } = pasteElements(p, s.currentLevel, s.project.levels, takenIds(s), { x: at.x - p.base.x, y: at.y - p.base.y }, s.project.types, copyNumbers(s), new Set(s.grids.map(g => g.number)));
     const fresh = withoutStacked(elements, s.document.elements.values());
-    const seated = seatLoose(fresh.elements, hostsOf(s), hostReach(ctx));
+    const seated = seatLoose(fresh.elements, hostsOf(s), hostReach(ctx), alone(p));
     if (seated.elements.length && pasteNeedsTypesSaved(p, s.project.types)) ctx.dispatch({ type: 'SET_TYPES', types: { ...s.project.types!, saved: true, fromDisk: false } });
     commit(ctx, 'Paste', { patch: new Map(seated.elements.map(el => [el.id, el])), select: selected.filter(id => !seated.dropped.has(id)).map(id => fresh.same.get(id) ?? id), missed: seated.missed });
     if (fresh.same.size > 0 && seated.missed.length === 0) showNotice('notice.alreadyThere');
