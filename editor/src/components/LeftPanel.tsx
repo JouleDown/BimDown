@@ -184,13 +184,13 @@ function LeftPanel({
   // The open level is always in view: also a new one, and when the list gets shorter
   const levelList = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const list = levelList.current;
+    const list = levelList.current?.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
     if (!list) return;
     const show = () => {
       const row = list.querySelector('[aria-current]'), box = list.getBoundingClientRect(), r = row?.getBoundingClientRect();
       if (!r) return;
       if (r.top < box.top) list.scrollTop -= box.top - r.top;
-      else if (r.bottom > box.bottom) list.scrollTop += r.bottom - box.bottom + 8;
+      else if (r.bottom > box.bottom) list.scrollTop += r.bottom - box.bottom;
     };
     show();
     if (typeof ResizeObserver === 'undefined') return;
@@ -247,13 +247,15 @@ function LeftPanel({
             </button>
           )}
         </div>
-        <div ref={levelList} data-testid="level-list" className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto px-2 pb-2">
+        <ScrollArea className="flex min-h-0 flex-1 flex-col px-2 pb-2">
+          <div ref={levelList} data-testid="level-list" className="flex flex-col gap-px py-px">
           {topFirst(levels).map(level => (
             <LevelRow key={level.id} level={level} above={levels.filter(l => l.elevation > level.elevation).length} current={currentLevel === level.id} readonly={readonly}
               unit={projectUnit}
               onMenu={(x, y) => setContextMenu({ x, y, level })} />
           ))}
-        </div>
+          </div>
+        </ScrollArea>
       </div>
 
       <ViewsList />

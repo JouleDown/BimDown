@@ -165,8 +165,9 @@ export function pressSelected(ctx: ToolContext, e: { clientX: number; clientY: n
 
 /** The underlay picked in its panel, if a press here takes hold of it. */
 export function underlayAt(ctx: ToolContext, clientX: number, clientY: number): UnderlayGrab | null {
-  const p = ctx.screenToSvg(clientX, clientY);
-  return p ? getActiveUnderlayStore()?.grabAt(p, (ctx.pickPx ?? GRIP_PX) * computePixelSize(ctx.screenToSvg)) ?? null : null;
+  const store = getActiveUnderlayStore();
+  const p = store?.getSnapshot().loose ? ctx.screenToSvg(clientX, clientY) : null;
+  return p ? store!.grabAt(p, (ctx.pickPx ?? GRIP_PX) * computePixelSize(ctx.screenToSvg)) : null;
 }
 
 /** Pressed on the underlay: the moves that follow drag it. */
