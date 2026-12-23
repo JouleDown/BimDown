@@ -25,7 +25,7 @@ import { toElementId } from '../model/ids.ts';
 import { SelectSide } from './ui/select';
 import SideColumn from './SideColumn.tsx';
 import { COLUMN_GAP, layoutPane, paneShareOf } from '../utils/sideColumns.ts';
-import { ROOM_3D_EVENT } from '../utils/fitView.ts';
+import { ROOM_3D_EVENT, roundScale } from '../utils/fitView.ts';
 import { useSideColumns } from '../hooks/useSideColumns.ts';
 import DrawingHints from './DrawingHints.tsx';
 import MepOverlay from '../mep/MepOverlay.tsx';
@@ -242,8 +242,9 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
     viewReaders.shell = read;
     return () => { if (viewReaders.shell === read) viewReaders.shell = undefined; };
   }, []);
-  const [canvasScale, setCanvasScale] = useState(1);
+  const [canvasScale, setCanvasScale] = useState<number>();
   const handleZoomToFit2D = useCallback(() => canvasRef.current?.zoomToFit(), []);
+  const handleScale = useCallback((n: number) => canvasRef.current?.setScale(n), []);
   const handleZoomToFit3D = useCallback(() => window.dispatchEvent(new Event('zoom-to-fit-3d')), []);
   const handleZoomToFit = state.viewMode === '3d' ? handleZoomToFit3D : handleZoomToFit2D;
 
@@ -285,7 +286,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   useEffect(() => {
     const id = setInterval(() => {
       const s = canvasRef.current?.getScale();
-      if (s != null) setCanvasScale(s);
+      if (s != null && Number.isFinite(s)) setCanvasScale(roundScale(s));
     }, 200);
     return () => clearInterval(id);
   }, []);
@@ -383,6 +384,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
             <WhileSettled><ViewToolbar
               onZoomToFit={handleZoomToFit}
               scale={state.viewMode === '2d' ? canvasScale : undefined}
+              onScale={handleScale}
             /></WhileSettled>
           )}
           {tight && (

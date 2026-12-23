@@ -29,11 +29,12 @@ import { useWallItems } from './WallDrawOptionsBar.tsx';
 import { SnapOnlyBar, useSnapItem } from './SnapSettingsPanel.tsx';
 import { useStairItems } from '../elements/StairPropertyPanel.tsx';
 import { useMepItems } from '../mep/MepOverlay.tsx';
-import OptionsBar, { BarSelect, BarToggle, BOX, boxClass, type BarItem, type Place } from './OptionsBar.tsx';
+import { DoorGlyph, doorAngle, doorOpenings } from './DoorOpening.tsx';
+import OptionsBar, { BarChoice, BarSelect, BarToggle, BOX, boxClass, type BarItem, type Place } from './OptionsBar.tsx';
 import { rowOf, sameValue, SPEAKS } from './barRow.ts';
 import EditTypeDialog from './EditTypeDialog.tsx';
-import { findType, isTypedTable, typeParamKeys } from '../model/types/catalog.ts';
-import { drawingAttrsForType, rememberDrawingType } from '../model/types/drawingType.ts';
+import { findType, isTypedTable, typeParamKeys, unusedParamsOf } from '../model/types/catalog.ts';
+import { drawingAttrsForType, rememberDrawingType, typeForShape } from '../model/types/drawingType.ts';
 import { TagAllButton } from './AnnotationTools.tsx';
 import { rampSpan } from '../geometry/rampSlope.ts';
 import { RampDrawSlope, drawnRun } from './RampSlopePanel.tsx';
@@ -84,11 +85,12 @@ export default function DrawingPropertiesBar() {
   const rampEnd = run > 0 ? Number(rampSpan({ start_z: state.drawingAttrs.start_z ?? '0' }, run).end.toFixed(3)) : null;
   const typeKeys = new Set(drawingTypeId ? typeParamKeys(target.tableName) : []);
   const template = getStarter(state.drawingAttrs[STARTER_KEY_ATTR]);
+  const unused = unusedParamsOf(target.tableName, state.drawingAttrs);
   const fields = getDrawingFields(target.tableName, levels, target.variantId)
-    // A new door opens to the side the pointer is on
     // A template says what the device is and which systems it is on
     .filter(f => !(template && DEVICE_FIELDS.has(f.key)))
-    .filter(f => !typeKeys.has(f.key) && !(target.tableName === 'door' && f.key === 'swing_side'))
+    // A new door opens to the side the pointer is on
+    .filter(f => !typeKeys.has(f.key) && !unused.includes(f.key) && !(target.tableName === 'door' && (f.key === 'swing_side' || (f.key === 'hinge_position' && !doorOpenings(state.drawingAttrs.operation)[0]?.hinge))))
     .map(f =>
       f.key === STARTER_KEY_ATTR && target.variantId === 'array' ? { ...f, options: f.options?.filter(o => o.value) } :
       f.key === 'system_type' && systemOptions.length > 0
@@ -116,7 +118,9 @@ export default function DrawingPropertiesBar() {
     }
     if (key === STARTER_KEY_ATTR) rememberStarter(target.tableName, target.variantId, value);
     const ruled = getElementModule(target.tableName)?.attrChangeRules?.(attrs, { [key]: value });
-    dispatch({ type: 'SET_DRAWING_ATTRS', attrs: { ...state.drawingAttrs, ...ruled, [key]: value } });
+    const next = { ...state.drawingAttrs, ...ruled, [key]: value };
+    const other = key === 'roof_type' ? typeForShape(target.tableName, next, types) : undefined;
+    dispatch({ type: 'SET_DRAWING_ATTRS', attrs: other ? drawingAttrsForType(target.tableName, next, other, types) : next });
   };
 
   const types = state.project?.types;
@@ -162,6 +166,12 @@ export default function DrawingPropertiesBar() {
   const fieldControl = (f: DrawingField, place: Place, title: string, label: string) => {
     const value = attrs[f.key] ?? '', set = (v: string) => handleChange(f.key, v);
     if (f.key === 'top_level_id') return <LevelSelect value={value} onValueChange={set} size="sm" triggerClassName={`${BOX} gap-1 ${place === 'more' ? 'w-full' : 'min-w-16 max-w-32'}`} />;
+    if (f.key === 'hinge_position' && target.tableName === 'door') {
+      // Drawn as the door under the pointer is
+      const door = state.drawingState?.preview?.[0], swing = door?.attrs.swing_side === 'right' ? 'right' : 'left';
+      return <BarChoice label={label} value={value || 'start'} onChange={set}
+        options={(['start', 'end'] as const).map(hinge => ({ value: hinge, label: t(`door.opening.${hinge}.${swing}`), testId: `draw-hinge-${hinge}`, icon: <DoorGlyph hinge={hinge} swing={swing} angle={doorAngle(door)} /> }))} />;
+    }
     if (f.type === 'select' && f.options) {
       // System names are the project's own, not ours to translate
       return <BarSelect place={place} value={value} title={label} onChange={set} testId={`draw-${f.key}`}

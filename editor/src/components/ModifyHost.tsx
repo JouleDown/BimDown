@@ -13,14 +13,14 @@ import type { EditorState } from '../state/editorTypes.ts';
 import { clearNotice, noticedSince, setLetter, showNotice, toggleShortcuts, useModifyUi } from '../state/modifyUi.ts';
 import { clipboardFromSelection, copySelection, pasteAtCursor } from '../state/clipboardCommands.ts';
 import { parseClipboard, rememberClipboard, rememberedClipboard, serializeClipboard } from '../model/clipboard.ts';
-import { createSequence, firstLetterWait, PLAN_ONLY, pressedAt, WINDOW_MS } from '../tools/shortcuts.ts';
+import { createSequence, DRAW_TOOL_SHORTCUTS, firstLetterWait, PLAN_ONLY, pressedAt, WINDOW_MS } from '../tools/shortcuts.ts';
 import { stepNotice } from '../state/stepNotice.ts';
 import { addToEditedGroup, pendingDeleteStore, removeFromEditedGroup, selectedElements } from '../state/selectionOps.ts';
 import type { Level } from '../types.ts';
-import { levelLabel, groupLabel } from '../model/displayNames.ts';
+import { levelLabel, groupLabel, typeLabel } from '../model/displayNames.ts';
+import type { ElementType } from '../model/types/catalog.ts';
 import { notForPlan, topLayer } from '../utils/typing.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
-import { DRAW_TOOL_SHORTCUTS } from './FloatingToolbar.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
 import ModifyDialogs from './ModifyDialogs.tsx';
 
@@ -216,7 +216,7 @@ function Notice() {
   });
   useEffect(() => {
     if (!n) return;
-    const id = setTimeout(clearNotice, Math.max(3500, t(n.key, n.values).length * 90));
+    const id = setTimeout(clearNotice, Math.max(n.action ? 8000 : 3500, t(n.key, n.values).length * 90));
     return () => clearTimeout(id);
   }, [n, t]);
   // Another tool: what was said about the last one goes, unless it is about the change itself
@@ -226,6 +226,10 @@ function Notice() {
   return (
     <div ref={ref} data-testid="modify-notice" data-dock="text" data-over-canvas className="pointer-events-none absolute bottom-(--notice-bottom) mid-free z-50 -translate-x-1/2 rounded-xl border border-border bg-card/95 px-3 py-1.5 text-2xs text-foreground shadow-[var(--shadow-panel)]">
       {t(n.key, n.values)}
+      {n.action && (
+        <button type="button" data-testid="notice-action" className="pointer-events-auto -my-1 ml-2 h-7 cursor-pointer rounded-md border-none bg-transparent px-2 text-2xs text-primary hover:bg-accent"
+          onClick={() => { n.action!.run(); clearNotice(); }}>{t(n.action.key)}</button>
+      )}
     </div>
   );
 }
@@ -265,7 +269,8 @@ function useRefusalNotice(state: EditorState) {
     if (!refusal || refusal.seq === seen.current) return;
     seen.current = refusal.seq;
     const levels = refusal.values?.levels as Level[] | undefined;
-    showNotice(refusal.key, levels ? { ...refusal.values, levels: levels.map(l => levelLabel(t, l)).join(', ') } : refusal.values);
+    const type = refusal.values?.type as ElementType | undefined;
+    showNotice(refusal.key, { ...refusal.values, ...(levels ? { levels: levels.map(l => levelLabel(t, l)).join(', ') } : {}), ...(type ? { type: typeLabel(t, type) } : {}) });
   }, [refusal, t]);
 }
 

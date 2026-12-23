@@ -134,14 +134,23 @@ export function convertLength(value: number, from: ProjectUnit, to: ProjectUnit)
   return from === to ? value : (value / unitsPerMetreOf(from)) * unitsPerMetreOf(to);
 }
 
+/** Feet and inches as on a drawing, to a quarter of an inch: `12'-0"`, `6"`, `-1'-6"`. */
+export function feetInches(inches: number): string {
+  const all = Math.round(Math.abs(inches) * 4) / 4, ft = Math.floor(all / 12);
+  if (all === 0) return `0'-0"`;
+  return `${inches < 0 && all > 0 ? '-' : ''}${ft > 0 ? `${ft}'-` : ''}${all - ft * 12}"`;
+}
+
 /** A length on screen, in the display unit (utils/displayUnit.ts): `value` is in
- *  project units. Three decimals in metres (two from 10 m), two in feet and
- *  inches, whole millimetres. */
+ *  project units. Three decimals in metres (two from 10 m), whole millimetres,
+ *  feet and inches as on the dimensions. */
 export function formatLength(value: number, project: ProjectUnit): string {
   const unit = displayUnitOf(project);
   if (!Number.isFinite(value)) return `0${getUnitSuffix(unit)}`;
   const v = convertLength(value, project, unit);
-  return `${v.toFixed(unit === 'mm' ? 0 : unit === 'm' && Math.abs(v) < 10 ? 3 : 2)}${getUnitSuffix(unit)}`;
+  if (unit === 'ft') return feetInches(v * 12);
+  if (unit === 'in') return `${Math.round(v * 100) / 100}"`;
+  return `${v.toFixed(unit === 'mm' ? 0 : Math.abs(v) < 10 ? 3 : 2)}${getUnitSuffix(unit)}`;
 }
 
 /** Format a level elevation on screen, in the display unit: one fixed precision
@@ -149,7 +158,9 @@ export function formatLength(value: number, project: ProjectUnit): string {
 export function formatElevation(value: number, project: ProjectUnit): string {
   const unit = displayUnitOf(project, 'elevation');
   const v = Number.isFinite(value) ? convertLength(value, project, unit) : 0;
-  const digits = unit === 'm' ? 3 : unit === 'mm' ? 0 : 2;
+  if (unit === 'ft') return feetInches(v * 12);
+  if (unit === 'in') return `${Math.round(v * 100) / 100}"`;
+  const digits = unit === 'm' ? 3 : 0;
   // toFixed keeps the sign of a tiny negative (-0.000); elevation 0 reads as 0
   const text = Math.abs(v) < 0.5 * 10 ** -digits ? (0).toFixed(digits) : v.toFixed(digits);
   return `${text}${getUnitSuffix(unit)}`;

@@ -1,4 +1,4 @@
-import { Search, X } from 'lucide-react';
+import { ChevronDown, Search, X } from 'lucide-react';
 import { metre } from '../annotation/geometry.ts';
 import type { ProjectUnit } from '../types.ts';
 import { exportUnitOf, useDisplayUnit } from '../utils/displayUnit.ts';
@@ -10,7 +10,7 @@ import { LAYER_STYLES } from '../types.ts';
 import { getProjectUnits } from '../utils/units.ts';
 import { triggerDownload } from '../export/download.ts';
 import {
-  SCHEDULES, rowsInUnit, scheduleRows, scheduleGroups, totalsOf, formatCell, unitSuffix, scheduleCsv, columnDigits, searchRows,
+  SCHEDULES, rowsInUnit, scheduleCounts, scheduleRows, scheduleGroups, totalsOf, formatCell, unitSuffix, scheduleCsv, columnDigits, searchRows,
   type ScheduleCategory, type ScheduleRow, type RowGroup,
 } from '../schedule/schedules.ts';
 import { buildXlsx } from '../schedule/xlsx.ts';
@@ -29,6 +29,7 @@ import ScheduleCellEditor from './ScheduleCellEditor.tsx';
 import { Input } from './ui/input';
 import ToolScroller from './ToolScroller.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { useEscCloses } from '../hooks/useEscCloses.ts';
 import { Icon } from './Icons.tsx';
@@ -96,9 +97,14 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
   const project = getProjectUnits(state), unit = useDisplayUnit(project);
   const projectName = useProjectName();
   const [saved] = useState(() => loadScheduleSettings(state.modelName));
-  const [catKey, setCatKeyState] = useState(() =>
-    saved.catKey && SCHEDULES.some(c => c.key === saved.catKey) ? saved.catKey
-      : DISCIPLINE_SCHEDULE[state.activeDiscipline ?? ''] ?? SCHEDULES[0].key);
+  const counts = useMemo(() => (state.project ? scheduleCounts(state.project, state.document?.levelId, state.document?.elements) : new Map<string, number>()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.project, state.document, state.documentVersion]);
+  const [catKey, setCatKeyState] = useState(() => {
+    if (saved.catKey && SCHEDULES.some(c => c.key === saved.catKey)) return saved.catKey;
+    const first = DISCIPLINE_SCHEDULE[state.activeDiscipline ?? ''] ?? SCHEDULES[0].key;
+    return counts.get(first) ? first : SCHEDULES.find(c => counts.get(c.key))?.key ?? first;
+  });
   const [configs, setConfigsState] = useState<Record<string, Config>>(saved.configs);
   const setCatKey = (k: string) => { setCatKeyState(k); setQuery(''); setEditing(null); saveScheduleSettings(state.modelName, { catKey: k, configs }); };
   const setConfigs = (f: (prev: Record<string, Config>) => Record<string, Config>) => setConfigsState(prev => {
@@ -225,17 +231,20 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
     return w && t(w.text, w.params);
   };
 
+  // One tab each for what the model has; the empty ones are in a list
+  const tabs = SCHEDULES.filter(c => c.key === catKey || counts.get(c.key)), empty = SCHEDULES.filter(c => !tabs.includes(c));
+
   const exportCsv = () => {
     const to = exportUnitOf(project);
     const csv = scheduleCsv(grouping(rowsInUnit(stored, cat, project, to)), columns, headerIn(to), t('schedule.total'), to);
-    triggerDownload(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${fileSafe(projectName)}-${cat.key}.csv`);
+    triggerDownload(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${fileSafe(`${projectName}-${t(cat.label)}`)}.csv`);
   };
   const exportXlsx = async () => {
     // One sheet per schedule with the user's columns / grouping for each
     if (!state.project) return;
     const sheets = scheduleWorkbook(state.project, project, t, { configs, showIn: exportUnitOf(project), live: { levelId: state.document?.levelId, elements: state.document?.elements } });
     if (sheets.length === 0) return;
-    triggerDownload(await buildXlsx(sheets), `${fileSafe(projectName)}-schedules.xlsx`);
+    triggerDownload(await buildXlsx(sheets), `${fileSafe(`${projectName}-${t('schedule.title')}`)}.xlsx`);
   };
 
   const toggleSort = (key: string) => {
@@ -277,15 +286,27 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
         <Icon name="schedule" width={16} height={16} className="text-muted-foreground" />
         <span className="mr-1 text-2xs font-semibold">{t('schedule.title')}</span>
         <ToolScroller className="flex-1 max-md:order-1 max-md:basis-full">
-          {SCHEDULES.map(c => (
+          {tabs.map(c => (
             <button key={c.key} aria-pressed={c.key === catKey}
               ref={c.key === catKey ? showTab : undefined}
               className={cn('h-7 shrink-0 rounded-md px-2 text-2xs transition-colors',
                 c.key === catKey ? 'bg-[var(--accent-dim)] font-medium text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}
               onClick={() => setCatKey(c.key)}>
               {t(c.label)}
+              {!!counts.get(c.key) && <span className="ml-1 tabular-nums opacity-70">{counts.get(c.key)}</span>}
             </button>
           ))}
+          {empty.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger className="flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-2xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground"
+                title={t('schedule.emptyOnes')} data-testid="schedule-more">
+                {t('schedule.more')}<ChevronDown size={12} aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-max">
+                {empty.map(c => <DropdownMenuItem key={c.key} onClick={() => setCatKey(c.key)}>{t(c.label)}<DropdownMenuShortcut className="pl-4">0</DropdownMenuShortcut></DropdownMenuItem>)}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </ToolScroller>
         <div className="relative w-36 shrink-0 max-md:w-0 max-md:min-w-24 max-md:flex-1">
           <Search size={13} aria-hidden className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -328,8 +349,8 @@ export default function SchedulePanel({ onClose }: { onClose: () => void }) {
             ))}
           </PopoverContent>
         </Popover>
-        <button className="max-md:order-2 h-7 shrink-0 rounded-md px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground" onClick={exportCsv} data-testid="schedule-csv">CSV</button>
-        <button className="max-md:order-2 h-7 shrink-0 rounded-md px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { void exportXlsx(); }} data-testid="schedule-xlsx">XLSX</button>
+        <button className="max-md:order-2 h-7 shrink-0 rounded-md px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground" onClick={exportCsv} title={t('schedule.csvHint')} data-testid="schedule-csv">{t('schedule.csv')}</button>
+        <button className="max-md:order-2 h-7 shrink-0 rounded-md px-2 text-2xs text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => { void exportXlsx(); }} title={t('schedule.xlsxHint')} data-testid="schedule-xlsx">{t('schedule.xlsx')}</button>
         <button className="ml-1 max-md:ml-auto flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onClose} title={t('schedule.close')} data-testid="schedule-close"><X size={14} aria-hidden /></button>
       </div>
 

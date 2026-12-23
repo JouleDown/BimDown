@@ -45,10 +45,12 @@ const place = (e: LineElement) => [e.attrs.host_id, +(+e.attrs.position).toFixed
 describe('doors and windows on a multi-storey wall', () => {
   it('Copy to levels puts them on it where it stands, and says what was left out elsewhere', () => {
     select('wn-1');
-    expect(copyToLevels(h.state, h.dispatch, ['lv-2'])).toBeNull();
+    expect(copyToLevels(h.state, h.dispatch, ['lv-2'])).toBe('notice.copiedToLevel');
     expect(on('lv-2', 'window').map(place)).toEqual([['w-90', 2]]);
     expect(copyToLevels(h.state, h.dispatch, ['lv-3'])).toBe('notice.insertsLeftOut');
     expect(on('lv-3', 'window')).toEqual([]);
+    // A second time it says so, not that they were copied
+    expect(copyToLevels(h.state, h.dispatch, ['lv-2'])).toBe('notice.alreadyThere');
   });
 
   it('Paste Aligned and Paste find it', () => {

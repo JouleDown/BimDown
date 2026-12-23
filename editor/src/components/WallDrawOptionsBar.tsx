@@ -31,7 +31,7 @@ export function useWallItems(): BarItem[] {
   const dispatch = useEditorDispatch();
   const attrs = state.drawingAttrs, unit = getProjectUnits(state);
   const opts = wallDrawOptions(attrs);
-  const set = (key: string, value: string) => dispatch({ type: 'SET_DRAWING_ATTRS', attrs: withWallDrawOption(attrs, key, value) });
+  const set = (key: string, value: string) => dispatch({ type: 'SET_DRAWING_ATTRS', attrs: withWallDrawOption(state.drawingTarget!.tableName, attrs, key, value) });
   const setMode = (mode: string) => {
     if (mode === opts.mode) return;
     set(WALL_OPT.mode, mode);

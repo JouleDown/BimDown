@@ -6,7 +6,8 @@ describe('formatElevation', () => {
     expect(['-1.25', '0', '-0.15', '4', '12.5'].map(v => formatElevation(Number(v), 'm')))
       .toEqual(['-1.250 m', '0.000 m', '-0.150 m', '4.000 m', '12.500 m']);
     expect(formatElevation(3000, 'mm')).toBe('3000 mm');
-    expect(formatElevation(10, 'ft')).toBe('10.00 ft');
+    expect(formatElevation(10, 'ft')).toBe(`10'-0"`);
+    expect([formatElevation(-1.5, 'ft'), formatElevation(-0.001, 'ft'), formatElevation(18, 'in')]).toEqual([`-1'-6"`, `0'-0"`, `18"`]);
   });
 
   it('never shows a negative zero', () => {

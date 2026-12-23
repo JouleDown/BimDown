@@ -14,8 +14,11 @@ import {
 import { startPaste } from '../tools/modifyTools.ts';
 import { copyToLevelsPatches, levelCopyIds, levelElements, projectNumbers, withGrids, type LevelPatches } from './levelEdits.ts';
 import { withoutStacked } from '../model/stacked.ts';
-import { isInsert, missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
+import { missedNotice, seatLoose, type Missed } from '../model/seatInsert.ts';
 import { withGlobalHosts } from '../model/globalHosts.ts';
+import i18next from 'i18next';
+import { levelLabel } from '../model/displayNames.ts';
+import { showNotice } from './modifyUi.ts';
 import { getModifyOptions } from '../tools/modifyOptions.ts';
 
 type Dispatch = (a: EditorAction) => void;
@@ -117,13 +120,22 @@ export function pasteAligned(state: EditorState, dispatch: Dispatch, p: Clipboar
   return left?.key ?? (stacked ? 'notice.alreadyThere' : null);
 }
 
-/** Copy the selection to other levels. Returns a message (i18n key) when doors or windows were left out. */
+/** Copy the selection to other levels and say what came of it (the key is returned): there is nothing of it to see on this one. */
 export function copyToLevels(state: EditorState, dispatch: Dispatch, levelIds: string[], roofOnTop = false): string | null {
   const source = state.document?.elements;
   if (!source) return null;
   const ids = levelCopyIds(state, [...state.selectedIds].map(id => idOnLevel(id, state.currentLevel)).filter(Boolean));
-  const missed: Missed[] = [];
-  if (ids.some(id => isInsert(source.get(id)))) copyToLevelsPatches(state, source, ids, state.currentLevel, levelIds, undefined, undefined, false, missed);
+  const missed: Missed[] = [], stacked: string[] = [];
+  const patches = copyToLevelsPatches(state, source, ids, state.currentLevel, levelIds, undefined, undefined, roofOnTop, missed, stacked);
   dispatch({ type: 'COPY_TO_LEVELS', ids: [...state.selectedIds], levelIds, roofOnTop });
-  return missed.length ? 'notice.insertsLeftOut' : null;
+  // (ports and the like come along unasked)
+  const copies = [...patches.values()].flatMap(p => [...p.values()]).filter(el => el && el.tableName !== 'connector');
+  const level = state.project?.levels.find(l => l.id === levelIds[0]);
+  if (stacked.length) return 'notice.alreadyThere'; // the reducer says it
+  if (missed.length) { showNotice('notice.insertsLeftOut'); return 'notice.insertsLeftOut'; }
+  if (copies.length === 0 || !level) return null;
+  const key = `${levelIds.length > 1 ? 'notice.copiedToLevels' : 'notice.copiedToLevel'}${copies.some(el => el!.tableName === 'space') ? '.rooms' : ''}`;
+  showNotice(key, { count: copies.length / levelIds.length, levels: levelIds.length, level: levelLabel(i18next.t, level) },
+    levelIds.length === 1 ? { key: 'notice.showLevel', run: () => dispatch({ type: 'SET_LEVEL', levelId: level.id }) } : undefined);
+  return key;
 }

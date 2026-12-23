@@ -3,12 +3,13 @@
  * after another; each target of the source's category takes the source's
  * type (state/revitCommands.ts matchTypeOnto), one undo step per click. The
  * tool stays active until Esc or a right-click. Entered with one element
- * selected, that element is the source.
+ * selected that has types, that element is the source.
  */
 import type { ToolContext, ToolHandler } from './types.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
 import { toElementId } from '../model/ids.ts';
 import { matchTypeOnto } from '../state/revitCommands.ts';
+import { isTypedTable } from '../model/types/catalog.ts';
 import { showNotice } from '../state/modifyUi.ts';
 import { picksAt } from './selectTool.ts';
 
@@ -49,7 +50,9 @@ export const matchTypeTool: ToolHandler = {
     const pick = state.drawingState?.pick;
     if (!pick) {
       const id = toElementId(sid);
-      if (!doc.elements.has(id)) return;
+      const el = doc.elements.get(id);
+      if (!el) return;
+      if (!isTypedTable(el.tableName)) { showNotice('notice.matchUntyped'); return; }
       ctx.dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null, pick: { id, point: { x: 0, y: 0 } } } });
       ctx.dispatch({ type: 'SELECT', ids: [sid] });
       return;

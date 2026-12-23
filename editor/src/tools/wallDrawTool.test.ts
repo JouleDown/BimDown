@@ -6,7 +6,8 @@ import type { ToolContext } from './types.ts';
 import type { LineElement } from '../model/elements.ts';
 import type { SnapType } from '../utils/snap.ts';
 import { createDocument } from '../model/document.ts';
-import { forMode, wallDrawTool, withNewOptions, WALL_OPT } from './wallDrawTool.ts';
+import { forMode, wallDrawOptions, wallDrawTool, withNewOptions, withWallDrawOption, WALL_OPT } from './wallDrawTool.ts';
+import { currentNotice } from '../state/modifyUi.ts';
 import { relocateTool } from './relocateTool.ts';
 import { splitTool, trimCornerTool } from './wallModifyTools.ts';
 import { createHarness } from '../test/authorHarness.ts';
@@ -194,5 +195,25 @@ describe('a broken element does not capture clicks (#81)', () => {
     expect(pts.every(p => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true);
     const w = h.state.document!.elements.get('w-2') as LineElement;
     expect([w.start, w.end]).toEqual([{ x: 10, y: 10 }, { x: 14, y: 10 }]);
+  });
+});
+
+describe('the way of drawing (173)', () => {
+  it('is remembered for each kind of wall by itself', () => {
+    const h = harness();
+    const pick = (tableName: string) => { h.dispatch({ type: 'SET_DRAWING_TARGET', target: { tableName, discipline: 'architecture' } }); return wallDrawOptions(h.state.drawingAttrs).mode; };
+    h.dispatch({ type: 'SET_DRAWING_ATTRS', attrs: withWallDrawOption('wall', h.state.drawingAttrs, WALL_OPT.mode, 'rect') });
+    expect(pick('curtain_wall')).toBe('line');
+    expect(pick('wall')).toBe('rect');
+    h.dispatch({ type: 'SET_DRAWING_ATTRS', attrs: withWallDrawOption('wall', h.state.drawingAttrs, WALL_OPT.mode, 'line') });
+  });
+
+  it('two corners in one line draw nothing, say so and wait for another corner', () => {
+    const h = harness({ [WALL_OPT.mode]: 'rect' });
+    h.click(0, 0); h.click(5, 0);
+    expect(h.walls()).toHaveLength(0);
+    expect(currentNotice()).toBe('input.flatRect');
+    h.click(5, 3);
+    expect(h.walls()).toHaveLength(4);
   });
 });

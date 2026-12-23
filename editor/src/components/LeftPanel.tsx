@@ -5,8 +5,8 @@ import type { Level, ProjectUnit } from '../types.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import type { LayerGroup } from '../state/editorTypes.ts';
-import { STRUCTURE_IN_ARCH_TABLES } from '../state/selectors.ts';
-import { MoreHorizontal, Plus } from 'lucide-react';
+import { listedLayers, STRUCTURE_IN_ARCH_TABLES } from '../state/selectors.ts';
+import { Focus, MoreHorizontal, Plus, SlidersHorizontal } from 'lucide-react';
 import { ScrollArea } from './ui/scroll-area';
 import { Icon } from './Icons.tsx';
 import { cn } from '../lib/utils';
@@ -14,7 +14,7 @@ import LayerElementList from './LayerElementList.tsx';
 import AddLevelDialog from './AddLevelDialog.tsx';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import SystemsPanel from '../mep/SystemsPanel.tsx';
-import PanelHead from './PanelHead.tsx';
+import PanelHead, { HEAD_BUTTON } from './PanelHead.tsx';
 import { useFolded } from '../hooks/useFolded.ts';
 import { formatElevation, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
 import { freeLevelId } from '../state/levelEdits.ts';
@@ -24,12 +24,12 @@ import ViewsList from '../views/ViewsList.tsx';
 import UnderlayPanel from '../underlay/UnderlayPanel.tsx';
 import { openDialog, showNotice } from '../state/modifyUi.ts';
 import { DropdownMenuItem, MenuAt } from './ui/dropdown-menu';
-import { setTempHide, useTempHide } from '../state/tempHide.ts';
+import { applyTempHide, setTempHide, useTempHide } from '../state/tempHide.ts';
 import { useTempHideText } from './TempHideFrame.tsx';
 import { copyToLevels } from '../state/clipboardCommands.ts';
 import { keyText } from '../utils/keyText.ts';
 import { keptWithout } from '../state/removeLevel.ts';
-import { levelLabel, typedLevelName } from '../model/displayNames.ts';
+import { layerLabel, levelLabel, typedLevelName } from '../model/displayNames.ts';
 
 interface LeftPanelProps {
   levels: Level[];
@@ -164,7 +164,7 @@ function LeftPanel({
   const { t } = useTranslation();
   const dispatch = useEditorDispatch();
   const editorState = useEditorState();
-  const { activeDiscipline, selectedIds, readonly, hiddenLayers } = editorState;
+  const { activeDiscipline, selectedIds, readonly, hiddenLayers, viewMode } = editorState;
   const tempHide = useTempHide();
   const tempHideText = useTempHideText(tempHide);
   const projectUnit = getProjectUnits(editorState);
@@ -194,8 +194,10 @@ function LeftPanel({
         const str = layerGroups.find(g => g.discipline === 'structure');
         layers = [...layers, ...(str?.layers ?? []).filter(l => STRUCTURE_IN_ARCH_TABLES.has(l.tableName))];
       }
+      // The grid is drawn in every discipline
+      if (activeDiscipline !== 'reference') layers = [...layers, ...(layerGroups.find(g => g.discipline === 'reference')?.layers ?? [])];
     }
-    return [...layers].sort((a, b) => {
+    return listedLayers(layers).sort((a, b) => {
       const oa = LAYER_STYLES[a.tableName]?.order ?? 99;
       const ob = LAYER_STYLES[b.tableName]?.order ?? 99;
       return oa - ob;
@@ -203,7 +205,7 @@ function LeftPanel({
   })();
 
   // What the user switched off among the layers of this level
-  const listed = new Set(layerGroups.flatMap(g => g.layers.map(l => `${l.discipline}/${l.tableName}`)));
+  const listed = new Set(layerGroups.flatMap(g => listedLayers(g.layers).map(l => `${l.discipline}/${l.tableName}`)));
   const hiddenHere = [...hiddenLayers].filter(k => listed.has(k));
 
   return (
@@ -238,7 +240,12 @@ function LeftPanel({
 
       {/* Layers: never squeezed below ~4 rows by the panels under it (MEP view) */}
       <div data-testid="layers-panel" className={cn('glass-panel flex shrink-[20] flex-col overflow-hidden rounded-2xl border border-[var(--panel-border)] shadow-[var(--shadow-panel)]', layersFolded || currentGroupLayers.length === 0 ? 'min-h-9' : 'min-h-[7.5rem]')}>
-        <PanelHead title={t('panel.layers')} folded={layersFolded} onToggle={foldLayers} />
+        <PanelHead title={t('panel.layers')} folded={layersFolded} onToggle={foldLayers}>
+          <button type="button" title={`${t('vv.title')} (VV)`} aria-label={t('vv.title')} data-testid="layers-visibility" className={HEAD_BUTTON}
+            onClick={() => openDialog({ kind: 'visibility' })}>
+            <SlidersHorizontal size={13} aria-hidden />
+          </button>
+        </PanelHead>
         {(tempHide || hiddenHere.length > 0) && (
           <div className="mx-2 mb-1 flex shrink-0 flex-col gap-1 rounded-md bg-accent/60 px-2 py-1 text-2xs text-muted-foreground" data-testid="hidden-content">
             {hiddenHere.length > 0 && (
@@ -250,40 +257,48 @@ function LeftPanel({
         )}
         {!layersFolded && <ScrollArea className="min-h-0 flex-1 px-2 pb-2">
           <div className="mb-1">
-            {currentGroupLayers.length === 0 && <p className="px-2 py-1 text-2xs text-muted-foreground" data-testid="layers-none">{t('panel.layersNone')}</p>}
+            {currentGroupLayers.every(l => l.discipline === 'reference') && (
+              <p className="m-0 px-2 py-1.5 text-2xs leading-relaxed text-muted-foreground" data-testid="layers-empty">{t(readonly ? 'panel.layersNone' : 'panel.layersEmpty')}</p>
+            )}
             {currentGroupLayers.map(layer => {
               const key = `${layer.discipline}/${layer.tableName}`;
-              const style = LAYER_STYLES[layer.tableName];
-              const isVisible = visibleLayers.has(key);
+              const isVisible = visibleLayers.has(key), only = tempHide?.mode === 'isolate' && tempHide.ids.length === 0 && tempHide.layers.length === 1 && tempHide.layers[0] === key;
+              const name = layerLabel(t, layer.tableName);
                 const isExpanded = expandedLayer === key;
                 return (
                   <div key={key}>
-                    <button
-                      className={cn(
-                        'flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-2xs transition-all hover:bg-accent',
-                        'border-none cursor-pointer text-left',
-                        isVisible ? 'text-muted-foreground' : 'text-muted-foreground opacity-35',
-                        isExpanded && 'bg-accent/50'
-                      )}
-                      onClick={() => setExpandedLayer(isExpanded ? null : key)}
-                    >
-                      <svg
-                        width="10" height="10" viewBox="0 0 10 10"
-                        className={cn('shrink-0 transition-transform duration-150', isExpanded && 'rotate-90')}
+                    <div className={cn('group flex items-center rounded-md pr-1 text-2xs text-muted-foreground transition-colors hover:bg-accent', isExpanded && 'bg-accent/50')}>
+                      <button type="button" aria-expanded={isExpanded}
+                        className={cn('flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md border-none bg-transparent py-1 pl-2 text-left text-2xs text-inherit pointer-coarse:min-h-10', !isVisible && 'opacity-35')}
+                        onClick={() => setExpandedLayer(isExpanded ? null : key)}
                       >
-                        <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      <span className="w-4.5 shrink-0 text-center"><Icon name={layer.tableName} width={16} height={16} /></span>
-                      <span className="flex-1">{style ? t(`display.${style.displayName}`) : layer.tableName}</span>
-                      <span className="text-2xs text-muted-foreground tabular-nums">{layer.csvRows.size}</span>
-                      <span
-                        className={cn('hover:opacity-100', isVisible ? 'text-primary' : 'text-muted-foreground')}
-                        onClick={(e) => { e.stopPropagation(); dispatch({ type: 'TOGGLE_LAYER', key }); }}
+                        <svg
+                          width="10" height="10" viewBox="0 0 10 10"
+                          className={cn('shrink-0 transition-transform duration-150', isExpanded && 'rotate-90')}
+                        >
+                          <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <span className="w-4.5 shrink-0 text-center"><Icon name={layer.tableName} width={16} height={16} /></span>
+                        <span className="min-w-0 flex-1 truncate">{name}</span>
+                      </button>
+                      {viewMode === '2d' && isVisible && (
+                        <button type="button" aria-pressed={only} title={t(only ? 'tempHide.restore' : 'panel.onlyLayer')} aria-label={`${name}: ${t(only ? 'tempHide.restore' : 'panel.onlyLayer')}`} data-testid="layer-only"
+                          className={cn('flex h-6 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md border-none bg-transparent p-0 hover:bg-foreground/10 hover:text-foreground pointer-coarse:size-9',
+                            // Its room is the name's until it is wanted
+                            only ? 'w-6 text-primary' : 'w-0 focus-visible:w-6 group-hover:w-6')}
+                          onClick={() => { if (only) setTempHide(null); else applyTempHide('isolate', [], [key]); }}>
+                          <Focus size={13} aria-hidden />
+                        </button>
+                      )}
+                      <span className="min-w-6 px-1 text-right tabular-nums">{layer.csvRows.size}</span>
+                      <button type="button" aria-pressed={isVisible} title={t(isVisible ? 'panel.hideLayer' : 'panel.showLayer')} aria-label={`${name}: ${t(isVisible ? 'panel.hideLayer' : 'panel.showLayer')}`} data-testid="layer-eye"
+                        className={cn('flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-none bg-transparent hover:bg-foreground/10 pointer-coarse:size-9', isVisible ? 'text-primary' : 'text-muted-foreground opacity-35 hover:opacity-100')}
+                        onClick={() => dispatch({ type: 'TOGGLE_LAYER', key })}
                       >
                         <Icon name={isVisible ? 'eye-visible' : 'eye-hidden'} width={18} height={18} />
-                      </span>
-                    </button>
-                    {isExpanded && layer.csvRows.size > 0 && (
+                      </button>
+                    </div>
+                    {isExpanded && (
                       <LayerElementList tableName={layer.tableName} csvRows={layer.csvRows} />
                     )}
                   </div>
@@ -332,7 +347,7 @@ function LeftPanel({
           onRename={() => openDialog({ kind: 'editLevel', levelId: contextMenu.level.id })}
           onDuplicate={() => openDialog({ kind: 'duplicateLevel', levelId: contextMenu.level.id })}
           onCopyHere={selectedIds.size > 0 && contextMenu.level.id !== currentLevel
-            ? () => showNotice(copyToLevels(editorState, dispatch, [contextMenu.level.id]) ?? 'notice.copiedToLevels', { count: 1 })
+            ? () => copyToLevels(editorState, dispatch, [contextMenu.level.id])
             : undefined}
           onDelete={() => setDeleteTarget(contextMenu.level)}
           onClose={() => setContextMenu(null)}

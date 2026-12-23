@@ -35,7 +35,7 @@ export const freeWidth = (room: Room): number => {
 export const onCanvas = ({ box }: Room, { x, y }: Spot): boolean => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 
 /** `data-over-canvas`: a hint or an open list, to keep clear of though the view is not fitted beside it. */
-const overlays = () => [...document.querySelectorAll<HTMLElement>(`[${CANVAS_OVERLAY_ATTR}]:not([aria-hidden]), [data-over-canvas]`)];
+const overlays = () => [...document.querySelectorAll<HTMLElement>(`[${CANVAS_OVERLAY_ATTR}]:not([aria-hidden]), [data-over-canvas], [data-bar], [data-site-actions]`)];
 
 export function roomOf(canvas: Element): Room {
   const box = canvas.getBoundingClientRect(), middle = (box.top + box.bottom) / 2;

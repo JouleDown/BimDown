@@ -4,6 +4,7 @@
  * only the label changes. A renamed level or type shows its own name.
  */
 import { drawingLabel, drawingLang, type DrawingLang } from '../export/drawing/labels.ts';
+import { LAYER_STYLES } from '../types.ts';
 import { starterTypes } from './types/starter.ts';
 import { systemPreset } from '../mep/systemPresets.ts';
 import { EXAMPLE_SOURCE, STARTER_ZH, exampleZh } from './builtInText.ts';
@@ -79,4 +80,10 @@ export function levelLabel(t: T, level: { id: string; name?: string; number?: st
 export function typedLevelName(t: T, level: { id: string; name?: string; number?: string }, text: string): string {
   const typed = text.trim();
   return !typed || typed === levelLabel(t, level) ? level.name ?? '' : typed;
+}
+
+/** A layer by name; nodes are listed for the accessories among them. */
+export function layerLabel(t: T, table: string): string {
+  const style = LAYER_STYLES[table];
+  return table === 'mep_node' ? t('schedule.accessories') : style ? t(`display.${style.displayName}`) : table;
 }

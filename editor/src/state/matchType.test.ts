@@ -5,6 +5,7 @@ import { starterCatalog } from '../model/types/starter.ts';
 import { matchTypeOnto } from './revitCommands.ts';
 import { matchTypeTool, enterMatchType } from '../tools/matchTypeTool.ts';
 import type { ToolContext, ToolStateSnapshot } from '../tools/types.ts';
+import { TWO_LETTER } from '../tools/shortcuts.ts';
 import type { EditorAction } from './editorTypes.ts';
 
 const wall = (id: string, typeId: string, attrs: Record<string, string> = {}): LineElement => ({
@@ -69,6 +70,19 @@ describe('match type properties', () => {
     expect(actions.at(-1)).toEqual({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });
     expect(matchTypeTool.onKeyDown!(ctx, { key: 'Escape' } as KeyboardEvent)).toBe(true);
     expect(actions.at(-3)).toEqual({ type: 'SET_TOOL', tool: 'select' });
+  });
+
+  it('an element without types is no source: MA with one selected starts at picking it', () => {
+    const run = (table: string) => {
+      const actions: EditorAction[] = [];
+      const el = { ...wall('x-1', ''), tableName: table } as CanonicalElement;
+      const state = { document: { elements: new Map([['x-1', el]]) }, selectedIds: new Set(['lv-1:x-1']) };
+      TWO_LETTER.find(s => s.keys === 'MA')!.run!({ state, dispatch: (a: EditorAction) => actions.push(a) } as never);
+      const ds = actions.find(a => a.type === 'SET_DRAWING_STATE');
+      return ds?.type === 'SET_DRAWING_STATE' ? ds.state?.pick?.id : 'none';
+    };
+    expect(run('wall')).toBe('x-1');
+    expect(run('grid')).toBeUndefined();
   });
 
   it('entered with one element selected, that element is the source', () => {

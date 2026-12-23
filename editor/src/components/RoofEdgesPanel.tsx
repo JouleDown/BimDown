@@ -3,8 +3,9 @@
  * whether it slopes and at what angle, plus one-click shape presets. Edge
  * numbers match the labels drawn on the selected roof in plan.
  */
-import { annotationUnits } from '../annotation/geometry.ts';
+import { annotationUnits, metre } from '../annotation/geometry.ts';
 import { formatLength } from '../utils/units.ts';
+import { nearestPointOnSegment } from '../utils/snap.ts';
 import { useTranslation } from 'react-i18next';
 import type { PropertyPanelProps } from '../elements/archetypes.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
@@ -109,6 +110,15 @@ export default function RoofEdgesPanel({ element, editable }: PropertyPanelProps
 
 const WALL_TABLES = new Set(['wall', 'structure_wall']);
 
+/** The middle of the wall is under the outline, or on its edge (a roof drawn on the walls' centre lines). */
+export function standsUnder(wall: LineElement, outline: { x: number; y: number }[]): boolean {
+  const mid = { x: (wall.start.x + wall.end.x) / 2, y: (wall.start.y + wall.end.y) / 2 };
+  return pointInPolygon(mid, outline) || outline.some((a, i) => {
+    const q = nearestPointOnSegment(mid, a, outline[(i + 1) % outline.length]);
+    return Math.hypot(q.x - mid.x, q.y - mid.y) <= wall.strokeWidth / 2 + 0.005 * metre();
+  });
+}
+
 /** Attach / detach the tops of this level's walls standing under the roof. */
 function AttachWalls({ roof, elements }: { roof: CanonicalElement; elements: ReadonlyMap<string, CanonicalElement> }) {
   const { t } = useTranslation();
@@ -118,9 +128,8 @@ function AttachWalls({ roof, elements }: { roof: CanonicalElement; elements: Rea
   for (const el of elements.values()) {
     if (!WALL_TABLES.has(el.tableName) || (el.geometry !== 'line' && el.geometry !== 'spatial_line')) continue;
     const ln = el as LineElement;
-    const mid = { x: (ln.start.x + ln.end.x) / 2, y: (ln.start.y + ln.end.y) / 2 };
     if (el.attrs.top_attach_id === roof.id) attached.push(el.id);
-    else if (pointInPolygon(mid, roof.vertices)) under.push(el.id);
+    else if (standsUnder(ln, roof.vertices)) under.push(el.id);
   }
   if (under.length === 0 && attached.length === 0) return null;
   const btn = 'cursor-pointer rounded-md border border-border/60 bg-transparent h-7 px-2 text-2xs text-foreground hover:bg-foreground/[0.06]';

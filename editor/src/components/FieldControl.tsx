@@ -42,7 +42,7 @@ export function limitOfField(f: PropertyField, tables: string[], elements: Canon
 }
 
 /** The box or list a field is edited in: in the properties panel, and in a cell of a schedule. */
-export function FieldControl({ field: f, label, value, mixed, onChange, projectUnit, table, rowAttrs, limit, inputClass = FIELD_INPUT, selectClass = FIELD_SELECT, bare, defaultOpen, onOpenChange }: {
+export function FieldControl({ field: f, label, value, mixed, onChange, projectUnit, table, rowAttrs, limit, clearable, inputClass = FIELD_INPUT, selectClass = FIELD_SELECT, bare, defaultOpen, onOpenChange }: {
   field: PropertyField;
   label: string;
   value: string;
@@ -55,6 +55,8 @@ export function FieldControl({ field: f, label, value, mixed, onChange, projectU
   rowAttrs?: Record<string, string>;
   /** What a number field takes. */
   limit?: LengthLimit;
+  /** Its type has the value: emptied, it is the type's again. */
+  clearable?: boolean;
   inputClass?: string;
   selectClass?: string;
   /** Without the unit after the box (a column's heading has it). */
@@ -97,7 +99,7 @@ export function FieldControl({ field: f, label, value, mixed, onChange, projectU
           // An unset offset is 0 (base / top / height offsets), shown as such
           value={value === '' && !mixed && /_offset$/.test(f.key) ? '0' : value}
           onCommit={onChange}
-          allowEmpty={!NEEDED_FIELDS.has(f.key)}
+          allowEmpty={clearable || !NEEDED_FIELDS.has(f.key)}
           limit={limit}
           integer={isCount(f)}
           testId={`prop-${f.key}`}

@@ -50,7 +50,7 @@ function makeSlabModule(opts: {
     toolbarVariants: [
       { id: 'sketch', label: `layer.${opts.table}_sketch`, icon: '▨', iconName: opts.table, placementType: 'free_polygon' },
       {
-        id: 'by_walls', label: `layer.${opts.table}_by_walls`, icon: '⊡', iconName: opts.table, placementType: 'pick',
+        id: 'by_walls', label: `layer.${opts.table}_by_walls`, icon: '⊡', iconName: 'slab_by_walls', placementType: 'pick',
         defaults: { __face: 'core' },
         extraFields: [{ key: '__face', label: 'Boundary', type: 'select', options: BOUNDARY_FACE_OPTIONS }],
       },

@@ -6,15 +6,18 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Search } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { openDialog, PROJECT_SETTINGS_EVENT, showNotice, useModifyUi, type ModifyDialog } from '../state/modifyUi.ts';
+import { getLayerGroups, listedLayers } from '../state/selectors.ts';
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
 import { copyToLevels, pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
 import { LAYER_STYLES, type Level } from '../types.ts';
-import { formatElevation, getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
+import { formatElevation, formatLength, getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import { WHEEL_DEVICES, setWheelDevice, useWheelDevice } from '../utils/wheelInput.ts';
 import { keyText } from '../utils/keyText.ts';
-import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
+import { actsNow, SINGLE_KEYS, TWO_LETTER, whereActs, type Shortcut, type ShortcutGroup } from '../tools/shortcuts.ts';
 import { Field, FormDialog } from './ui/dialog';
 import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
@@ -25,10 +28,16 @@ import { MAX_COPIES, storeyHeight, typicalFloors } from '../state/typicalFloors.
 import { NumberInput } from './NumberInput.tsx';
 import { idOnLevel } from '../model/ids.ts';
 import { cn } from '../lib/utils';
-import { levelLabel, typedLevelName } from '../model/displayNames.ts';
+import { layerLabel, levelLabel, typedLevelName } from '../model/displayNames.ts';
 
 const LINK = 'cursor-pointer rounded-md border-none bg-transparent p-0 text-2xs text-primary hover:underline';
 const ROW = 'flex items-center gap-2 rounded-md px-2 py-1.5 text-xs pointer-coarse:py-2.5';
+
+/** "L2", "L2 to Roof". */
+function levelRange(t: TFunction, ls: Level[]): string {
+  const [a, b] = [ls[0], ls[ls.length - 1]].map(l => (l ? levelLabel(t, l) : ''));
+  return a === b ? a : t('levels.range', { from: a, to: b });
+}
 
 function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () => void }) {
   const { t } = useTranslation();
@@ -48,7 +57,7 @@ function LevelsDialog({ mode, onClose }: { mode: 'copy' | 'paste'; onClose: () =
   const ok = async () => {
     const ids = [...picked];
     if (mode === 'copy') {
-      showNotice(copyToLevels(state, dispatch, ids, hasFloorSlabs && roofOnTop) ?? 'notice.copiedToLevels', { count: ids.length });
+      copyToLevels(state, dispatch, ids, hasFloorSlabs && roofOnTop);
       return;
     }
     const p = await readClipboard();
@@ -107,7 +116,7 @@ function DuplicateLevelDialog({ levelId, onClose }: { levelId: string; onClose: 
   const typed = name?.trim() && name.trim() !== shownName ? name.trim() : undefined;
   const plan = typed ? typicalFloors(state, levelId, count, height, copyName, typed)! : offered;
 
-  const range = (ls: Level[]) => { const [a, b] = [ls[0], ls[ls.length - 1]].map(l => levelLabel(t, l)); return a === b ? a : t('levels.range', { from: a, to: b }); };
+  const range = (ls: Level[]) => levelRange(t, ls);
   const at = (l: Level) => formatElevation(l.elevation, unit);
   const [first, last] = [plan.copies[0], plan.copies[count - 1]];
   const above = levels.filter(l => l.elevation > src.elevation);
@@ -155,7 +164,8 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
   const [moveAbove, setMoveAbove] = useState(true);
   if (!level) return null;
   const e = parseFloat(elevation);
-  const changed = Number.isFinite(e) && e !== level.elevation;
+  const above = (state.project?.levels ?? []).filter(l => l.elevation > level.elevation).sort((a, b) => a.elevation - b.elevation);
+  const changed = above.length > 0 && Number.isFinite(e) && e !== level.elevation;
   const ok = () => {
     if (!Number.isFinite(e)) return false;
     dispatch({ type: 'RENAME_LEVEL', levelId, name: typedLevelName(t, level, name), number: number.trim() || level.number, elevation: e, moveAbove: changed && moveAbove });
@@ -171,7 +181,7 @@ function EditLevelDialog({ levelId, onClose }: { levelId: string; onClose: () =>
       {/* Always takes its room: the box commits on blur, and a line appearing then would move Save away from under the click */}
       <label className={`flex cursor-pointer items-start gap-2 text-xs text-muted-foreground ${changed ? '' : 'invisible'}`}>
         <input type="checkbox" className="mt-0.5" checked={moveAbove} onChange={ev => setMoveAbove(ev.target.checked)} data-testid="move-above" />
-        <span>{t('levels.moveAbove')}</span>
+        <span>{t('levels.moveAboveBy', { names: levelRange(t, above), dir: t(e > level.elevation ? 'levels.up' : 'levels.down'), by: formatLength(Math.abs(e - level.elevation), unit) })}</span>
       </label>
       <p className="text-2xs leading-relaxed text-muted-foreground">{t('levels.elevationRule')}</p>
     </FormDialog>
@@ -227,30 +237,34 @@ function VisibilityDialog({ onClose }: { onClose: () => void }) {
     return [...keys].map(([key, table]) => ({ key, table }))
       .sort((a, b) => (LAYER_STYLES[a.table]?.order ?? 99) - (LAYER_STYLES[b.table]?.order ?? 99));
   }, [state.project, state.grids, state.document]);
-  const [shown, setShown] = useState<Set<string>>(() => new Set(cats.filter(c => state.visibleLayers.has(c.key)).map(c => c.key)));
+  // What this level has none of is neither on nor off
+  const counts = useMemo(() => new Map<string, number>(getLayerGroups(state).flatMap(g => listedLayers(g.layers).map(l => [`${l.discipline}/${l.tableName}`, l.csvRows.size] as const))), [state]);
+  const here = cats.filter(c => counts.get(c.key)), none = cats.filter(c => !counts.get(c.key) && LAYER_STYLES[c.table] && c.table !== 'connector' && c.table !== 'mep_node');
+  const [shown, setShown] = useState<Set<string>>(() => new Set(here.filter(c => state.visibleLayers.has(c.key)).map(c => c.key)));
   const apply = () => {
     const next = new Set(state.visibleLayers);
-    for (const c of cats) { if (shown.has(c.key)) next.add(c.key); else next.delete(c.key); }
+    for (const c of here) { if (shown.has(c.key)) next.add(c.key); else next.delete(c.key); }
     dispatch({ type: 'SET_VISIBLE_LAYERS', keys: next });
   };
   return (
     <FormDialog title={t('vv.title')} onClose={onClose} testId="visibility-dialog"
       onSubmit={apply} okLabel={t('type.ok')}>
       <div className="-mx-2 flex flex-col">
-        {cats.map(c => {
-          const style = LAYER_STYLES[c.table];
+        {[...here, ...none].map(c => {
+          const count = counts.get(c.key) ?? 0;
           return (
-            <label key={c.key} className={cn(ROW, 'cursor-pointer hover:bg-accent')}>
-              <input type="checkbox" checked={shown.has(c.key)} data-layer-key={c.key}
+            <label key={c.key} className={cn(ROW, count ? 'cursor-pointer hover:bg-accent' : 'opacity-40')}>
+              <input type="checkbox" checked={shown.has(c.key)} disabled={!count} data-layer-key={c.key}
                 onChange={() => setShown(k => { const n = new Set(k); if (n.has(c.key)) n.delete(c.key); else n.add(c.key); return n; })} />
-              <span className="flex-1">{style ? t(`display.${style.displayName}`) : c.table}</span>
+              <span className="flex-1">{layerLabel(t, c.table)}</span>
               <span className="text-2xs text-muted-foreground">{t(`discipline.${c.key.split('/')[0]}`, { defaultValue: c.key.split('/')[0] })}</span>
+              <span className="w-8 text-right text-2xs tabular-nums text-muted-foreground">{count}</span>
             </label>
           );
         })}
       </div>
       <div className="mt-2 flex items-center gap-2 text-2xs">
-        <button type="button" className={LINK} onClick={() => setShown(new Set(cats.map(c => c.key)))}>{t('dialog.all')}</button>
+        <button type="button" className={LINK} onClick={() => setShown(new Set(here.map(c => c.key)))}>{t('dialog.all')}</button>
         <button type="button" className={LINK} onClick={() => setShown(new Set())}>{t('dialog.none')}</button>
       </div>
     </FormDialog>
@@ -273,9 +287,9 @@ function SaveSetDialog({ onClose }: { onClose: () => void }) {
 const GROUP_ORDER: ShortcutGroup[] = ['draw', 'modify', 'annotate', 'select', 'view'];
 
 /** One row per command: its two-letter and single-key shortcuts together. */
-function merged(list: Shortcut[]): [string, string[]][] {
-  const byLabel = new Map<string, string[]>();
-  for (const s of list) byLabel.set(s.labelKey, [...(byLabel.get(s.labelKey) ?? []), s.keys]);
+function merged(list: Shortcut[]): [string, Shortcut[]][] {
+  const byLabel = new Map<string, Shortcut[]>();
+  for (const s of list) byLabel.set(s.labelKey, [...(byLabel.get(s.labelKey) ?? []), s]);
   return [...byLabel];
 }
 
@@ -301,23 +315,49 @@ function WheelSetting() {
 
 export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
-  const rows = (list: Shortcut[], g: ShortcutGroup) => list.filter(s => s.group === g);
+  const state = useEditorState();
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const matches = ([labelKey, keys]: [string, Shortcut[]]) => !q || t(labelKey).toLowerCase().includes(q)
+    || keys.some(s => s.keys.toLowerCase().startsWith(q) || keyText(s.keys).toLowerCase().startsWith(q));
+  const groups = GROUP_ORDER.map(g => ({ g, rows: merged([...TWO_LETTER, ...SINGLE_KEYS].filter(s => s.group === g)).filter(matches) })).filter(x => x.rows.length > 0);
   return (
     <FormDialog title={t('shortcut.title')} onClose={onClose} className="w-[560px]" testId="shortcuts-panel">
-      <p className="mb-3 text-xs text-muted-foreground">{t('shortcut.intro')}</p>
-      <WheelSetting />
+      <div className="sticky top-0 z-10 -mt-0.5 bg-card pb-3">
+        <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-2 text-muted-foreground pointer-coarse:top-3.5" />
+        <Input autoFocus={!window.matchMedia?.('(pointer: coarse)').matches} value={query} onChange={e => setQuery(e.target.value)} placeholder={t('shortcut.search')} aria-label={t('shortcut.search')} data-testid="shortcut-search"
+          className="h-7.5 pl-8 text-xs pointer-coarse:h-10" onKeyDown={e => {
+            // The first Esc empties the box, the next closes the list
+            if (e.key === 'Escape' && query && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); setQuery(''); }
+          }} />
+      </div>
+      {!q && <p className="mb-3 text-xs text-muted-foreground">{t('shortcut.intro')}</p>}
+      {!q && <WheelSetting />}
+      {groups.length === 0 && <p className="py-6 text-center text-xs text-muted-foreground">{t('shortcut.none')}</p>}
       <div className="grid grid-cols-2 gap-x-6 phone:grid-cols-1 gap-y-3">
-        {GROUP_ORDER.map(g => (
+        {groups.map(({ g, rows }) => (
           <div key={g}>
             <div className="mb-1 text-2xs font-semibold text-muted-foreground">{t(`shortcut.group.${g}`)}</div>
-            {merged([...rows(TWO_LETTER, g), ...rows(SINGLE_KEYS, g)]).map(([labelKey, keys]) => (
-              <div key={labelKey} className="flex items-center justify-between py-[2px] text-xs">
-                <span className="text-foreground">{t(labelKey)}</span>
-                <span className="flex gap-1">
-                  {keys.map(k => <kbd key={k} className="rounded-sm border border-border bg-muted px-1.5 font-mono text-2xs text-muted-foreground">{keyText(k)}</kbd>)}
-                </span>
-              </div>
-            ))}
+            {rows.map(([labelKey, keys]) => {
+              const now = keys.some(s => actsNow(s, state)), where = whereActs(keys);
+              return (
+                <div key={labelKey} className="flex items-center justify-between gap-2 py-[2px] text-xs" data-testid={`shortcut-${labelKey}`} data-now={now}>
+                  <span className={now ? 'text-foreground' : 'text-muted-foreground'}>
+                    {t(labelKey)}
+                    {where && <span className="ml-1.5 whitespace-nowrap text-2xs text-muted-foreground">{t(where)}</span>}
+                  </span>
+                  <span className="flex shrink-0 gap-1">
+                    {keys.map(s => {
+                      const on = actsNow(s, state);
+                      return (
+                        <kbd key={s.keys} title={on ? undefined : t('shortcut.idle')}
+                          className={cn('rounded-sm border px-1.5 font-mono text-2xs', on ? 'border-border bg-muted text-foreground' : 'border-border/50 bg-transparent text-muted-foreground/60')}>{keyText(s.keys)}</kbd>
+                      );
+                    })}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         ))}
       </div>

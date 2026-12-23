@@ -34,6 +34,7 @@ import { variantDefaults } from './variantDefaults.ts';
 import { needsPoint } from './typedPoint.ts';
 import { isTypedZero, sayNotPlaced, typedKey, resolveTypedPoint, resolveTypedRectCorner } from './typedInput.ts';
 import { metre } from '../annotation/geometry.ts';
+import { showNotice } from '../state/modifyUi.ts';
 
 export const WALL_DRAW_TABLES = new Set(['wall', 'structure_wall', 'curtain_wall', 'room_separator']);
 
@@ -60,24 +61,25 @@ export interface WallDrawOptions {
   offset: number;
 }
 
-/** Last chosen options, so re-entering the tool keeps them (like Revit). */
-const remembered: Record<string, string> = {};
+/** Last chosen options of each kind of wall, so re-entering its tool keeps them (like Revit). */
+const remembered = new Map<string, Record<string, string>>();
+
+/** What the tool for `table` starts with. */
+export const rememberedWallOptions = (table: string): Record<string, string> => remembered.get(table) ?? {};
 
 export function wallDrawOptions(attrs: Record<string, string>): WallDrawOptions {
-  const get = (k: string) => attrs[k] ?? remembered[k];
-  const mode = get(WALL_OPT.mode);
-  const loc = get(WALL_OPT.loc);
-  const offset = parseFloat(get(WALL_OPT.offset) ?? '');
+  const mode = attrs[WALL_OPT.mode], loc = attrs[WALL_OPT.loc];
+  const offset = parseFloat(attrs[WALL_OPT.offset] ?? '');
   return {
     mode: mode === 'rect' || mode === 'arc' || mode === 'pick' ? mode : 'line',
-    chain: get(WALL_OPT.chain) !== 'false',
+    chain: attrs[WALL_OPT.chain] !== 'false',
     loc: loc === 'exterior' || loc === 'interior' ? loc : 'center',
     offset: Number.isFinite(offset) ? offset : 0,
   };
 }
 
-export function withWallDrawOption(attrs: Record<string, string>, key: string, value: string): Record<string, string> {
-  remembered[key] = value;
+export function withWallDrawOption(table: string, attrs: Record<string, string>, key: string, value: string): Record<string, string> {
+  remembered.set(table, { ...remembered.get(table), [key]: value });
   return { ...attrs, [key]: value };
 }
 
@@ -371,7 +373,8 @@ function place(ctx: ToolContext, pt: Point) {
   }
 
   if (opts.mode === 'rect') {
-    if (Math.abs(pt.x - anchor.x) < 1e-6 || Math.abs(pt.y - anchor.y) < 1e-6) return;
+    // Two corners in one line: it waits for another, and says why
+    if (Math.abs(pt.x - anchor.x) < 1e-6 || Math.abs(pt.y - anchor.y) < 1e-6) { showNotice('input.flatRect'); return; }
     const s = centreShift(opts, thicknessOf(state));
     commitPlan(ctx, { spans: rectSpans(anchor, pt, s), adjust: new Map(), closes: true });
     endChain(ctx, pt);

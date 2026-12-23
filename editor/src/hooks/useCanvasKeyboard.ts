@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { EditorState, EditorAction, Tool } from '../state/editorTypes.ts';
 import { requestDelete, selectAllInView } from '../state/selectionOps.ts';
-import { drawnBy } from '../components/FloatingToolbar.tsx';
 import { placementTypeForTable } from '../model/elements.ts';
 import { finishPolygon, isDrawingPolygon } from '../tools/drawPolygonTool.ts';
 import { MODIFY_TOOL_SHORTCUTS, enterModifyTool } from '../tools/wallModifyTools.ts';
 import { escapeTool } from '../tools/drawingControl.ts';
 import { startDrawing } from '../tools/startDrawing.ts';
 import { isTyping, planCovered, sectionLinesCovered, usesKey } from '../utils/typing.ts';
-import { firstLetterWait, lastTwoLetter, pressedAt } from '../tools/shortcuts.ts';
+import { drawnBy, firstLetterWait, lastTwoLetter, pressedAt } from '../tools/shortcuts.ts';
 import { flipSelectedDoor, rotatePlacement } from '../tools/placementRotate.ts';
 import { createNudge, duplicateOffset } from '../tools/nudge.ts';
 
@@ -25,7 +24,7 @@ interface UseCanvasKeyboardOptions {
   stateRef: React.MutableRefObject<EditorState>;
   applyZoomBy: (delta: number) => void;
   applyZoomToFit: () => void;
-  applyZoomToPercent: (pct: number) => void;
+  applyScreenScale: (n: number) => void;
   zoomToSelection: () => void;
   /** Plan units per screen pixel now. */
   unitsPerPx: () => number;
@@ -35,7 +34,7 @@ interface UseCanvasKeyboardOptions {
 }
 
 export function useCanvasKeyboard({
-  globalDispatch, stateRef, applyZoomBy, applyZoomToFit, applyZoomToPercent, zoomToSelection, unitsPerPx, activeDiscipline, onToolKeyDown,
+  globalDispatch, stateRef, applyZoomBy, applyZoomToFit, applyScreenScale, zoomToSelection, unitsPerPx, activeDiscipline, onToolKeyDown,
 }: UseCanvasKeyboardOptions) {
   // Apart from the other keys: held down, it lasts through the renders its own moves cause
   const nudge = useMemo(() => createNudge(() => stateRef.current, globalDispatch), [stateRef, globalDispatch]);
@@ -154,7 +153,7 @@ export function useCanvasKeyboard({
         case '1':
           if (e.ctrlKey || e.metaKey) {
             e.preventDefault();
-            applyZoomToPercent(100);
+            applyScreenScale(100);
           }
           break;
         case 'a': case 'A':
@@ -208,5 +207,5 @@ export function useCanvasKeyboard({
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [globalDispatch, applyZoomBy, applyZoomToFit, applyZoomToPercent, zoomToSelection, unitsPerPx, activeDiscipline, stateRef, onToolKeyDown, nudge]);
+  }, [globalDispatch, applyZoomBy, applyZoomToFit, applyScreenScale, zoomToSelection, unitsPerPx, activeDiscipline, stateRef, onToolKeyDown, nudge]);
 }

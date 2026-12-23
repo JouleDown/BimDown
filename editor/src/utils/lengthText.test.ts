@@ -21,7 +21,7 @@ describe('Chinese defaults', () => {
     await i18next.changeLanguage('zh-CN');
     expect([formatLength(8, 'm'), toShown('0.2', 'm'), formatElevation(3.6, 'm'), formatElevation(3600, 'mm')]).toEqual(['8000 mm', '200', '3.600 m', '3.600 m']);
     expect(exportUnitOf('m')).toBe('m');
-    expect(formatLength(8, 'ft')).toBe('8.00 ft');
+    expect(formatLength(8, 'ft')).toBe(`8'-0"`);
     setDisplayUnit('m');
     expect([formatLength(8, 'm'), formatElevation(3.6, 'm')]).toEqual(['8.000 m', '3.600 m']);
     setDisplayUnit(null);

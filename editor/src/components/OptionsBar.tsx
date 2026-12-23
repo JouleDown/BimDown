@@ -41,7 +41,7 @@ export interface BarItem {
 
 /** Values in the bar: a box takes five digits. */
 export const BOX = 'h-7 rounded-md border-input bg-transparent px-2 text-xs tabular-nums focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
-export const boxClass = (place: Place, width = 'w-14') => cn(BOX, 'text-right', place === 'more' ? 'w-24' : width);
+export const boxClass = (place: Place, width = 'w-14') => cn(BOX, 'px-1.5 text-right', place === 'more' ? 'w-24' : width);
 
 /** A list in the bar: in the row as wide as its longest text, so that a choice moves nothing. */
 export function BarSelect({ place, value, options, onChange, testId, title, icon }: {

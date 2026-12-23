@@ -75,6 +75,7 @@ export const PROPERTY_FIELD_DEFS: Record<string, PropertyField> = {
   position:        { key: 'position',        label: 'Position',        type: 'number', unit: 'm', min: 0, step: 0.05, group: 'geometry' },
   shape:           { key: 'shape',           label: 'Shape',           type: 'select', options: SHAPE_OPTIONS, group: 'geometry' },
   height_offset:   { key: 'height_offset',   label: 'Drop',            type: 'number', unit: 'm', step: 0.05, group: 'geometry' },
+  rotation:        { key: 'rotation',        label: 'Rotation',        type: 'number', unit: '°', step: 15, group: 'geometry' },
   root_radius:     { key: 'root_radius',     label: 'Root Radius',     type: 'number', unit: 'm', min: 0, step: 0.001, group: 'geometry' },
   designation:     { key: 'designation',     label: 'Designation',     type: 'text',   group: 'identity' },
   beam_system_id:  { key: 'beam_system_id',  label: 'Beam System',     type: 'readonly', group: 'relationships' },
@@ -105,9 +106,9 @@ export const PROPERTY_FIELD_DEFS: Record<string, PropertyField> = {
   domain:          { key: 'domain',          label: 'Domain',          type: 'text',     group: 'system' },
 
   // System
-  operation:       { key: 'operation',       label: 'Operation',       type: 'select', options: OPERATION_OPTIONS, group: 'system' },
-  hinge_position:  { key: 'hinge_position',  label: 'Hinge',           type: 'select', options: HINGE_OPTIONS, group: 'system' },
-  swing_side:      { key: 'swing_side',      label: 'Swing',           type: 'select', options: SWING_SIDE_OPTIONS, group: 'system' },
+  operation:       { key: 'operation',       label: 'Operation',       type: 'select', options: OPERATION_OPTIONS, group: 'geometry' },
+  hinge_position:  { key: 'hinge_position',  label: 'Hinge',           type: 'select', options: HINGE_OPTIONS, group: 'geometry' },
+  swing_side:      { key: 'swing_side',      label: 'Swing',           type: 'select', options: SWING_SIDE_OPTIONS, group: 'geometry' },
   system_type:     { key: 'system_type',     label: 'System Type',     type: 'select', group: 'system' },
   equipment_type:  { key: 'equipment_type',  label: 'Equipment Type',  type: 'select', options: EQUIPMENT_TYPE_OPTIONS, group: 'system' },
   terminal_type:   { key: 'terminal_type',   label: 'Terminal Type',   type: 'select', options: TERMINAL_TYPE_OPTIONS, group: 'system' },
@@ -140,7 +141,6 @@ export const PROPERTY_FIELD_DEFS: Record<string, PropertyField> = {
   level_id:        { key: 'level_id',        label: 'Level',           type: 'readonly', group: 'mesh' },
   mesh_file:       { key: 'mesh_file',       label: 'Mesh File',       type: 'readonly', group: 'mesh' },
   z:               { key: 'z',               label: 'Z',               type: 'readonly', group: 'mesh' },
-  rotation:        { key: 'rotation',        label: 'Rotation',        type: 'number', unit: '°', step: 15, group: 'mesh' },
 };
 
 // ─── Ordered property groups ─────────────────────────────────────────────────

@@ -62,6 +62,10 @@
 .options-bar[data-back] { opacity: 0.2; }
 .dock > .options-bar:not([data-touch]) { position: relative; inset: auto; overflow: visible; }
 
+/* What a click would pick is named above a tool's settings, not behind them */
+:has(> .options-bar) .over-options, :has(> * > .options-bar) .over-options { bottom: 128px; }
+:has(> [data-testid="modify-notice"]) .over-options, :has(> * > [data-testid="modify-notice"]) .over-options { visibility: hidden; }
+
 /* ─── Glass Panel ────────────────────────────── */
 .glass-panel {
   background: var(--glass-bg);
