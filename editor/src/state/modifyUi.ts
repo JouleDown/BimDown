@@ -12,7 +12,8 @@ export type ModifyDialog =
   | { kind: 'saveSet' }
   | { kind: 'renumber' }
   | { kind: 'shortcuts' }
-  | { kind: 'visibility' };
+  | { kind: 'visibility' }
+  | { kind: 'projectSettings' };
 
 interface UiState {
   dialog: ModifyDialog | null;
@@ -32,6 +33,11 @@ export function openDialog(dialog: ModifyDialog | null) {
   ui = { ...ui, dialog };
   emit();
 }
+
+/** The host app fires this to open the project settings. */
+export const PROJECT_SETTINGS_EVENT = 'bimdown:project-settings';
+/** Fired with `{ name }` when the project got a new name in its settings. */
+export const PROJECT_NAMED_EVENT = 'bimdown:project-named';
 
 export function toggleShortcuts() {
   openDialog(ui.dialog?.kind === 'shortcuts' ? null : { kind: 'shortcuts' });

@@ -4,10 +4,10 @@
  * (name, number, elevation, move the levels above), selection filter, save
  * selection, and the keyboard shortcut cheat sheet.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
-import { openDialog, showNotice, useModifyUi, type ModifyDialog } from '../state/modifyUi.ts';
+import { openDialog, PROJECT_SETTINGS_EVENT, showNotice, useModifyUi, type ModifyDialog } from '../state/modifyUi.ts';
 import { filterSelection, selectionCategories } from '../state/selectionOps.ts';
 import { copyToLevels, pasteAligned, readClipboard } from '../state/clipboardCommands.ts';
 import { LAYER_STYLES } from '../types.ts';
@@ -18,6 +18,7 @@ import { SINGLE_KEYS, TWO_LETTER, type Shortcut, type ShortcutGroup } from '../t
 import { Field, FormDialog } from './ui/dialog';
 import { Input } from './ui/input';
 import { LengthInput } from './LengthInput.tsx';
+import ProjectSettingsDialog from './ProjectSettingsDialog.tsx';
 import RenumberDialog from './RenumberDialog.tsx';
 import { FLOOR_SLAB_TABLES, freeLevelId } from '../state/levelEdits.ts';
 import { idOnLevel } from '../model/ids.ts';
@@ -303,6 +304,11 @@ export function ShortcutsPanel({ onClose }: { onClose: () => void }) {
 export default function ModifyDialogs() {
   const ui = useModifyUi();
   const close = () => openDialog(null);
+  useEffect(() => {
+    const open = () => openDialog({ kind: 'projectSettings' });
+    window.addEventListener(PROJECT_SETTINGS_EVENT, open);
+    return () => window.removeEventListener(PROJECT_SETTINGS_EVENT, open);
+  }, []);
   const d: ModifyDialog | null = ui.dialog;
   if (!d) return null;
   switch (d.kind) {
@@ -313,6 +319,7 @@ export default function ModifyDialogs() {
     case 'saveSet': return <SaveSetDialog onClose={close} />;
     case 'shortcuts': return <ShortcutsPanel onClose={close} />;
     case 'renumber': return <RenumberDialog onClose={close} />;
+    case 'projectSettings': return <ProjectSettingsDialog onClose={close} />;
     case 'visibility': return <VisibilityDialog onClose={close} />;
   }
 }

@@ -6,12 +6,15 @@ import { useTranslation } from 'react-i18next';
 import { useEditorState, useEditorDispatch } from '../state/EditorContext.tsx';
 import { DISCIPLINES } from '../model/tableRegistry.ts';
 import type { ViewMode } from '../state/editorTypes.ts';
-import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectSeparator } from './ui/select';
+import { openDialog } from '../state/modifyUi.ts';
 import { Separator } from './ui/separator';
 import { cn } from '../lib/utils';
 import { getProjectUnits } from '../utils/units.ts';
 import { Icon } from './Icons.tsx';
 import { WARNINGS_TOGGLE_EVENT, WarnIcon } from './WarningsPanel.tsx';
+
+const SETTINGS = 'settings';
 
 function TopBar({ warningCount = 0 }: { warningCount?: number }) {
   const { t } = useTranslation();
@@ -74,7 +77,7 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
       <Separator orientation="vertical" className="mx-0.5 self-stretch phone:hidden" />
 
       {/* Unit lengths are shown and typed in; the files keep the project's (last on phones, where the bar scrolls) */}
-      <Select value={unit} onValueChange={v => { if (v) setDisplayUnit(v === defaultUnitOf(projectUnit) ? null : v as ProjectUnit); }}>
+      <Select<string> value={unit} onValueChange={v => { if (v === SETTINGS) openDialog({ kind: 'projectSettings' }); else if (v) setDisplayUnit(v === defaultUnitOf(projectUnit) ? null : v as ProjectUnit); }}>
         <SelectTrigger aria-label={`${t('topbar.unit')}: ${unit}`} title={t('topbar.unit')} data-testid="project-unit"
           className="h-8 shrink-0 gap-1 border-none bg-transparent px-2 text-[11px] font-medium text-muted-foreground shadow-none hover:bg-accent hover:text-foreground phone:order-last phone:px-1.5">
           <span>{unit}</span>
@@ -85,6 +88,8 @@ function TopBar({ warningCount = 0 }: { warningCount?: number }) {
               <span className="w-6 tabular-nums">{u}</span><span className="text-muted-foreground">{t(`unit.name.${u}`)}</span>
             </SelectItem>
           ))}
+          <SelectSeparator />
+          <SelectItem value={SETTINGS} data-testid="open-project-settings">{t('projectSettings.open')}</SelectItem>
         </SelectContent>
       </Select>
 
