@@ -94,9 +94,18 @@ export const DRAW_TOOL_SHORTCUTS: Record<string, string> = {
   U: 'duct',
 };
 
+/** The same keys in structure, for its own walls, columns and slabs. */
+export const STRUCTURE_SHORTCUTS: Record<string, string> = { W: 'structure_wall', C: 'structure_column', F: 'structure_slab' };
+
+/** What a key draws in a discipline, if anything. */
+export function drawnBy(key: string, discipline: string | null): string | undefined {
+  const table = (discipline === 'structure' ? STRUCTURE_SHORTCUTS : DRAW_TOOL_SHORTCUTS)[key.toUpperCase()];
+  return table && getElementModule(table)?.discipline === discipline ? table : undefined;
+}
+
 /** Reverse lookup: tableName → shortcut key */
 const TABLE_SHORTCUT: Record<string, string> = Object.fromEntries(
-  Object.entries(DRAW_TOOL_SHORTCUTS).map(([k, v]) => [v, k]),
+  Object.entries({ ...DRAW_TOOL_SHORTCUTS, G: 'grid' }).concat(Object.entries(STRUCTURE_SHORTCUTS)).map(([k, v]) => [v, k]),
 );
 
 /** Architecture tool groups — tools within each group share a toolbar slot */
@@ -296,7 +305,9 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
     onToolClick(entry.table, discipline, entry.variantId);
   }, [discipline, onToolClick]);
 
-  const shortcut = entryShortcut(displayEntry);
+  // The button keeps one name and one key, whatever variant its icon shows
+  const nameKey = SHORT_LABEL_KEYS[entries[0].table] ?? entryLabelKey(entries[0]);
+  const shortcut = entryShortcut(entries[0]);
   const labelKey = entryLabelKey(displayEntry);
   const style = LAYER_STYLES[displayEntry.table];
 
@@ -322,11 +333,10 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
             <EntryIcon entry={displayEntry} />
             {shortcut && <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">{shortcut}</kbd>}
           </span>
-          {/* As wide as the longest name (to a point), so picking another variant moves no button */}
+          {/* As wide as before, when the longest variant name had to fit (to a point) */}
           <span className="grid text-[9px] leading-none">
-            {entries.map(e => (
-              <span key={e.key} className={cn('col-start-1 row-start-1 max-w-10 truncate pb-px', e !== displayEntry && 'invisible')}>{t(entryLabelKey(e))}</span>
-            ))}
+            <span className="col-start-1 row-start-1 whitespace-nowrap pb-px">{t(nameKey)}</span>
+            {entries.map(e => <span key={e.key} aria-hidden className="invisible col-start-1 row-start-1 max-w-10 truncate pb-px">{t(entryLabelKey(e))}</span>)}
           </span>
         </TooltipTrigger>
         <TooltipContent side="top">
@@ -345,7 +355,7 @@ function ToolGroupButton({ entries, discipline, disciplineColor, activeTable, ac
             : 'bg-transparent text-muted-foreground/50 hover:bg-accent hover:text-foreground'
         )}
         onClick={handleExpandClick}
-        aria-label={t('toolbar.variants', { name: t(labelKey) })}
+        aria-label={t('toolbar.variants', { name: t(nameKey) })}
         aria-haspopup="menu"
         aria-expanded={open}
       >
@@ -537,7 +547,7 @@ function FloatingToolbar({ activeDiscipline }: FloatingToolbarProps) {
           >
             <span className="relative text-base leading-none">
               <Icon name="grid" />
-              <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">G</kbd>
+              <kbd className="absolute -top-0.5 -right-1.5 text-[9px] leading-none font-normal opacity-50 pointer-events-none">{TABLE_SHORTCUT.grid}</kbd>
             </span>
             <span className="whitespace-nowrap text-[9px] leading-none">{t('tool.grid')}</span>
           </TooltipTrigger>

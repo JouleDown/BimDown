@@ -1729,5 +1729,7 @@
   "shortcut.nudge": "微移一个捕捉步长（Shift 十倍）",
   "shortcut.dragCopy": "拖动复制",
   "shortcut.zoomSelection": "缩放至选中",
-  "shortcut.axisLock": "拖动时只沿水平或竖直方向"
+  "shortcut.axisLock": "拖动时只沿水平或竖直方向",
+  "hint.zoom": "点击放大 · Alt+点击缩小 · 按 Esc 或 V 返回",
+  "hint.zoom.touch": "点按放大"
 }

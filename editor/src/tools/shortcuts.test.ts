@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import '../elements/registerAll.ts';
 import { TWO_LETTER, SINGLE_KEYS, createSequence, claimedKeys, firstLetterWait, type ShortcutContext } from './shortcuts.ts';
-import { DRAW_TOOL_SHORTCUTS, entryKeys } from '../components/FloatingToolbar.tsx';
+import { DRAW_TOOL_SHORTCUTS, STRUCTURE_SHORTCUTS, drawnBy, entryKeys } from '../components/FloatingToolbar.tsx';
 import { MODIFY_TOOL_SHORTCUTS } from './wallModifyTools.ts';
 import { ANNOTATION_ENTRIES } from '../components/AnnotationTools.tsx';
 import { allElementModules, getElementModule } from '../elements/registry.ts';
@@ -19,12 +19,18 @@ describe('shortcut table', () => {
   });
 
   it('lists every single key the editor binds (tools, modify, annotation, placement)', () => {
-    for (const [k, table] of Object.entries(DRAW_TOOL_SHORTCUTS)) {
+    for (const [k, table] of [...Object.entries(DRAW_TOOL_SHORTCUTS), ...Object.entries(STRUCTURE_SHORTCUTS)]) {
       expect(listed(k, CONTEXT_OF[getElementModule(table)!.discipline]), `${k} ${table}`).toBe(true);
     }
     for (const k of Object.keys(MODIFY_TOOL_SHORTCUTS)) expect(listed(k, 'arch'), k).toBe(true);
     for (const e of ANNOTATION_ENTRIES) if (e.shortcut) expect(listed(e.shortcut), e.shortcut).toBe(true);
     for (const m of allElementModules()) for (const k of m.placeKeys ?? []) expect(listed(k, 'placing'), `${m.table} ${k}`).toBe(true);
+  });
+
+  it('W, C and F draw the walls, columns and slabs of the discipline', () => {
+    expect(['W', 'c', 'F', 'D'].map(k => drawnBy(k, 'structure'))).toEqual(['structure_wall', 'structure_column', 'structure_slab', undefined]);
+    expect(['W', 'P'].map(k => drawnBy(k, 'architecture'))).toEqual(['wall', undefined]);
+    expect(entryKeys({ table: 'structure_wall' })).toBe(' (W)');
   });
 
   it('no single key is bound twice in one context (global keys count everywhere)', () => {

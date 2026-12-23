@@ -2,7 +2,7 @@ import type { Dispatch } from 'react';
 import type { EditorAction, EditorState, Tool } from '../state/editorTypes.ts';
 
 /** Pick a drawing tool: nothing placed yet. */
-export function startDrawing(dispatch: Dispatch<EditorAction>, tool: Tool, target: NonNullable<EditorState['drawingTarget']>): void {
+export function startDrawing(dispatch: Dispatch<EditorAction>, tool: Tool, target: EditorState['drawingTarget']): void {
   dispatch({ type: 'SET_TOOL', tool });
   dispatch({ type: 'SET_DRAWING_TARGET', target });
   dispatch({ type: 'SET_DRAWING_STATE', state: { points: [], cursor: null } });

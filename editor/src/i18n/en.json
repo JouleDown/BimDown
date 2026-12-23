@@ -1729,5 +1729,7 @@
   "shortcut.nudge": "Nudge by one snap step (Shift: ten)",
   "shortcut.dragCopy": "Drag a copy",
   "shortcut.zoomSelection": "Zoom to selection",
-  "shortcut.axisLock": "Drag along one axis only"
+  "shortcut.axisLock": "Drag along one axis only",
+  "hint.zoom": "Click to zoom in · Alt+click to zoom out · Esc or V to go back",
+  "hint.zoom.touch": "Tap to zoom in"
 }

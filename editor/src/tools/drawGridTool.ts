@@ -77,6 +77,13 @@ function usedGridNames(state: ReturnType<ToolContext['getState']>): string[] {
   return out;
 }
 
+/** The project's grid lines: the open document's (as they are now), else as loaded. */
+function gridLines(state: ReturnType<ToolContext['getState']>): { start: Point; end: Point }[] {
+  const doc = state.document;
+  return doc ? [...doc.elements.values()].filter((el): el is LineElement => el.tableName === 'grid' && el.geometry === 'line')
+    : state.grids.map(g => ({ start: { x: g.x1, y: g.y1 }, end: { x: g.x2, y: g.y2 } }));
+}
+
 /** Grid letters in drafting order: I and O are skipped (they read as 1 and 0). */
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -105,11 +112,22 @@ function letterIndex(label: string): number {
 const pick = (ctx: ToolContext, e: React.PointerEvent) =>
   drawSnap(ctx, e, { anchor: ctx.getState().drawingState?.points[0], axisWithin: DATUM_AXIS_DEG });
 
-/** The grid line drawn from `first` to `second` click: the bubble (drawn at
- *  the line's start) goes at the second click, where Revit puts the head. */
-export function gridFromClicks(first: Point, second: Point): { start: Point; end: Point } {
-  return { start: second, end: first };
+/** The grid line drawn from `first` to `second` click. Its bubble (drawn at the
+ *  line's start) goes on the side the nearest parallel grid has it, however it
+ *  was drawn; for the first one, at the second click, where Revit puts the head. */
+export function gridFromClicks(first: Point, second: Point, others: Iterable<{ start: Point; end: Point }> = []): { start: Point; end: Point } {
+  const len = Math.hypot(second.x - first.x, second.y - first.y) || 1;
+  const u = { x: (second.x - first.x) / len, y: (second.y - first.y) / len };
+  let near = Infinity, ahead = 1;
+  for (const g of others) {
+    const vx = g.start.x - g.end.x, vy = g.start.y - g.end.y, along = (vx * u.x + vy * u.y) / (Math.hypot(vx, vy) || 1);
+    const off = Math.abs((g.start.x - first.x) * u.y - (g.start.y - first.y) * u.x);
+    if (Math.abs(along) > PARALLEL && off < near) { near = off; ahead = along; }
+  }
+  return ahead > 0 ? { start: second, end: first } : { start: first, end: second };
 }
+/** cos 10°: a fan of slightly turned grids still counts as one direction. */
+const PARALLEL = Math.cos(Math.PI / 18);
 
 function place(ctx: ToolContext, pt: Point) {
   const state = ctx.getState();
@@ -136,7 +154,7 @@ function place(ctx: ToolContext, pt: Point) {
       tableName: 'grid',
       discipline: 'reference',
       geometry: 'line',
-      ...gridFromClicks(first, pt),
+      ...gridFromClicks(first, pt, gridLines(state)),
       strokeWidth: 0.06 * metre(),
       attrs: { number: name },
     };
