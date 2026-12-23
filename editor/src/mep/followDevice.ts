@@ -105,6 +105,9 @@ export function followDevices(elements: Map<string, CanonicalElement>, on: { id:
   const width = (r: Run) => lengthOr(r.attrs.size_x, 0.1);
   const alike = (a: Run, b: Run) => a.tableName === b.tableName && ['shape', 'size_x', 'size_y', 'system_type', 'flexible'].every(k => (a.attrs[k] ?? '') === (b.attrs[k] ?? ''));
 
+  /** `r` goes on through its far end into `j`. */
+  const inLine = (r: Run, e: End, j: Joined) => !upright(j.run) && parallel(j.run, along(r, e)) && dot(along(j.run, j.end), along(r, e)) > 0;
+
   // ── Changing it ──
   /** End `e` of `r` stands at `p`, on `ref`. */
   const ending = (r: Run, e: End, p: Point, z: number, ref: string): Run => ({
@@ -138,7 +141,9 @@ export function followDevices(elements: Map<string, CanonicalElement>, on: { id:
     put({ ...node, position: plus(node.position, across) });
     const joined = runsAt(node.id, r.id);
     // A drop at the end of a branch: the branch follows it
-    if (upright(r) && joined.length === 1 && !upright(joined[0].run)) return follow(joined[0].run, joined[0].end, across, seen.size);
+    if (upright(r) && joined.length === 1 && !upright(joined[0].run)) return asOne(joined[0].run, joined[0].end, (run, end) => follow(run, end, across, seen.size));
+    // A reducer: the run on its other side goes along as one with this one
+    if (joined.length === 1 && !upright(r) && inLine(r, e, joined[0])) return carry(joined[0].run, joined[0].end, across, seen);
     return joined.every(({ run, end }) => (upright(run) || parallel(run, across))
       && carry(run, end, across, seen, !joined.some(o => o.run !== run && !upright(o.run) && parallel(o.run, across))));
   };
@@ -258,7 +263,8 @@ export function followDevices(elements: Map<string, CanonicalElement>, on: { id:
     const node = nodeAt(r, other(e)), joined = node ? level(node.id, r.id) : [];
     const next = joined.length === 1 ? nodeAt(joined[0].run, other(joined[0].end)) : null;
     const over = next ? level(next.id, joined[0].run.id).filter(o => Math.min(Math.abs(cross(o.u, joined[0].u)), Math.abs(dot(o.u, joined[0].u))) > 0.01) : [];
-    return over.length > 0 ? over.map(o => o.u) : joined.map(j => quarter(j.u));
+    if (over.length > 0) return over.map(o => o.u);
+    return joined.map(j => quarter(j.u));
   };
   /** Square to the device it is on or to a run near by; a drop: upright. */
   const isSquare = (r: Run, e: End): boolean => {
@@ -278,8 +284,27 @@ export function followDevices(elements: Map<string, CanonicalElement>, on: { id:
     }).sort((a, b) => a - b);
   };
 
+  /** `change` for a run up to a reducer (or a joint in line) and what goes on behind it, as if they were one; the reducer stays as far from the device. */
+  const asOne = (r: Run, e: End, change: (whole: Run, end: End) => boolean): boolean => {
+    const joint = upright(r) ? null : fitting(r, other(e)), on = joint ? runsAt(joint.id, r.id) : [];
+    if (!joint || on.length !== 1 || fixed(on[0].run.id) || !inLine(r, e, on[0]) || jogOf(r, e)) return change(r, e);
+    const { run: rest, end } = on[0];
+    remove(r, joint);
+    const whole = ending(rest, end, r[e], endZ(r, e), refAt(r, e));
+    put(whole);
+    if (!asOne(whole, end, change)) return false;
+    const now = get(rest.id) as Run | undefined;
+    if (!now) return false;
+    const v = minus(now[other(end)], now[end]), l = size(v), own = Math.min(size(minus(r.end, r.start)), Math.max(l - 0.1 * metre(), l / 2));
+    if (l < least) return false;
+    const p = plus(now[end], v, own / l), z = round(endZ(now, end) + ((endZ(now, other(end)) - endZ(now, end)) * own) / l);
+    put({ ...joint, position: p, attrs: { ...joint.attrs, base_offset: String(z) } },
+      ending(ending(r, e, now[end], endZ(now, end), refAt(r, e)), other(e), p, z, refAt(r, other(e))), ending(now, end, p, z, refAt(rest, end)));
+    return true;
+  };
+
   /** `r` after its `e` moved by `d`, by the rules at the top but the last. */
-  const follow = (r: Run, e: End, d: Point, depth: number, pulled = false): boolean => {
+  const follow = (r: Run, e: End, d: Point, depth = 0, pulled = false): boolean => {
     if (size(d) <= eps) return true;
     if (depth > 2 * MAX_DEPTH || fixed(r.id)) return false;
     const far = other(e), w = width(r);
@@ -377,13 +402,13 @@ export function followDevices(elements: Map<string, CanonicalElement>, on: { id:
     const held = waiting.filter(o => !take(o, () => {
       const r = run(o)!;
       if (r.attrs.flexible === 'true') return pull(r, o.end, d);
-      return waiting.length > 1 && isSquare(r, o.end) && !jogOf(r, o.end) && !(upright(r) && beyond(r, o.end)) && carry(r, o.end, d, new Set()) && sound();
+      return waiting.length > 1 && isSquare(r, o.end) && !jogOf(r, o.end) && !(upright(r) && beyond(r, o.end)) && asOne(r, o.end, (one, end) => carry(one, end, d, new Set())) && sound();
     }));
     if (held.length === waiting.length || held.length === 1) {
       const o = held.shift()!;
       take(o, () => {
-        const r = run(o)!, tries = [() => follow(r, o.end, d, 0), () => pull(r, o.end, d), () => keepStub(r, o.end, d)];
-        return tries.some(t => attempt(() => t() && sound())) || pull(r, o.end, d);
+        const r = run(o)!, tries = [follow, pull, keepStub].map(way => () => asOne(r, o.end, (one, end) => way(one, end, d)));
+        return tries.some(way => attempt(() => way() && sound())) || attempt(tries[1]) || pull(r, o.end, d);
       });
     }
     waiting = held;

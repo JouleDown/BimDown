@@ -174,4 +174,21 @@ describe('runs of a moved device', () => {
     expect(ducts(h.state).every(square)).toBe(true);
     expect(broken(h.state)).toEqual(before);
   });
+
+  it('a run with a reducer near the device slides as one', () => {
+    h.pick('duct', { ...SIZE, start_z: '2.95' });
+    h.click(-10, 6); h.click(4, 6); h.done();
+    h.pick('equipment', { [STARTER_KEY_ATTR]: 'fcu_chw_2pipe' });
+    h.click(0, 0); h.done();
+    h.pick('duct', { ...SIZE, start_z: '2.95' });
+    h.click(-0.5, 0); h.click(-1.3, 0); h.click(-4, 0); h.click(-4, 6); h.done();
+    h.dispatch({ type: 'UPDATE_ATTRS', id: ducts(h.state).find(d => d.attrs.from?.includes(':'))!.id, attrs: { size_x: '0.8' } });
+    const fcu = els(h.state, 'equipment')[0] as PointElement, n = ducts(h.state).length, before = broken(h.state);
+    for (const [dx, dy] of [[0, -1.5], [-1.2, 0], [0.7, 2]]) {
+      move(h, fcu.id, dx, dy);
+      expect(ducts(h.state)).toHaveLength(n);
+      expect(ducts(h.state).every(square)).toBe(true);
+      expect(broken(h.state)).toEqual(before);
+    }
+  });
 });

@@ -14,6 +14,7 @@ const grille = (h: H, x: number, y: number) => { h.pick('terminal', { [STARTER_K
 const NETWORKS: Record<string, (h: H) => void> = {
   'one duct between two devices': h => { fcu(h, [0, 0], [-9, 0]); duct(h, 'SA', '2.95', [-0.5, 0], [-8.5, 0]); },
   'a branch with a bend': h => { duct(h, 'SA', '2.95', [-10, 6], [4, 6]); fcu(h, [0, 0]); duct(h, 'SA', '2.95', [-0.5, 0], [-4, 0], [-4, 6]); },
+  'a reducer near the device': h => { duct(h, 'SA', '2.95', [-10, 6], [4, 6]); fcu(h, [0, 0]); duct(h, 'SA', '2.95', [-0.5, 0], [-1.3, 0], [-4, 0], [-4, 6]); h.dispatch({ type: 'UPDATE_ATTRS', id: ducts(h).find(d => d.attrs.from?.includes(':'))!.id, attrs: { size_x: '0.8' } }); },
   'a grille under a main': h => { duct(h, 'RA', '3.2', [-6, 0], [6, 0]); grille(h, 0, 0); duct(h, 'RA', '3.2', [0, 0], [0, 0]); },
   'a grille near the bend of a main': h => { duct(h, 'RA', '3.2', [-6, 0], [6, 0], [6, 5]); grille(h, 4, 0); duct(h, 'RA', '3.2', [4, 0], [4, 0]); },
   'a grille on a branch': h => { duct(h, 'RA', '3.2', [-6, 6], [6, 6]); grille(h, 0, 0); duct(h, 'RA', '3.2', [0, 0], [0, 6]); },
