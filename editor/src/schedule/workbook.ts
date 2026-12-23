@@ -40,7 +40,7 @@ export function scheduleWorkbook(project: ProjectData, stored: ProjectUnit, t: (
     const cols = c.columns.filter(col => cfg.columns.includes(col.key));
     const all = rowsInUnit(scheduleRows(c, project, stored, displayName, opts.live?.levelId, opts.live?.elements, opts.lang), c, stored, unit);
     if (all.length === 0) return null;
-    const gs = scheduleGroups(all, cols, cfg.groupBy, cfg.sort, cfg.itemize);
+    const gs = scheduleGroups(all, cols, cfg.groupBy, cfg.sort, cfg.itemize, t('type.varies'));
     const out: XlsxCell[][] = [cols.map(col => {
       const u = unitSuffix(col.kind, unit);
       return u ? `${t(col.label)} (${u})` : t(col.label);

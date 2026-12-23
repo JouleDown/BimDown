@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import '../elements/registerAll.ts';
 import { load, files } from '../test/annotationFixture.ts';
 import { fc } from '../test/memoryDataSource.ts';
-import { SCHEDULES, scheduleRows, sortRows, groupRows, scheduleCsv, formatCell } from './schedules.ts';
+import { SCHEDULES, scheduleCounts, scheduleGroups, scheduleRows, sortRows, groupRows, scheduleCsv, formatCell } from './schedules.ts';
 import { buildXlsx } from './xlsx.ts';
 
 const cat = (key: string) => SCHEDULES.find(c => c.key === key)!;
@@ -37,6 +37,25 @@ describe('schedules', () => {
     expect(v[0][3]).toBeCloseTo(2 * (9.8 + 4.8), 9);
     expect(v[1][1]).toBeCloseTo(5.8 * 4.8, 9);
     expect(v[1][2]).toBeCloseTo(30, 9);
+  });
+
+  it('a collapsed group says where its elements differ, and adds up no perimeters', async () => {
+    const { state } = await load(twoLevels());
+    const c = cat('rooms');
+    const rows = scheduleRows(c, state.project!, 'm', name, 'lv-1', state.document!.elements).map(r => ({ ...r, values: { ...r.values, category: 'Room' } }));
+    const [{ rows: [r], totals }] = scheduleGroups(rows, c.columns, 'category', null, false, '(varies)');
+    expect(r.values).toMatchObject({ number: '(varies)', level: '(varies)', perimeter: '(varies)', count: 2 });
+    expect(totals.area).toBeCloseTo(9.8 * 4.8 + 5.8 * 4.8, 9);
+    expect(totals.perimeter).toBeUndefined();
+  });
+
+  it('counts what each schedule lists, without working it out', async () => {
+    const { state } = await load(twoLevels());
+    const n = scheduleCounts(state.project!, 'lv-1', state.document!.elements);
+    for (const key of ['rooms', 'walls', 'doors', 'furniture', 'mep']) {
+      expect([key, n.get(key)]).toEqual([key, scheduleRows(cat(key), state.project!, 'm', name, 'lv-1', state.document!.elements).length]);
+    }
+    expect(n.get('furniture')).toBe(0);
   });
 
   it('furniture: count by family / variant, with the room each item stands in', async () => {
