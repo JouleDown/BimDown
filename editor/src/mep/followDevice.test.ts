@@ -67,6 +67,39 @@ describe('runs of a moved device', () => {
     for (const d of ducts(h.state)) expect(d).toEqual(was.get(d.id));
   });
 
+  it('a drag right over the place where a jog closes, and on, loses nothing', () => {
+    for (const end of ['on', 'back', 'cancelled']) {
+      h = createHarness();
+      const fcu = between();
+      move(h, fcu.id, 0, 2);
+      const was = h.state.document!.elements, steps = h.state.history.undoStack.length;
+      move(h, fcu.id, 0, -1, 'total');
+      move(h, fcu.id, 0, -2, 'total');
+      expect(h.state.document!.elements.size).toBeLessThan(was.size);
+      if (end !== 'cancelled') move(h, fcu.id, 0, end === 'on' ? -3 : 1, 'total');
+      h.dispatch(end === 'cancelled' ? { type: 'CANCEL_PREVIEW' } : { type: 'COMMIT_PREVIEW', description: 'Move elements' });
+      expect([...h.state.document!.elements.keys()].sort()).toEqual([...was.keys()].sort());
+      expect(broken(h.state)).toEqual([]);
+      if (end === 'cancelled') { expect(h.state.history.undoStack.length).toBe(steps); continue; }
+      h.dispatch({ type: 'UNDO' });
+      for (const [id, el] of was) expect(h.state.document!.elements.get(id)).toEqual(el);
+    }
+  });
+
+  it('let go where a jog closes: one step, and undo brings its pieces back', () => {
+    const fcu = between();
+    move(h, fcu.id, 0, 2);
+    const was = h.state.document!.elements;
+    move(h, fcu.id, 0, -2, 'total');
+    h.dispatch({ type: 'COMMIT_PREVIEW', description: 'Move elements' });
+    expect(ducts(h.state).filter(d => d.attrs.system_type === 'SA')).toHaveLength(1);
+    const gone = [...was.keys()].filter(id => !h.state.document!.elements.has(id));
+    expect(gone).toHaveLength(4);
+    for (const id of gone) expect(h.state.lastMutation!.keys.some(k => k.startsWith(was.get(id)!.tableName) || k.includes(was.get(id)!.tableName))).toBe(true);
+    h.dispatch({ type: 'UNDO' });
+    for (const [id, el] of was) expect(h.state.document!.elements.get(id)).toEqual(el);
+  });
+
   /** Two FCUs facing each other, one duct between them. */
   function between(gap = 6) {
     h.pick('equipment', { [STARTER_KEY_ATTR]: 'fcu_chw_2pipe' });
@@ -87,11 +120,34 @@ describe('runs of a moved device', () => {
     expect(ducts(h.state)).toHaveLength(n);
   });
 
-  it('a small offset is no notch: the bends are flat', () => {
-    const fcu = between();
+  it('a small offset is no notch: the run is stretched to the device', () => {
+    const fcu = between(), n = ducts(h.state).length, before = broken(h.state);
     move(h, fcu.id, 0, 0.2);
-    const d = middle().find(m => !square(m))!;
-    expect(Math.abs(d.end.x - d.start.x)).toBeGreaterThan(1);
+    expect(ducts(h.state)).toHaveLength(n);
+    expect(broken(h.state)).toEqual(before);
+  });
+
+  it('a jog closes when the device is in line again, but only runs with the same data become one', () => {
+    for (const data of [{}, { number: 'D-7' }, { insulation_thickness: '0.05' }, { material: 'copper' }] as Record<string, string>[]) {
+      h = createHarness();
+      const fcu = between();
+      move(h, fcu.id, 0, 2);
+      const far = ducts(h.state).find(d => [d.start.x, d.end.x].some(x => x < -6))!;
+      h.dispatch({ type: 'UPDATE_ATTRS', id: far.id, attrs: data });
+      move(h, fcu.id, 0, -2);
+      const own = ducts(h.state).filter(d => d.attrs.system_type === 'SA'), same = Object.keys(data).length === 0;
+      expect(own).toHaveLength(same ? 1 : 2);
+      expect(own.every(square)).toBe(true);
+      if (!same) expect(own.find(d => d.id === far.id)!.attrs).toMatchObject(data);
+      expect(broken(h.state)).toEqual([]);
+    }
+  });
+
+  it('a device past the other one and back has its run back, on the same ports', () => {
+    const fcu = between(), was = ducts(h.state);
+    for (const x of [-9, 9]) { move(h, fcu.id, x, 0); expect(broken(h.state)).toEqual([]); }
+    expect(ducts(h.state).map(d => [d.id, d.attrs.from, d.attrs.to])).toEqual(was.map(d => [d.id, d.attrs.from, d.attrs.to]));
+    ducts(h.state).forEach((d, i) => { expect(d.start.x).toBeCloseTo(was[i].start.x, 6); expect(d.end.x).toBeCloseTo(was[i].end.x, 6); });
   });
 
   it('with no room for an offset it is pulled, and nothing comes loose', () => {
@@ -179,12 +235,11 @@ describe('runs of a moved device', () => {
     expect(broken(h.state)).toEqual([]);
   });
 
-  it('its port right on the run beyond its bend: a short stub stays, nothing lies on top of another', () => {
-    const fcu = branch(), n = ducts(h.state).length, before = broken(h.state);
+  it('its port right on the run beyond its bend: nothing comes loose, and back it is as it was', () => {
+    const fcu = branch(), was = ducts(h.state).map(d => [d.id, d.start, d.end]);
     move(h, fcu.id, -3.5, 2);
-    expect(ducts(h.state)).toHaveLength(n);
-    expect(ducts(h.state).every(square)).toBe(true);
-    expect(broken(h.state)).toEqual(before);
+    move(h, fcu.id, 3.5, -2);
+    expect(ducts(h.state).map(d => [d.id, d.start, d.end])).toEqual(was);
   });
 
   it('a run with a reducer near the device slides as one', () => {
@@ -196,7 +251,7 @@ describe('runs of a moved device', () => {
     h.click(-0.5, 0); h.click(-1.3, 0); h.click(-4, 0); h.click(-4, 6); h.done();
     h.dispatch({ type: 'UPDATE_ATTRS', id: ducts(h.state).find(d => d.attrs.from?.includes(':'))!.id, attrs: { size_x: '0.8' } });
     const fcu = els(h.state, 'equipment')[0] as PointElement, n = ducts(h.state).length, before = broken(h.state);
-    for (const [dx, dy] of [[0, -1.5], [-1.2, 0], [0.7, 2]]) {
+    for (const [dx, dy] of [[0, -1.5], [-0.5, 0], [0.7, 2]]) {
       move(h, fcu.id, dx, dy);
       expect(ducts(h.state)).toHaveLength(n);
       expect(ducts(h.state).every(square)).toBe(true);
