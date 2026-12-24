@@ -130,3 +130,32 @@ it('a drag that is over leaves nothing for the next one', async () => {
   expect([end(first).x, end(second).x, (of(second, 'wall') as LineElement).start.x]).toEqual([9, 9, 1]);
   expect(second.drag!.action).toMatchObject({ changes: { start: { x: 1, y: 10 } } });
 });
+
+it.each([
+  ['a run on a device', (s: EditorState) => of(s, 'equipment'), { dx: -4, dy: 0 }, (s: EditorState): EditorAction => ({ type: 'MOVE_ELEMENTS', ids: [of(s, 'equipment', 1).id], dx: 4, dy: 0 })],
+  ['a wall at a corner', (s: EditorState) => of(s, 'wall'), { dx: 0, dy: 2 }, (s: EditorState): EditorAction => ({ type: 'RESIZE_ELEMENT', id: of(s, 'wall', 1).id, changes: { end: { x: 6, y: 12 } } })],
+] as const)('%s that would have no length after their change: refused as any move, nothing is left half moved, and it can go on', async (_, grabbed, by, change) => {
+  const mine = await files(), start = await open(mine), id = grabbed(start).id, wallJoins = findWallJoins(start.document!.elements, [id]);
+  const came = await arrivals(mine, await elsewhere(mine, s => [change(s)])), base = run(start, ...came);
+  const step = (k: number): EditorAction => ({ type: 'MOVE_ELEMENTS', ids: [id], dx: by.dx * k, dy: by.dy * k, preview: 'total', wallJoins }), commit: EditorAction = { type: 'COMMIT_PREVIEW', description: 'Drag' };
+  const dragged = run(start, step(0.5), step(1), ...came);
+  expect(dragged.refusal?.key).toBe('notice.wouldVanish');
+  expect(model(dragged)).toEqual(model(base));
+  const done = run(dragged, commit);
+  expect([model(done), done.history.undoStack.length, done.preview ?? null]).toEqual([model(base), 0, null]);
+  const on = run(dragged, step(0.5), commit);
+  expect(on.history.undoStack).toHaveLength(1);
+  expect(model(on)).toEqual(model(run(base, { ...step(0.5), wallJoins: findWallJoins(base.document!.elements, [id]) } as EditorAction, commit)));
+  expect(model(on)).not.toEqual(model(base));
+});
+
+it('a step a resize can not take leaves it at the last one, also after their change', async () => {
+  const s = await open(await files()), id = of(s, 'wall').id, wallJoins = findWallJoins(s.document!.elements, [id]), news: EditorAction = { type: 'UPDATE_GRIDS', grids: [], external: true };
+  const to = (y: number): EditorAction => ({ type: 'RESIZE_ELEMENT', id, changes: { end: { x: 6, y } }, preview: true, wallJoins });
+  for (const steps of [[to(12), to(14)], [to(12), news, to(14)], [to(12), to(14), news]]) {
+    const t = run(s, ...steps);
+    expect(t.refusal?.key).toBe('notice.wouldVanish');
+    expect((of(t, 'wall') as LineElement).end.y).toBe(12);
+    expect((of(run(t, { type: 'COMMIT_PREVIEW', description: 'Drag' }, { type: 'UNDO' }), 'wall') as LineElement).end.y).toBe(10);
+  }
+});

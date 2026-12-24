@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHarness } from '../test/authorHarness.ts';
+import { reach } from '../test/mepMoves.ts';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 
 type P = [number, number];
@@ -73,6 +74,30 @@ describe('what a move would shrink to a point', () => {
   });
 });
 
+describe('a device dragged over the place where its run has no length', () => {
+  const between = () => { const { h, move, ends } = model(point('equipment', 'm', [0, 0]), point('equipment', 'n-2', [10, 0]), spatial('pipe', 'p-1', [0, 0], [10, 0], { from: 'm', to: 'n-2' })); return { h, move, ends }; };
+  const drag = (h: ReturnType<typeof model>['h'], ...to: number[]) => { for (const dx of to) h.dispatch({ type: 'MOVE_ELEMENTS', ids: ['m'], dx, dy: 0, preview: 'total', wallJoins: [] }); };
+  const commit = { type: 'COMMIT_PREVIEW', description: 'Move' } as const;
+
+  it('goes on behind it, in one step', () => {
+    const { h, ends } = between(), was = h.state.document!.elements, steps = h.state.history.undoStack.length;
+    drag(h, 5, 9.9, 10, 10.1, 14);
+    h.dispatch(commit);
+    expect(ends('p-1')).toEqual([14, 0, 10, 0]);
+    expect(h.state.history.undoStack).toHaveLength(steps + 1);
+    h.dispatch({ type: 'UNDO' });
+    expect([...h.state.document!.elements].sort()).toEqual([...was].sort());
+  });
+
+  it('let go right there it is where it was, and that is said', () => {
+    const { h, ends } = between(), steps = h.state.history.undoStack.length;
+    drag(h, 5, 10);
+    expect(h.state.refusal).toMatchObject({ key: 'notice.wouldVanish', values: { id: 'p-1' } });
+    h.dispatch(commit);
+    expect([ends('p-1'), h.state.history.undoStack.length]).toEqual([[0, 0, 10, 0], steps]);
+  });
+});
+
 /** Repeatable random numbers. */
 function random(seed: number) {
   let s = seed;
@@ -124,11 +149,14 @@ describe('random moves', () => {
         const was = h.state.document!.elements, ids = new Set(Array.from({ length: 1 + r.int(3) }, () => r.pick([...was.keys()])));
         const undo = h.state.history.undoStack.length, dx = r.int(11) - 5, dy = r.int(3) ? 0 : r.int(11) - 5;
         h.dispatch({ type: 'MOVE_ELEMENTS', ids: [...ids], dx, dy });
+        const follows = reach(was, [...ids]); // through fittings (mep/followDevice.ts)
         steps += h.state.history.undoStack.length - undo;
         for (const [id, now] of h.state.document!.elements) {
-          const old = was.get(id)!;
-          if (!isLine(now) || !isLine(old)) continue;
+          const old = was.get(id);
+          if (!isLine(now)) continue;
           expect(len(now), `seed ${seed} step ${k}: ${id} has a length`).toBeGreaterThan(0.009);
+          if (!old || !isLine(old)) continue; // (a jog's own piece)
+          if (id.startsWith('d-') && follows.has(id)) continue;
           if ([...was.values()].some(o => o.id !== id && ids.has(o.id) !== ids.has(id) && connected(old, o))) continue;
           expect(len(now), `seed ${seed} step ${k}: ${id} by ${dx},${dy}`).toBeCloseTo(len(old), 6);
         }

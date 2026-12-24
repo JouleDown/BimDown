@@ -24,7 +24,7 @@ export function gaps(els: Els): Map<string, number> {
 }
 
 /** Everything the devices could reach through their runs and fittings. */
-function reach(els: Els, ids: string[]): Set<string> {
+export function reach(els: Els, ids: string[]): Set<string> {
   const seen = new Set(ids);
   for (let n = -1; n !== seen.size;) {
     n = seen.size;

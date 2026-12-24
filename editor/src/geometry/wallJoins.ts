@@ -14,7 +14,7 @@
  * Walls lying on each other (a copy left on its original, or part of the way)
  * are not joined: neither takes the other along.
  */
-import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
+import type { CanonicalElement, LineElement, Point, SpatialLineElement } from '../model/elements.ts';
 import { resolveHostedGeometry } from './hosted.ts';
 import { arcLength, pointOnArc } from './arc.ts';
 import { lengthOr, metre } from '../annotation/geometry.ts';
@@ -117,10 +117,12 @@ function liesOn(a: LineElement, b: LineElement): boolean {
   return [lo, hi].every(x => Math.abs(offsetAt(x)) <= Math.max(a.strokeWidth, b.strokeWidth) / 2 + tol);
 }
 
-/** An element a move left (almost) no length of, which had one: it would be lost. A riser has its height. */
-export function vanished(was: CanonicalElement | null | undefined, now: CanonicalElement | null | undefined): boolean {
+/** An element a move left (almost) no length of (under `atLeast` metres), which had one: it would be lost. A riser has its height. */
+export function vanished(was: CanonicalElement | null | undefined, now: CanonicalElement | null | undefined, atLeast = 0.01): boolean {
   if (!was || !now || (was.geometry !== 'line' && was.geometry !== 'spatial_line') || (now.geometry !== 'line' && now.geometry !== 'spatial_line')) return false;
-  const least = 0.01 * metre(), length = (w: { start: Point; end: Point; attrs: Record<string, string> }) => Math.hypot(dist(w.start, w.end), (parseFloat(w.attrs.end_z) || 0) - (parseFloat(w.attrs.start_z) || 0));
+  // (an imported riser has its heights in its geometry only)
+  const height = (w: LineElement | SpatialLineElement, e: 'start' | 'end') => (w.geometry === 'spatial_line' ? w[`${e}Z`] : undefined) ?? (parseFloat(w.attrs[`${e}_z`]) || 0);
+  const least = atLeast * metre(), length = (w: LineElement | SpatialLineElement) => Math.hypot(dist(w.start, w.end), height(w, 'end') - height(w, 'start'));
   return length(now) < least && length(was) >= least;
 }
 

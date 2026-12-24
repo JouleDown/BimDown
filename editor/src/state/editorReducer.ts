@@ -286,6 +286,8 @@ const MUTATION_ACTIONS: Set<string> = new Set([
 const READONLY_TOOLS: Set<string> = new Set(['select', 'orbit', 'pan', 'zoom']);
 
 const CANCELS_DRAG = new Set<EditorAction['type']>(['SET_TOOL', 'SET_LEVEL', 'UNDO', 'REDO']);
+/** What a run's `from` / `to` can name. */
+const MEP_HOSTS: ReadonlySet<string> = new Set(['mep_node', 'equipment', 'terminal']);
 const ENDS_DRAG = new Set<EditorAction['type']>(['COMMIT_PREVIEW', 'CANCEL_PREVIEW', 'APPLY_PATCH']);
 
 /** Actions on the selection that also reach a project-wide selection's other levels. */
@@ -308,10 +310,14 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     const r = onOwnLevels(state, action);
     if (r) return r;
   }
+  const dragBefore = state.drag;
   if ('preview' in action && action.preview) {
     const drag = { ...state.drag, action: wholeDrag(state.drag?.action, action) };
     // After someone else's change it goes on from what is there now
-    if (drag.rebased) return { ...redrag({ ...state, document: settledDocument(state) }, drag.action), drag };
+    if (drag.rebased) {
+      const next = redrag({ ...state, document: settledDocument(state) }, drag.action);
+      return keepsLast(action, state, next) ? { ...state, refusal: next.refusal } : { ...next, drag };
+    }
     state = { ...state, drag };
   } else if (state.drag && (ENDS_DRAG.has(action.type) || CANCELS_DRAG.has(action.type))) {
     // (what the pointer remembers from before someone else's change is no step to go back to)
@@ -327,6 +333,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   // A preview counted from the drag's start: it starts there again
   if (state.preview && (CANCELS_DRAG.has(action.type) || ('preview' in action && action.preview === 'total'))) state = coreReducer(state, { type: 'CANCEL_PREVIEW' });
   const next = sectionSeen(state, keepHidden(state, onLevel(state, trackPreview(state, cascadeBoundaryWalls(state, cascadeBeamSystems(state, coreReducer(state, action), action), action), action), action), action));
+  if (keepsLast(action, state, next)) return { ...next, drag: dragBefore };
   // Any selection change ends a project-wide selection
   return next.projectSelection && next.selectedIds !== state.selectedIds ? { ...next, projectSelection: undefined } : next;
 }
@@ -361,6 +368,11 @@ function trackPreview(prev: EditorState, next: EditorState, action: EditorAction
   for (const [id, el] of now) if (was.get(id) !== el && !preview.has(id)) preview.set(id, was.get(id) ?? null);
   for (const [id, el] of was) if (!now.has(id) && !preview.has(id)) preview.set(id, el);
   return { ...next, preview };
+}
+
+/** A step the drag can't take, which leaves it at the last one (one counted from the start goes back there). */
+function keepsLast(action: EditorAction, prev: EditorState, next: EditorState): boolean {
+  return 'preview' in action && !!action.preview && action.preview !== 'total' && next.refusal !== prev.refusal;
 }
 
 /** The drag up to and with `action`, as one step from where it began. */
@@ -1077,9 +1089,11 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const movedHost = (ref: string | undefined): string | null => {
         const host = parsePortRef(ref)?.hostId;
         const table = host && movedSet.has(host) ? next.get(host)?.tableName : undefined;
-        return table === 'mep_node' || table === 'equipment' || table === 'terminal' ? table : null;
+        return table && MEP_HOSTS.has(table) ? table : null;
       };
-      if (allIds.some(id => state.document!.elements.get(id)?.discipline === 'mep')) {
+      /** What followed a moved device. */
+      let followed: ReadonlySet<string> = new Set();
+      if (allIds.some(id => MEP_HOSTS.has(state.document!.elements.get(id)?.tableName ?? ''))) {
         const met = externalNodeRefs(state.project, state.currentLevel);
         const follow = {
           levelId: state.document.levelId,
@@ -1099,7 +1113,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
             partialMoved.add(el.id);
           } else onDevice.push({ id: el.id, end: from ? 'start' : 'end' });
         }
-        if (onDevice.length > 0) for (const id of followDevices(state.document.elements, next, onDevice, { x: dx, y: dy }, follow)) partialMoved.add(id);
+        if (onDevice.length > 0) followed = followDevices(state.document.elements, next, onDevice, { x: dx, y: dy }, follow);
+        for (const id of followed) partialMoved.add(id);
       }
       // Wall joins: corner and tee neighbours stay attached to moved walls.
       // Drag previews must pass the joins snapshotted at drag start.
@@ -1116,8 +1131,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         partialMoved.add(id);
         changed = true;
       }
-      // Nothing joined to it may shrink to a point (a room's wall put exactly on the opposite one)
-      const lost = [...allIds, ...partialMoved].find(id => vanished(state.document!.elements.get(id), next.get(id)));
+      // Nothing joined to it may shrink to a point (a room's wall put exactly on the opposite one).
+      // Runs on a device: followDevices took out what may go, and an import has pieces of a few mm; less than what is saved is none.
+      const lost = [...allIds, ...partialMoved].find(id => vanished(state.document!.elements.get(id), next.get(id), followed.has(id) ? 0.5e-3 : undefined));
       if (lost !== undefined) return refuse(state, 'notice.wouldVanish', { id: state.document.elements.get(lost)!.attrs.number || lost });
       // (nor when what it is joined to holds it where it is)
       if (!changed || [...allIds, ...partialMoved].every(id => next.get(id) === state.document!.elements.get(id))) return state;
