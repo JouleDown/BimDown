@@ -380,9 +380,11 @@ function wholeDrag(so: DragAction | undefined, action: DragAction): DragAction {
  */
 function redrag(state: EditorState, drag: DragAction): EditorState {
   const { readonly, hostBusy } = state, elements = state.document?.elements;
-  const joins = (ids: string[]) => (elements ? findWallJoins(elements, ids.map(toElementId)) : []);
+  // (a door whose wall alone was deleted is not dragged by itself)
+  if (!(drag.type === 'RESIZE_ELEMENT' ? [drag.id] : drag.ids).some(id => elements?.has(toElementId(id)))) return { ...state, preview: null };
+  const joins = (ids: string[]) => findWallJoins(elements!, ids.map(toElementId));
   const action = drag.type === 'DUPLICATE_ELEMENTS' ? drag
-    : drag.type === 'MOVE_ELEMENTS' ? { ...drag, ...(drag.wallJoins ? { wallJoins: joins(drag.ids) } : {}) }
+    : drag.type === 'MOVE_ELEMENTS' ? { ...drag, ids: drag.ids.filter(id => elements!.has(toElementId(id))), ...(drag.wallJoins ? { wallJoins: joins(drag.ids) } : {}) }
       : { ...drag, hostedBefore: undefined, ...(drag.wallJoins ? { wallJoins: joins([drag.id]) } : {}) };
   // (a step of the host holds the user's edits back, not the drag there is)
   const next = editorReducer({ ...state, preview: null, drag: null, readonly: false, hostBusy: false }, action);
