@@ -233,14 +233,17 @@ export class UnderlayStore {
 
   // ── loading ──
 
-  async load(): Promise<void> {
+  async load(failures = 0): Promise<void> {
     const token = ++this.loadToken;
     this.flush(); // an edit not written yet is part of what is read
     const shown = this.snap.underlays;
     const reading = saveQueue(this.ds).reading(this.ds);
     let text: string | null;
-    // Unreadable is not empty: keep what is shown
-    try { text = await reading.ds.fetchText(UNDERLAY_CSV); } catch { return; }
+    // Unreadable is not empty: keep what is shown, and try again as useLiveProject does
+    try { text = await reading.ds.fetchText(UNDERLAY_CSV); } catch {
+      if (failures < 4) setTimeout(() => { if (token === this.loadToken && !this.disposed) void this.load(failures + 1); }, 1000 * 2 ** failures);
+      return;
+    }
     if (token !== this.loadToken || this.disposed) return;
     if (this.snap.underlays !== shown) return this.load(); // edited meanwhile
     reading.take(false);

@@ -255,7 +255,7 @@ describe('underlay rows and files that could not be read or written', () => {
     await vi.waitFor(() => expect(mem.getFiles().has(u.file)).toBe(true), 2000);
   });
 
-  it('a reload keeps an edit not written yet, and what is shown when the file can\'t be read', async () => {
+  it('a reload keeps an edit not written yet, and what is shown when the file can\'t be read, and reads it again', async () => {
     const mem = createMemoryDataSource(LEVELS);
     let offline = false;
     const store = new UnderlayStore({ ...mem.dataSource, fetchText: async p => {
@@ -267,9 +267,13 @@ describe('underlay rows and files that could not be read or written', () => {
     store.update(u.id, { opacity: 0.3 });
     await store.load();
     expect(store.getSnapshot().underlays[0]!.opacity).toBe(0.3);
+    await vi.waitFor(() => expect(mem.getFiles().get('global/underlay.csv')).toContain('0.3'), 2000);
     offline = true;
+    await mem.dataSource.saveFile('global/underlay.csv', 'id,name,level_id,file,page,x,y,rotation,scale\n');
     await store.load();
     expect(store.getSnapshot().underlays).toHaveLength(1);
+    offline = false;
+    await vi.waitFor(() => expect(store.getSnapshot().underlays).toEqual([]), 2000);
   });
 
   it('an import undone at the same time as its level does not come back with the level', async () => {
