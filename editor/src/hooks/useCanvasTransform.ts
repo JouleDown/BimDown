@@ -174,25 +174,26 @@ export function useCanvasTransform({ svgRef, containerRef, viewBox, currentLevel
   // was fitted is fitted again, one the user has zoomed stays where it is.
   const fitRef = useRef(fitView), sizeRef = useRef(onSize);
   useLayoutEffect(() => { fitRef.current = fitView; sizeRef.current = onSize; });
+  // There is no canvas until the project is loaded, and none again while there is nothing to show
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a ref tells nobody when it changes; the same element changes nothing
+  useLayoutEffect(() => { setEl(containerRef.current); });
   useLayoutEffect(() => {
-    const el = containerRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     let size = { w: el.clientWidth, h: el.clientHeight };
     const ro = new ResizeObserver(() => {
       const now = { w: el.clientWidth, h: el.clientHeight }, box = prevViewBoxRef.current;
       if ((now.w === size.w && now.h === size.h) || !now.w || !now.h) return;
       sizeRef.current();
-      if (box && size.w && size.h) {
-        if (userMovedRef.current) setTransform(t => keepInPlace(t, box, box, size, now));
-        else fitRef.current(false);
-      }
+      if (!userMovedRef.current) fitRef.current(false);
+      else if (box && size.w && size.h) setTransform(t => keepInPlace(t, box, box, size, now));
       // The same zoom is another scale in a canvas of another size
       setScaleTick(v => v + 1);
       size = now;
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [containerRef, setTransform]);
+  }, [el, setTransform]);
 
   // ────── ZOOM FUNCTIONS ──────
 
