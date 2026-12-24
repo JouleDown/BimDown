@@ -78,6 +78,8 @@ export interface EditorState {
   /** While a drag previews its result: the elements it changed as they were (null = absent).
    *  Neither saved nor undoable yet; changes from outside go under it. */
   preview?: Map<string, CanonicalElement | null> | null;
+  /** The drag itself, as one step from its start: made again when someone else's change arrives. */
+  drag?: { action: DragAction; /** Such a change came: what the pointer took note of when it went down no longer holds. */ rebased?: boolean } | null;
   editMode: boolean;
   drawingTarget: { tableName: string; discipline: string; variantId?: string } | null;
   drawingAttrs: Record<string, string>;  // editable properties for the next element to create
@@ -197,6 +199,8 @@ export interface TypedInput {
 /** An edit shown while dragging, not saved nor undoable yet. 'total': it replaces what the drag showed so far (its
  *  distance counts from where the drag began); true: it goes on top of it. */
 export type DragPreview = boolean | 'total';
+/** What a drag shows on its way. */
+export type DragAction = Extract<EditorAction, { preview?: unknown }>;
 
 export type EditorAction =
   /** `explicit`: the user's own pick (remembered for the model, automatic switches then leave it). */

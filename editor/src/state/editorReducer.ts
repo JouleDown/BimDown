@@ -1,7 +1,7 @@
 import { VERTICAL, spanHeight, withHeight } from '../schedule/quantities.ts';
 import { takenAnywhere, takenIds } from '../model/takenIds.ts';
 import { withRenamed } from '../model/refs.ts';
-import type { EditorState, EditorAction, ViewMode } from './editorTypes.ts';
+import type { DragAction, EditorState, EditorAction, ViewMode } from './editorTypes.ts';
 import type { SnapType } from '../utils/snap.ts';
 import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, PolygonElement } from '../model/elements.ts';
 import { isInsert, seatTransformed, type Missed } from '../model/seatInsert.ts';
@@ -22,7 +22,7 @@ import { parsePortRef } from '../utils/portRef.ts';
 import { cleanNumber } from '../model/serialize.ts';
 import { currentFloor } from './liveProject.ts';
 import { withFreeIds } from './stepIds.ts';
-import { applyChange, rebaseList } from '../model/rebase.ts';
+import { rebaseList } from '../model/rebase.ts';
 import type { EditCommand, LevelSnapshot, UnderlayEdit } from '../model/history.ts';
 import { parseLayer, seatHosted } from '../model/parse.ts';
 import { createDocument, type DocumentState } from '../model/document.ts';
@@ -286,6 +286,7 @@ const MUTATION_ACTIONS: Set<string> = new Set([
 const READONLY_TOOLS: Set<string> = new Set(['select', 'orbit', 'pan', 'zoom']);
 
 const CANCELS_DRAG = new Set<EditorAction['type']>(['SET_TOOL', 'SET_LEVEL', 'UNDO', 'REDO']);
+const ENDS_DRAG = new Set<EditorAction['type']>(['COMMIT_PREVIEW', 'CANCEL_PREVIEW', 'APPLY_PATCH']);
 
 /** Actions on the selection that also reach a project-wide selection's other levels. */
 const PROJECT_SELECTION_ACTIONS = new Set<EditorAction['type']>(['DELETE_ELEMENTS', 'SET_ELEMENT_TYPE', 'UPDATE_ATTRS_MANY']);
@@ -306,6 +307,21 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   if (!state.readonly) {
     const r = onOwnLevels(state, action);
     if (r) return r;
+  }
+  if ('preview' in action && action.preview) {
+    const drag = { ...state.drag, action: wholeDrag(state.drag?.action, action) };
+    // After someone else's change it goes on from what is there now
+    if (drag.rebased) return { ...redrag({ ...state, document: settledDocument(state) }, drag.action), drag };
+    state = { ...state, drag };
+  } else if (state.drag && (ENDS_DRAG.has(action.type) || CANCELS_DRAG.has(action.type))) {
+    // (what the pointer remembers from before someone else's change is no step to go back to)
+    const { rebased } = state.drag;
+    state = { ...state, drag: null };
+    if (rebased && action.type === 'COMMIT_PREVIEW') {
+      if (!state.preview) return state;
+      action = { type: action.type, description: action.description };
+    }
+    if (rebased && action.type === 'APPLY_PATCH' && state.preview) action = { ...action, before: new Map([...action.before ?? []].filter(([id]) => !state.preview!.has(id)).concat([...state.preview])) };
   }
   // Another tool or level, or an undo, in the middle of a drag: the drag never happened.
   // A preview counted from the drag's start: it starts there again
@@ -347,10 +363,36 @@ function trackPreview(prev: EditorState, next: EditorState, action: EditorAction
   return { ...next, preview };
 }
 
+/** The drag up to and with `action`, as one step from where it began. */
+function wholeDrag(so: DragAction | undefined, action: DragAction): DragAction {
+  if (action.type === 'MOVE_ELEMENTS' && action.preview !== 'total' && so?.type === 'MOVE_ELEMENTS') return { ...action, dx: so.dx + action.dx, dy: so.dy + action.dy };
+  if (action.type === 'RESIZE_ELEMENT' && so?.type === 'RESIZE_ELEMENT' && so.id === action.id) {
+    const attrs = { ...so.changes.attrs, ...action.changes.attrs };
+    return { ...action, changes: { ...so.changes, ...action.changes, ...(Object.keys(attrs).length > 0 ? { attrs } : {}) } as typeof action.changes };
+  }
+  return action;
+}
+
+/**
+ * Make a drag again on `state`, which has nothing of it: with the walls joined
+ * and the doors placed as they are now. Nothing is left of it when what it
+ * dragged is gone.
+ */
+function redrag(state: EditorState, drag: DragAction): EditorState {
+  const { readonly, hostBusy } = state, elements = state.document?.elements;
+  const joins = (ids: string[]) => (elements ? findWallJoins(elements, ids.map(toElementId)) : []);
+  const action = drag.type === 'DUPLICATE_ELEMENTS' ? drag
+    : drag.type === 'MOVE_ELEMENTS' ? { ...drag, ...(drag.wallJoins ? { wallJoins: joins(drag.ids) } : {}) }
+      : { ...drag, hostedBefore: undefined, ...(drag.wallJoins ? { wallJoins: joins([drag.id]) } : {}) };
+  // (a step of the host holds the user's edits back, not the drag there is)
+  const next = editorReducer({ ...state, preview: null, drag: null, readonly: false, hostBusy: false }, action);
+  return { ...next, readonly, hostBusy };
+}
+
 /**
  * Someone else's change came in (`next`). It goes under a drag in progress,
- * which keeps what it changed so far; earlier steps are undone on top of it,
- * not over it (model/rebase.ts).
+ * which is made again on top of it; earlier steps are undone on top of it, not
+ * over it (model/rebase.ts).
  */
 function afterExternal(prev: EditorState, next: EditorState): EditorState {
   const mark = (c: EditCommand): EditCommand => (c.external ? c : { ...c, external: true });
@@ -359,18 +401,10 @@ function afterExternal(prev: EditorState, next: EditorState): EditorState {
     history: dropLost(next, { undoStack: next.history.undoStack.map(mark), redoStack: next.history.redoStack.map(mark) }),
     groupEdit: next.groupEdit && { ...next.groupEdit, external: true },
   };
-  if (!prev.preview || !prev.document || !next.document || next.document === prev.document) return out;
-  const elements = new Map(next.document.elements);
-  const preview = new Map<string, CanonicalElement | null>();
-  for (const [id, was] of prev.preview) {
-    const dragged = prev.document.elements.get(id), now = elements.get(id);
-    if (!was && dragged && !now) { preview.set(id, null); elements.set(id, dragged); } // made by the drag
-    if (was && !dragged && now) { preview.set(id, now); elements.delete(id); } // taken out by it
-    if (!was || !dragged || !now) continue; // deleted by the change: stays deleted
-    preview.set(id, now);
-    elements.set(id, applyChange(now, was, dragged));
-  }
-  return { ...out, preview, document: { ...next.document, elements } };
+  if (!prev.drag) return out;
+  const drag = { ...prev.drag, rebased: true };
+  if (!prev.preview) return { ...out, drag };
+  return { ...redrag({ ...out, document: next.document === prev.document ? settledDocument(prev) : next.document }, drag.action), drag };
 }
 
 /** `shown` plus the layers of `next` that `prev` did not have on the same level (a new layer shows). */

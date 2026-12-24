@@ -1,0 +1,132 @@
+/**
+ * Someone else's change in the middle of a drag, at any step: the drag is made
+ * again on what they left. Whatever it is, letting go gives what the same drag
+ * would have given had their change been there first, and taking it back gives
+ * exactly theirs.
+ */
+import { describe, expect, it } from 'vitest';
+import { createHarness, saveHarness } from '../test/authorHarness.ts';
+import { memoryDataSource } from '../test/memoryDataSource.ts';
+import { gaps } from '../test/mepMoves.ts';
+import { STARTER_KEY_ATTR } from '../elements/equipment.tsx';
+import { findWallJoins, type WallJoin } from '../geometry/wallJoins.ts';
+import type { CanonicalElement, LineElement } from '../model/elements.ts';
+import { createDocument } from '../model/document.ts';
+import { parseLevelLayers } from '../model/globalHosts.ts';
+import { loadGrids, loadLayer, loadProject } from '../utils/loader.ts';
+import type { EditorAction, EditorState } from './editorTypes.ts';
+import { editorReducer, initialState } from './editorReducer.ts';
+
+type Files = Record<string, string>;
+const all = (s: EditorState) => [...s.document!.elements.values()];
+const of = (s: EditorState, table: string, n = 0) => all(s).filter(e => e.tableName === table)[n];
+const run = (s: EditorState, ...actions: EditorAction[]) => actions.reduce(editorReducer, s);
+/** What there is, but for the noise of adding up and the order. */
+const model = (s: EditorState) => Object.fromEntries(all(s).map(e => [e.id, JSON.parse(JSON.stringify(e, (_, v: unknown) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 + 0 : v)))]).sort(([a], [b]) => (a < b ? -1 : 1)));
+
+/** Two walls at a corner, one with a door; two FCUs joined by a duct; two more, far away; a column. */
+async function files(): Promise<Files> {
+  const h = createHarness();
+  h.pick('wall'); h.click(0, 10); h.click(6, 10); h.click(6, 14); h.done();
+  h.pick('door'); h.click(3, 10); h.done();
+  h.pick('column'); h.click(0, 20); h.done();
+  for (const [x, y] of [[0, 0], [40, 0]]) {
+    h.pick('equipment', { [STARTER_KEY_ATTR]: 'fcu_chw_2pipe' }); h.click(x, y); h.click(x - 9, y); h.done();
+    h.pick('duct', { system_type: 'SA', size_x: '0.4', size_y: '0.25', shape: 'rect', start_z: '2.95' }); h.click(x - 0.5, y); h.click(x - 8.5, y); h.done();
+  }
+  return saveHarness(h);
+}
+async function open(f: Files): Promise<EditorState> {
+  const ds = memoryDataSource(f), [project, grids] = await Promise.all([loadProject(ds), loadGrids(ds)]);
+  const s = editorReducer(initialState, { type: 'SET_PROJECT', model: 'm', project, grids });
+  return editorReducer(s, { type: 'INIT_DOCUMENT', document: createDocument('lv-1', parseLevelLayers(project, project.floors.get('lv-1')!.layers)) });
+}
+/** The files after `edit` in another window. */
+async function elsewhere(f: Files, edit: (s: EditorState) => EditorAction[]): Promise<Files> {
+  const h = createHarness(), s = await open(f);
+  h.dispatch({ type: 'SET_PROJECT', model: 'm2', project: s.project!, grids: [] });
+  h.dispatch({ type: 'INIT_DOCUMENT', document: s.document! });
+  for (const a of edit(h.state)) h.dispatch(a);
+  return saveHarness(h);
+}
+/** What arrives of it: the layers one by one, or the whole project. */
+async function arrivals(was: Files, now: Files): Promise<EditorAction[]> {
+  const ds = memoryDataSource(now);
+  const tables = [...new Set(Object.keys({ ...was, ...now }).filter(k => k.startsWith('lv-1/') && was[k] !== now[k]).map(k => k.slice(5).replace(/\.\w+$/, '')))];
+  return Promise.all(tables.map(async tableName => ({ type: 'EXTERNAL_LAYER_UPDATE', levelId: 'lv-1', tableName, layer: await loadLayer(ds, 'lv-1', tableName).catch(() => null) }) as EditorAction));
+}
+
+/** Each drag as the pointer makes it, up to `k` (of 1); `joins` as when it went down. */
+const DRAGS: Record<string, { grabbed: (s: EditorState) => CanonicalElement; step: (s: EditorState, k: number, joins: WallJoin[]) => EditorAction }> = {
+  'a device with a duct': { grabbed: s => of(s, 'equipment'), step: (s, k, wallJoins) => ({ type: 'MOVE_ELEMENTS', ids: [of(s, 'equipment').id], dx: 0.5 * k, dy: 2 * k, preview: 'total', wallJoins }) },
+  'a wall with a door and a corner': { grabbed: s => of(s, 'wall'), step: (s, k, wallJoins) => ({ type: 'MOVE_ELEMENTS', ids: [of(s, 'wall').id], dx: 0, dy: 1.5 * k, preview: 'total', wallJoins }) },
+  'the end of a wall': { grabbed: s => of(s, 'wall'), step: (s, k, wallJoins) => ({ type: 'RESIZE_ELEMENT', id: of(s, 'wall').id, changes: { end: { x: 6 + 2 * k, y: 10 } }, preview: true, wallJoins, hostedBefore: new Map([[of(s, 'door').id, of(s, 'door')]]) }) },
+  'a column': { grabbed: s => of(s, 'column'), step: (s, k) => ({ type: 'MOVE_ELEMENTS', ids: [of(s, 'column').id], dx: 3 * k, dy: k, preview: 'total' }) },
+  'copies of a wall': { grabbed: s => of(s, 'wall'), step: (s, k) => ({ type: 'DUPLICATE_ELEMENTS', ids: [of(s, 'wall').id], offset: { dx: 0, dy: 5 * k }, preview: 'total' }) },
+};
+const CHANGES: Record<string, (s: EditorState, grabbed: CanonicalElement) => EditorAction[]> = {
+  'a jog of its own, with the same new ids': s => [{ type: 'MOVE_ELEMENTS', ids: [of(s, 'equipment', 2).id], dx: 0, dy: 2 }],
+  'the device at the other end moved': s => [{ type: 'MOVE_ELEMENTS', ids: [of(s, 'equipment', 1).id], dx: 0.4, dy: -1 }],
+  'the corner wall moved away': s => [{ type: 'MOVE_ELEMENTS', ids: [of(s, 'wall', 1).id], dx: 4, dy: 0, wallJoins: [] }],
+  'the door moved': s => [{ type: 'MOVE_ELEMENTS', ids: [of(s, 'door').id], dx: -1, dy: 0 }],
+  'another mark for what is dragged': (_, e) => [{ type: 'UPDATE_ATTRS', id: e.id, attrs: { number: 'AI-7' } }],
+  'what is dragged moved': (_, e) => [{ type: 'MOVE_ELEMENTS', ids: [e.id], dx: 1, dy: -0.5 }],
+  'what is dragged deleted': (_, e) => [{ type: 'DELETE_ELEMENTS', ids: [e.id] }],
+  'a new wall': s => [{ type: 'CREATE_ELEMENT', element: { ...(of(s, 'wall') as LineElement), id: 'w-3', start: { x: 0, y: 30 }, end: { x: 5, y: 30 }, attrs: { ...of(s, 'wall').attrs, id: 'w-3' } } }],
+};
+const STEPS = [0.25, 0.5, 0.75, 1];
+
+describe.each(Object.keys(DRAGS))('dragging %s', name => {
+  const { grabbed, step } = DRAGS[name];
+  it.each(Object.keys(CHANGES))('while someone else brings: %s', async change => {
+    const mine = await files(), start = await open(mine), e = grabbed(start), joins = findWallJoins(start.document!.elements, [e.id]);
+    const theirs = await elsewhere(mine, s => CHANGES[change](s, grabbed(s))), came = await arrivals(mine, theirs);
+    expect(came.length).toBeGreaterThan(0);
+    const ds = memoryDataSource(theirs), reload: EditorAction = { type: 'SET_PROJECT', model: 'm', project: await loadProject(ds), grids: [] };
+    const commit: EditorAction = { type: 'COMMIT_PREVIEW', description: 'Drag' };
+    const at = (k: number) => step(start, k, joins);
+
+    for (const [how, news] of [['layers', came], ['layers, the other way round', [...came].reverse()], ['the project', [reload]]] as const) {
+      const base = run(start, ...news), gone = !base.document!.elements.has(e.id);
+      // The same drag on it, from the start
+      const last = at(1), fresh = 'wallJoins' in last && last.wallJoins ? { ...last, wallJoins: findWallJoins(base.document!.elements, [e.id]) } : last;
+      const want = run(base, 'hostedBefore' in fresh ? { ...fresh, hostedBefore: undefined } : fresh, commit);
+      for (let n = 0; n <= STEPS.length; n++) {
+        const what = `${how}, after ${n} steps`;
+        // All at once, or some of it a step later
+        for (const spread of n < STEPS.length ? [false, true] : [false]) {
+          const [first, later] = spread ? [news.slice(0, 1), news.slice(1)] : [news, []];
+          const dragged = run(start, ...STEPS.slice(0, n).map(at), ...first, ...STEPS.slice(n, n + 1).map(at), ...later, ...STEPS.slice(n + 1).map(at));
+          // (before the first step nothing knows yet that a drag begins: as when the pointer goes down after it)
+          if (n > 0) {
+            expect(model(run(dragged, { type: 'CANCEL_PREVIEW' })), `${what}, cancelled`).toEqual(model(base));
+            expect(model(run(dragged, commit)), what).toEqual(model(want));
+          }
+          const done = run(dragged, commit);
+          expect([done.preview ?? null, done.drag ?? null]).toEqual([null, null]);
+          expect(done.history.undoStack.length, what).toBe(gone ? 0 : 1);
+          if (n > 0) expect(model(run(done, { type: 'UNDO' })), `${what}, undone`).toEqual(model(base));
+          if (n > 0) expect(model(run(done, { type: 'UNDO' }, { type: 'REDO' })), `${what}, redone`).toEqual(model(done));
+          expect(dragged.lastMutation, 'nothing to save before it is let go').toEqual(start.lastMutation);
+          const [before, after] = [base, done].map(s => gaps(s.document!.elements));
+          for (const [end, d] of after) expect(d, `${what}: ${end}`).toBeLessThan((before.get(end) ?? 0) + 1e-3);
+        }
+      }
+    }
+  });
+});
+
+it('a drag that went on in steps of its own is made again whole', async () => {
+  const s = await open(await files()), id = of(s, 'column').id, x = (t: EditorState) => (of(t, 'column') as { position: { x: number } } & CanonicalElement).position.x;
+  const step: EditorAction = { type: 'MOVE_ELEMENTS', ids: [id], dx: 1, dy: 0, preview: true };
+  expect(x(run(s, step, step, { type: 'UPDATE_GRIDS', grids: [], external: true }, step)) - x(s)).toBeCloseTo(3, 9);
+});
+
+it('a drag that is over leaves nothing for the next one', async () => {
+  const s = await open(await files()), id = of(s, 'wall').id, end = (t: EditorState) => (of(t, 'wall') as LineElement).end;
+  const news: EditorAction = { type: 'UPDATE_GRIDS', grids: [], external: true };
+  const first = run(s, { type: 'RESIZE_ELEMENT', id, changes: { end: { x: 9, y: 10 } }, preview: true }, news, { type: 'COMMIT_PREVIEW', description: 'Drag' });
+  const second = run(first, { type: 'RESIZE_ELEMENT', id, changes: { start: { x: -1, y: 10 } }, preview: true }, { type: 'CANCEL_PREVIEW' }, { type: 'RESIZE_ELEMENT', id, changes: { start: { x: 1, y: 10 } }, preview: true }, news);
+  expect([end(first).x, end(second).x, (of(second, 'wall') as LineElement).start.x]).toEqual([9, 9, 1]);
+  expect(second.drag!.action).toMatchObject({ changes: { start: { x: 1, y: 10 } } });
+});
