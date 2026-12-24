@@ -179,7 +179,7 @@ export default function EditorShell({ sidePanel, emptyStart, projectName }: Edit
   useEffect(() => {
     const release = () => {
       // After the tool had its chance to commit
-      setTimeout(() => { if (stateRef.current.preview) dispatch({ type: 'CANCEL_PREVIEW' }); }, 50);
+      setTimeout(() => { if (stateRef.current.preview || stateRef.current.drag) dispatch({ type: 'CANCEL_PREVIEW' }); }, 50);
     };
     window.addEventListener('pointerup', release, true);
     window.addEventListener('pointercancel', release, true);
