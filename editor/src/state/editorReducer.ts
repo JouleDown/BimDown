@@ -343,6 +343,7 @@ function trackPreview(prev: EditorState, next: EditorState, action: EditorAction
   if (!was || !now || was === now) return next;
   const preview = new Map(prev.preview ?? []);
   for (const [id, el] of now) if (was.get(id) !== el && !preview.has(id)) preview.set(id, was.get(id) ?? null);
+  for (const [id, el] of was) if (!now.has(id) && !preview.has(id)) preview.set(id, el);
   return { ...next, preview };
 }
 
@@ -363,6 +364,8 @@ function afterExternal(prev: EditorState, next: EditorState): EditorState {
   const preview = new Map<string, CanonicalElement | null>();
   for (const [id, was] of prev.preview) {
     const dragged = prev.document.elements.get(id), now = elements.get(id);
+    if (!was && dragged && !now) { preview.set(id, null); elements.set(id, dragged); } // made by the drag
+    if (was && !dragged && now) { preview.set(id, now); elements.delete(id); } // taken out by it
     if (!was || !dragged || !now) continue; // deleted by the change: stays deleted
     preview.set(id, now);
     elements.set(id, applyChange(now, was, dragged));
@@ -1060,7 +1063,7 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
             partialMoved.add(el.id);
           } else onDevice.push({ id: el.id, end: from ? 'start' : 'end' });
         }
-        if (onDevice.length > 0) for (const id of followDevices(next, onDevice, { x: dx, y: dy }, follow)) partialMoved.add(id);
+        if (onDevice.length > 0) for (const id of followDevices(state.document.elements, next, onDevice, { x: dx, y: dy }, follow)) partialMoved.add(id);
       }
       // Wall joins: corner and tee neighbours stay attached to moved walls.
       // Drag previews must pass the joins snapshotted at drag start.
