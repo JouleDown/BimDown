@@ -329,7 +329,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       if (!state.preview) return state;
       action = { type: action.type, description: action.description };
     }
-    if (rebased && action.type === 'APPLY_PATCH' && state.preview) action = { ...action, before: new Map([...action.before ?? []].filter(([id]) => !state.preview!.has(id)).concat([...state.preview])) };
+    // Ended by another edit (a run put into the one it was dropped on): one step with all the drag changed
+    if (action.type === 'APPLY_PATCH' && state.preview) {
+      const now = state.document?.elements;
+      action = { ...action, before: new Map([...action.before ?? [], ...state.preview]), patches: new Map([...[...state.preview.keys()].map(id => [id, now?.get(id) ?? null] as const), ...action.patches]) };
+    }
   }
   // Another tool or level, or an undo, in the middle of a drag: the drag never happened.
   // A preview counted from the drag's start: it starts there again
@@ -1685,7 +1689,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         ] as const) {
           if (!changed) continue;
           const nodeIdRaw = parsePortRef(original.attrs[portRefAttr]);
-          if (!nodeIdRaw) continue;
+          // (pulled off it, the joint and what else is on it stay)
+          if (!nodeIdRaw || nodeIdRaw !== parsePortRef(after.attrs[portRefAttr])) continue;
           // Match prefixed and unprefixed; nodes may live with or without level prefix.
           const colonIdx = rawId.indexOf(':');
           const prefix = colonIdx >= 0 ? rawId.substring(0, colonIdx + 1) : '';
@@ -1756,14 +1761,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       // (which already reflects the preview's mutations) so coincident
       // endpoints get welded with a passive mep_node — and merge the
       // resulting patches into THIS history entry for clean undo.
-      const before = new Map(action.before ?? state.preview);
-      const after = new Map(action.after ?? [...before.keys()].map(id => [id, state.document!.elements.get(id) ?? null]));
-      // Changed or deleted by someone else during the drag: the step starts from there
-      for (const [id, el] of before) {
-        const now = state.preview?.get(id);
-        if (now) before.set(id, now);
-        else if (el && !state.document.elements.has(id)) { before.delete(id); after.delete(id); }
-      }
+      // All the drag changed, what followed it included, whatever the caller knows of it
+      const before = new Map(state.preview ?? action.before);
+      const after = new Map((!state.preview && action.after) || [...before.keys()].map(id => [id, state.document!.elements.get(id) ?? null]));
       if (before.size === 0) return state;
       // Dragged back, or held in place by what it joins: nothing to undo
       if ([...before].every(([id, el]) => JSON.stringify(el) === JSON.stringify(after.get(id)))) return { ...state, preview: null };
