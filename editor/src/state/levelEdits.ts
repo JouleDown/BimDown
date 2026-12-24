@@ -25,6 +25,7 @@ import { resolveHostedGeometry } from '../geometry/hosted.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
 import type { EditCommand } from '../model/history.ts';
 import { isSameElement, rebaseList, rebaseStep } from '../model/rebase.ts';
+import { rebaseInserts } from '../model/rebaseInserts.ts';
 import { withRenamed } from '../model/refs.ts';
 import { withoutStacked } from '../model/stacked.ts';
 import { parseLevelLayers, withGlobalHosts } from '../model/globalHosts.ts';
@@ -288,6 +289,7 @@ export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string,
   if (!cmd.external) return to;
   const now = withGrids(state, levelElements(state, levelId));
   const patch = rebaseStep(now, from, to, isSameElement);
+  rebaseInserts(patch, withGlobalHosts(state.project, levelId, now), from, to, cmd.hosts);
   const moved = [...cmd.toGlobal ?? [], ...cmd.fromGlobal ?? []];
   if (moved.length > 0) {
     // A wall goes to global/ or comes back, maybe under another id: what others put on it since goes with it

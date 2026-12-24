@@ -23,6 +23,7 @@ import { cleanNumber } from '../model/serialize.ts';
 import { currentFloor } from './liveProject.ts';
 import { withFreeIds } from './stepIds.ts';
 import { rebaseList } from '../model/rebase.ts';
+import { hostsOf } from '../model/rebaseInserts.ts';
 import type { EditCommand, LevelSnapshot, UnderlayEdit } from '../model/history.ts';
 import { parseLayer, seatHosted } from '../model/parse.ts';
 import { createDocument, type DocumentState } from '../model/document.ts';
@@ -361,7 +362,8 @@ function onLevel(prev: EditorState, next: EditorState, action: EditorAction): Ed
   const cmd = pushedCommand(prev.history, next.history, action);
   if (!cmd || cmd.levelId) return next;
   const levelId = prev.document?.levelId || prev.currentLevel;
-  return { ...next, history: { ...next.history, undoStack: [...next.history.undoStack.slice(0, -1), { ...cmd, levelId }] } };
+  const hosts = hostsOf(cmd, withGlobalHosts(next.project, levelId, next.document?.elements ?? new Map()));
+  return { ...next, history: { ...next.history, undoStack: [...next.history.undoStack.slice(0, -1), { ...cmd, levelId, ...(hosts.size > 0 ? { hosts } : {}) }] } };
 }
 
 /** Keep `state.preview`: what a drag's previews changed, until an edit (its commit) or another document ends it. */
