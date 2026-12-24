@@ -3,6 +3,7 @@
  * up a level's beams (their top is this level), and the beams on a column's
  * top level that follow when the column moves.
  */
+import { vanished } from '../geometry/wallJoins.ts';
 import { metre } from '../annotation/geometry.ts';
 import type { CanonicalElement, LineElement, PointElement } from './elements.ts';
 import type { Level, ProjectData } from '../types.ts';
@@ -74,6 +75,8 @@ export function followColumnMovesAbove(
   movedIds: readonly string[],
   dx: number,
   dy: number,
+  /** Filled with the beams this would shrink to a point. */
+  lost: CanonicalElement[] = [],
 ): Map<string, Map<string, CanonicalElement | null>> {
   const levels = sortedLevels(project);
   const byTop = new Map<string, ReturnType<typeof columnFootprint>[]>();
@@ -98,11 +101,13 @@ export function followColumnMovesAbove(
       const s = fps.some(fp => fp && insideFootprint(fp, ln.start, TOL * metre()));
       const e = fps.some(fp => fp && insideFootprint(fp, ln.end, TOL * metre()));
       if (!s && !e) continue;
-      patch.set(el.id, {
+      const now = {
         ...ln,
         start: s ? { x: ln.start.x + dx, y: ln.start.y + dy } : ln.start,
         end: e ? { x: ln.end.x + dx, y: ln.end.y + dy } : ln.end,
-      });
+      };
+      if (vanished(ln, now)) lost.push(ln);
+      patch.set(el.id, now);
     }
     if (patch.size > 0) out.set(levelId, patch);
   }

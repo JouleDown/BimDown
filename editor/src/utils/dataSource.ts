@@ -3,27 +3,45 @@
  * Implement this interface for custom data sources.
  */
 
-/** One file of a table: as it was read, as the editor writes that untouched, and as it is to be (null: missing). */
-export interface FileChange { base: string | null; was: string | null; now: string | null }
-export interface TableChange { csv?: FileChange; geo?: FileChange }
+/** One file of a table to save (null: missing). */
+export interface FileSave {
+  now: string | null;
+  /** What the file may hold for `now` to take its place */
+  from: (string | null)[];
+}
+/** The two files of a table: an element is in both, so they are saved in one go. */
+export interface TableSave { csv?: FileSave; geo?: FileSave }
+/** What a file was saved from, to put the change into a newer version. */
+export interface FileBase {
+  base: string | null;
+  /** `base` as the editor writes it untouched */
+  was: string | null;
+  /** Sent since without an answer: the file may have held these */
+  sent: (string | null)[];
+}
+export interface TableBase { csv?: FileBase; geo?: FileBase }
 /** An element both changed; the editor's version stands. `gone`: deleted here, changed there. `lost`: the other way round. `new`: made in both places. */
 export interface MergeClash { id: string; how: 'changed' | 'gone' | 'lost' | 'new'; fields: string[] }
-/** What the files hold now, by path */
-export interface TableMerge { files: Record<string, string | null>; clashes: MergeClash[] }
+/** `files`: what they hold now, by path, when the save went into a newer version */
+export interface TableMerge { files?: Record<string, string | null>; clashes: MergeClash[] }
 
 export interface DataSource {
   /** Optional: names the project. Edits not saved when its editor closed go on being saved when another source with this key is opened. */
   saveKey?: string;
   /** Fetch text content from a path relative to the project root */
   fetchText(path: string): Promise<string | null>;
-  /** Write text content to a path. `base`: what the file may hold for it (null: missing); for anything else throw `{ code: 'changed' }`. Only passed to a source with `mergeTable`. */
+  /** Write text content to a path. `base`: what the file may hold for it (null: missing); for anything else throw `{ code: 'changed' }`. Only passed to a source with `saveTable`. */
   saveFile(path: string, content: string, base?: (string | null)[]): Promise<void>;
   /** Optional: delete a file (missing files are not an error). Needed to
    *  remove a level's folder, an emptied layer or a removed underlay; without
    *  it the files are left in place. */
-  deleteFile?(path: string, base?: (string | null)[]): Promise<void>;
-  /** Optional, for a source others write to as well: put what changed in a table (`lv-1/wall`) into what it holds now. */
-  mergeTable?(table: string, change: TableChange): Promise<TableMerge>;
+  deleteFile?(path: string): Promise<void>;
+  /**
+   * Optional, for a source others write to as well: save a table (`lv-1/wall`).
+   * When a file holds something else than its `from`: with `base`, put what
+   * changed into what it holds now; without, throw `{ code: 'changed' }`.
+   */
+  saveTable?(table: string, save: TableSave, base?: TableBase): Promise<TableMerge>;
   /** Subscribe to file changes. Returns unsubscribe function. */
   watchChanges(onFileChanged: (path: string) => void): () => void;
   /** Resolve a project-relative path to a loadable URL (e.g. for Three.js loaders).

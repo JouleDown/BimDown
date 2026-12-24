@@ -1228,6 +1228,7 @@
   "notice.clash.new": "{{what}}: the AI (or another window) used the same id for something new at the same moment. Only yours was kept",
   "notice.clash.more": "{{what}} and {{count}} more",
   "notice.lockedKept": "{{count}} element(s) not deleted: pinned, or holding something pinned. Unpin first",
+  "notice.wouldVanish": "Not changed: {{id}}, joined to it, would shrink to a point",
   "notice.heldByPinned": "Not moved: it is joined to the pinned wall {{wall}}. Unpin that wall first",
   "notice.cutHere": "Only elements of the open level can be cut",
   "notice.globalElement": "This element belongs to the whole building, not to one level: only its base and top can be edited, in the properties",

@@ -33,7 +33,7 @@ import { getElementModule } from '../elements/registry.ts';
 import { portRefTargetsHost } from '../utils/portRef.ts';
 import { pickStartDiscipline, pickStartLevel } from './startLevel.ts';
 import { hasModelContent, startViewMode, toolNeeds2D } from './startViewMode.ts';
-import { applyMoveJoins, applyReshapeJoins, findWallJoins, rehostChildren, wallLength } from '../geometry/wallJoins.ts';
+import { applyMoveJoins, applyReshapeJoins, findWallJoins, rehostChildren, vanished, wallLength } from '../geometry/wallJoins.ts';
 import { countTypeUsage, reresolveElements, reresolveProject, retypeElements } from './typeEdits.ts';
 import { EMPTY_CATALOG, findType, reresolveTypeAttrs, resolveTypeAttrs, retypeAttrs, typeParamKeys, typeParamState, type TypeCatalog } from '../model/types/catalog.ts';
 import { typeForShape, withDefaultDrawingType } from '../model/types/drawingType.ts';
@@ -1116,6 +1116,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         partialMoved.add(id);
         changed = true;
       }
+      // Nothing joined to it may shrink to a point (a room's wall put exactly on the opposite one)
+      const lost = [...allIds, ...partialMoved].find(id => vanished(state.document!.elements.get(id), next.get(id)));
+      if (lost !== undefined) return refuse(state, 'notice.wouldVanish', { id: state.document.elements.get(lost)!.attrs.number || lost });
       // (nor when what it is joined to holds it where it is)
       if (!changed || [...allIds, ...partialMoved].every(id => next.get(id) === state.document!.elements.get(id))) return state;
       if (preview) {
@@ -1137,7 +1140,9 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         after.set(id, post ?? null);
       }
       // Beams on the level above frame into the moved columns' heads: they follow too (one undo step).
-      const above = state.project ? followColumnMovesAbove(state.project, state.document.levelId, state.document.elements, allIds, dx, dy) : new Map();
+      const lostAbove: CanonicalElement[] = [];
+      const above = state.project ? followColumnMovesAbove(state.project, state.document.levelId, state.document.elements, allIds, dx, dy, lostAbove) : new Map();
+      if (lostAbove.length > 0) return refuse(state, 'notice.wouldVanish', { id: lostAbove[0].attrs.number || lostAbove[0].id });
       if (above.size > 0) return pushMultiLevel(state, 'Move elements', new Map([[state.document.levelId, after], ...above]));
       return {
         ...state,
@@ -1630,6 +1635,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const joinTouched = applyReshapeJoins(
         state.document.elements, next, el, joins.filter(j => !isPinned(next.get(j.otherId))), action.hostedBefore,
       );
+      const lost = joinTouched.find(id => vanished(state.document!.elements.get(id), next.get(id)));
+      if (lost !== undefined) return refuse(state, 'notice.wouldVanish', { id: state.document.elements.get(lost)!.attrs.number || lost });
 
       // Topology cascade (reverse of MOVE_ELEMENTS' host case):
       // When a pipe/duct/conduit/cable_tray's endpoint moves, drag the

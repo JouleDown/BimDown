@@ -1228,6 +1228,7 @@
   "notice.clash.new": "{{what}}：AI（或另一个窗口）刚好给新构件用了同一个编号，只保留了你的",
   "notice.clash.more": "{{what}} 和另外 {{count}} 项",
   "notice.lockedKept": "{{count}} 个构件未删除：已锁定，或带有锁定的构件。请先解锁",
+  "notice.wouldVanish": "没有改动：相连的 {{id}} 会缩成一个点",
   "notice.heldByPinned": "没有移动：它与已锁定的墙 {{wall}} 相接。请先解锁那面墙",
   "notice.cutHere": "只能剪切当前楼层的构件",
   "notice.globalElement": "这个构件属于整栋建筑，不属于某一层：只能在属性面板里修改底部和顶部",

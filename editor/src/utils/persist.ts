@@ -235,17 +235,32 @@ function updateMetadata(ds: DataSource, change: (meta: Record<string, unknown>) 
   });
 }
 
-/** Title-block fields of project_metadata.json (empty value = field removed); other keys kept. */
-export async function persistMetadataFields(fields: Partial<Record<'project_name' | 'project_number' | 'client' | 'address', string>>, ds: DataSource, numbering?: Record<string, string>): Promise<void> {
+const METADATA_FIELDS = ['project_name', 'project_number', 'client', 'address'] as const;
+type MetadataEdit = Partial<Record<(typeof METADATA_FIELDS)[number], string>> & { numbering?: Record<string, string> };
+
+/** Title-block fields and numbering of project_metadata.json: those that `after` has otherwise than `before` (empty value = field removed); the rest is kept. */
+export async function persistMetadata(before: MetadataEdit | undefined, after: MetadataEdit, ds: DataSource): Promise<void> {
+  const clean = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const changes = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => clean(a[k]) !== clean(b[k])).map(k => ({ k, was: clean(a[k]), now: clean(b[k]) }));
+  const pick = (m: MetadataEdit = {}) => Object.fromEntries(METADATA_FIELDS.map(k => [k, m[k]]));
+  const fields = changes(pick(before), pick(after)), numbering = changes(before?.numbering ?? {}, after.numbering ?? {});
+  if (!fields.length && !numbering.length) return;
+  const queue = saveQueue(ds);
+  const told = new Set<string>();
+  const apply = (to: Record<string, unknown>, list: typeof fields) => {
+    for (const { k, was, now } of list) {
+      const there = clean(to[k]);
+      if (there !== was && there !== now && !told.has(k)) { told.add(k); queue.onClash('project_metadata', [{ id: k, how: 'changed', fields: [] }]); }
+      if (now) to[k] = now; else delete to[k];
+    }
+  };
   await updateMetadata(ds, meta => {
-    for (const [k, v] of Object.entries(fields)) {
-      if (v && v.trim()) meta[k] = v.trim();
-      else delete meta[k];
-    }
-    if (numbering) {
-      if (Object.keys(numbering).length > 0) meta.numbering = numbering;
-      else delete meta.numbering;
-    }
+    apply(meta, fields);
+    if (!numbering.length) return;
+    const n = { ...(meta.numbering as Record<string, string> | undefined) };
+    apply(n, numbering);
+    if (Object.keys(n).length > 0) meta.numbering = n; else delete meta.numbering;
   });
 }
 

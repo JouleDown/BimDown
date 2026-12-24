@@ -2,6 +2,7 @@ import { createDocument } from '../model/document.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
 import type { DataSource } from './dataSource.ts';
 import { loadGrids, loadProject } from './loader.ts';
+import { parseUnderlayCsv, serializeUnderlayCsv } from '../underlay/csv.ts';
 import { persistDocument, persistGlobalLayer, persistGrids, persistLevels, persistMepSystems, persistSections, persistSheets, persistTypes } from './persist.ts';
 
 /**
@@ -19,6 +20,7 @@ export async function savedForm(files: ReadonlyMap<string, string>, table: strin
     resolveUrl: async path => path,
     watchChanges: () => () => {},
   };
+  if (table === 'global/underlay') return new Map([[`${table}.csv`, serializeUnderlayCsv(parseUnderlayCsv(files.get(`${table}.csv`) ?? null))]]);
   const project = await loadProject(ds);
   const [folder, name] = table.split('/');
   if (folder !== 'global') {

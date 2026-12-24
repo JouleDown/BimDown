@@ -1,4 +1,3 @@
-import type { CanonicalElement } from './elements.ts';
 import { prefixForTable } from './tableRegistry.ts';
 import { freeId } from './freeId.ts';
 import { allElementModules } from '../elements/registry.ts';
@@ -48,6 +47,11 @@ export function generateId(tableName: string, taken: TakenIds): string {
   return id;
 }
 
+/** The table an id was made for, by its prefix (`w-12`, `w-12k4`: model/freeId.ts). */
+export function tableOfId(id: string): string | undefined {
+  return REVERSE_PREFIX_MAP[id.replace(/-\d+[a-z0-9]*$/, '')];
+}
+
 /** Create a prefixed selection ID: "levelId:elementId" */
 export function toSelectionId(levelId: string, elementId: string): string {
   return `${levelId}:${elementId}`;
@@ -70,17 +74,4 @@ export function toLevelId(selectionId: string): string | null {
 export function idOnLevel(selectionId: string, levelId: string | undefined): string {
   const lv = toLevelId(selectionId);
   return lv === null || lv === levelId ? toElementId(selectionId) : '';
-}
-
-export function findMaxIdCounters(elements: Map<string, CanonicalElement>): Map<string, number> {
-  const counters = new Map<string, number>();
-  for (const [id] of elements) {
-    const match = id.match(/^([a-z]+)-(\d+)$/i);
-    if (match) {
-      const prefix = match[1];
-      const num = parseInt(match[2], 10);
-      counters.set(prefix, Math.max(counters.get(prefix) || 0, num));
-    }
-  }
-  return counters;
 }
