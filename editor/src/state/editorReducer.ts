@@ -276,7 +276,7 @@ function cleanupOrphanMepNodes(
 /** Actions that mutate the document — blocked in readonly mode. */
 const MUTATION_ACTIONS: Set<string> = new Set([
   'CREATE_ELEMENT', 'CREATE_ELEMENTS', 'DELETE_ELEMENTS', 'MOVE_ELEMENTS', 'RESIZE_ELEMENT',
-  'UPDATE_ATTRS', 'UPDATE_ATTRS_MANY', 'COMMIT_PREVIEW', 'CANCEL_PREVIEW', 'DUPLICATE_ELEMENTS', 'APPLY_PATCH',
+  'UPDATE_ATTRS', 'UPDATE_ATTRS_MANY', 'COMMIT_PREVIEW', 'DUPLICATE_ELEMENTS', 'APPLY_PATCH',
   'UNDO', 'REDO', 'RECORD_UNDERLAY_EDIT', 'ADD_LEVEL', 'REMOVE_LEVEL', 'RENAME_LEVEL',
   'UPDATE_TYPES', 'SET_ELEMENT_TYPE',
   'DUPLICATE_LEVEL', 'COPY_TO_LEVELS', 'APPLY_LEVEL_EDITS', 'START_GROUP_EDIT', 'FINISH_GROUP_EDIT', 'CANCEL_GROUP_EDIT',
@@ -310,6 +310,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     const r = onOwnLevels(state, action);
     if (r) return r;
   }
+  // Nothing is dragged while there are no edits: let go of then, a drag never happened
+  if (state.readonly && ENDS_DRAG.has(action.type)) action = { type: 'CANCEL_PREVIEW' };
   const dragBefore = state.drag;
   if ('preview' in action && action.preview) {
     const drag = { ...state.drag, action: wholeDrag(state.drag?.action, action) };
@@ -334,6 +336,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
   if (state.preview && (CANCELS_DRAG.has(action.type) || ('preview' in action && action.preview === 'total'))) state = coreReducer(state, { type: 'CANCEL_PREVIEW' });
   const next = sectionSeen(state, keepHidden(state, onLevel(state, trackPreview(state, cascadeBoundaryWalls(state, cascadeBeamSystems(state, coreReducer(state, action), action), action), action), action), action));
   if (keepsLast(action, state, next)) return { ...next, drag: dragBefore };
+  // The host is done with its step: a drag still held goes on from what that left
+  if (action.type === 'HOST_STEP' && state.hostBusy && next.drag) return { ...redrag({ ...next, document: settledDocument(next) }, next.drag.action), drag: { ...next.drag, rebased: true } };
   // Any selection change ends a project-wide selection
   return next.projectSelection && next.selectedIds !== state.selectedIds ? { ...next, projectSelection: undefined } : next;
 }
@@ -387,20 +391,19 @@ function wholeDrag(so: DragAction | undefined, action: DragAction): DragAction {
 
 /**
  * Make a drag again on `state`, which has nothing of it: with the walls joined
- * and the doors placed as they are now. Nothing is left of it when what it
- * dragged is gone.
+ * and the doors placed as they are now. Nothing of it shows when what it
+ * dragged is gone, or while there are no edits.
  */
 function redrag(state: EditorState, drag: DragAction): EditorState {
-  const { readonly, hostBusy } = state, elements = state.document?.elements;
+  const elements = state.document?.elements;
+  if (state.readonly || state.hostBusy) return { ...state, preview: null };
   // (a door whose wall alone was deleted is not dragged by itself)
   if (!(drag.type === 'RESIZE_ELEMENT' ? [drag.id] : drag.ids).some(id => elements?.has(toElementId(id)))) return { ...state, preview: null };
   const joins = (ids: string[]) => findWallJoins(elements!, ids.map(toElementId));
   const action = drag.type === 'DUPLICATE_ELEMENTS' ? drag
     : drag.type === 'MOVE_ELEMENTS' ? { ...drag, ids: drag.ids.filter(id => elements!.has(toElementId(id))), ...(drag.wallJoins ? { wallJoins: joins(drag.ids) } : {}) }
       : { ...drag, hostedBefore: undefined, ...(drag.wallJoins ? { wallJoins: joins([drag.id]) } : {}) };
-  // (a step of the host holds the user's edits back, not the drag there is)
-  const next = editorReducer({ ...state, preview: null, drag: null, readonly: false, hostBusy: false }, action);
-  return { ...next, readonly, hostBusy };
+  return editorReducer({ ...state, preview: null, drag: null }, action);
 }
 
 /**
@@ -415,10 +418,11 @@ function afterExternal(prev: EditorState, next: EditorState): EditorState {
     history: dropLost(next, { undoStack: next.history.undoStack.map(mark), redoStack: next.history.redoStack.map(mark) }),
     groupEdit: next.groupEdit && { ...next.groupEdit, external: true },
   };
-  if (!prev.drag) return out;
+  if (!prev.drag && !prev.preview) return out;
+  const base: EditorState = { ...out, preview: null, document: next.document === prev.document ? settledDocument(prev) : next.document };
+  if (!prev.drag) return base;
   const drag = { ...prev.drag, rebased: true };
-  if (!prev.preview) return { ...out, drag };
-  return { ...redrag({ ...out, document: next.document === prev.document ? settledDocument(prev) : next.document }, drag.action), drag };
+  return { ...(prev.preview ? redrag(base, drag.action) : base), drag };
 }
 
 /** `shown` plus the layers of `next` that `prev` did not have on the same level (a new layer shows). */

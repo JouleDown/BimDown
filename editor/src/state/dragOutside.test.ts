@@ -5,7 +5,7 @@
  * exactly theirs.
  */
 import { describe, expect, it } from 'vitest';
-import { createHarness, saveHarness } from '../test/authorHarness.ts';
+import { createHarness, saveHarness, type Harness } from '../test/authorHarness.ts';
 import { memoryDataSource } from '../test/memoryDataSource.ts';
 import { gaps } from '../test/mepMoves.ts';
 import { STARTER_KEY_ATTR } from '../elements/equipment.tsx';
@@ -15,7 +15,7 @@ import { createDocument } from '../model/document.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
 import { loadGrids, loadLayer, loadProject } from '../utils/loader.ts';
 import type { EditorAction, EditorState } from './editorTypes.ts';
-import { editorReducer, initialState } from './editorReducer.ts';
+import { editorReducer, initialState, settledDocument } from './editorReducer.ts';
 
 type Files = Record<string, string>;
 const all = (s: EditorState) => [...s.document!.elements.values()];
@@ -158,4 +158,93 @@ it('a step a resize can not take leaves it at the last one, also after their cha
     expect((of(t, 'wall') as LineElement).end.y).toBe(12);
     expect((of(run(t, { type: 'COMMIT_PREVIEW', description: 'Drag' }, { type: 'UNDO' }), 'wall') as LineElement).end.y).toBe(10);
   }
+});
+
+/** Repeatable random numbers. */
+function random(seed: number) {
+  let s = seed * 7919 + 13;
+  return (n: number) => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return Math.floor((s / 2 ** 32) * n); };
+}
+
+it('whatever comes in whatever order: no preview without its drag, and the model is what they left with the finished drags on it', async () => {
+  const first = await open(await files()), commit: EditorAction = { type: 'COMMIT_PREVIEW', description: 'Drag' };
+  const seen = { committed: 0, whileBusy: 0, outside: 0 };
+  for (let seed = 0; seed < 60; seed++) {
+    const r = random(seed);
+    // `calm`: the same without anything shown on the way
+    let s = first, calm = first, drag: { id: string; step: (k: number, joins: WallJoin[]) => EditorAction; joins: WallJoin[]; last: EditorAction | null } | null = null;
+    const log: string[] = [];
+    for (let n = 0; n < 30; n++) {
+      const what = r(10), elements = calm.document!.elements;
+      if (what < 4) {
+        if (!drag) {
+          const movable = [...elements.values()].filter(e => ['wall', 'equipment', 'column'].includes(e.tableName));
+          if (movable.length === 0) break;
+          const e = movable[r(movable.length)], joins = findWallJoins(elements, [e.id]), [dx, dy] = [r(7) - 3, r(5) + 1], hostedBefore = new Map([...elements].filter(([, o]) => o.hostId === e.id)), end = (e as LineElement).end;
+          const resize = e.tableName === 'wall' && r(3) === 0;
+          drag = { id: e.id, joins, last: null, step: (k, wallJoins) => (resize
+            ? { type: 'RESIZE_ELEMENT', id: e.id, changes: { end: { x: end.x + dx * k, y: end.y + dy * k } }, preview: true, wallJoins, ...(wallJoins === joins ? { hostedBefore } : {}) }
+            : { type: 'MOVE_ELEMENTS', ids: [e.id], dx: dx * k, dy: dy * k, preview: 'total', wallJoins }) };
+        }
+        const k = (r(4) + 1) / 2;
+        drag.last = drag.step(k, []);
+        s = run(s, drag.step(k, drag.joins));
+        log.push(`drag ${drag.id} ${k}`);
+      } else if (what < 6) {
+        const all = [...elements.values()].filter(e => ['wall', 'equipment', 'column', 'door'].includes(e.tableName));
+        if (all.length === 0) break;
+        // (often what is being dragged)
+        const e = (r(2) && drag && elements.get(drag.id)) || all[r(all.length)], how = r(5);
+        const edit: EditorAction = how === 0 ? { type: 'DELETE_ELEMENTS', ids: [e.id] } : how < 3 ? { type: 'UPDATE_ATTRS', id: e.id, attrs: { number: `AI-${n}` } } : { type: 'MOVE_ELEMENTS', ids: [e.id], dx: r(5) - 2, dy: r(5) - 2 };
+        const was = await saveHarness({ state: calm } as Harness), came = await arrivals(was, await elsewhere(was, () => [edit]));
+        s = run(s, ...came); calm = run(calm, ...came);
+        seen.outside++;
+        log.push(`outside ${edit.type} ${e.id}`);
+      } else if (what === 6) {
+        const a: EditorAction = s.hostBusy ? { type: 'HOST_STEP', id: 'r-1', undone: true } : { type: 'HOST_BUSY' };
+        s = run(s, a); calm = run(calm, a);
+        log.push(a.type);
+      } else if (what === 7) {
+        s = run(s, { type: 'CANCEL_PREVIEW' }); drag = null;
+        log.push('cancel');
+      } else if (what === 8) {
+        s = run(s, commit);
+        if (drag?.last && calm.hostBusy) seen.whileBusy++;
+        else if (drag?.last && calm.document!.elements.has(drag.id)) {
+          const steps = calm.history.undoStack.length;
+          calm = run(calm, { ...drag.last, wallJoins: findWallJoins(calm.document!.elements, [drag.id]) } as EditorAction, commit);
+          seen.committed += calm.history.undoStack.length - steps;
+        }
+        drag = null;
+        log.push('let go');
+      } else {
+        s = run(s, { type: 'UNDO' }); calm = run(calm, { type: 'UNDO' }); drag = null;
+        log.push('undo');
+      }
+      const now = `seed ${seed}: ${log.join(', ')}`;
+      if (s.preview) expect(s.drag, now).toBeTruthy();
+      if (s.hostBusy && !s.drag) expect(s.preview ?? null, now).toBeNull();
+      expect(model({ ...s, document: settledDocument(s) }), now).toEqual(model(calm));
+      if (!drag) expect(model(s), now).toEqual(model(calm));
+      expect(s.history.undoStack.length, now).toBe(calm.history.undoStack.length);
+      expect(s.hostBusy ?? false, now).toBe(calm.hostBusy ?? false);
+    }
+  }
+  expect(Math.min(seen.committed, seen.whileBusy, seen.outside)).toBeGreaterThan(20);
+}, 60_000);
+
+it('nothing old comes back after a drag while the host was busy', async () => {
+  const s = await open(await files()), id = of(s, 'wall').id, mine = await files();
+  const came = await arrivals(mine, await elsewhere(mine, t => [{ type: 'UPDATE_ATTRS', id: of(t, 'wall').id, attrs: { number: 'UNDONE' } }]));
+  const step = (dy: number): EditorAction => ({ type: 'MOVE_ELEMENTS', ids: [id], dx: 0, dy, preview: 'total', wallJoins: [] }), busy: EditorAction = { type: 'HOST_BUSY' }, done: EditorAction = { type: 'HOST_STEP', id: 'r-1', undone: true };
+  const commit: EditorAction = { type: 'COMMIT_PREVIEW', description: 'Drag' }, cancel: EditorAction = { type: 'CANCEL_PREVIEW' }, news: EditorAction = { type: 'UPDATE_GRIDS', grids: [], external: true };
+  const other: EditorAction = { type: 'MOVE_ELEMENTS', ids: [of(s, 'column').id], dx: 1, dy: 0, preview: 'total' };
+  const want = model(run(s, ...came, other, commit));
+  for (const flow of [[busy, step(1), news, step(2), commit, ...came, done], [step(1), busy, commit, ...came, done], [step(1), busy, cancel, ...came, done], [step(1), busy, ...came, cancel, done]])
+    expect(model(run(s, ...flow, other, commit))).toEqual(want);
+  // Held until the host is done, it goes on
+  expect(model(run(s, step(1), busy, ...came, done, commit))).toEqual(model(run(s, ...came, { ...step(1), wallJoins: findWallJoins(s.document!.elements, [id]) } as EditorAction, commit)));
+  // Read only: nothing shows, before or after a change from outside
+  const locked = run({ ...s, readonly: true }, step(1), ...came);
+  expect([locked.preview ?? null, model(locked)]).toEqual([null, model(run(s, ...came))]);
 });
