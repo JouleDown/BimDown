@@ -248,3 +248,20 @@ it('nothing old comes back after a drag while the host was busy', async () => {
   const locked = run({ ...s, readonly: true }, step(1), ...came);
   expect([locked.preview ?? null, model(locked)]).toEqual([null, model(run(s, ...came))]);
 });
+
+it('a pulled end dropped on another run: one step, and undo gives back all the pull changed', async () => {
+  const h = createHarness();
+  const duct = (...pts: [number, number][]) => { h.pick('duct', { system_type: 'SA', size_x: '0.4', size_y: '0.25', shape: 'rect', start_z: '2.95' }); for (const [x, y] of pts) h.click(x, y); h.done(); };
+  duct([0, 0], [5, 0], [5, 5]); duct([0, 8], [12, 8]);
+  const s = h.state, elements = s.document!.elements, [pulled, , body] = all(s).filter(e => e.tableName === 'duct') as LineElement[];
+  const steps = s.history.undoStack.length;
+  const dragged = run(s, ...[2, 5, 8].map((y): EditorAction => ({ type: 'RESIZE_ELEMENT', id: pulled.id, changes: { end: { x: 5, y } }, preview: true })));
+  const split = { ...body, end: { x: 5, y: 8 } };
+  const done = run(dragged, { type: 'APPLY_PATCH', description: 'Insert T-junction', before: new Map([[pulled.id, pulled], [body.id, body]]), patches: new Map([[body.id, split], [pulled.id, dragged.document!.elements.get(pulled.id)!]]) });
+  expect(done.history.undoStack).toHaveLength(steps + 1);
+  // The joint and the next duct went with it here (a pull that keeps its joint, as in 3D)
+  expect([...dragged.document!.elements.values()].filter(e => elements.get(e.id) !== e).length).toBeGreaterThan(2);
+  const undone = run(done, { type: 'UNDO' });
+  expect(model(undone)).toEqual(model(s));
+  expect(model(run(undone, { type: 'REDO' }))).toEqual(model(done));
+});

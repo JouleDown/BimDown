@@ -431,6 +431,14 @@ function carried(prev: ReadonlyMap<string, CanonicalElement>, was: LineElement, 
   return out;
 }
 
+/** A door, window or opening where it goes with its wall changing from `was` to `now`. */
+export function seatOnMoved(el: LineElement, was: LineElement, now: LineElement): LineElement {
+  if (Math.max(dist(was.start, now.start), dist(was.end, now.end)) < 1e-6 * metre() && was.arc === now.arc) return el;
+  const next = new Map<string, CanonicalElement>([[el.id, el]]);
+  rehostChildren(next, was, now, carried(next, was, now));
+  return next.get(el.id) as LineElement;
+}
+
 /**
  * Reducer hook for RESIZE_ELEMENT: `before` is the wall before the change and
  * `next` already holds the reshaped wall. Returns touched ids (followers and

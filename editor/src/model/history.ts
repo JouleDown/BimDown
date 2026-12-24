@@ -47,6 +47,8 @@ export interface EditCommand {
   host?: string;
   /** Someone else changed the model since: undo / redo touch only what the step changed (model/rebase.ts). */
   external?: boolean;
+  /** Walls the step left as they were, by id, that doors and windows it changed stand on: where those were on them. */
+  hosts?: Map<string, CanonicalElement>;
 }
 
 export interface HistoryState {
