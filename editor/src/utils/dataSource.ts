@@ -21,7 +21,7 @@ export interface FileBase {
 }
 export interface TableBase { csv?: FileBase; geo?: FileBase }
 /** An element both changed; the editor's version stands. `gone`: deleted here, changed there. `lost`: the other way round. `new`: made in both places. */
-export interface MergeClash { id: string; how: 'changed' | 'gone' | 'lost' | 'new'; fields: string[] }
+export interface MergeClash { id: string; how: 'changed' | 'gone' | 'lost' | 'new' | 'reused'; fields: string[] }
 /** `files`: what they hold now, by path, when the save went into a newer version */
 export interface TableMerge { files?: Record<string, string | null>; clashes: MergeClash[] }
 

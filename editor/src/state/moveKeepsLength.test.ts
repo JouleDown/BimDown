@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHarness } from '../test/authorHarness.ts';
 import { reach } from '../test/mepMoves.ts';
+import { vanished } from '../geometry/wallJoins.ts';
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 
 type P = [number, number];
@@ -165,4 +166,10 @@ describe('random moves', () => {
       expect([...h.state.document!.elements.values()].sort((a, b) => a.id < b.id ? -1 : 1)).toEqual([...start.values()].sort((a, b) => a.id < b.id ? -1 : 1));
     }
   }, 60000);
+});
+
+it('an imported riser, with its heights in the geometry only, has a length', () => {
+  const riser = (x: number) => ({ ...line('pipe', 'pi-1', [0, 0], [x, 0]), geometry: 'spatial_line', startZ: 0, endZ: 3 }) as CanonicalElement;
+  expect(vanished(riser(0.5), riser(0))).toBe(false);
+  expect(vanished(riser(0.5), { ...riser(0), endZ: 0 } as CanonicalElement)).toBe(true);
 });
