@@ -375,6 +375,19 @@ describe('saving what is shown while others write the files', () => {
     expect(saves[1]).toEqual([{ csv: { now: 'v1', from: ['v1', 'v2'] }, geo: { now: 'g1', from: ['g1', 'g2'] } }, undefined]);
   });
 
+  it('a long offline spell keeps one version sent without an answer, however many edits', async () => {
+    const { ds, save } = await open();
+    const api = saveQueue(ds).ds, read = api.fetchText;
+    api.fetchText = async p => { if (failure) throw new TypeError('Failed to fetch'); return read(p); };
+    failure = 'offline';
+    for (let n = 1; n <= 50; n++) await save(`v${n}`, `g${n}`);
+    files[CSV] = 'ai';
+    failure = null;
+    await save('last', 'g');
+    expect(saves.at(-1)![1]!.csv!.sent).toHaveLength(1);
+    expect(files[CSV]).toBe('ai+last');
+  });
+
   it('while a table waits, both its files read as they wait, and what the server has is read once they are through', async () => {
     const { save, q, show, unread } = await open();
     failure = 'offline';

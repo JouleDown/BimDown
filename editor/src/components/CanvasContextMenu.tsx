@@ -2,7 +2,7 @@ import { keyText } from '../utils/keyText.ts';
 import { useTranslation } from 'react-i18next';
 import type { DocumentState } from '../model/document.ts';
 import type { EditorAction } from '../state/editorTypes.ts';
-import { REVERSE_PREFIX_MAP } from '../model/ids.ts';
+import { tableOfId } from '../model/ids.ts';
 import { LAYER_STYLES } from '../types.ts';
 import { useEditorState } from '../state/EditorContext.tsx';
 import { copySelection, cutSelection, pasteAligned, pasteAtCursor, readClipboard, type PasteAligned } from '../state/clipboardCommands.ts';
@@ -28,11 +28,6 @@ interface CanvasContextMenuProps {
   canvasDispatch: (action: { type: string; [k: string]: unknown }) => void;
   onClose: () => void;
   readonly?: boolean;
-}
-
-function getTableName(id: string): string | null {
-  const prefix = id.replace(/-\d+$/, '');
-  return REVERSE_PREFIX_MAP[prefix] ?? null;
 }
 
 function getDisplayName(tableName: string): string {
@@ -108,7 +103,7 @@ export default function CanvasContextMenu({
   const selectSimilar = () => {
     const tableNames = new Set<string>();
     for (const id of selectedIds) {
-      const tn = getTableName(id);
+      const tn = document.elements.get(id)?.tableName ?? tableOfId(id);
       if (tn) tableNames.add(tn);
     }
     const ids: string[] = [];
@@ -141,7 +136,7 @@ export default function CanvasContextMenu({
     let typeName = '';
     if (!isMulti) {
       const [id] = selectedIds;
-      const tn = getTableName(id);
+      const tn = document.elements.get(id)?.tableName ?? tableOfId(id);
       if (tn) typeName = t(`display.${getDisplayName(tn)}`);
     }
 

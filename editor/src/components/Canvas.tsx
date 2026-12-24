@@ -34,7 +34,7 @@ import PortDragOverlay from './PortDragOverlay.tsx';
 import AnnotationOverlay from './AnnotationOverlay.tsx';
 import Minimap from './Minimap.tsx';
 import { pruneCache } from './ElementNode.tsx';
-import { REVERSE_PREFIX_MAP, toSelectionId, toElementId } from '../model/ids.ts';
+import { tableOfId, toSelectionId, toElementId } from '../model/ids.ts';
 import CanvasContextMenu from './CanvasContextMenu.tsx';
 import CanvasOverlay from './CanvasOverlay.tsx';
 import { SVGGeometryProvider } from '../adapters/svg/context.tsx';
@@ -720,7 +720,7 @@ function HoverTooltip() {
   if (!hoveredId) return null;
   const raw = toElementId(hoveredId);
   const el = elementOf(hoveredId, doc, project);
-  const table = el?.tableName ?? REVERSE_PREFIX_MAP[raw.replace(/-\d+$/, '')];
+  const table = el?.tableName ?? tableOfId(raw);
   const kind = table ? t(`layer.${table}`, { defaultValue: getElementType(raw) }) : getElementType(raw);
   const mark = [el?.attrs.number, placeName(el?.attrs.name ?? '')].filter(Boolean).join(' ');
   return (
@@ -734,10 +734,9 @@ function HoverTooltip() {
 }
 
 function getElementType(id: string): string {
-  const prefix = id.replace(/-\d+$/, '');
-  const tableName = REVERSE_PREFIX_MAP[prefix];
+  const tableName = tableOfId(id);
   const style = tableName ? LAYER_STYLES[tableName] : undefined;
-  return style?.displayName || prefix;
+  return style?.displayName || id.replace(/-\d+[a-z0-9]*$/, '');
 }
 
 /** Nothing to draw: the model is still loading, or it has no floor. */

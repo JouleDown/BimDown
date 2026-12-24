@@ -282,11 +282,14 @@ export class SaveQueue {
     const save: Partial<Record<'csv' | 'geo', FileSave>> = {};
     for (const { part, now, from } of mine) save[part] = { now, from: halves ? [] : [from.text, ...from.sent] };
     const lost = (err: unknown) => {
-      // (no answer, or the server fell over half way)
-      if ((err as { code?: unknown } | null)?.code !== 'changed') for (const { now, from } of mine) if (!from.sent.includes(now)) from.sent.push(now);
+      // (no answer, or the server fell over half way; a refusal stored nothing)
+      const status = (err as { status?: unknown } | null)?.status;
+      if (typeof status !== 'number' || status >= 500 || status === 408) for (const { now, from } of mine) if (!from.sent.includes(now)) from.sent.push(now);
       throw err;
     };
     const through = (path: string, from: Shown, next: Shown) => { if (this.shown!.get(path) === from) this.shown!.set(path, next); };
+    // Each version sent without an answer is kept and sent along: only once the server can be reached is another one risked
+    if (mine.some(({ from }) => from.sent.length)) await this.ds.fetchText(mine[0]!.path);
     if (!halves) try {
       await this.ds.saveTable!(table, save).catch(lost);
       for (const { path, now, from } of mine) {

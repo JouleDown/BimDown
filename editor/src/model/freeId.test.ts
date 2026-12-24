@@ -1,4 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
+import '../elements/registerAll.ts';
+import { tableOfId } from './ids.ts';
 import { freeId, reserveIds, setSharing, setWindowId } from './freeId.ts';
 
 afterEach(() => { setSharing('ai', false); setSharing('windows', false); });
@@ -24,4 +26,8 @@ it('an id an undo can bring back is not given out', () => {
   expect([freeId('c', new Set(['c-1', 'c-2'])), freeId('c', new Set(['c-1', 'c-2', 'c-4']))]).toEqual(['c-4', 'c-6']);
   reserveIds([]);
   expect(freeId('c', new Set(['c-1', 'c-2']))).toBe('c-3');
+});
+
+it('the table of an id, short or with the characters of a window', () => {
+  expect(['w-12', 'w-12k4', 'c-3b1', 'nothing'].map(tableOfId)).toEqual(['wall', 'wall', 'column', undefined]);
 });
