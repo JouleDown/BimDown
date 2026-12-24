@@ -313,7 +313,7 @@ describe('saving what is shown while others write the files', () => {
     files = { [CSV]: 'v1', [GEO]: 'g1' };
     const ds = queuedDataSource({
       ...source(),
-      saveTable: async (table, save, base) => {
+      saveTable: async (_, save, base) => {
         if (failure) throw new TypeError('Failed to fetch');
         saves.push([save, base]);
         const parts = [[CSV, save.csv], [GEO, save.geo]] as const;
