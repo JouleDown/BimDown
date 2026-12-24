@@ -10,10 +10,13 @@
  *   corner — an end of the driver coincides with an end of the follower.
  *   tee    — an end of the follower lies on the driver's body (driver hosts).
  *   abut   — an end of the driver lies on another wall's body (the host).
+ *
+ * Walls lying on each other (a copy left on its original, or part of the way)
+ * are not joined: neither takes the other along.
  */
 import type { CanonicalElement, LineElement, Point } from '../model/elements.ts';
 import { resolveHostedGeometry } from './hosted.ts';
-import { arcLength } from './arc.ts';
+import { arcLength, pointOnArc } from './arc.ts';
 import { lengthOr, metre } from '../annotation/geometry.ts';
 
 /** Tables that join each other (and bound rooms). */
@@ -97,6 +100,30 @@ function onBody(w: LineElement, p: Point): { offset: number } | null {
   return { offset: pr.offset };
 }
 
+/** Whether `a` and `b` lie on each other over some length, not just end to end. */
+function liesOn(a: LineElement, b: LineElement): boolean {
+  const tol = END_TOL * metre();
+  if (a.arc || b.arc) {
+    if (!a.arc || !b.arc) return false;
+    const [p, q] = [a, b].map(w => pointOnArc(w.start, w.end, w.arc!, 0.5).point);
+    return dist(p, q) <= tol && ((dist(a.start, b.start) <= tol && dist(a.end, b.end) <= tol) || (dist(a.start, b.end) <= tol && dist(a.end, b.start) <= tol));
+  }
+  const f = wallFrame(a), g = wallFrame(b);
+  if (!f || !g || Math.abs(f.u.x * g.u.y - f.u.y * g.u.x) > 0.05) return false;
+  const s = projectOnWall(a, b.start)!, e = projectOnWall(a, b.end)!;
+  const lo = Math.max(0, Math.min(s.along, e.along)), hi = Math.min(f.len, Math.max(s.along, e.along));
+  if (hi - lo <= tol) return false;
+  const offsetAt = (x: number) => s.offset + (e.offset - s.offset) * (x - s.along) / (e.along - s.along);
+  return [lo, hi].every(x => Math.abs(offsetAt(x)) <= Math.max(a.strokeWidth, b.strokeWidth) / 2 + tol);
+}
+
+/** An element a move left (almost) no length of, which had one: it would be lost. A riser has its height. */
+export function vanished(was: CanonicalElement | null | undefined, now: CanonicalElement | null | undefined): boolean {
+  if (!was || !now || (was.geometry !== 'line' && was.geometry !== 'spatial_line') || (now.geometry !== 'line' && now.geometry !== 'spatial_line')) return false;
+  const least = 0.01 * metre(), length = (w: { start: Point; end: Point; attrs: Record<string, string> }) => Math.hypot(dist(w.start, w.end), (parseFloat(w.attrs.end_z) || 0) - (parseFloat(w.attrs.start_z) || 0));
+  return length(now) < least && length(was) >= least;
+}
+
 /**
  * Snapshot the joins between `driverIds` and the walls around them. Walls in
  * the driver set never follow each other (they all move together).
@@ -115,6 +142,7 @@ export function findWallJoins(
   for (const id of drivers) {
     const w = elements.get(id) as LineLike;
     for (const o of others) {
+      if (liesOn(w, o)) continue;
       for (const we of ['start', 'end'] as const) {
         for (const oe of ['start', 'end'] as const) {
           if (dist(endPoint(w, we), endPoint(o, oe)) <= END_TOL * metre()) {
