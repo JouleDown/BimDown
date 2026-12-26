@@ -635,7 +635,7 @@ export function legacyEdgeSlopes(outline: P2[], roofType: string, slopeDeg: numb
   return outline.map((_, i) => (ends[i] ? 0 : slopeDeg));
 }
 
-/** Rise cap of a legacy mansard: the deck sits 30 % of the half-span in from the eaves. */
+/** Deck height of a mansard without `deck_rise`: the deck starts 30 % of the half-span in from the eaves. */
 export function mansardCap(outline: P2[], steepDeg: number): number {
   const { minX, minY, maxX, maxY } = bounds(outline);
   const halfSpan = Math.min(maxX - minX, maxY - minY) / 2;
@@ -645,11 +645,32 @@ export function mansardCap(outline: P2[], steepDeg: number): number {
 /** Mansard lower slope: the roof's slope + 20°, at most 70°. */
 export const mansardSlope = (slopeDeg: number) => Math.min(slopeDeg + 20, 70);
 
+/** A usable `deck_rise` (project units, > 0), else undefined: the deck height is then implied (mansardCap). */
+export function deckRiseOf(attrs: RoofAttrs): number | undefined {
+  const v = Number(attrs.deck_rise?.trim() || NaN);
+  return Number.isFinite(v) && v > 0 ? v : undefined;
+}
+
 export interface RoofAttrs {
+  deck_rise?: string;
   roof_type?: string;
   slope?: string;
   edge_slopes?: string;
   profile?: string;
+}
+
+/**
+ * Why a roof's `deck_rise` changes nothing, or null: it is not a mansard, no
+ * edge slopes, or the slopes meet at `apex`, no higher than the deck would be.
+ */
+export function deckRiseUnused(outline: P2[], attrs: RoofAttrs): 'not_mansard' | 'no_slope' | { apex: number } | null {
+  const deck = deckRiseOf(attrs);
+  if (deck === undefined) return null;
+  if (attrs.roof_type !== 'mansard') return 'not_mansard';
+  const { outline: ring, edgeSlopes } = roofInputFor(outline, attrs);
+  if (!edgeSlopes.some(v => v > 0)) return 'no_slope';
+  const apex = solveRoof({ outline: ring, edgeSlopes }).maxRise;
+  return deck < apex - 1e-6 ? null : { apex };
 }
 
 /** Solver input for a roof element (edge_slopes > legacy roof_type + slope). */
@@ -674,12 +695,12 @@ export function roofInputFor(outline: P2[], attrs: RoofAttrs): RoofInput {
   if (explicit.length === ring.length && explicit.some(v => v > 0)) {
     const edgeSlopes = explicit.map(v => (Number.isFinite(v) && v > 0 ? v : 0));
     // A mansard keeps its upper deck over explicit (steep) edge slopes.
-    const cap = roofType === 'mansard' ? mansardCap(ring, Math.max(...edgeSlopes)) : undefined;
+    const cap = roofType === 'mansard' ? deckRiseOf(attrs) ?? mansardCap(ring, Math.max(...edgeSlopes)) : undefined;
     return { outline: ring, edgeSlopes, cap };
   }
   if (roofType === 'mansard' && slope > 0) {
     const steep = mansardSlope(slope);
-    return { outline: ring, edgeSlopes: new Array(ring.length).fill(steep), cap: mansardCap(ring, steep) };
+    return { outline: ring, edgeSlopes: new Array(ring.length).fill(steep), cap: deckRiseOf(attrs) ?? mansardCap(ring, steep) };
   }
   return { outline: ring, edgeSlopes: legacyEdgeSlopes(ring, roofType, slope) };
 }

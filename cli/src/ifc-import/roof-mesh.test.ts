@@ -8,6 +8,7 @@ import { fixtureIfc } from './fixture.test-util.js';
 import { encodeGlb } from './glb.js';
 import { build } from '../build/index.js';
 import { readCsv } from '../utils/csv.js';
+import { roofSolidTriangles, solveRoof, verticalThickness } from '../geo/roof-solver.js';
 
 let api: W.IfcAPI;
 beforeAll(async () => {
@@ -141,5 +142,43 @@ describe('encodeGlb', () => {
     expect(json.materials[1].alphaMode).toBe('BLEND');
     expect(json.accessors[0]).toMatchObject({ count: 4, min: [0, 0, 0], max: [1, 1, 1] });
     expect([...pos]).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  });
+});
+
+describe('a mansard with a flat deck', () => {
+  /** An IfcRoof as a triangulated brep: 10 × 6 m, underside at z 3, 0.2 m thick at right angles to its slopes. */
+  const roofIfc = (kind: string, edgeSlopes: number[], cap: number) => fixtureIfc({
+    walls: [{ from: [0, 0], to: [10000, 0], thickness: 200 }],
+    upperStorey: 3000,
+    extra: ({ add, guid, pt, placeAt, storey, ctx }) => {
+      const outline = [{ x: 0, y: 0 }, { x: 10000, y: 0 }, { x: 10000, y: 6000 }, { x: 0, y: 6000 }];
+      const sol = solveRoof({ outline, edgeSlopes, cap });
+      const faces = roofSolidTriangles(sol, outline, 0, verticalThickness(200, sol.maxSlopeDeg)).map(t =>
+        add(`IFCFACE((${add(`IFCFACEOUTERBOUND(${add(`IFCPOLYLOOP((${t.map(p => pt(p[0], p[1], p[2])).join(',')}))`)},.T.)`)}))`));
+      const body = add(`IFCSHAPEREPRESENTATION(${ctx},'Body','Brep',(${add(`IFCFACETEDBREP(${add(`IFCCLOSEDSHELL((${faces.join(',')}))`)})`)}))`);
+      return [add(`IFCROOF(${guid('mansard')},$,'Roof',$,$,${placeAt(0, 0, 1, 0, storey, 3000)},${add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${body}))`)},$,.${kind}.)`)];
+    },
+  });
+  const roofOf = (ifc: string) => {
+    const { files } = importIfc(api, enc(ifc));
+    const path = Object.keys(files).find(p => p.endsWith('/roof.csv'))!;
+    return rows(files, path)[0];
+  };
+
+  it('comes back with its edge slopes and deck height', () => {
+    const roof = roofOf(roofIfc('MANSARD_ROOF', [60, 60, 60, 60], 1500));
+    expect(roof).toMatchObject({ roof_type: 'mansard', slope: '60', edge_slopes: '60;60;60;60', deck_rise: '1.5' });
+  });
+
+  it('is the hip it was before with gabled edges, two slopes, or without the name', () => {
+    for (const ifc of [
+      roofIfc('MANSARD_ROOF', [60, 0, 60, 0], 1500),
+      roofIfc('MANSARD_ROOF', [60, 45, 60, 45], 1500),
+      roofIfc('HIP_ROOF', [60, 60, 60, 60], 1500),
+    ]) {
+      const roof = roofOf(ifc);
+      expect(roof.roof_type).toMatch(/hip|gable/);
+      expect(roof.deck_rise ?? '').toBe('');
+    }
   });
 });

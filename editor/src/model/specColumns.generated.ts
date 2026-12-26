@@ -36,7 +36,7 @@ export const SPEC_COLUMNS: Record<string, { csv: string[]; geojson: string[] }> 
   railing: { csv: ['id', 'number', 'mesh_file', 'group_id', 'pinned', 'material', 'height', 'type_id', 'host_id', 'side', 'baluster_spacing'], geojson: ['base_offset'] },
   railing_type: { csv: ['id', 'name', 'description', 'material', 'height', 'top_rail_shape', 'top_rail_size', 'infill', 'baluster_spacing', 'baluster_size'], geojson: [] },
   ramp: { csv: ['id', 'number', 'mesh_file', 'group_id', 'pinned', 'width'], geojson: ['base_offset'] },
-  roof: { csv: ['id', 'number', 'mesh_file', 'group_id', 'pinned', 'material', 'boundary_walls', 'boundary_face', 'boundary_offset', 'roof_type', 'slope', 'edge_slopes', 'profile', 'thickness', 'type_id'], geojson: ['base_offset'] },
+  roof: { csv: ['id', 'number', 'mesh_file', 'group_id', 'pinned', 'material', 'boundary_walls', 'boundary_face', 'boundary_offset', 'roof_type', 'slope', 'edge_slopes', 'profile', 'deck_rise', 'thickness', 'type_id'], geojson: ['base_offset'] },
   roof_type: { csv: ['id', 'name', 'description', 'material', 'thickness'], geojson: [] },
   room_separator: { csv: ['id', 'number', 'mesh_file', 'group_id', 'pinned'], geojson: ['base_offset'] },
   sheet: { csv: ['id', 'number', 'name', 'paper', 'revision', 'revision_date', 'revision_note', 'issue_date', 'drawn_by', 'checked_by'], geojson: [] },

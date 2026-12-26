@@ -92,6 +92,7 @@ Spatial 3D `LineString` (start point at bottom of run, end point at top). CSV: `
 - Roof: polygon, `roof_type` (flat/gable/hip/shed/mansard), `slope` in degrees. Place it in the TOPMOST level's dir (roof level, e.g. `lv-R`) so it caps the wall tops — a roof in an occupied floor's dir anchors to that floor's elevation and is buried mid-building.
 - Roof outline = eave line incl. overhang (wall exterior face + 0.3–0.6 m); `base_offset` = underside at the eave (wall top − overhang·tan slope). Any footprint (L / T / U) is exact.
 - Per-edge slopes: `edge_slopes` = one value per polygon edge (`;`, edge i = vertex i→i+1, 0 = gable end), e.g. L gable `35;35;0;35;35;0`. Flat roof drainage: `1.2;0;0;0`. Barrel / custom: `roof_type` extrusion + `profile` `u,z;u,z` across edge 1.
+- Mansard: `deck_rise` = height of the flat deck above the eaves (underside to underside, project units; empty = implied). Give the slopes as `edge_slopes`: `slope` alone makes the edges 20° steeper.
 - Walls under a roof: set `top_attach_id` = roof id (any level) — the wall top follows the roof underside (gable triangles, no manual top_offset). Same for walls under a slab.
 - Skylight / dormer opening: `opening` Polygon with `host_id` = roof (or slab). Shaft through floors: `opening` Polygon with `top_level_id` (+`top_offset`), no host, cuts every slab/roof it spans — one row, not one per level.
 

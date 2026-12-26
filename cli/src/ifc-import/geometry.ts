@@ -412,12 +412,14 @@ export function sectionExtents(mesh: WorldMesh, origin: V3, dir: V3): {
 
 /**
  * Upward-facing surface analysis (roofs): area-weighted slope in degrees and
- * the number of distinct downhill directions (1 shed, 2 gable, 4 hip).
+ * the number of distinct downhill directions (1 shed, 2 gable, 4 hip). The
+ * steepest and shallowest sloped face, and the lowest point of the sloped ones
+ * (the top at the eaves), tell a mansard with one slope from other shapes.
  */
-export function roofSlopes(mesh: WorldMesh): { slopeDeg: number; directions: number; flatShare: number } {
+export function roofSlopes(mesh: WorldMesh): { slopeDeg: number; directions: number; flatShare: number; flatArea: number; minSlope: number; maxSlope: number; eaveTop: number } {
   const p = mesh.positions, idx = mesh.indices;
   const bins = new Map<number, number>(); // 45° bins of downhill azimuth → area
-  let total = 0, flat = 0, slopeSum = 0, slopedArea = 0;
+  let total = 0, flat = 0, slopeSum = 0, slopedArea = 0, minSlope = 90, maxSlope = 0, eaveTop = Infinity;
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
     const e1 = { x: p[b] - p[a], y: p[b + 1] - p[a + 1], z: p[b + 2] - p[a + 2] };
@@ -431,14 +433,17 @@ export function roofSlopes(mesh: WorldMesh): { slopeDeg: number; directions: num
     const slope = (Math.acos(Math.min(1, nz)) * 180) / Math.PI;
     if (slope < 2) { flat += area; continue; }
     slopeSum += slope * area;
+    minSlope = Math.min(minSlope, slope);
+    maxSlope = Math.max(maxSlope, slope);
+    eaveTop = Math.min(eaveTop, p[a + 2], p[b + 2], p[c + 2]);
     slopedArea += area;
     const az = Math.atan2(nrm.y, nrm.x);
     const bin = ((Math.round(az / (Math.PI / 4)) % 8) + 8) % 8;
     bins.set(bin, (bins.get(bin) ?? 0) + area);
   }
-  if (total === 0) return { slopeDeg: 0, directions: 0, flatShare: 1 };
+  if (total === 0) return { slopeDeg: 0, directions: 0, flatShare: 1, flatArea: 0, minSlope, maxSlope, eaveTop };
   const significant = [...bins.values()].filter(a => a > slopedArea * 0.08).length;
-  return { slopeDeg: slopedArea > 0 ? slopeSum / slopedArea : 0, directions: significant, flatShare: flat / total };
+  return { slopeDeg: slopedArea > 0 ? slopeSum / slopedArea : 0, directions: significant, flatShare: flat / total, flatArea: flat, minSlope, maxSlope, eaveTop };
 }
 
 // ─── Plan polygon overlay ────────────────────────────────────────────────────

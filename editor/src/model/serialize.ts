@@ -330,6 +330,8 @@ export function serializeToCsv(elements: CanonicalElement[], tableName: string, 
     if (SPATIAL_POINT_TABLES.has(tableName)) headerSet.delete('base_offset');
   }
 
+  for (const h of UNUSED_LEFT_OUT[tableName] ?? []) if (elements.every(el => !el.attrs[h])) headerSet.delete(h);
+
   const headers = ['id', ...headerSet];
   const lines: string[] = [headers.join(',')];
 
@@ -353,6 +355,9 @@ export function serializeToCsv(elements: CanonicalElement[], tableName: string, 
 
   return lines.join('\n');
 }
+
+/** Columns written only when a row uses them: a released CLI that doesn't know them yet rejects the file. */
+const UNUSED_LEFT_OUT: Record<string, string[]> = { roof: ['deck_rise'] };
 
 const ROUND_RUN_TABLES = new Set(['duct', 'pipe', 'conduit']);
 

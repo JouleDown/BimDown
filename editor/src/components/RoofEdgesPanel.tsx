@@ -9,7 +9,7 @@ import { nearestPointOnSegment } from '../utils/snap.ts';
 import { useTranslation } from 'react-i18next';
 import type { PropertyPanelProps } from '../elements/archetypes.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
-import { formatNumberList, legacyEdgeSlopes, pointInPolygon, roofInputFor } from '../geometry/roofSolver.ts';
+import { deckRiseUnused, formatNumberList, legacyEdgeSlopes, pointInPolygon, roofInputFor } from '../geometry/roofSolver.ts';
 import type { CanonicalElement, LineElement } from '../model/elements.ts';
 import { NumberInput } from './NumberInput.tsx';
 import { cn } from '../lib/utils';
@@ -35,6 +35,8 @@ export default function RoofEdgesPanel({ element, editable }: PropertyPanelProps
   const input = roofInputFor(vs, element.attrs);
   const slopes = input.edgeSlopes.length === vs.length ? input.edgeSlopes : vs.map(() => 0);
   const typical = Math.max(...slopes, parseFloat(element.attrs.slope || '0') || 0) || 30;
+
+  const unused = element.attrs.roof_type === 'mansard' ? deckRiseUnused(vs, element.attrs) : null;
 
   const write = (next: number[], roofType?: string) => {
     const max = Math.max(0, ...next);
@@ -103,6 +105,11 @@ export default function RoofEdgesPanel({ element, editable }: PropertyPanelProps
           );
         })}
       </div>
+      {unused && typeof unused === 'object' && (
+        <p className="mt-1 text-2xs leading-snug text-muted-foreground" data-testid="roof-no-deck">
+          {t('roof.noDeck', { height: formatLength(unused.apex, annotationUnits()) })}
+        </p>
+      )}
       {attach}
     </Section>
   );

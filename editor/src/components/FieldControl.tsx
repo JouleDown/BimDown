@@ -43,7 +43,7 @@ export function limitOfField(f: PropertyField, tables: string[], elements: Canon
 }
 
 /** The box or list a field is edited in: in the properties panel, and in a cell of a schedule. */
-export function FieldControl({ field: f, label, value, mixed, onChange, projectUnit, table, rowAttrs, limit, clearable, inputClass = FIELD_INPUT, selectClass = FIELD_SELECT, bare, defaultOpen, onOpenChange }: {
+export function FieldControl({ field: f, label, value, mixed, onChange, projectUnit, table, rowAttrs, limit, implied, clearable, inputClass = FIELD_INPUT, selectClass = FIELD_SELECT, bare, defaultOpen, onOpenChange }: {
   field: PropertyField;
   label: string;
   value: string;
@@ -56,6 +56,8 @@ export function FieldControl({ field: f, label, value, mixed, onChange, projectU
   rowAttrs?: Record<string, string>;
   /** What a number field takes. */
   limit?: LengthLimit;
+  /** What it is while empty, shown greyed. */
+  implied?: string;
   /** Its type has the value: emptied, it is the type's again. */
   clearable?: boolean;
   inputClass?: string;
@@ -104,7 +106,7 @@ export function FieldControl({ field: f, label, value, mixed, onChange, projectU
           limit={limit}
           integer={isCount(f)}
           testId={`prop-${f.key}`}
-          placeholder={mixed ? mixedLabel : undefined}
+          placeholder={mixed ? mixedLabel : implied}
           step={f.step}
           min={f.unit === 'm' && f.min !== undefined ? f.min * unitsPerMetreOf(projectUnit) : f.min ?? (NON_NEGATIVE_FIELDS.has(f.key) ? 0 : undefined)}
           max={f.max}

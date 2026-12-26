@@ -1,13 +1,16 @@
 /**
  * Authoring hints for `bimdown build` (not warnings: the model is valid):
  * elements written with raw sizes instead of a type (Revit always places a
- * type), and doors / windows without a mark. One line per table, project-wide.
+ * type), and doors / windows without a mark (one line per table, project-wide),
+ * and a roof `deck_rise` that changes nothing.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readCsv } from '../utils/csv.js';
 import { discoverLayout } from '../utils/fs.js';
 import { buildRegistry, getSpecDir } from '../schema/registry.js';
+import { parseGeoJsonFile } from '../utils/geojson.js';
+import { deckRiseUnused } from '../geo/roof-solver.js';
 import { loadCatalog, sameValue, typeParamFields, typeValues, type ElementType } from '../catalog/index.js';
 
 /** Size fields that identify a type (a row setting none of them is not "raw"). */
@@ -43,6 +46,32 @@ function matchingType(row: Record<string, string>, fields: string[], types: Elem
 /** A size as written, trimmed to 4 decimals for display. */
 const short = (v: string) => (Number.isFinite(Number(v)) ? String(Math.round(Number(v) * 1e4) / 1e4) : v);
 const ids = (list: Raw[]) => list.slice(0, LIST).map((r) => r.at).join(', ') + (list.length > LIST ? ', …' : '');
+
+/** Roofs whose `deck_rise` changes nothing. */
+function deckRiseHints(dirs: { name: string; path: string }[]): string[] {
+  const out: string[] = [];
+  for (const d of dirs) {
+    const rows = rowsOf(join(d.path, 'roof.csv')).filter((r) => (r.deck_rise ?? '').trim());
+    const file = join(d.path, 'roof.geojson');
+    if (rows.length === 0 || !existsSync(file)) continue;
+    const outlines = new Map<string, { x: number; y: number }[]>();
+    try {
+      for (const f of parseGeoJsonFile(file).features) {
+        if (f.geometry.type === 'Polygon') outlines.set(String(f.properties?.id ?? ''), f.geometry.coordinates[0].map(([x, y]) => ({ x, y })));
+      }
+    } catch { continue; } // reported by validate
+    for (const row of rows) {
+      const outline = outlines.get(row.id);
+      const why = outline && deckRiseUnused(outline, row);
+      if (!why) continue;
+      out.push(`[hint] ${d.name}/${row.id}: deck_rise ${row.deck_rise} has no effect: ${
+        why === 'not_mansard' ? `only a mansard has a deck (roof_type is ${row.roof_type || 'empty'})`
+          : why === 'no_slope' ? 'no edge has a slope'
+            : `the slopes already meet at ${Math.round(why.apex * 1000) / 1000}, so the roof is a hip without a deck`}`);
+    }
+  }
+  return out;
+}
 
 export function authoringHints(dir: string): string[] {
   const registry = buildRegistry(getSpecDir());
@@ -104,5 +133,6 @@ export function authoringHints(dir: string): string[] {
       out.push(`[hint] ${table}: ${unmarked.length} row(s) without a number (mark: tags and schedules show it; unique project-wide): ${ids(unmarked)}`);
     }
   }
+  out.push(...deckRiseHints(dirs));
   return out;
 }

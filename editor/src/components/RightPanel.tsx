@@ -9,7 +9,7 @@ import { getElementModule } from '../elements/registry.ts';
 import { PROPERTY_FIELD_DEFS, PROPERTY_GROUPS, type PropertyField } from '../elements/_propertyFields.ts';
 import { textNoteSize } from '../annotation/model.ts';
 import { paper } from '../annotation/geometry.ts';
-import { formatLength, getProjectUnits, shownUnitLabel } from '../utils/units.ts';
+import { formatLength, getProjectUnits, shownUnitLabel, unitsPerMetreOf } from '../utils/units.ts';
 import type { ProjectUnit } from '../types.ts';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from './ui/collapsible';
 import { Button } from './ui/button';
@@ -17,7 +17,8 @@ import { Icon } from './Icons.tsx';
 import { ChevronRight, Pencil, RotateCcw, X } from 'lucide-react';
 import { FieldControl, limitOfField, withOptions } from './FieldControl.tsx';
 import { LevelSelect } from './LevelSelect.tsx';
-import { toShown } from '../utils/displayUnit.ts';
+import { storedLength, toShown } from '../utils/displayUnit.ts';
+import { roofSolution } from '../geometry/attach.ts';
 import type { LengthLimit } from '../utils/lengthText.ts';
 import { ScrollArea } from './ui/scroll-area';
 import { usePhoneLayout } from '../hooks/usePhoneLayout.ts';
@@ -189,7 +190,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose, tabbed }: 
     // The slopes of one roof are in its edge table (RoofEdgesPanel), a slab's arrow in SlabSlopePanel; their raw text is for the file
     // A node of the runs is an accessory or a fitting
     const notThis = firstData.tableName === 'mep_node' && !mixedTables ? (csv.kind ? 'fitting' : 'kind') : '';
-    const inTable = (key: string) => key === notThis || key === 'slope_arrow' || firstData.tableName === 'roof' && (key === 'edge_slopes' || (key === 'profile' && csv.roof_type !== 'extrusion') || (key === 'slope' && isSingleSelection));
+    const inTable = (key: string) => key === notThis || key === 'slope_arrow' || firstData.tableName === 'roof' && (key === 'edge_slopes' || (key === 'profile' && csv.roof_type !== 'extrusion') || (key === 'deck_rise' && csv.roof_type !== 'mansard') || (key === 'slope' && isSingleSelection));
     return own.filter(f => !inTable(f.key)).filter(f => f.key === 'height' && spans || (!mixedTables || shared(f.key)) && !hidden(f.key)).map(f => {
       return withOptions(f, { levels, mepSystems: state.project?.mepSystems, tables: [...tables], csv, language: i18n.language, t });
     });
@@ -197,6 +198,11 @@ function PropertiesContent({ selectedData, levels, readonly, onClose, tabbed }: 
 
   const limitOf = (f: PropertyField) => limitOfField(f, [...tables],
     [...selectedData.keys()].flatMap(sid => state.document?.elements.get(idOnLevel(sid, state.document.levelId)) ?? []), state, projectUnit);
+
+  // What an empty box stands for: the deck of a mansard is as high as its slopes imply
+  const roof = isSingleSelection && firstData.tableName === 'roof' && !csv.deck_rise ? state.document?.elements.get(idOnLevel(firstId, state.document.levelId)) : undefined;
+  const perMm = unitsPerMetreOf(projectUnit) / 1000;
+  const impliedOf = (key: string) => (key === 'deck_rise' && roof?.geometry === 'polygon' ? storedLength(Math.round(roofSolution(roof).maxRise / perMm) * perMm, projectUnit) : undefined);
 
   const grouped: { labelKey: string; fields: PropertyField[] }[] = [];
   const fieldsByGroup = new Map<string, PropertyField[]>();
@@ -347,6 +353,7 @@ function PropertiesContent({ selectedData, levels, readonly, onClose, tabbed }: 
                         table={firstData.tableName}
                         rowAttrs={csv}
                         limit={limitOf(f)}
+                        implied={impliedOf(f.key)}
                         clearable={!!(elementType && typeValues(elementType)[f.key])}
                       />
                     )))}
@@ -394,6 +401,7 @@ function PropertyRow({
   table,
   rowAttrs,
   limit,
+  implied,
   clearable,
 }: {
   field: PropertyField;
@@ -412,6 +420,8 @@ function PropertyRow({
   rowAttrs?: Record<string, string>;
   /** What a number field takes. */
   limit?: LengthLimit;
+  /** What it is while empty, shown greyed. */
+  implied?: string;
   /** Its type has the value: emptied, it is the type's again. */
   clearable?: boolean;
 }) {
@@ -456,7 +466,7 @@ function PropertyRow({
           </span>
         ) : (
           <FieldControl field={f} label={label} value={value} mixed={mixed} onChange={v => onChange(f.key, v)} projectUnit={projectUnit}
-            table={table} rowAttrs={rowAttrs} limit={limit} clearable={clearable} />
+            table={table} rowAttrs={rowAttrs} limit={limit} implied={implied} clearable={clearable} />
         )}
       </div>
     </div>

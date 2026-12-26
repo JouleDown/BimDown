@@ -143,7 +143,7 @@ export function wallOverlaps(walls: CheckWall[], tol: number, minOverlap = tol *
 export const POSITIVE_FIELDS = new Set([
   'thickness', 'width', 'height', 'size_x', 'size_y', 'flange', 'web', 'step_count',
   'u_grid_count', 'v_grid_count', 'u_spacing', 'v_spacing', 'mullion_width', 'mullion_depth', 'frame_width',
-  'baluster_spacing', 'baluster_size', 'top_rail_size', 'conductivity',
+  'baluster_spacing', 'baluster_size', 'top_rail_size', 'conductivity', 'deck_rise',
 ]);
 /** Numeric fields that must not be negative. */
 export const NON_NEGATIVE_FIELDS = new Set(['position', 'u_value', 'shgc', 'vt', 'load', 'rating', 'voltage', 'poles']);

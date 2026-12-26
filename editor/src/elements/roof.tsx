@@ -144,7 +144,7 @@ export const roofModule: ElementModule<RoofFacts> = {
   discipline: 'architecture',
   archetype: 'surface',
   prefix: 'ro',
-  csvHeaders: ['number', 'base_offset', 'material', 'roof_type', 'slope', 'edge_slopes', 'profile', 'thickness'],
+  csvHeaders: ['number', 'base_offset', 'material', 'roof_type', 'slope', 'edge_slopes', 'deck_rise', 'profile', 'thickness'],
   defaults: { base_offset: '0', material: 'concrete', roof_type: 'flat', slope: '0', thickness: `${DEFAULT_THICKNESS}` },
   drawingFields: [
     { key: 'roof_type', label: 'Roof Type', type: 'select', options: ROOF_TYPE_OPTIONS },

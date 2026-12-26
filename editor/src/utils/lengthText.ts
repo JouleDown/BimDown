@@ -110,7 +110,7 @@ const MAX_METRES: Record<string, number> = {
   insulation_thickness: 1, flange: 1, web: 1, root_radius: 1, frame_width: 1,
   mullion_width: 2, mullion_depth: 2, baluster_size: 1, top_rail_size: 1, cable_size: 1,
   width: 20, size_x: 20, size_y: 20, 'foundation/length': 100, length: 100, height: 100,
-  __dormer_width: 50, __dormer_front: 20, __overhang: 20,
+  __dormer_width: 50, __dormer_front: 20, __overhang: 20, deck_rise: 50,
   distance: 100, spacing: 50, u_spacing: 50, v_spacing: 50, baluster_spacing: 5,
 };
 /** Largest size a bare number is read as metres for where mm are shown: 3 is no 3 m thick web. */
@@ -127,7 +127,7 @@ export const LAYER_LIMIT = (upm: number): LengthLimit => ({ positive: true, min:
 export const WALL_LENGTH_LIMIT = (upm: number): LengthLimit => ({ positive: true, min: SHORTEST_BUILT / 1000 * upm, pointBelow: 100, asMetres: 100 * upm });
 const OPENINGS = new Set(['door', 'window', 'opening']);
 /** Main sizes and spacings: never under a centimetre, so 1.5 in a mm box is metres. */
-const MAIN = new Set(['width', 'length', 'height', 'size_x', 'size_y', 'spacing', 'u_spacing', 'v_spacing']);
+const MAIN = new Set(['width', 'length', 'height', 'deck_rise', 'size_x', 'size_y', 'spacing', 'u_spacing', 'v_spacing']);
 /** Built parts: at least a centimetre thick (a steel web may be a millimetre). */
 const THICK = new Set(['wall', 'structure_wall', 'slab', 'structure_slab', 'roof', 'foundation', 'stair_landing']);
 

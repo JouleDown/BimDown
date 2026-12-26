@@ -131,6 +131,7 @@ export const PROPERTY_FIELD_DEFS: Record<string, PropertyField> = {
   roof_type:       { key: 'roof_type',       label: 'Roof Type',       type: 'select', options: ROOF_TYPE_OPTIONS, group: 'roof' },
   slope:           { key: 'slope',           label: 'Slope',           type: 'number', unit: '°', min: 0, max: 80, step: 5, group: 'roof' },
   edge_slopes:     { key: 'edge_slopes',     label: 'Edge Slopes',     type: 'text',   group: 'roof' },
+  deck_rise:       { key: 'deck_rise',       label: 'Deck Height',     type: 'number', unit: 'm', step: 0.1, group: 'roof' },
   profile:         { key: 'profile',         label: 'Profile',         type: 'text',   group: 'roof' },
 
   // Stair

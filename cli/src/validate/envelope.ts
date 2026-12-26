@@ -62,6 +62,9 @@ export function validateEnvelope(
             issues.push(`${at(i)}  edge_slopes has ${vals.length} values but the roof outline has ${n} edges (one per edge, edge i from vertex i to i+1)`);
           }
         }
+        if ((row.deck_rise ?? '').trim() && !Number.isFinite(Number(row.deck_rise))) {
+          issues.push(`${at(i)}  deck_rise "${row.deck_rise}" must be a number (height of a mansard's deck above the eaves, in project units)`);
+        }
         if (row.roof_type === 'extrusion') {
           const pts = (row.profile ?? '').split(';').filter(s => s.trim()).map(p => p.split(',').map(v => Number(v.trim())));
           if (pts.length < 2 || pts.some(p => p.length !== 2 || !p.every(Number.isFinite))) {

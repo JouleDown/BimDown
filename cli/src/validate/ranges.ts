@@ -17,6 +17,7 @@ const FIELD_MAX: Record<string, number> = {
   thickness: 2,
   width: 30,
   height: 20,
+  deck_rise: 50,
   size_x: 10,
   size_y: 10,
   length: 100,

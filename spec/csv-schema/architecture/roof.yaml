@@ -45,6 +45,19 @@ fields:
       footprint edge, measured into the footprint, and z the rise (m). The
       profile is swept along the first edge; points in between are linear.
 
+  - name: deck_rise
+    type: float
+    description: >
+      Mansard only: height of the flat deck above the eaves, > 0, in project
+      units, measured vertically from the underside at the eaves (base_offset)
+      to the underside of the deck (its top lies thickness / cos(steepest edge
+      slope) higher, as everywhere on a sloped roof). The slopes rise from the eaves and stop
+      there; at or above the height where they meet there is no deck (a hip).
+      Empty = implied: 0.3 × half the shorter side of the footprint's
+      bounding box × tan(steepest edge slope). Note that a mansard given by `slope` alone has edges 20°
+      steeper than `slope` (at most 70°); `edge_slopes` are taken as written.
+      No effect on other roof types.
+
   - name: thickness
     type: float
     description: Roof slab thickness (perpendicular to a sloped roof). base_offset is the underside at the eaves.

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { validate } from './index.js';
 import { renderLevel } from '../render.js';
+import { authoringHints } from '../build/hints.js';
 
 const testDir = join(__dirname, 'test-envelope');
 const fc = (features: unknown[]) => JSON.stringify({ type: 'FeatureCollection', features });
@@ -55,6 +56,26 @@ describe('validate / render — roofs, wall attach, shafts', () => {
     expect(issues).toMatch(/op-2|host_id is required/);
     expect(issues).toMatch(/shaft top \(lv-1\) must be above its base level/);
     expect(issues).toMatch(/extrusion roof needs profile/);
+  });
+
+  it('checks a deck_rise, and build says when it has no effect', () => {
+    const roof = (cols: string) => ({ ...valid, 'lv-1/wall.csv': 'id,thickness,top_level_id\nw-1,0.2,lv-2\n',
+      'lv-2/roof.csv': `id,roof_type,edge_slopes,deck_rise,thickness\nro-1,${cols},0.2\n` });
+    const hints = () => authoringHints(testDir).filter(h => h.includes('deck_rise'));
+    project(roof('mansard,45;45;45;45;45;45,1.2'));
+    expect(validate(testDir)).toEqual([]);
+    expect(hints()).toEqual([]);
+    for (const [v, msg] of [['0', /deck_rise=0 must be greater than 0/], ['-1', /must be greater than 0/], ['x', /deck_rise "x" must be a number/], ['1200', /out of range for project units "m"/]] as const) {
+      project(roof(`mansard,45;45;45;45;45;45,${v}`));
+      expect(validate(testDir).join('\n')).toMatch(msg);
+    }
+    // The wings are 4 wide: at 45° their slopes meet at 2
+    project(roof('mansard,45;45;45;45;45;45,2.5'));
+    expect(validate(testDir)).toEqual([]);
+    expect(hints()).toEqual(['[hint] lv-2/ro-1: deck_rise 2.5 has no effect: the slopes already meet at 2, so the roof is a hip without a deck']);
+    project(roof('hip,45;45;45;45;45;45,1'));
+    expect(validate(testDir)).toEqual([]);
+    expect(hints()[0]).toMatch(/only a mansard has a deck \(roof_type is hip\)/);
   });
 
   it('requires a width on wall openings', () => {

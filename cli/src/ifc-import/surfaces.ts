@@ -10,6 +10,7 @@ import type { TypeCatalog } from './element-types.js';
 import { type PlanPolygon, type WorldMesh, clipToRing, footprint, mergeMeshes, overlapArea, roofSlopes, withBounds } from './geometry.js';
 import { elementMaterial, layerSet } from './materials.js';
 import { extrusion } from './representation.js';
+import { solveRoof } from '../geo/roof-solver.js';
 import { type V2, polygonArea, r3 } from './math.js';
 import { enumValue, num } from './model.js';
 
@@ -64,7 +65,7 @@ export function convertSlab(ctx: ImportContext, types: TypeCatalog, id: number, 
     const props: Record<string, unknown> = {};
     const top = mesh.max.z - ctx.elevation(level);
     if (table === 'roof') {
-      Object.assign(attrs, roofShape(mesh, thickness));
+      Object.assign(attrs, roofShape(mesh, thickness), mansardShape(ctx, id, mesh, poly));
       props.base_offset = r3(mesh.min.z - ctx.elevation(level));
     } else {
       if (Math.abs(top) >= 0.0005) props.base_offset = r3(top);
@@ -93,6 +94,24 @@ function roofShape(mesh: WorldMesh, thickness: number): Record<string, AttrValue
   // A pitched body's z extent is the rise plus the slab: keep the measured slab thickness.
   const t = thickness < (mesh.max.z - mesh.min.z) * 0.9 ? thickness : 0.25;
   return { roof_type: roofType, slope: Math.round(s.slopeDeg * 10) / 10, thickness: r3(t) };
+}
+
+/**
+ * A MANSARD_ROOF with one slope on every edge and a flat deck on top: its edge
+ * slopes and deck height. Null when the planes these give have another deck
+ * than the body (two slopes, gabled edges): it is then imported as a hip.
+ */
+function mansardShape(ctx: ImportContext, id: number, mesh: WorldMesh, poly: PlanPolygon): Record<string, AttrValue> | null {
+  const l = ctx.model.line(id);
+  if (enumValue(l?.PredefinedType ?? l?.ShapeType) !== 'MANSARD_ROOF') return null;
+  const s = roofSlopes(mesh);
+  const deck = mesh.max.z - s.eaveTop, slope = Math.round(s.slopeDeg * 10) / 10;
+  if (!(s.flatArea > 0 && deck > 0) || s.maxSlope - s.minSlope > 1) return null;
+  const sol = solveRoof({ outline: poly.outer, edgeSlopes: poly.outer.map(() => s.slopeDeg), cap: deck });
+  const solved = sol.pieces.reduce((a, p) => a + (sol.planeEdge[p.plane] < 0 ? Math.abs(polygonArea(p.poly)) : 0), 0);
+  const holes = poly.holes.reduce((a, h) => a + Math.abs(polygonArea(h)), 0);
+  if (Math.abs(solved - s.flatArea) > 0.03 * s.flatArea + holes) return null;
+  return { roof_type: 'mansard', slope, edge_slopes: poly.outer.map(() => slope).join(';'), deck_rise: r3(deck) };
 }
 
 /** IfcRoof: its own body, else the union of its slab parts (which are consumed). */
