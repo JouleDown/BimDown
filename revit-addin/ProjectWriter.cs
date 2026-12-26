@@ -261,7 +261,7 @@ static class ProjectWriter
         GeoJsonWriter.WriteAll(outputDir, partitioned, levelRows);
     }
 
-    internal static void WriteMetadata(string outputDir, string projectName, string source)
+    internal static void WriteMetadata(string outputDir, string projectName, string source, double? trueNorthDeg = null)
     {
         var metadata = new Dictionary<string, object>
         {
@@ -270,6 +270,7 @@ static class ProjectWriter
             ["units"] = "m",
             ["source"] = source,
         };
+        if (trueNorthDeg is { } north) metadata["true_north_deg"] = north;
         var json = System.Text.Json.JsonSerializer.Serialize(metadata,
             new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(Path.Combine(outputDir, "project_metadata.json"), json);

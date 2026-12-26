@@ -116,12 +116,23 @@ internal static class ExportPipeline
         RunStep("CSV", errors, () => ProjectWriter.WriteCsvs(outputDir, tables, levelIndex));
         RunStep("IdMap", errors, () => ProjectWriter.WriteIdMap(outputDir, idGen));
         RunStep("GeoJSON export", errors, () => ProjectWriter.WriteGeometry(outputDir, tables, levelIndex));
+        double? trueNorth = null;
+        RunStep("True north", errors, () => trueNorth = Mapping.TrueNorth.Known(ReadTrueNorth(doc)));
         RunStep("Metadata", errors, () =>
-            ProjectWriter.WriteMetadata(outputDir, doc.Title ?? "", $"Revit {doc.Application.VersionNumber}"));
+            ProjectWriter.WriteMetadata(outputDir, doc.Title ?? "", $"Revit {doc.Application.VersionNumber}", trueNorth));
         if (settings.WriteIdsToModel)
             WriteIdsToModel(doc, idGen, errors);
 
         return (tables.Count, errors);
+    }
+
+    /// <summary>true_north_deg of the active location: two points on +Y (exported coordinates are internal ones), as Revit reports them in shared coordinates.</summary>
+    internal static double ReadTrueNorth(Document doc)
+    {
+        var location = doc.ActiveProjectLocation;
+        var origin = location.GetProjectPosition(XYZ.Zero);
+        var alongY = location.GetProjectPosition(XYZ.BasisY * 1000);
+        return Mapping.TrueNorth.FromProjectNorth(alongY.EastWest - origin.EastWest, alongY.NorthSouth - origin.NorthSouth);
     }
 
     static void EnsureParameter(Document doc, List<string> errors)
