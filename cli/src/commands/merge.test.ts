@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { merge } from './merge.js';
@@ -30,4 +30,19 @@ it('a merged floor stays on its own walls, a view dimension on its own view', as
   expect(read('lv-1/wall.csv')).toEqual(['w-1,A1', 'w-2,A2', 'w-3,B1', 'w-4,B2']);
   expect(read('lv-1/slab.csv')).toEqual(['sl-1,A,w-1;w-2', 'sl-2,B,w-3;w-4']);
   expect(read('global/dimension.csv').map((r) => r.split(',')[1])).toEqual(['vw-1', 'north', 'vw-2', 'north']);
+});
+
+it('the project keeps its metadata, true north only when the sources agree on it', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const merged = async (name: string, a: object | null, b: object | null) => {
+    const dirs = [project(`${name}-a`, 'A'), project(`${name}-b`, 'B')], out = join(dir, name);
+    [a, b].forEach((m, i) => m && writeFileSync(join(dirs[i], 'project_metadata.json'), JSON.stringify({ format_version: 2, units: 'ft', ...m })));
+    await merge(dirs, out);
+    return existsSync(join(out, 'project_metadata.json')) ? JSON.parse(readFileSync(join(out, 'project_metadata.json'), 'utf-8')) : null;
+  };
+  expect(await merged('same', { project_name: 'P', true_north_deg: -20 }, { true_north_deg: -20 })).toEqual({ format_version: 2, units: 'ft', project_name: 'P', true_north_deg: -20 });
+  expect(await merged('one', {}, { true_north_deg: 0 })).toMatchObject({ true_north_deg: 0 });
+  expect(await merged('differ', { true_north_deg: 30 }, { true_north_deg: -20 })).toEqual({ format_version: 2, units: 'ft' });
+  expect(await merged('units', { units: 'm' }, {})).toBeNull();
+  expect(await merged('none', null, null)).toBeNull();
 });

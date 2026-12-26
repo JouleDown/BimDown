@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { readCsv, writeCsv, type CsvData } from '../utils/csv.js';
 import {
@@ -8,6 +8,7 @@ import {
   type BimDownFeatureCollection,
 } from '../utils/geojson.js';
 import { discoverLayout, listFiles, type ProjectLayout } from '../utils/fs.js';
+import { projectUnits } from '../utils/units.js';
 import {
   buildRegistry,
   getSpecDir,
@@ -97,6 +98,7 @@ export async function merge(dirs: string[], outputDir: string): Promise<void> {
 
   // Write merged _IdMap
   writeIdMap(outputDir, sources, fullRemaps);
+  writeMetadata(outputDir, dirs);
 
   // Build level-dir name mapping: canonical level id -> output dir name
   const levelDirMap = buildLevelDirMap(sources, fullRemaps);
@@ -108,6 +110,24 @@ export async function merge(dirs: string[], outputDir: string): Promise<void> {
   writeLevelTables(outputDir, sources, fullRemaps, levelDirMap, registry);
 
   console.log(`Merge complete → ${outputDir}`);
+}
+
+/**
+ * The first source's project_metadata.json. With different units there is
+ * none, as no number fits; a true north the sources disagree on is unknown and left out.
+ */
+function writeMetadata(outputDir: string, dirs: string[]): void {
+  const found = dirs.map((d) => join(d, 'project_metadata.json')).filter((p) => existsSync(p)).map((p) => JSON.parse(readFileSync(p, 'utf-8')) as Record<string, unknown>);
+  if (found.length === 0) return;
+  if (new Set(dirs.map((d) => projectUnits(d))).size > 1) {
+    console.warn('The sources have different units: project_metadata.json is not written.');
+    return;
+  }
+  const { true_north_deg: _, ...meta } = found[0];
+  const norths = new Set(found.map((m) => m.true_north_deg).filter((n) => n !== undefined));
+  if (norths.size > 1) console.warn(`The sources have different true norths (${[...norths].join(', ')}): true_north_deg is left out.`);
+  const north = norths.size === 1 ? { true_north_deg: [...norths][0] } : {};
+  writeFileSync(join(outputDir, 'project_metadata.json'), JSON.stringify({ ...meta, ...north }, null, 2) + '\n', 'utf-8');
 }
 
 // ─── Phase 1: Scan ──────────────────────────────────────
