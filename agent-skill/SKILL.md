@@ -61,7 +61,8 @@ project/
 - An element's base level is **always the directory it is in**. Put it in the level it starts from; only elements spanning more than one level go to `global/`.
 - **Units**: use the units `project_metadata.json` declares (`m`, `ft`, `in`, `mm`; new project: the user's units, else `m`). Every number in every file is in that unit — never convert a project's declared units.
 - **IDs**: `{prefix}-{n}` with digits (`w-12`, `sc-3`, `f-40`); `lv-*` / `gr-*` may use any suffix. IDs are unique per table **per level**; never use an id of `global/` on a level or the reverse. The CSV row and its GeoJSON Feature share the id (`properties.id`).
-- Coordinates: project-local, `+X` east, `+Y` north, `+Z` up. No `crs`, no Y flip.
+- Coordinates: project-local, `+Y` project north, `+X` project east, `+Z` up. No `crs`, no Y flip.
+- True north: optional `true_north_deg` in `project_metadata.json`, degrees clockwise from `+Y` to true north (30 → true north points to (0.5, 0.866)). Missing = unknown, not 0: never assume `+Y` is true north, and write it only when the user or a source gives it.
 
 ## 2. Vertical conventions (read this before writing any Z)
 

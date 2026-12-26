@@ -278,7 +278,7 @@ Use Revit or another full BIM tool when you need:
 
 The full specification lives in [`spec/`](./spec/). Key concepts:
 
-- **Units are declared per project** (`units` in `project_metadata.json`: m, ft, in, mm; default m), +Y = north
+- **Units are declared per project** (`units` in `project_metadata.json`: m, ft, in, mm; default m), +Y = project north (`true_north_deg`: where true north is, when known)
 - **IDs are level-scoped**: unique within each `lv-N/` directory
 - **Hosted elements** (doors, windows, openings) use `host_id` + `position` (distance from the wall start)
 - **Spaces** are seed points; the boundary is derived from surrounding walls

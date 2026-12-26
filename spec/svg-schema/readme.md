@@ -44,7 +44,7 @@ The following element types have **no SVG files**:
 
 - **Origin**: Project Cartesian origin `(0, 0)`
 - **Units**: Meters
-- **Y-Axis**: Architectural convention (+Y = North). When rendering, apply `<g transform="scale(1, -1)">` to flip to SVG screen coordinates.
+- **Y-Axis**: +Y = project north (true north: [`true_north_deg`](../readme.md#project-north-and-true-north)). When rendering, apply `<g transform="scale(1, -1)">` to flip to SVG screen coordinates.
 
 ---
 

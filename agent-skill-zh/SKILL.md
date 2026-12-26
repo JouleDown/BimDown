@@ -214,7 +214,7 @@ BimDown 采用 **"所见即所存"** 模型:CSV / GeoJSON 文件中每一个坐�
 ## 关键规则
 
 - **ID 格式**:`{prefix}-{n}`(纯数字)适用于多数元素;`lv-{any}` / `gr-{any}` 适用于 level/grid。
-- **GeoJSON 坐标系**:项目局部坐标(项目单位),`+X=东`,`+Y=北`,`+Z=上`。**不要写 `crs` 字段**,**不要做 `scale(1,-1)` 翻转** —— GeoJSON 原生 Y 向上。
+- **GeoJSON 坐标系**:项目局部坐标(项目单位),`+Y=项目北`,`+X=项目东`,`+Z=上`。真北:`project_metadata.json` 的可选字段 `true_north_deg`,从 `+Y` 顺时针到真北的度数(30 → 真北指向 (0.5, 0.866));缺省 = 未知,不是 0,不要把 `+Y` 当真北。**不要写 `crs` 字段**,**不要做 `scale(1,-1)` 翻转** —— GeoJSON 原生 Y 向上。
 - **CSV vs 计算字段**:只写非计算字段。**绝对不要写** `length`、`area`、`net_area`、`start_x/y/z`、`end_x/y/z`、`x`、`y`、`rotation`、`points`、`height`、`volume`、`bbox_*`、`level_id`。
 - **GeoJSON properties vs CSV**:
   - `id` —— 两边都有(字符串相等匹配)。

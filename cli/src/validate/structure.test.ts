@@ -33,6 +33,17 @@ describe('validateStructure — project_metadata.json', () => {
     ]);
   });
 
+  it('takes true_north_deg as degrees in (-180, 180]; without it nothing is said', () => {
+    for (const ok of [undefined, 0, 30, -20.5, 180, -179.9999]) {
+      writeMeta({ format_version: 2, true_north_deg: ok });
+      expect(validateStructure(testDir), String(ok)).toEqual([]);
+    }
+    for (const bad of [-180, 180.1, 330, '30', '', null, true, [30]]) {
+      writeMeta({ format_version: 2, true_north_deg: bad });
+      expect(validateStructure(testDir), JSON.stringify(bad)).toEqual([expect.stringContaining(`invalid "true_north_deg": ${JSON.stringify(bad)}`)]);
+    }
+  });
+
   it('still reports unknown fields', () => {
     writeMeta({ format_version: '3.0', foo: 1 });
     expect(validateStructure(testDir)).toEqual(['project_metadata.json  unknown field "foo"']);

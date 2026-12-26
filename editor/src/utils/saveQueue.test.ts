@@ -113,9 +113,9 @@ describe('SaveQueue', () => {
     void stampSpatialZMarker(ds);
     await vi.advanceTimersByTimeAsync(100);
     failure = null;
-    files['project_metadata.json'] = '{"units":"m","project_name":"By the AI"}';
+    files['project_metadata.json'] = '{"units":"m","project_name":"By the AI","true_north_deg":0}';
     await vi.advanceTimersByTimeAsync(5000);
-    expect(JSON.parse(files['project_metadata.json']!)).toEqual({ units: 'm', project_name: 'By the AI', client: 'ACME', spatial_z: 'absolute' });
+    expect(JSON.parse(files['project_metadata.json']!)).toEqual({ units: 'm', project_name: 'By the AI', true_north_deg: 0, client: 'ACME', spatial_z: 'absolute' });
   });
 
   it('a step of several files is repeated as a whole; reads wait for it', async () => {
@@ -423,11 +423,11 @@ describe('saving what is shown while others write the files', () => {
 
 it('project details: only what the edit changed is written, and a detail someone else has changed too is told', async () => {
   const ds = queuedDataSource(source());
-  files = { 'project_metadata.json': JSON.stringify({ units: 'm', project_name: 'P', client: 'theirs', address: 'the AI', numbering: { door: 'x' } }) };
+  files = { 'project_metadata.json': JSON.stringify({ units: 'm', true_north_deg: -20.5, project_name: 'P', client: 'theirs', address: 'the AI', numbering: { door: 'x' } }) };
   const told = vi.fn();
   saveQueue(ds).onClash = told;
   await persistMetadata({ project_name: 'P' }, { project_name: 'P', project_number: ' 7 ', numbering: { wall: 'y' } }, ds);
-  expect(JSON.parse(files['project_metadata.json']!)).toEqual({ units: 'm', project_name: 'P', client: 'theirs', address: 'the AI', project_number: '7', numbering: { door: 'x', wall: 'y' } });
+  expect(JSON.parse(files['project_metadata.json']!)).toEqual({ units: 'm', true_north_deg: -20.5, project_name: 'P', client: 'theirs', address: 'the AI', project_number: '7', numbering: { door: 'x', wall: 'y' } });
   expect(told).not.toHaveBeenCalled();
   await persistMetadata({ client: 'old' }, { client: 'mine' }, ds);
   expect(JSON.parse(files['project_metadata.json']!).client).toBe('mine');

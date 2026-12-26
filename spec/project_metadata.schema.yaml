@@ -53,6 +53,15 @@ fields:
       may hold level-relative Z written by earlier editor versions; see
       editor/scripts/migrate-spatial-z.mjs.
 
+  - name: true_north_deg
+    type: number
+    required: false
+    description: |
+      Degrees clockwise, seen from above, from +Y (project north) to true
+      north, in (-180, 180]: true north points to (sin a, cos a), so 30 means
+      (0.5, 0.866). Missing = unknown, not 0: do not take +Y for true north.
+      0 = known that both agree.
+
   - name: discipline
     type: enum
     values: [architecture, structure, mep]

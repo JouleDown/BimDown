@@ -57,7 +57,7 @@ These element types have no `.geojson` file; their geometry is fully expressed i
 
 - **Units**: meters
 - **Origin**: project Cartesian origin `(0, 0, 0)`
-- **Axes**: `+X` = East, `+Y` = North, `+Z` = Up (architectural convention)
+- **Axes**: `+Y` = project north, `+X` = project east, `+Z` = up. True north may differ: `project_metadata.json` `true_north_deg` (degrees clockwise from +Y to true north; missing = unknown), see [Project North and True North](../readme.md#project-north-and-true-north)
 - **Coordinate dimension**: 2D `[x, y]` or 3D `[x, y, z]` — element-dependent (see §4)
 - **CRS**: BimDown coordinates are project-local, **not** geographic. Do not emit a `crs` member; per GeoJSON RFC 7946 the absence implies WGS84, but readers must treat BimDown coordinates as local Cartesian. Parsers can rely on `project_metadata.json` `units: "m"` to disambiguate.
 

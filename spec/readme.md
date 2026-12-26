@@ -497,6 +497,15 @@ w-2,wt-ext-concrete-eps,0.35
 
 New projects start with a starter catalog ([`starter-types/global/`](starter-types/global/), metric; `bimdown init --units` and the editor scale its lengths to the project units): concrete, ETICS, brick cavity, timber frame and stud walls; floor, ground floor and roof build-ups; ceilings; single/double/sliding doors; casement/fixed/sliding/tilt-and-turn windows; concrete/steel/timber column and beam sections. `bimdown query` returns effective values (`SELECT thickness FROM wall` includes inherited ones) and type tables join directly: `SELECT w.id, t.name FROM wall w JOIN wall_type t ON w.type_id = t.id`.
 
+### Project North and True North
+
+`+X` / `+Y` are the project's own axes: **+Y is project north**, the way the plan is drawn, not necessarily true north. The optional `true_north_deg` in `project_metadata.json` says where true north is. Nothing in the files is rotated by it.
+
+- Degrees **clockwise**, seen from above, from +Y to true north, in (-180, 180]. True north points to `(sin a, cos a)`: `"true_north_deg": 30` means `(0.5, 0.866)`. A direction with bearing `b` clockwise from +Y has the true bearing `b - a`: a wall facing +Y then faces 330°, north-west of true north.
+- **Missing = unknown, not 0.** Readers that need true north (solar gains, shading) must ask or say so, never assume +Y. `0` means it is known that both agree.
+- The Revit exporter writes the angle of the active project location. Every Revit project starts at 0, so 0 there may only mean that nobody set it: the exporter then leaves the field out. For a building that really faces true north, add `0` by hand.
+- Tools that rewrite `project_metadata.json` keep the field.
+
 ### Format Versioning
 
 `project_metadata.json` at the project root includes `format_version`, which selects the geometry encoding:

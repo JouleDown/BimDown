@@ -22,7 +22,7 @@ const ROOT_NOTE_FILE = /^(LICEN[CS]E|COPYING|NOTICE|README|CREDITS)(\.(txt|md))?
 const MIN_FORMAT_VERSION = 2;
 
 /** Fields of project_metadata.json — keep in sync with spec/project_metadata.schema.yaml. */
-export const PROJECT_METADATA_FIELDS = ['format_version', 'project_name', 'project_number', 'client', 'address', 'units', 'source', 'spatial_z', 'discipline', 'numbering'];
+export const PROJECT_METADATA_FIELDS = ['format_version', 'project_name', 'project_number', 'client', 'address', 'units', 'source', 'spatial_z', 'true_north_deg', 'discipline', 'numbering'];
 
 export function validateStructure(dir: string): string[] {
   const issues: string[] = [];
@@ -166,6 +166,10 @@ export function validateStructure(dir: string): string[] {
         }
         if (metadata.spatial_z !== undefined && metadata.spatial_z !== 'absolute') {
           issues.push(`project_metadata.json  invalid "spatial_z": ${JSON.stringify(metadata.spatial_z)} — must be "absolute"`);
+        }
+        const north = metadata.true_north_deg;
+        if (north !== undefined && !(typeof north === 'number' && north > -180 && north <= 180)) {
+          issues.push(`project_metadata.json  invalid "true_north_deg": ${JSON.stringify(north)} — must be a number above -180 and up to 180 (degrees clockwise from +Y to true north); leave it out when unknown`);
         }
         if (metadata.numbering !== undefined) {
           const nb = metadata.numbering;

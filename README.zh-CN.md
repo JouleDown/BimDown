@@ -278,7 +278,7 @@ BimDown 是 **LOD 200 级别的轻量格式**，面向方案设计和既有建�
 
 完整规范在 [`spec/`](./spec/) 目录。核心概念：
 
-- **单位由项目声明**（`project_metadata.json` 的 `units`：m、ft、in、mm；默认 m），+Y = 北
+- **单位由项目声明**（`project_metadata.json` 的 `units`：m、ft、in、mm；默认 m），+Y = 项目北（`true_north_deg`：已知时给出真北方向）
 - **ID 按楼层隔离**：在每个 `lv-N/` 目录内唯一
 - **宿主构件**（门、窗、洞口）使用 `host_id` + `position`（距宿主墙起点的距离）
 - **空间**是种子点，边界由周围的墙推导
