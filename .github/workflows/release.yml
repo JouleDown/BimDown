@@ -61,7 +61,7 @@ jobs:
           [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} != cli version v$v"; exit 1; }
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Test CLI
         run: cd cli && npm test

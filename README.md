@@ -72,7 +72,7 @@ npx bimdown-cli@latest info sample_data/rac_advanced
 npx bimdown-cli@latest render sample_data/rac_advanced -l lv-1 -o plan.png
 ```
 
-`@latest` runs the published CLI. To run the clone's own `cli/` source instead, `npm install` once at the repository root, then `npx bimdown-cli …` (it builds `cli/` on first use).
+`@latest` runs the published CLI. To run the clone's own `cli/` source instead, `npm ci` once at the repository root, then `npx bimdown-cli …` (it builds `cli/` on first use).
 
 ## Examples
 

@@ -31,7 +31,9 @@ Thumbs.db
 # Node
 node_modules/
 dist/
+# Only the workspace root's lock counts
 package-lock.json
+!/package-lock.json
 .env
 
 # API local data
