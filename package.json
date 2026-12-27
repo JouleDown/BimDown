@@ -1,4 +1,5 @@
 {
+  "name": "bimdown",
   "private": true,
   "workspaces": [
     "cli",

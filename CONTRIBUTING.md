@@ -12,10 +12,11 @@ The CLI tool acts as a parser, validator, and DuckDB SQL query engine for the Bi
 
 1. Ensure you have Node.js 22+ installed.
 2. Navigate to the `cli/` directory.
-3. Install dependencies:
+3. Install dependencies, in the versions of the `package-lock.json` at the repository root:
    ```bash
-   npm install
+   npm ci
    ```
+   After changing a `package.json`, run `npm install` with npm 11 (npm 10 drops the Linux libc marks) and commit the root lock file with it; CI runs `npm ci` and fails when the two don't match. BimDown Studio has a lock of its own, updated when it moves to the new commit.
 4. Build the project:
    ```bash
    npm run build

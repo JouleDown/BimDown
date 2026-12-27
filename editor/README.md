@@ -6,7 +6,7 @@ Figma-style 2D/3D BIM plan editor component. Renders BimDown CSV + SVG data as i
 
 ```bash
 cd editor
-npm install
+npm ci
 npm run dev
 ```
 

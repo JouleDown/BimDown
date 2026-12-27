@@ -21,7 +21,7 @@ From source:
 
 ```bash
 cd cli
-npm install
+npm ci
 npm run build
 ```
 
