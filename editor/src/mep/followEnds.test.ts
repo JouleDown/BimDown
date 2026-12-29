@@ -139,6 +139,39 @@ describe('several at once', () => {
   });
 });
 
+describe('from and to the wrong way round, as an import can have them', () => {
+  const ducts = (...rows: Row[]) => files(runFiles('lv-2', 'duct', rows));
+  const left = (from: string, to: string): Row => ['d-1', [0, 0, Z], [4, 0, Z], from, to], mid = (from: string, to: string): Row => ['d-2', [4, 0, Z], [8, 0, Z], from, to], right: Row = ['d-3', [8, 0, Z], [12, 0, Z], 'n-2', 'n-4'];
+  it('the edited run: the node its end really is on goes', async () => {
+    await check(await open(ducts(left('t-1', 'n-1'), mid('n-2', 'n-1'), right)), set('d-2', { start_z: '2.3' }), { 'd-2': [2.3, Z], 'n-1': 2.3, 'd-1': [Z, 2.3] }, told(1));
+    await check(await open(ducts(left('t-1', 'n-1'), mid('n-2', 'n-1'), right)), set('d-2', { end_z: '2.3' }), { 'd-2': [Z, 2.3], 'n-2': 2.3, 'd-3': [2.3, Z] }, told(1));
+  });
+  it('a neighbour: its near end goes', async () => {
+    await check(await open(ducts(mid('n-1', 'n-2'), ['d-3', [8, 0, Z], [12, 0, Z], 'n-4', 'n-2'])), set('d-2', { end_z: '2.3' }), { 'd-2': [Z, 2.3], 'n-2': 2.3, 'd-3': [2.3, Z] }, told(1));
+  });
+  it('one named end only', async () => {
+    const f = () => ducts(left('n-1', ''), mid('n-1', 'n-2'));
+    await check(await open(f()), set('d-1', { start_z: '2.3' }), { 'd-1': [2.3, Z] }, undefined);
+    await check(await open(f()), set('d-1', { end_z: '2.3' }), { 'd-1': [Z, 2.3], 'n-1': 2.3, 'd-2': [2.3, Z] }, told(1));
+  });
+  it('on a device: the end that is there stays', async () => {
+    const p = await open(ducts(left('n-1', 't-1'), mid('n-1', 'n-2')));
+    await check(p, set('d-1', { start_z: '2.3' }), {}, told(0, 1, ['device']));
+    await check(p, set('d-1', { end_z: '2.3' }), { 'd-1': [Z, 2.3], 'n-1': 2.3, 'd-2': [2.3, Z] }, told(1));
+  });
+  it('up to 2 m off its nodes a long run is still told; a height of its own on a node changes nothing', async () => {
+    await check(await open(ducts(['d-2', [5.5, 0, Z], [9.5, 0, Z], 'n-2', 'n-1'])), set('d-2', { start_z: '2.3' }), { 'd-2': [2.3, Z], 'n-1': 2.3 }, undefined);
+    await check(await open(files({}, { base_offset: '0.6' })), set('d-2', { start_z: '2.3' }), { 'd-2': [2.3, Z], 'n-1': 0.4, 'd-1': [Z, 2.3] }, told(1));
+  });
+  it('a short run that is as near the one as the other: not changed, nor is what would move it', async () => {
+    const f = ducts(left('t-1', 'n-1'), ['d-2', [4.05, 1.5, Z], [4.15, 1.5, Z], 'n-1', 'n-9']);
+    f['lv-2/mep_node.csv'] += 'n-9,2.5,SA\n';
+    f['lv-2/mep_node.geojson'] = JSON.stringify({ type: 'FeatureCollection', features: [...JSON.parse(f['lv-2/mep_node.geojson']).features, at('n-9', [4.02, 0])] });
+    await check(await open(f), set('d-2', { start_z: '2.3' }), {}, told(0, 1, ['unsure']));
+    await check(await open(f), set('d-1', { end_z: '2.3' }), {}, told(0, 1, ['unsure']));
+  });
+});
+
 describe('refused, with the reason', () => {
   const pipes = (code: string) => files({ ...runFiles('lv-2', 'pipe', [['p-1', [4, 0, Z], [4, 5, Z], 'n-1', '', { system_type: code }]]) });
   it.each<[string, Record<string, string>, EditorAction, string]>([

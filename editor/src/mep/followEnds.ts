@@ -3,22 +3,20 @@
  * the other runs' ends on that node, so that nothing comes apart. An end that
  * is on nothing moves by itself.
  */
-import type { CanonicalElement, LineElement, PointElement, SpatialLineElement } from '../model/elements.ts';
+import type { CanonicalElement, PointElement } from '../model/elements.ts';
 import { isMepLineTable } from '../model/mepTopology.ts';
 import { isPinned } from '../model/pins.ts';
 import type { ProjectData } from '../types.ts';
 import { metre } from '../annotation/geometry.ts';
-import { parsePortRef } from '../utils/portRef.ts';
+import { bareId, endHosts, heightAt, type Run, type Side } from './endHosts.ts';
 import { externalNodeRefs } from './externalRefs.ts';
 import { isGravitySystem } from './routeTool.ts';
 
-type Side = 'start' | 'end';
 const SIDES: readonly Side[] = ['start', 'end'];
-const REF = { start: 'from', end: 'to' } as const;
 const HOSTS: ReadonlySet<string> = new Set(['mep_node', 'equipment', 'terminal']);
 
-/** Why an end stays: it is on a device, the node is another level's too, something is locked, a drain has its fall, a riser on the node would have no height left. */
-export type HeldReason = 'device' | 'level' | 'locked' | 'drain' | 'riser';
+/** Why an end stays: it is on a device, the node is another level's too, something is locked, a drain has its fall, a riser on the node would have no height left, or it can't be told which end of a run is on the node. */
+export type HeldReason = 'device' | 'level' | 'locked' | 'drain' | 'riser' | 'unsure';
 
 /** The heights an edit gives a run's ends (raw id). */
 export interface EndEdit { id: string; start?: number; end?: number }
@@ -33,11 +31,7 @@ export interface FollowedEnds {
   runs: number;
 }
 
-type Run = LineElement | SpatialLineElement;
-const bare = (id: string) => id.substring(id.indexOf(':') + 1);
 const num = (v: string | undefined) => parseFloat(v ?? '') || 0;
-const zOf = (r: Run, side: Side): number => (r.geometry === 'spatial_line' ? (side === 'start' ? r.startZ : r.endZ)
-  : num((side === 'start' ? r.attrs.start_z : r.attrs.end_z) || r.attrs.base_offset));
 const clean = (z: number) => Number(z.toFixed(6));
 
 /** `edits` made together on `elements` (as they are before them): the outcome is the same in any order. */
@@ -47,8 +41,8 @@ export function followEnds(elements: ReadonlyMap<string, CanonicalElement>, edit
   const tol = 1e-6 * metre();
   const hosts = new Map<string, CanonicalElement>();
   const at = new Map<string, { run: Run; side: Side }[]>();
-  for (const el of elements.values()) if (HOSTS.has(el.tableName)) { hosts.set(bare(el.id), el); at.set(bare(el.id), []); }
-  const hostOf = (run: Run, side: Side) => bare(parsePortRef(run.attrs[REF[side]])?.hostId ?? '');
+  for (const el of elements.values()) if (HOSTS.has(el.tableName)) { hosts.set(bareId(el.id), el); at.set(bareId(el.id), []); }
+  const hostsOf = endHosts(elements), hostOf = (run: Run, side: Side) => hostsOf(run)[side];
   for (const el of elements.values()) {
     if (!isMepLineTable(el.tableName) || (el.geometry !== 'line' && el.geometry !== 'spatial_line')) continue;
     for (const side of SIDES) at.get(hostOf(el, side))?.push({ run: el, side });
@@ -69,12 +63,13 @@ export function followEnds(elements: ReadonlyMap<string, CanonicalElement>, edit
     const stop = new Map<string, HeldReason>();
     for (const { run, edit } of todo.values()) for (const side of SIDES) {
       const z = edit[side], id = hostOf(run, side);
-      if (z === undefined || !id || Math.abs(z - zOf(run, side)) <= tol) continue;
+      if (z === undefined || !id || Math.abs(z - heightAt(run, side)) <= tol) continue;
       const host = hosts.get(id);
       if (!host) { if (elsewhere(id)) stop.set(run.id, 'level'); continue; }
       if (host.tableName !== 'mep_node') { stop.set(run.id, 'device'); continue; }
+      if (!hostsOf(run).sure) { stop.set(run.id, 'unsure'); continue; }
       // The node goes as far as the end that is at its height, not as one a little off it
-      const off = Math.abs(zOf(run, side) - num(host.attrs.base_offset)), delta = z - zOf(run, side), was = moved.get(id);
+      const off = Math.abs(heightAt(run, side) - num(host.attrs.base_offset)), delta = z - heightAt(run, side), was = moved.get(id);
       const first = !was || off < was.off - tol || (Math.abs(off - was.off) <= tol && Math.abs(delta) < Math.abs(was.delta));
       moved.set(id, { ...(first ? { delta, off } : { delta: was.delta, off: was.off }), by: [...was?.by ?? [], run.id] });
     }
@@ -86,21 +81,22 @@ export function followEnds(elements: ReadonlyMap<string, CanonicalElement>, edit
       const node = hosts.get(id) as PointElement, on = at.get(id)!;
       const why: HeldReason | null = on.some(({ run }) => run.tableName === 'pipe' && isGravitySystem(run.attrs.system_type)) ? 'drain'
         : external.has(id) || external.has(node.id) ? 'level'
-          : isPinned(node) || on.some(({ run, side }) => isPinned(run) && own(run, side) === undefined) ? 'locked' : null;
+          : isPinned(node) || on.some(({ run, side }) => isPinned(run) && own(run, side) === undefined) ? 'locked'
+            : on.some(({ run }) => !hostsOf(run).sure) ? 'unsure' : null;
       if (why) for (const run of by) if (!stop.has(run)) stop.set(run, why);
       nodes.push({ id: node.id, z: clean(num(node.attrs.base_offset) + delta) });
       for (const { run, side } of on) {
-        const e = ends.get(run.id) ?? { run, start: own(run, 'start') ?? zOf(run, 'start'), end: own(run, 'end') ?? zOf(run, 'end'), nodes: [] };
+        const e = ends.get(run.id) ?? { run, start: own(run, 'start') ?? heightAt(run, 'start'), end: own(run, 'end') ?? heightAt(run, 'end'), nodes: [] };
         ends.set(run.id, e);
         e.nodes.push(id);
         if (own(run, side) !== undefined) continue;
-        e[side] = clean(zOf(run, side) + delta);
+        e[side] = clean(heightAt(run, side) + delta);
         follow.push({ id: run.id, side, z: e[side] });
       }
     }
     for (const { run, start, end, nodes: on } of ends.values()) {
       if (Math.hypot(run.end.x - run.start.x, run.end.y - run.start.y) > 1e-3 * metre()) continue;
-      const was = zOf(run, 'end') - zOf(run, 'start'), now = end - start;
+      const was = heightAt(run, 'end') - heightAt(run, 'start'), now = end - start;
       if (Math.abs(was) <= tol || (Math.abs(now) >= 1e-3 * metre() && (Math.sign(now) === Math.sign(was) || todo.has(run.id)))) continue;
       for (const id of on) for (const by of moved.get(id)!.by) if (!stop.has(by)) stop.set(by, 'riser');
     }

@@ -1242,6 +1242,7 @@
   "notice.runEnds.why.device": "这一头接着设备",
   "notice.runEnds.why.level": "这一头和别的楼层共用",
   "notice.runEnds.why.locked": "相连的构件已锁定",
+  "notice.runEnds.why.unsure": "看不出这一头接的是哪个接头",
   "notice.runEnds.why.drain": "排水管要保持坡度",
   "notice.runEnds.why.riser": "相连的立管会没有高度",
   "notice.wouldVanish": "没有改动：相连的 {{id}} 会缩成一个点",

@@ -1242,6 +1242,7 @@
   "notice.runEnds.why.device": "this end is on a device",
   "notice.runEnds.why.level": "this end is shared with another level",
   "notice.runEnds.why.locked": "something it is joined to is pinned",
+  "notice.runEnds.why.unsure": "it is unclear which joint this end is on",
   "notice.runEnds.why.drain": "a drain has to keep its fall",
   "notice.runEnds.why.riser": "a riser joined to it would have no height left",
   "notice.wouldVanish": "Not changed: {{id}}, joined to it, would shrink to a point",
