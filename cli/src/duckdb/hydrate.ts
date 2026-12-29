@@ -14,7 +14,7 @@ import {
   featureId,
   type BimDownFeature,
 } from '../utils/geojson.js';
-import { injectSlabNetArea, injectVolume } from './volume.js';
+import { injectSlabNetArea, injectVolume, unitsPerMetre } from './volume.js';
 import { injectCutLength } from './cut-length.js';
 import { runQuery } from './engine.js';
 
@@ -102,7 +102,7 @@ export async function hydrate(conn: DuckDBConnection, dir: string): Promise<stri
     if (!SLAB_TABLES.has(name) && !FRAMING_TABLES.has(name)) await injectVolume(conn, name, unit);
   }
   // Framing after every table's geometry: its cut length stops at column / girder faces.
-  await injectCutLength(conn, tables);
+  await injectCutLength(conn, tables, unitsPerMetre(unit));
   for (const name of tables) if (FRAMING_TABLES.has(name)) await injectVolume(conn, name, unit);
   // Slabs last: their net area deducts the openings they host.
   const hasOpenings = tables.includes('opening');

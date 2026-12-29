@@ -10,10 +10,11 @@ import {
   type BimDownFeatureCollection,
 } from '../utils/geojson.js';
 import { discoverLayout, listFiles } from '../utils/fs.js';
+import { metersToProject } from '../utils/units.js';
 import { buildRegistry, getSpecDir, GEOJSON_FILE_NAMES, ID_PREFIXES } from '../schema/registry.js';
 import { mepReport, formatProblem } from '../mep/index.js';
 
-const TOLERANCE = 0.01; // 1cm in meters
+const TOLERANCE_M = 0.01; // meters; converted to the project's units
 
 const CURVE_TABLES = ['duct', 'pipe', 'cable_tray', 'conduit'];
 const NODE_TABLES = ['equipment', 'terminal', 'mep_node'];
@@ -68,10 +69,6 @@ function dist3d(a: Point3D, b: Point3D): number {
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-function near(a: Point3D, b: Point3D): boolean {
-  return dist3d(a, b) <= TOLERANCE;
-}
-
 function toFloat(val: unknown, fallback = 0): number {
   const n = parseFloat(String(val ?? ''));
   return Number.isFinite(n) ? n : fallback;
@@ -117,6 +114,8 @@ const round3 = (n: number) => Number(n.toFixed(4));
  * their system types agree (or one is empty).
  */
 export function resolveTopology(dir: string): void {
+  const tolerance = metersToProject(dir, TOLERANCE_M);
+  const near = (a: Point3D, b: Point3D) => dist3d(a, b) <= tolerance;
   buildRegistry(getSpecDir());
   const layout = discoverLayout(dir);
   const allDirs = [{ name: 'global', path: layout.globalDir }, ...layout.levelDirs];
@@ -263,7 +262,7 @@ export function resolveTopology(dir: string): void {
         const allowed = DOMAIN_TABLES[cn.domain];
         if (allowed && !allowed.includes(c.table)) continue;
         const d = dist3d(p, cn.worldPos);
-        if (d > TOLERANCE) continue;
+        if (d > tolerance) continue;
         const better = d < bestD - 1e-9 || (sys && cn.systemType === sys && best?.systemType !== sys);
         if (!best || better) { best = cn; bestD = d; }
       }
@@ -279,8 +278,8 @@ export function resolveTopology(dir: string): void {
         if (other === c || other.table !== c.table || other.feat.properties?.arc) continue;
         if (!systemsCompatible(other.row.system_type ?? '', sys)) continue;
         const pr = projectOnSegment(p, other.a, other.b);
-        if (pr.d > TOLERANCE) continue;
-        if (dist3d(pr.at, other.a) <= TOLERANCE || dist3d(pr.at, other.b) <= TOLERANCE) continue;
+        if (pr.d > tolerance) continue;
+        if (dist3d(pr.at, other.a) <= tolerance || dist3d(pr.at, other.b) <= tolerance) continue;
         hit = { other, at: pr.at };
         break;
       }

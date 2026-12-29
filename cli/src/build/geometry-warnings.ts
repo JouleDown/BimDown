@@ -2,13 +2,14 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { GEOJSON_FILE_NAMES } from '../schema/registry.js';
 import { discoverLayout } from '../utils/fs.js';
-import { projectUnits } from '../utils/units.js';
+import { metersToProject, projectUnits } from '../utils/units.js';
 import { readCsv } from '../utils/csv.js';
 import { effectiveRows } from '../catalog/index.js';
 import { parseGeoJsonFile, extractLineGeometry } from '../utils/geojson.js';
 import { insertOverlaps, wallOverlaps, type CheckInsert, type CheckWall } from './model-checks.js';
 import { embedCircle, type EmbedCircle } from '../curtain-embed.js';
 
+// Sizes below are metres; checks multiply them by `upm` (project units per metre)
 const TOLERANCE = 0.01; // 1cm
 
 /** Tables whose SVG line segments form room boundaries */
@@ -19,6 +20,7 @@ export function validateGeometry(dir: string): string[] {
   const layout = discoverLayout(dir);
   // Distances in messages are in the project's units
   const unit = projectUnits(dir);
+  const upm = metersToProject(dir, 1);
 
   const allDirs = [
     { name: 'global', path: layout.globalDir },
@@ -52,16 +54,16 @@ export function validateGeometry(dir: string): string[] {
     if (!existsSync(d.path)) continue;
 
     // A. Line connectivity
-    warnings.push(...validateLineConnectivity(d, unit));
+    warnings.push(...validateLineConnectivity(d, unit, upm));
 
     // B. Hosted bounds
-    warnings.push(...validateHostedBounds(d, wallGeometries, unit));
+    warnings.push(...validateHostedBounds(d, wallGeometries, unit, upm));
 
     // C. Hosted overlap
-    warnings.push(...validateHostedOverlap(d, unit));
+    warnings.push(...validateHostedOverlap(d, unit, upm));
 
     // D. Overlapping walls
-    warnings.push(...validateWallOverlap(d, unit));
+    warnings.push(...validateWallOverlap(d, unit, upm));
   }
 
   return warnings;
@@ -80,8 +82,9 @@ const COLUMN_TABLES = ['column', 'structure_column'];
  * column, or ends on the edge of a roof opening (a dormer cheek wall dying into the roof). Only ends
  * that touch nothing are reported — those are the gaps that keep rooms from closing.
  */
-function validateLineConnectivity(levelDir: { name: string; path: string }, unit: string): string[] {
+function validateLineConnectivity(levelDir: { name: string; path: string }, unit: string, upm: number): string[] {
   const warnings: string[] = [];
+  const tol = TOLERANCE * upm, slack = TOUCH_SLACK * upm;
 
   interface Endpoint { x: number; y: number; side: 'start' | 'end'; elementId: string; table: string }
   interface Segment { ax: number; ay: number; bx: number; by: number; half: number; elementId: string; table: string; arc: EmbedCircle | null }
@@ -133,7 +136,7 @@ function validateLineConnectivity(levelDir: { name: string; path: string }, unit
         if (f.geometry.type !== 'Point') continue;
         const [x, y] = f.geometry.coordinates as number[];
         const r = attrs.get(String(f.properties?.id ?? ''));
-        const sx = parseFloat(r?.size_x ?? '') || 0.4;
+        const sx = parseFloat(r?.size_x ?? '') || 0.4 * upm;
         const sy = parseFloat(r?.size_y ?? '') || sx;
         const h = Math.max(sx, sy) / 2;     // rotation-safe: use the larger half size
         columns.push({ x0: x - h, y0: y - h, x1: x + h, y1: y + h });
@@ -163,22 +166,22 @@ function validateLineConnectivity(levelDir: { name: string; path: string }, unit
 
   for (const ep of endpoints) {
     const atEndpoint = endpoints.some(
-      (o) => o !== ep && !same(o, ep) && Math.abs(o.x - ep.x) < TOLERANCE && Math.abs(o.y - ep.y) < TOLERANCE,
+      (o) => o !== ep && !same(o, ep) && Math.abs(o.x - ep.x) < tol && Math.abs(o.y - ep.y) < tol,
     );
     if (atEndpoint) continue;
 
     const onWall = segments.some((seg) => !same(seg, ep) && (seg.arc
-      ? pointNearArc(ep.x, ep.y, seg.arc, Math.max(seg.half, TOLERANCE) + TOUCH_SLACK)
-      : pointNearSegment(ep.x, ep.y, seg.ax, seg.ay, seg.bx, seg.by, Math.max(seg.half, TOLERANCE) + TOUCH_SLACK)));
+      ? pointNearArc(ep.x, ep.y, seg.arc, Math.max(seg.half, tol) + slack)
+      : pointNearSegment(ep.x, ep.y, seg.ax, seg.ay, seg.bx, seg.by, Math.max(seg.half, tol) + slack)));
     if (onWall) continue;
 
     const onColumn = columns.some((c) =>
-      ep.x >= c.x0 - TOUCH_SLACK && ep.x <= c.x1 + TOUCH_SLACK && ep.y >= c.y0 - TOUCH_SLACK && ep.y <= c.y1 + TOUCH_SLACK);
+      ep.x >= c.x0 - slack && ep.x <= c.x1 + slack && ep.y >= c.y0 - slack && ep.y <= c.y1 + slack);
     if (onColumn) continue;
 
     const onRoofOpening = roofOpenings.some(ring => ring.some((a, i) => {
       const b = ring[(i + 1) % ring.length];
-      return pointNearSegment(ep.x, ep.y, a[0], a[1], b[0], b[1], TOLERANCE + TOUCH_SLACK);
+      return pointNearSegment(ep.x, ep.y, a[0], a[1], b[0], b[1], tol + slack);
     }));
     if (onRoofOpening) continue;
 
@@ -226,8 +229,10 @@ function validateHostedBounds(
   levelDir: { name: string; path: string },
   wallGeometries: Map<string, { length: number }>,
   unit: string,
+  upm: number,
 ): string[] {
   const warnings: string[] = [];
+  const tol = TOLERANCE * upm;
 
   for (const tableName of ['door', 'window']) {
     const csvPath = join(levelDir.path, `${tableName}.csv`);
@@ -246,12 +251,12 @@ function validateHostedBounds(
       if (!wallGeo) continue; // host not found in SVG, reference validator handles this
 
       const halfWidth = width / 2;
-      if (position - halfWidth < -TOLERANCE) {
+      if (position - halfWidth < -tol) {
         warnings.push(
           `[warn] ${levelDir.name}/${tableName}.csv:${i + 2}  ${row.id} extends before host ${hostId} start: position(${position}) - width/2(${halfWidth.toFixed(3)}) = ${(position - halfWidth).toFixed(3)} ${unit}`,
         );
       }
-      if (position + halfWidth > wallGeo.length + TOLERANCE) {
+      if (position + halfWidth > wallGeo.length + tol) {
         warnings.push(
           `[warn] ${levelDir.name}/${tableName}.csv:${i + 2}  ${row.id} extends past host ${hostId} end: position(${position}) + width/2(${halfWidth.toFixed(3)}) = ${(position + halfWidth).toFixed(3)} ${unit} > wall length ${wallGeo.length.toFixed(3)} ${unit}`,
         );
@@ -264,12 +269,12 @@ function validateHostedBounds(
 
 // ─── C. Hosted overlap ──────────────────────────────────
 
-/** Default sill / height when a row leaves them empty (as the editor's 3D: windows sit at 0.9 m). */
+/** Default sill / height (metres) when a row leaves them empty (as the editor's 3D: windows sit at 0.9 m). */
 const INSERT_DEFAULTS: Record<string, { sill: number; height: number }> = {
   door: { sill: 0, height: 2.1 }, window: { sill: 0.9, height: 1.2 }, opening: { sill: 0, height: 2.1 },
 };
 
-function validateHostedOverlap(levelDir: { name: string; path: string }, unit: string): string[] {
+function validateHostedOverlap(levelDir: { name: string; path: string }, unit: string, upm: number): string[] {
   const inserts: CheckInsert[] = [];
   for (const tableName of ['door', 'window', 'opening']) {
     const csvPath = join(levelDir.path, `${tableName}.csv`);
@@ -280,17 +285,17 @@ function validateHostedOverlap(levelDir: { name: string; path: string }, unit: s
       const position = parseFloat(row.position ?? '');
       const width = parseFloat(row.width ?? '');
       if (!row.host_id || isNaN(position) || isNaN(width)) continue;
-      const sill = row.base_offset !== undefined && row.base_offset !== '' ? parseFloat(row.base_offset) || 0 : d.sill;
-      const height = parseFloat(row.height ?? '') || d.height;
+      const sill = row.base_offset !== undefined && row.base_offset !== '' ? parseFloat(row.base_offset) || 0 : d.sill * upm;
+      const height = parseFloat(row.height ?? '') || d.height * upm;
       inserts.push({ id: row.id, scope: levelDir.name, table: tableName, hostId: row.host_id, position, width, sill, height });
     }
   }
-  return insertOverlaps(inserts, TOLERANCE, unit).map((p) => `[warn] ${levelDir.name}/  ${p.message}`);
+  return insertOverlaps(inserts, TOLERANCE * upm, unit).map((p) => `[warn] ${levelDir.name}/  ${p.message}`);
 }
 
 // ─── D. Overlapping walls ───────────────────────────────
 
-function validateWallOverlap(levelDir: { name: string; path: string }, unit: string): string[] {
+function validateWallOverlap(levelDir: { name: string; path: string }, unit: string, upm: number): string[] {
   const walls: CheckWall[] = [];
   for (const table of ['wall', 'structure_wall']) {
     const geomName = GEOJSON_FILE_NAMES[table];
@@ -307,9 +312,9 @@ function validateWallOverlap(levelDir: { name: string; path: string }, unit: str
         const id = String(f.properties?.id ?? '');
         if (!id) continue;
         const lg = extractLineGeometry(f);
-        walls.push({ id, scope: levelDir.name, table, a: { x: lg.start_x, y: lg.start_y }, b: { x: lg.end_x, y: lg.end_y }, thickness: thickness.get(id) || 0.2 });
+        walls.push({ id, scope: levelDir.name, table, a: { x: lg.start_x, y: lg.start_y }, b: { x: lg.end_x, y: lg.end_y }, thickness: thickness.get(id) || 0.2 * upm });
       }
     } catch { /* skip */ }
   }
-  return wallOverlaps(walls, TOLERANCE, TOLERANCE * 10, unit).map((p) => `[warn] ${levelDir.name}/  ${p.message}`);
+  return wallOverlaps(walls, TOLERANCE * upm, TOLERANCE * 10 * upm, unit).map((p) => `[warn] ${levelDir.name}/  ${p.message}`);
 }

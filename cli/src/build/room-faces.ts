@@ -5,7 +5,9 @@
  * IFC importer calls it on its in-memory result.
  */
 
-export const TOLERANCE = 0.01; // 1cm in meters
+import { UNIT_TO_M } from '../utils/units-core.js';
+
+export const TOLERANCE_M = 0.01; // 1cm; converted to the units of the coordinates
 const MAX_FACE_EDGES = 10000; // safety limit for face tracing
 
 // ─── Data structures ────────────────────────────────────
@@ -71,7 +73,8 @@ export interface DerivedRooms {
 
 /**
  * Trace the faces of `segments` and match each seed to the smallest interior
- * face holding it. `level` names the level in warnings, `units` the area unit.
+ * face holding it. `level` names the level in warnings, `units` the unit of the
+ * coordinates (tolerances and areas follow it).
  */
 export function deriveRooms(level: string, segments: Segment[], seeds: RoomSeed[], units = 'm'): DerivedRooms {
   const warnings: string[] = [];
@@ -81,8 +84,9 @@ export function deriveRooms(level: string, segments: Segment[], seeds: RoomSeed[
   // Split segments at T-junctions AND proper crossings so the half-edge
   // topology is correct (two walls that cross each other must become four
   // half-length segments meeting at the intersection point).
-  const splitSegments = splitAtIntersections(segments);
-  const { vertices, halfEdges } = buildHalfEdgeStructure(splitSegments);
+  const tolerance = TOLERANCE_M / (UNIT_TO_M[units] ?? 1);
+  const splitSegments = splitAtIntersections(segments, tolerance);
+  const { vertices, halfEdges } = buildHalfEdgeStructure(splitSegments, tolerance);
 
   // Report dangling endpoints (degree 1 vertices)
   for (const v of vertices) {
@@ -208,7 +212,7 @@ function fmtArea(a: number, units: string): string {
  * The outer `while (changed)` loop handles cascading splits (a new sub-segment
  * may become a T-junction target for yet another segment).
  */
-function splitAtIntersections(segments: Segment[]): Segment[] {
+function splitAtIntersections(segments: Segment[], tolerance: number): Segment[] {
   let result = [...segments];
   let changed = true;
 
@@ -230,7 +234,7 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
       const lenSq = dx * dx + dy * dy;
       // Tolerances below are distances along the segment (1 cm), not fractions of it
       const segLen = Math.sqrt(lenSq);
-      if (lenSq < TOLERANCE * TOLERANCE) {
+      if (lenSq < tolerance * tolerance) {
         nextResult.push(seg);
         continue;
       }
@@ -239,16 +243,16 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
 
       // (a) T-junction: endpoints of OTHER segments that land on seg's interior.
       for (const ep of allEndpoints) {
-        if (Math.abs(ep.x - seg.startX) < TOLERANCE && Math.abs(ep.y - seg.startY) < TOLERANCE) continue;
-        if (Math.abs(ep.x - seg.endX) < TOLERANCE && Math.abs(ep.y - seg.endY) < TOLERANCE) continue;
+        if (Math.abs(ep.x - seg.startX) < tolerance && Math.abs(ep.y - seg.startY) < tolerance) continue;
+        if (Math.abs(ep.x - seg.endX) < tolerance && Math.abs(ep.y - seg.endY) < tolerance) continue;
 
         const t = ((ep.x - seg.startX) * dx + (ep.y - seg.startY) * dy) / lenSq;
-        if (t * segLen <= TOLERANCE || (1 - t) * segLen <= TOLERANCE) continue;
+        if (t * segLen <= tolerance || (1 - t) * segLen <= tolerance) continue;
 
         const closestX = seg.startX + t * dx;
         const closestY = seg.startY + t * dy;
         const distSq = (ep.x - closestX) * (ep.x - closestX) + (ep.y - closestY) * (ep.y - closestY);
-        if (distSq < TOLERANCE * TOLERANCE) {
+        if (distSq < tolerance * tolerance) {
           splitPoints.push({ x: ep.x, y: ep.y, t });
         }
       }
@@ -272,9 +276,9 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
         const t = (rx * oy - ry * ox) / det;
         const s = (rx * dy - ry * dx) / det;
 
-        if (t * segLen <= TOLERANCE || (1 - t) * segLen <= TOLERANCE) continue;
+        if (t * segLen <= tolerance || (1 - t) * segLen <= tolerance) continue;
         const otherLen = Math.hypot(ox, oy);
-        if (s * otherLen <= TOLERANCE || (1 - s) * otherLen <= TOLERANCE) continue;
+        if (s * otherLen <= tolerance || (1 - s) * otherLen <= tolerance) continue;
 
         splitPoints.push({
           x: seg.startX + t * dx,
@@ -293,7 +297,7 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
         // crossing hitting the same spot).
         const unique = [splitPoints[0]];
         for (let k = 1; k < splitPoints.length; k++) {
-          if (Math.abs(splitPoints[k].t - unique[unique.length - 1].t) * segLen > TOLERANCE) {
+          if (Math.abs(splitPoints[k].t - unique[unique.length - 1].t) * segLen > tolerance) {
             unique.push(splitPoints[k]);
           }
         }
@@ -316,7 +320,7 @@ function splitAtIntersections(segments: Segment[]): Segment[] {
 
 // ─── Half-edge construction ─────────────────────────────
 
-function buildHalfEdgeStructure(segments: Segment[]): {
+function buildHalfEdgeStructure(segments: Segment[], tolerance: number): {
   vertices: Vertex[];
   halfEdges: HalfEdge[];
 } {
@@ -324,7 +328,7 @@ function buildHalfEdgeStructure(segments: Segment[]): {
 
   function findOrCreateVertex(x: number, y: number): Vertex {
     for (const v of vertices) {
-      if (Math.abs(v.x - x) < TOLERANCE && Math.abs(v.y - y) < TOLERANCE) {
+      if (Math.abs(v.x - x) < tolerance && Math.abs(v.y - y) < tolerance) {
         return v;
       }
     }

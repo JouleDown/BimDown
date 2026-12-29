@@ -22,12 +22,12 @@ const num = (v: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 
-/** Plan half sizes of a structural section (bbox: width × depth; round: diameter). */
-export function sectionHalf(shape: string, sizeX?: number, sizeY?: number): { hw: number; hh: number; round: boolean } {
+/** Plan half sizes of a structural section (bbox: width × depth; round: diameter); `upm` = model units per metre. */
+export function sectionHalf(shape: string, sizeX?: number, sizeY?: number, upm = 1): { hw: number; hh: number; round: boolean } {
   const s = (shape || 'rect').trim();
   const round = s === 'round' || s === 'round_hollow';
-  const w = sizeX ?? (round ? 0.3 : s === 'rect' ? 0.3 : 0.2);
-  const d = round ? w : sizeY ?? (s === 'i_shape' ? 0.4 : s === 'rect' ? 0.3 : 0.2);
+  const w = sizeX ?? (round ? 0.3 : s === 'rect' ? 0.3 : 0.2) * upm;
+  const d = round ? w : sizeY ?? (s === 'i_shape' ? 0.4 : s === 'rect' ? 0.3 : 0.2) * upm;
   return { hw: w / 2, hh: d / 2, round };
 }
 
@@ -60,10 +60,10 @@ function lineInterval(fp: Footprint, a: P, b: P): [number, number] | null {
   return [t0, t1];
 }
 
-export function trimAtColumns(start: P, end: P, columns: Footprint[]): [number, number] {
+export function trimAtColumns(start: P, end: P, columns: Footprint[], upm = 1): [number, number] {
   let t0 = 0, t1 = 1;
   for (const fp of columns) {
-    const reach = Math.max(fp.hw, fp.hh) * 1.5 + 0.01;
+    const reach = Math.max(fp.hw, fp.hh) * 1.5 + 0.01 * upm;
     const nearStart = Math.hypot(start.x - fp.center.x, start.y - fp.center.y) <= reach;
     const nearEnd = Math.hypot(end.x - fp.center.x, end.y - fp.center.y) <= reach;
     if (!nearStart && !nearEnd) continue;
@@ -75,14 +75,14 @@ export function trimAtColumns(start: P, end: P, columns: Footprint[]): [number, 
   return t1 - t0 < 1e-3 ? [0, 1] : [t0, t1];
 }
 
-export function trimAtBeams(id: string, start: P, end: P, z: number, beams: Seg[]): [number, number] {
+export function trimAtBeams(id: string, start: P, end: P, z: number, beams: Seg[], upm = 1): [number, number] {
   const dx = end.x - start.x, dy = end.y - start.y;
   const len = Math.hypot(dx, dy);
   if (len < 1e-6) return [0, 1];
   const ux = dx / len, uy = dy / len;
   let t0 = 0, t1 = 1;
   for (const b of beams) {
-    if (b.id === id || Math.abs(b.z - z) > Math.max(b.depth, 0.05)) continue;
+    if (b.id === id || Math.abs(b.z - z) > Math.max(b.depth, 0.05 * upm)) continue;
     const bx = b.end.x - b.start.x, by = b.end.y - b.start.y;
     const bl = Math.hypot(bx, by);
     if (bl < 1e-6) continue;
@@ -93,7 +93,7 @@ export function trimAtBeams(id: string, start: P, end: P, z: number, beams: Seg[
       const wx = p.x - b.start.x, wy = p.y - b.start.y;
       const along = wx * vx + wy * vy;
       const off = Math.abs(wx * vy - wy * vx);
-      if (off > b.hw + 0.01 || along <= b.hw + 0.01 || along >= bl - b.hw - 0.01) continue;
+      if (off > b.hw + 0.01 * upm || along <= b.hw + 0.01 * upm || along >= bl - b.hw - 0.01 * upm) continue;
       const cut = (b.hw / sin) / len;
       if (atStart) t0 = Math.max(t0, cut); else t1 = Math.min(t1, 1 - cut);
     }
@@ -114,7 +114,7 @@ async function rowsOf(conn: DuckDBConnection, table: string, want: string[]): Pr
 }
 
 /** Fill `cut_length` on beam / brace (call once every table has its geometry, before volumes). */
-export async function injectCutLength(conn: DuckDBConnection, tables: readonly string[]): Promise<void> {
+export async function injectCutLength(conn: DuckDBConnection, tables: readonly string[], upm = 1): Promise<void> {
   const framing = tables.filter((t) => t === 'beam' || t === 'brace');
   if (framing.length === 0) return;
   // Columns per level partition
@@ -124,7 +124,7 @@ export async function injectCutLength(conn: DuckDBConnection, tables: readonly s
     for (const r of await rowsOf(conn, t, ['_partition', 'x', 'y', 'rotation', 'shape', 'size_x', 'size_y'])) {
       const x = num(r.x), y = num(r.y);
       if (x === undefined || y === undefined) continue;
-      const h = sectionHalf(String(r.shape ?? ''), num(r.size_x), num(r.size_y));
+      const h = sectionHalf(String(r.shape ?? ''), num(r.size_x), num(r.size_y), upm);
       const list = columns.get(String(r._partition)) ?? [];
       list.push({ center: { x, y }, rot: ((num(r.rotation) ?? 0) * Math.PI) / 180, ...h });
       columns.set(String(r._partition), list);
@@ -141,7 +141,7 @@ export async function injectCutLength(conn: DuckDBConnection, tables: readonly s
       const m: Member = { id: String(r.id), partition: String(r._partition), table: t, start: { x: sx, y: sy }, end: { x: ex, y: ey }, z, length };
       members.push(m);
       if (t === 'beam') {
-        const h = sectionHalf(String(r.shape ?? ''), num(r.size_x), num(r.size_y));
+        const h = sectionHalf(String(r.shape ?? ''), num(r.size_x), num(r.size_y), upm);
         const list = girders.get(m.partition) ?? [];
         list.push({ id: m.id, start: m.start, end: m.end, hw: h.hw, z, depth: 2 * h.hh });
         girders.set(m.partition, list);
@@ -152,8 +152,8 @@ export async function injectCutLength(conn: DuckDBConnection, tables: readonly s
   for (const m of members) {
     // Braces run corner to corner of a bay: their whole length (as the editor schedules them)
     if (m.table === 'brace') { (byTable.get(m.table) ?? byTable.set(m.table, []).get(m.table)!).push({ id: m.id, partition: m.partition, cut: m.length }); continue; }
-    const body = trimAtBeams(m.id, m.start, m.end, m.z, girders.get(m.partition) ?? []);
-    const [c0, c1] = trimAtColumns(m.start, m.end, columns.get(m.partition) ?? []);
+    const body = trimAtBeams(m.id, m.start, m.end, m.z, girders.get(m.partition) ?? [], upm);
+    const [c0, c1] = trimAtColumns(m.start, m.end, columns.get(m.partition) ?? [], upm);
     const k = Math.max(0, Math.min(1, Math.min(c1, body[1])) - Math.max(0, Math.max(c0, body[0])));
     const list = byTable.get(m.table) ?? [];
     list.push({ id: m.id, partition: m.partition, cut: Math.round(m.length * k * 1e4) / 1e4 });

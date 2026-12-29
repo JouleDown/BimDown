@@ -8,7 +8,7 @@ import {
   type BimDownFeatureCollection,
 } from '../utils/geojson.js';
 import { discoverLayout, listFiles, type ProjectLayout } from '../utils/fs.js';
-import { projectUnits } from '../utils/units.js';
+import { metersToProject, projectUnits } from '../utils/units.js';
 import {
   buildRegistry,
   getSpecDir,
@@ -38,8 +38,9 @@ function writeMergedGeoJson(inputs: MergeGeomInput[]): string {
   return stringifyFeatureCollection(fc);
 }
 
-const ELEVATION_TOLERANCE = 0.001;
-const GRID_COORD_TOLERANCE = 0.01;
+// Metres; converted to the units of the sources (the first one's when they differ: writeMetadata warns)
+const ELEVATION_TOLERANCE_M = 0.001;
+const GRID_COORD_TOLERANCE_M = 0.01;
 
 // Fields that contain IDs and need remapping (schema reference fields + known ID string fields)
 const KNOWN_ID_FIELDS = new Set([
@@ -78,11 +79,11 @@ export async function merge(dirs: string[], outputDir: string): Promise<void> {
   const sources = dirs.map((dir) => scanSource(dir, registry));
 
   // ─── Phase 2: Deduplicate levels ────────────────────────
-  const { canonicalLevels, levelRemaps } = deduplicateLevels(sources);
+  const { canonicalLevels, levelRemaps } = deduplicateLevels(sources, metersToProject(dirs[0], ELEVATION_TOLERANCE_M));
   console.log(`Merged levels: ${canonicalLevels.rows.length} unique levels`);
 
   // ─── Phase 3: Deduplicate grids ─────────────────────────
-  const { canonicalGrids, gridRemaps } = deduplicateGrids(sources);
+  const { canonicalGrids, gridRemaps } = deduplicateGrids(sources, metersToProject(dirs[0], GRID_COORD_TOLERANCE_M));
   console.log(`Merged grids: ${canonicalGrids.rows.length} unique grids`);
 
   // ─── Phase 4: Remap element IDs ─────────────────────────
@@ -205,7 +206,7 @@ interface LevelEntry {
   elevation: number;
 }
 
-function deduplicateLevels(sources: SourceData[]): {
+function deduplicateLevels(sources: SourceData[], tolerance: number): {
   canonicalLevels: CsvData;
   levelRemaps: Map<string, string>[]; // per-source: oldId -> newId
 } {
@@ -230,7 +231,7 @@ function deduplicateLevels(sources: SourceData[]): {
   const groups: LevelEntry[][] = [];
   for (const lv of allLevels) {
     const last = groups[groups.length - 1];
-    if (last && Math.abs(last[0].elevation - lv.elevation) <= ELEVATION_TOLERANCE) {
+    if (last && Math.abs(last[0].elevation - lv.elevation) <= tolerance) {
       last.push(lv);
     } else {
       groups.push([lv]);
@@ -271,7 +272,7 @@ interface GridEntry {
   end_x: number; end_y: number;
 }
 
-function deduplicateGrids(sources: SourceData[]): {
+function deduplicateGrids(sources: SourceData[], tolerance: number): {
   canonicalGrids: CsvData;
   gridRemaps: Map<string, string>[];
 } {
@@ -304,10 +305,10 @@ function deduplicateGrids(sources: SourceData[]): {
     for (const group of matched) {
       const rep = group[0];
       if (
-        Math.abs(rep.start_x - g.start_x) <= GRID_COORD_TOLERANCE &&
-        Math.abs(rep.start_y - g.start_y) <= GRID_COORD_TOLERANCE &&
-        Math.abs(rep.end_x - g.end_x) <= GRID_COORD_TOLERANCE &&
-        Math.abs(rep.end_y - g.end_y) <= GRID_COORD_TOLERANCE
+        Math.abs(rep.start_x - g.start_x) <= tolerance &&
+        Math.abs(rep.start_y - g.start_y) <= tolerance &&
+        Math.abs(rep.end_x - g.end_x) <= tolerance &&
+        Math.abs(rep.end_y - g.end_y) <= tolerance
       ) {
         group.push(g);
         found = true;

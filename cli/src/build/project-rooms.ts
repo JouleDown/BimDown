@@ -14,7 +14,7 @@ import {
 } from '../utils/geojson-core.js';
 import { UNIT_TO_M, unitsOfMetadata } from '../utils/units-core.js';
 import { standsOnLevel } from '../vertical-span.js';
-import { TOLERANCE, deriveRooms, type DerivedRooms, type Segment } from './room-faces.js';
+import { TOLERANCE_M, deriveRooms, type DerivedRooms, type Segment } from './room-faces.js';
 
 /** A project's text files by project-relative path ('lv-1/wall.geojson'). */
 export interface ProjectFiles {
@@ -36,6 +36,8 @@ export const BOUNDARY_TABLES = ['wall', 'structure_wall', 'curtain_wall', 'room_
 export function projectUnitsOf(files: ProjectFiles): string {
   return unitsOfMetadata(files.read('project_metadata.json'));
 }
+
+const lineTolerance = (files: ProjectFiles) => TOLERANCE_M / UNIT_TO_M[projectUnitsOf(files)];
 
 function readFc(files: ProjectFiles, path: string): BimDownFeatureCollection | null {
   const text = files.read(path);
@@ -207,6 +209,7 @@ export function globalIdsOnLevel(files: ProjectFiles, level: string, tables: rea
   }
   const here = elev.get(level);
   if (here === undefined) return null;
+  const tolerance = lineTolerance(files);
   const ids = new Set<string>();
   for (const table of tables) {
     const csv = files.read(`global/${table}.csv`);
@@ -217,13 +220,14 @@ export function globalIdsOnLevel(files: ProjectFiles, level: string, tables: rea
     for (const row of parseCsvText(csv).rows) {
       const p = props.get(row.id) ?? {};
       const attrs = { ...row, base_offset: row.base_offset || (p.base_offset as number | undefined), top_offset: row.top_offset || (p.top_offset as number | undefined) };
-      if (standsOnLevel(attrs, here, elev, TOLERANCE)) ids.add(row.id);
+      if (standsOnLevel(attrs, here, elev, tolerance)) ids.add(row.id);
     }
   }
   return ids;
 }
 
 function boundarySegments(files: ProjectFiles, dir: string, only?: Set<string> | null): Segment[] {
+  const tolerance = lineTolerance(files);
   const segments: Segment[] = [];
   for (const table of BOUNDARY_TABLES) {
     const fc = readFc(files, `${dir}/${table}.geojson`);
@@ -234,7 +238,7 @@ function boundarySegments(files: ProjectFiles, dir: string, only?: Set<string> |
         const id = String(f.properties?.id ?? '');
         if (!id || (only && !only.has(id))) continue;
         const lg = extractLineGeometry(f);
-        if (lg.length < TOLERANCE) continue;
+        if (lg.length < tolerance) continue;
         segments.push({ startX: lg.start_x, startY: lg.start_y, endX: lg.end_x, endY: lg.end_y, id });
       }
     } catch { /* skip */ }

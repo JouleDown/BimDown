@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { discoverLayout } from '../utils/fs.js';
 import { readCsv } from '../utils/csv.js';
 import { parseGeoJsonFile, type BimDownFeature } from '../utils/geojson.js';
+import { metersToProject } from '../utils/units.js';
 import { loadCatalog, typeValues } from '../catalog/index.js';
 import {
-  arcFromEnds, stairRepetitions, stairRailPath, lineRailPath, repZ,
+  arcFromEnds, setStairMetre, stairRepetitions, stairRailPath, lineRailPath, repZ,
   type Point, type RailSegment, type RailSide, type StairAssembly, type StairLanding, type StairRepetition, type StairRun,
 } from './geometry.js';
 
@@ -68,28 +69,28 @@ function features(dir: string, table: string): Map<string, BimDownFeature> {
   return out;
 }
 
-function runFrom(id: string, table: string, row: Record<string, string>, f: BimDownFeature | undefined, elevation: number): StairRun | null {
+function runFrom(id: string, table: string, row: Record<string, string>, f: BimDownFeature | undefined, elevation: number, upm: number): StairRun | null {
   if (!f || f.geometry.type !== 'LineString') return null;
   const c = f.geometry.coordinates;
   if (c.length < 2) return null;
   const a = c[0], b = c[c.length - 1];
   const start = { x: a[0], y: a[1] }, end = { x: b[0], y: b[1] };
   const chord = Math.hypot(end.x - start.x, end.y - start.y);
-  if (chord < 1e-3) return null;
+  if (chord < 1e-3 * upm) return null;
   // Curved run: GeoJSON arc hint {radius, large_arc, sweep}
   const h = f.properties.arc as { radius?: number; large_arc?: boolean; sweep?: boolean } | undefined;
   const arc = h && typeof h.radius === 'number' ? arcFromEnds(start, end, h.radius, h.large_arc === true, h.sweep === true) ?? undefined : undefined;
   return {
     id, table, start, end,
     startZ: (a[2] ?? 0) - elevation, endZ: (b[2] ?? 0) - elevation,
-    width: num(row.width, 1.2) || 1.2,
+    width: num(row.width, 0) || 1.2 * upm,
     stepCount: Math.max(1, Math.round(num(row.step_count, 18)) || 18),
     length: arc ? Math.abs(arc.sweep) * arc.r : chord, u: { x: (end.x - start.x) / chord, y: (end.y - start.y) / chord },
     ...(arc ? { arc } : {}),
   };
 }
 
-function landingFrom(id: string, row: Record<string, string>, f: BimDownFeature | undefined): StairLanding | null {
+function landingFrom(id: string, row: Record<string, string>, f: BimDownFeature | undefined, upm: number): StairLanding | null {
   if (!f || f.geometry.type !== 'Polygon') return null;
   const ring = f.geometry.coordinates[0] ?? [];
   const vertices: Point[] = ring.map(p => ({ x: p[0], y: p[1] }));
@@ -100,7 +101,7 @@ function landingFrom(id: string, row: Record<string, string>, f: BimDownFeature 
   if (vertices.length < 3) return null;
   const top = num(row.base_offset, typeof f.properties.base_offset === 'number' ? f.properties.base_offset : 0);
   const steps = Math.round(num(row.step_count, 0));
-  return { id, vertices, top, thickness: num(row.thickness, 0.15) || 0.15, ...(steps > 0 ? { steps } : {}) };
+  return { id, vertices, top, thickness: num(row.thickness, 0) || 0.15 * upm, ...(steps > 0 ? { steps } : {}) };
 }
 
 function levelElevations(globalDir: string): Map<string, number> {
@@ -111,6 +112,8 @@ function levelElevations(globalDir: string): Map<string, number> {
 
 /** Stairs, their parts and railings of every directory (global first). */
 export function loadStairs(projectDir: string): DirStairs[] {
+  const upm = metersToProject(projectDir, 1);
+  setStairMetre(upm);
   const layout = discoverLayout(projectDir);
   const elevations = levelElevations(layout.globalDir);
   const catalog = loadCatalog(projectDir);
@@ -130,20 +133,20 @@ export function loadStairs(projectDir: string): DirStairs[] {
     const known = (h: string) => stairRows.has(h) || globalStairs.has(h);
     for (const [id, { row, line }] of runRows) {
       if (!known(row.host_id ?? '')) { orphans.push({ table: 'stair_run', id, hostId: row.host_id ?? '', line }); continue; }
-      const r = runFrom(id, 'stair_run', row, runFeats.get(id), elevation);
+      const r = runFrom(id, 'stair_run', row, runFeats.get(id), elevation, upm);
       if (r) (extra.get(row.host_id) ?? extra.set(row.host_id, []).get(row.host_id)!).push(r);
     }
     for (const [id, { row, line }] of landRows) {
       if (!known(row.host_id ?? '')) { orphans.push({ table: 'stair_landing', id, hostId: row.host_id ?? '', line }); continue; }
-      const l = landingFrom(id, row, landFeats.get(id));
+      const l = landingFrom(id, row, landFeats.get(id), upm);
       if (l) (lands.get(row.host_id) ?? lands.set(row.host_id, []).get(row.host_id)!).push(l);
     }
     for (const [id, { row, line }] of stairRows) {
-      const own = runFrom(id, 'stair', row, stairFeats.get(id), elevation);
+      const own = runFrom(id, 'stair', row, stairFeats.get(id), elevation, upm);
       const more = (extra.get(id) ?? []).sort((a, b) => Math.min(a.startZ, a.endZ) - Math.min(b.startZ, b.endZ));
       const ownIsRun = !!own && !(more.length > 0
-        && Math.abs(Math.min(own.startZ, own.endZ) - Math.min(...more.map(r => Math.min(r.startZ, r.endZ)))) < 1e-3
-        && Math.abs(Math.max(own.startZ, own.endZ) - Math.max(...more.map(r => Math.max(r.startZ, r.endZ)))) < 1e-3);
+        && Math.abs(Math.min(own.startZ, own.endZ) - Math.min(...more.map(r => Math.min(r.startZ, r.endZ)))) < 1e-3 * upm
+        && Math.abs(Math.max(own.startZ, own.endZ) - Math.max(...more.map(r => Math.max(r.startZ, r.endZ)))) < 1e-3 * upm);
       const asm: StairAssembly = { stairId: id, runs: [...(own && ownIsRun ? [own] : []), ...more], landings: lands.get(id) ?? [], ownIsRun };
       const reps = d.name === 'global' ? [{ index: 0, levelId: '', dz: 0, scale: 1 }] : stairRepetitions(row, d.name, elevation, elevations);
       const m = { id, line, row, asm, reps };
@@ -164,7 +167,7 @@ export function loadStairs(projectDir: string): DirStairs[] {
     for (const [id, { row, line }] of railRows) {
       const t = row.type_id ? catalog.types.get(row.type_id) : undefined;
       const tv = t && t.table === 'railing_type' ? typeValues(t) : {};
-      const height = num(row.height, num(tv.height, 1.0));
+      const height = num(row.height, num(tv.height, 1.0 * upm));
       const hostId = row.host_id ?? '';
       const stair = stairs.get(hostId) ?? globalStairs.get(hostId);
       const f = railFeats.get(id);
