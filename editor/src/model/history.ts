@@ -3,8 +3,11 @@ import type { FloorData, Level } from '../types.ts';
 import type { TypeCatalog } from './types/catalog.ts';
 import type { Underlay } from '../underlay/types.ts';
 
-/** One underlay before and after a scale / move / rotate / delete (null = deleted); `also`: pages of the same PDF that came, went or changed with it. */
-export interface UnderlayEdit { before: Underlay | null; after: Underlay | null; also?: { before: Underlay | null; after: Underlay | null }[] }
+/**
+ * One underlay before and after a scale / move / rotate / delete (null = deleted); `also`: pages of the same PDF
+ * that came, went or changed with it. `of`: when replayed, the edit of the history that is undone or done again.
+ */
+export interface UnderlayEdit { before: Underlay | null; after: Underlay | null; also?: Omit<UnderlayEdit, 'also'>[]; of?: Omit<UnderlayEdit, 'also' | 'of'> }
 
 /** Project level list around a level add / remove / rename, plus the
  *  affected level's content when it is added or removed. */
@@ -49,6 +52,8 @@ export interface EditCommand {
   external?: boolean;
   /** Walls the step left as they were, by id, that doors and windows it changed stand on: where those were on them. */
   hosts?: Map<string, CanonicalElement>;
+  /** What undoing it has left so far, as others have changed it: keys of `leftOut` (state/levelEdits.ts). */
+  left?: string[];
 }
 
 export interface HistoryState {

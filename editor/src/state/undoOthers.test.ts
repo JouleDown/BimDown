@@ -12,6 +12,9 @@ import type { CanonicalElement, LineElement } from '../model/elements.ts';
 import { loadGrids, loadLayer, loadProject } from '../utils/loader.ts';
 import type { EditorAction } from './editorTypes.ts';
 import { levelElements } from './levelEdits.ts';
+import { arrayPatch, linearArrayTransforms } from '../model/modifyOps.ts';
+import { resolveHostedGeometry } from '../geometry/hosted.ts';
+import { takenIds } from '../model/takenIds.ts';
 
 const UNDO: EditorAction = { type: 'UNDO' }, REDO: EditorAction = { type: 'REDO' };
 const feature = (id: string, type: string, coordinates: unknown) => ({ type: 'Feature', properties: { id }, geometry: { type, coordinates } });
@@ -167,7 +170,7 @@ describe.each([['the changed table', false], ['the whole project', true]] as con
     await saved(p);
     await others(p, 'lv-3', [set('w-2', { material: 'glass' })], whole);
     await p.dispatch(REDO);
-    expect([lvs.map(lv => val(p, 'w-1', 'thickness', lv)), lvs.map(lv => !!at(p, 'w-2', lv)), kept(p)]).toEqual([['0.2', '0.5', '0.2'], [false, false, true], 2]);
+    expect([lvs.map(lv => val(p, 'w-1', 'thickness', lv)), lvs.map(lv => !!at(p, 'w-2', lv)), kept(p)]).toEqual([['0.2', '0.5', '0.2'], [false, false, true], 1]);
     await saved(p);
   });
 
@@ -191,6 +194,177 @@ describe.each([['the changed table', false], ['the whole project', true]] as con
     expect(val(p, 'w-1', 'thickness')).toBe('0.4');
     await p.dispatch(UNDO);
     expect([val(p, 'w-1', 'type_id') || '', val(p, 'w-1', 'thickness'), at(p, 'w-1')!.strokeWidth, kept(p)]).toEqual(['', '0.1', 0.1, null]);
+    await saved(p);
+  });
+});
+
+describe('redo puts back what undo took away, and no more', () => {
+  const wall = (id: string, y: number): LineElement => ({ id, tableName: 'wall', discipline: 'architecture', geometry: 'line', start: { x: 0, y }, end: { x: 10, y }, strokeWidth: 0.2, attrs: { thickness: '0.2', number: id } });
+  const door = (id: string, w: LineElement): LineElement => ({ ...w, ...resolveHostedGeometry(w, 5, 1), id, tableName: 'door', strokeWidth: 0.08, hostId: w.id, locationParam: 5, attrs: { host_id: w.id, position: '5', width: '1', height: '2.1', number: '' } });
+  const rows = [wall('w-11', 100), wall('w-12', 110), wall('w-13', 120)];
+  const patch = (els: CanonicalElement[]): EditorAction => ({ type: 'APPLY_PATCH', description: 'x', patches: new Map(els.map(e => [e.id, e])) });
+  const mine: [string, string, (p: ProjectShell) => EditorAction][] = [
+    ['several walls drawn in one step', 'lv-1', () => ({ type: 'CREATE_ELEMENTS', elements: rows })],
+    ['walls with their doors in one step', 'lv-1', () => patch([...rows, ...rows.map((w, i) => door(`d-1${i}`, w))])],
+    ['copy and paste', 'lv-1', () => ({ type: 'DUPLICATE_ELEMENTS', ids: ['w-1', 'w-2', 'w-3'], offset: { dx: 0, dy: 100 } })],
+    ['an array', 'lv-1', p => ({ type: 'APPLY_PATCH', description: 'Array', patches: arrayPatch(p.state.document!.elements, ['w-1'], linearArrayTransforms({ x: 0, y: 100 }, 4, false), takenIds(p.state)).patch })],
+    ['a copy to another level', 'lv-9', () => ({ type: 'COPY_TO_LEVELS', ids: ['w-1', 'w-2', 'w-3'], levelIds: ['lv-9'] })],
+    ['a copied level', 'lv-8', () => ({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', copies: [{ id: 'lv-8', number: '8', name: 'L8', elevation: 12 }] })],
+    ['a deletion', 'lv-1', () => ({ type: 'DELETE_ELEMENTS', ids: ['w-1', 'w-2', 'w-3'] })],
+    ['a move', 'lv-1', () => ({ type: 'MOVE_ELEMENTS', ids: ['w-1', 'w-2', 'w-3'], dx: 2, dy: 1 })],
+    ['a value of several', 'lv-1', () => ({ type: 'UPDATE_ATTRS_MANY', ids: ['w-1', 'w-2', 'w-3'], attrs: { thickness: '0.4' } })],
+  ];
+  const theirs: [string, (w: LineElement) => EditorAction[]][] = [
+    ['move one', w => [move(w.id, 1.5)]],
+    ['delete one', w => [{ type: 'DELETE_ELEMENTS', ids: [w.id] }]],
+    ['change a value of one', w => [set(w.id, { thickness: '0.7' })]],
+    ['set a value of one back', w => [set(w.id, { thickness: '0.1' })]],
+    ['put a door on one', w => [{ type: 'CREATE_ELEMENT', element: { ...door('d-77', w), ...resolveHostedGeometry(w, 8, 1), locationParam: 8, attrs: { host_id: w.id, position: '8', width: '1', height: '2.1', number: '' } } as LineElement }]],
+  ];
+  const open = async () => {
+    const f = files();
+    f['global/level.csv'] += 'lv-9,9,L9,9\n';
+    const p = await ProjectShell.open(f);
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' });
+    return p;
+  };
+  /** Walls in the same place, and doors without a wall. */
+  const wrong = (p: ProjectShell) => p.state.project!.levels.flatMap(l => {
+    const els = [...levelElements(p.state, l.id).values()] as LineElement[], places = els.filter(e => e.tableName === 'wall').map(e => JSON.stringify([e.start, e.end]));
+    return [...places.filter((x, i) => places.indexOf(x) !== i), ...els.filter(e => e.hostId && !els.some(w => w.id === e.hostId)).map(e => e.id)];
+  });
+  const own = (p: ProjectShell, lv: string, had: Set<string>) => ([...levelElements(p.state, lv).values()] as LineElement[]).filter(e => e.tableName === 'wall' && !had.has(`${lv}:${e.id}`));
+
+  describe.each(mine)('%s', (_what, lv, action) => {
+    it.each(theirs)('others %s before the undo', async (_, their) => {
+      for (const whole of [false, true]) {
+        const p = await open(), had = new Set(p.state.project!.levels.flatMap(l => [...levelElements(p.state, l.id).keys()].map(id => `${l.id}:${id}`)));
+        await p.dispatch(action(p));
+        const w = own(p, lv, had)[0] ?? at(p, 'w-2') as LineElement | undefined;
+        if (!w) await others(p, 'lv-2', [move('w-2', 1)], whole); // (all of them deleted: they work elsewhere)
+        else await others(p, lv, their(w), whole);
+        const done = modelOf(p.state);
+        await p.dispatch(UNDO);
+        const undone = modelOf(p.state);
+        for (let i = 0; i < 2; i++) {
+          await p.dispatch(REDO);
+          expect([modelOf(p.state), wrong(p)]).toEqual([done, []]);
+          await saved(p);
+          await p.dispatch(UNDO);
+          expect([modelOf(p.state), wrong(p)]).toEqual([undone, []]);
+        }
+        expect(undone).not.toEqual(done);
+      }
+    });
+
+    it.each(theirs)('others %s between undo and redo', async (_, their) => {
+      const p = await open();
+      await p.dispatch(action(p), UNDO);
+      const on = lv === 'lv-8' || lv === 'lv-9' ? 'lv-1' : lv;
+      await others(p, on, their(at(p, 'w-2', on)!));
+      const between = modelOf(p.state);
+      await p.dispatch(REDO);
+      const again = modelOf(p.state);
+      expect(wrong(p)).toEqual([]);
+      await p.dispatch(UNDO);
+      expect(modelOf(p.state)).toEqual(between);
+      await p.dispatch(REDO);
+      expect([modelOf(p.state), wrong(p)]).toEqual([again, []]);
+      await saved(p);
+    });
+  });
+
+  it('a moved wall keeps their place, and the doors of the step go and come back on it, not on a second one', async () => {
+    const p = await open();
+    await p.dispatch(patch([...rows, ...rows.map((w, i) => door(`d-1${i}`, w))]));
+    await others(p, 'lv-1', [move('w-12', 1.5)]);
+    await p.dispatch(UNDO);
+    expect([at(p, 'w-12')!.start.y, at(p, 'w-11'), at(p, 'd-11'), kept(p)]).toEqual([111.5, undefined, undefined, 1]);
+    await p.dispatch(REDO);
+    expect([at(p, 'd-11')!.hostId, at(p, 'd-11')!.start.y, [...levelElements(p.state, 'lv-1').values()].filter(e => e.tableName === 'wall')]).toMatchObject(['w-12', 111.5, { length: 6 }]);
+    await saved(p);
+  });
+
+  /** The refusals said so far, and what the last one can pick. */
+  const told = (p: ProjectShell) => [p.state.refusal?.seq ?? 0, kept(p), (p.state.refusal?.values?.ids as string[] | undefined)?.slice().sort()];
+
+  it('what an undo left is said each time it is undone, not by redo, and without what is gone since', async () => {
+    const p = await open();
+    const walls = Array.from({ length: 7 }, (_, i) => wall(`w-2${i}`, 100 + i * 5)), theirs = walls.slice(1).map(w => w.id);
+    await p.dispatch({ type: 'CREATE_ELEMENTS', elements: walls });
+    await others(p, 'lv-1', [{ type: 'MOVE_ELEMENTS', ids: theirs, dx: 1, dy: 0 }]);
+    const cycle = async (n: number, still: string[]) => {
+      await p.dispatch(UNDO);
+      expect(told(p)).toEqual([n, still.length, still]);
+      expect(at(p, 'w-20')).toBeUndefined();
+      await p.dispatch(REDO);
+      expect([told(p)[0], !!at(p, 'w-20')]).toEqual([n, true]);
+    };
+    for (const n of [1, 2, 3]) await cycle(n, theirs);
+    await others(p, 'lv-1', [{ type: 'DELETE_ELEMENTS', ids: ['w-22', 'w-25'] }]);
+    await cycle(4, ['w-21', 'w-23', 'w-24', 'w-26']);
+    // The last of its own is theirs too: nothing at all is undone, and all of it named
+    await others(p, 'lv-1', [move('w-20', 1), { type: 'DELETE_ELEMENTS', ids: ['w-21'] }]);
+    await p.dispatch(UNDO);
+    expect([told(p), p.state.history.redoStack.length]).toEqual([[5, 4, ['w-20', 'w-23', 'w-24', 'w-26']], 0]);
+    await saved(p);
+  });
+
+  it('the same for values, for several levels and for what is no element', async () => {
+    const p = await open();
+    const sections = ['vw-1', 'vw-2'].map((id, y) => ({ id, name: id, start: { x: 0, y }, end: { x: 9, y } }));
+    const steps: [EditorAction, EditorAction[], number, string[] | undefined][] = [
+      [{ type: 'UPDATE_ATTRS_MANY', ids: ['w-1', 'w-2', 'w-3'], attrs: { thickness: '0.4' } }, [set('w-2', { thickness: '0.7' }), set('w-3', { thickness: '0.7' })], 2, ['w-2', 'w-3']],
+      [{ type: 'COPY_TO_LEVELS', ids: ['w-1', 'w-2'], levelIds: ['lv-8', 'lv-9'] }, [{ type: 'SET_LEVEL', levelId: 'lv-8' }, move('w-2', 1), { type: 'SET_LEVEL', levelId: 'lv-9' }, move('w-2', 1)], 2, undefined],
+      [{ type: 'UPDATE_SECTIONS', persist: true, sections }, [{ type: 'UPDATE_SECTIONS', persist: true, sections: [{ ...sections[0]!, name: 'Theirs' }, sections[1]!] }], 1, undefined],
+    ];
+    await p.dispatch({ type: 'ADD_LEVEL', level: { id: 'lv-8', number: '8', name: 'L8', elevation: 12 } }, { type: 'SET_LEVEL', levelId: 'lv-1' });
+    for (const [mine, their, count, ids] of steps) {
+      await p.dispatch(mine);
+      await others(p, 'lv-1', their, true);
+      for (let i = 0; i < 3; i++) {
+        const said = told(p)[0] as number;
+        await p.dispatch(UNDO);
+        expect([mine.type, ...told(p)]).toEqual([mine.type, said + 1, count, ids]);
+        await p.dispatch(REDO);
+        expect(told(p)[0]).toBe(said + 1);
+      }
+    }
+    await saved(p);
+  });
+
+  it('an added level that stays because others have worked on it is said too', async () => {
+    const p = await open();
+    await p.dispatch({ type: 'ADD_LEVEL', level: { id: 'lv-8', number: '8', name: 'L8', elevation: 12 } });
+    await others(p, 'lv-8', [{ type: 'CREATE_ELEMENT', element: wall('w-1', 0) }], true);
+    await p.dispatch(UNDO);
+    expect([p.state.project!.levels.some(l => l.id === 'lv-8'), kept(p)]).toEqual([true, 1]);
+  });
+
+  it('a step nothing of which could be undone leaves nothing to redo', async () => {
+    const p = await open();
+    await p.dispatch({ type: 'CREATE_ELEMENTS', elements: [rows[0]!] });
+    await others(p, 'lv-1', [move('w-11', 1)]);
+    await p.dispatch(UNDO);
+    expect([p.state.history.undoStack.length, p.state.history.redoStack.length, kept(p)]).toEqual([0, 0, 1]);
+  });
+
+  it('a section they deleted does not come back', async () => {
+    const p = await open();
+    const section = { id: 'vw-1', name: 'A', start: { x: 0, y: 0 }, end: { x: 9, y: 0 } };
+    await p.dispatch({ type: 'UPDATE_SECTIONS', persist: true, sections: [section, { ...section, id: 'vw-2', name: 'B', start: { x: 0, y: 5 } }] });
+    await others(p, 'lv-1', [{ type: 'REMOVE_SECTION', id: 'vw-1' }], true);
+    const names = () => p.state.project!.sections!.map(s => s.name);
+    for (const [step, want] of [[UNDO, []], [REDO, ['B']], [UNDO, []], [REDO, ['B']]] as const) { await p.dispatch(step); expect(names()).toEqual(want); }
+    await saved(p);
+  });
+
+  it('a level they deleted does not come back with the step that made it', async () => {
+    const p = await open();
+    await p.dispatch({ type: 'DUPLICATE_LEVEL', levelId: 'lv-1', copies: [{ id: 'lv-8', number: '8', name: 'L8', elevation: 12 }] }, { type: 'SET_LEVEL', levelId: 'lv-1' });
+    await others(p, 'lv-1', [{ type: 'REMOVE_LEVEL', levelId: 'lv-8' }], true);
+    await p.dispatch(UNDO, REDO);
+    expect(p.state.project!.levels.map(l => l.id)).not.toContain('lv-8');
     await saved(p);
   });
 });

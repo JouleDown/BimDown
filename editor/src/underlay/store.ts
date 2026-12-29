@@ -151,6 +151,8 @@ export class UnderlayStore {
   /** Rows and files deleted this session, for undo; their ids and names stay taken. */
   private readonly deletedRows = new Map<string, Underlay>();
   private readonly deletedFiles = new Map<string, ArrayBuffer>();
+  /** Edits an undo or redo left as others have made them: nothing to take the other way either. */
+  private readonly nothing = new WeakSet<object>();
   private answerPdf: ((choice: PdfChoice | null) => void) | null = null;
   /** Moved without the other pages of its PDF (this session). */
   private readonly alone = new Set<string>();
@@ -612,8 +614,13 @@ export class UnderlayStore {
   }
 
   /** Replay an undone / redone edit (`before` is the state now, `after` the one to go to). */
-  replay({ before, after, also }: UnderlayEdit) {
+  replay({ before, after, also, of }: UnderlayEdit) {
     for (const a of also ?? []) this.replay(a);
+    if (of && this.nothing.has(of)) {
+      // (said each time it is undone and still there)
+      if (before === of.after && this.snap.underlays.some(u => u.id === before?.id)) showNotice('notice.othersKept', { count: 1 });
+      return;
+    }
     // Its level is gone too (undone at once): it comes back with the level as this step leaves it
     const kept = before && this.pruned.get(before.id);
     if (kept) {
@@ -622,8 +629,8 @@ export class UnderlayStore {
       return;
     }
     // Someone else's drawing has taken the id since: it stays
-    const now = this.snap.underlays.find(u => u.id === before?.id);
-    if (now && before && (now.file === before.file ? now.page !== before.page && now.levelId !== before.levelId : now.name !== before.name)) { showNotice('notice.othersKept', { count: 1 }); return; }
+    const { underlays } = this.snap, now = underlays.find(u => u.id === before?.id);
+    if (now && before && (now.file === before.file ? now.page !== before.page && now.levelId !== before.levelId : now.name !== before.name)) { showNotice('notice.othersKept', { count: 1 }); if (of) this.nothing.add(of); return; }
     if (!after) {
       if (now && before && !isUntouched(now, before, () => near([now.x, now.y], [before.x, before.y]))) showNotice('notice.othersKept', { count: 1 });
       else if (before) this.drop(before.id);
@@ -637,6 +644,7 @@ export class UnderlayStore {
       }
       if (after.scale !== before.scale && after.levelId === this.levelId) this.fitView?.();
     }
+    if (of && this.snap.underlays === underlays) this.nothing.add(of);
   }
 
   private drop(id: string): Underlay | undefined {

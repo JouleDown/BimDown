@@ -57,6 +57,7 @@ import {
   redoMulti, settledDocument, stepLevels, stepPatch, undoMulti, withGrids, type LevelPatches,
 } from './levelEdits.ts';
 import { editGlobalSpan, GLOBAL_SPAN_FIELDS, inGlobal, moveGlobal, skipsLevels, stepGlobal, withoutLost } from './globalElements.ts';
+import { realizedStep } from './realizedStep.ts';
 import { isNamed, keptWithout, undoKept, withKept } from './removeLevel.ts';
 import { besideWalls, CORNER_STUB, insertSill, nearestFree, occupiedSpans } from '../tools/insertFit.ts';
 import { metre, lengthOr } from '../annotation/geometry.ts';
@@ -2039,20 +2040,23 @@ function stepHistory(state: EditorState, undo: boolean): EditorState {
   const stack = undo ? history.undoStack : history.redoStack;
   // Steps on a level someone else has deleted since have nothing to act on
   let n = stack.length - 1;
-  while (n >= 0 && isLost(state, stack[n])) n--;
+  while (n >= 0 && isLost(state, stack[n]) && !bringsBack(stack[n], undo).some(id => onlyOnLevels(stack[n]).includes(id))) n--;
   if (n < 0) return stack.length === 0 ? state : { ...state, history: { ...history, [undo ? 'undoStack' : 'redoStack']: [] } };
   const steps = withFreeIds(state, stack, n, undo);
   const cmd = steps[n];
   const taken = takeStep(state, withoutLost(state, cmd, undo), undo);
   if (!taken) return state;
-  const done = [taken.cmd ?? cmd, ...stack.slice(n + 1)].reverse();
+  // What others have made of it stays theirs on the way back too
+  const made = taken.cmd ?? cmd;
+  const back = made.external && !made.host && !made.underlay ? realizedStep(made, state, taken.next, undo) : made;
+  const { left, notice } = leftOut(state, taken.next, cmd, undo);
+  const done = back ? [undo && left.length > 0 ? { ...back, left } : back] : [];
   const rest = steps.slice(0, n);
   // What the step took away is no longer selected
   const { document: doc, selectedIds } = taken.next;
   const kept = doc ? [...selectedIds].filter(id => doc.elements.has(toElementId(id)) || (toLevelId(id) ?? doc.levelId) !== doc.levelId) : [...selectedIds];
-  const left = leftOut(state, taken.next, cmd, undo);
   return {
-    ...(left ? refuse(taken.next, left.key, left.values) : taken.next),
+    ...(notice ? refuse(taken.next, notice.key, notice.values) : taken.next),
     selectedIds: kept.length === selectedIds.size ? selectedIds : new Set(kept),
     history: undo
       ? { undoStack: rest, redoStack: [...history.redoStack, ...done] }
@@ -2078,9 +2082,17 @@ function isLost(state: EditorState, cmd: EditCommand): boolean {
   return on.length > 0 && !on.some(id => state.project?.levels.some(l => l.id === id));
 }
 
-/** The history without lost steps, but for those whose level another step can bring back. */
+/** The levels a step brings back when it is undone, or done again. */
+function bringsBack(cmd: EditCommand, undo: boolean): string[] {
+  const lists = cmd.multi?.levels ?? (cmd.level && { before: cmd.level.before.levels, after: cmd.level.after.levels });
+  if (!lists) return [];
+  const [from, to] = undo ? [lists.after, lists.before] : [lists.before, lists.after];
+  return to.map(l => l.id).filter(id => !from.some(l => l.id === id));
+}
+
+/** The history without lost steps, but for those whose level a step can bring back. */
 function dropLost(state: EditorState, history: EditorState['history']): EditorState['history'] {
-  const back = new Set([...history.undoStack, ...history.redoStack].flatMap(c => (c.level ? [...c.level.before.levels, ...c.level.after.levels].map(l => l.id) : [])));
+  const back = new Set([...history.undoStack.flatMap(c => bringsBack(c, true)), ...history.redoStack.flatMap(c => bringsBack(c, false))]);
   const keep = (c: EditCommand) => !isLost(state, c) || onlyOnLevels(c).some(id => back.has(id));
   return { undoStack: history.undoStack.filter(keep), redoStack: history.redoStack.filter(keep) };
 }
@@ -2099,8 +2111,8 @@ function takeStep(state: EditorState, cmd: EditCommand, undo: boolean): { next: 
   if (cmd.part) return { next: stepPart(state, cmd, undo) };
   if (cmd.underlay) {
     const { before, after, also } = cmd.underlay;
-    const edit = undo ? { before: after, after: before, also: also?.map(a => ({ before: a.after, after: a.before })) } : cmd.underlay;
-    return { next: { ...goToLevel(state, (before ?? after)?.levelId), underlayReplay: queueUnderlayReplay(state, edit) } };
+    const edit = undo ? { before: after, after: before, also: also?.map(a => ({ before: a.after, after: a.before, of: a })) } : { ...cmd.underlay, also: also?.map(a => ({ ...a, of: a })) };
+    return { next: { ...goToLevel(state, (before ?? after)?.levelId), underlayReplay: queueUnderlayReplay(state, { ...edit, of: cmd.underlay }) } };
   }
   const everywhere = !!cmd.types || isGridOnly(cmd);
   const there = !cmd.levelId || state.document?.levelId === cmd.levelId || isGridOnly(cmd);

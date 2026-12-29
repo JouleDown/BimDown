@@ -7,7 +7,7 @@ import type { EditorAction } from '../state/editorTypes.ts';
 import { createMemoryDataSource } from '../dataSources/memory.ts';
 import { localToWorld } from './transform.ts';
 import { UnderlayStore } from './store.ts';
-import { currentNotice } from '../state/modifyUi.ts';
+import { clearNotice, currentNotice } from '../state/modifyUi.ts';
 import { queuedDataSource } from '../utils/saveQueue.ts';
 
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -55,6 +55,14 @@ describe('underlay undo', () => {
     expect(s.fits()).toBe(2);
     s.dispatch({ type: 'REDO' });
     expect(s.row().scale).toBeCloseTo(12);
+  });
+
+  it('what undo found gone, redo does not bring back', async () => {
+    const s = await setup();
+    s.store.setOnEdit(null);
+    s.store.remove(s.u.id); // (someone else)
+    s.dispatch({ type: 'UNDO' });
+    for (let i = 0; i < 2; i++) { s.dispatch({ type: 'REDO' }); expect(s.row()).toBeUndefined(); s.dispatch({ type: 'UNDO' }); }
   });
 
   it('dragged by hand: the whole of it, or a corner about the one opposite, each one step', async () => {
@@ -106,6 +114,19 @@ describe('underlay undo', () => {
     expect([s.row().x, s.row().opacity]).toEqual([25, 0.3]);
     s.dispatch({ type: 'UNDO' });
     expect([s.row().x, s.row().opacity]).toEqual([25, s.u.opacity]);
+  });
+
+  it('of an import they moved says each time that it stays', async () => {
+    const s = await setup();
+    s.store.update(s.u.id, { x: s.u.x + 5 }); // (someone else)
+    for (let i = 0; i < 3; i++) {
+      clearNotice();
+      s.dispatch({ type: 'UNDO' });
+      expect([s.row().x, currentNotice()]).toEqual([s.u.x + 5, 'notice.othersKept']);
+      clearNotice();
+      s.dispatch({ type: 'REDO' });
+      expect(currentNotice()).toBeNull();
+    }
   });
 
   it('of an import leaves the drawing of someone else that took its id', async () => {

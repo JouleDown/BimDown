@@ -1225,6 +1225,7 @@
   "undo.viewport": "view on sheet",
   "undo.system": "MEP system",
   "notice.othersKept": "{{count}} item(s) left as they are: someone else has changed them since",
+  "notice.selectKept": "Select them",
   "notice.clash.changed": "{{what}}: changed at the same moment by the AI (or in another window). Your version was kept",
   "notice.clash.lost": "{{what}}: deleted by the AI (or in another window) while you were changing it. It is back, with your change",
   "notice.clash.gone": "{{what}}: changed by the AI (or in another window) while you deleted it. It stays deleted",

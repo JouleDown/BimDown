@@ -20,6 +20,7 @@ import type { Level } from '../types.ts';
 import { levelLabel, groupLabel, typeLabel } from '../model/displayNames.ts';
 import type { ElementType } from '../model/types/catalog.ts';
 import { notForPlan, topLayer } from '../utils/typing.ts';
+import { leaveTool } from '../tools/drawingControl.ts';
 import ConfirmDialog from './ConfirmDialog.tsx';
 import ModifyOptionsBar from './ModifyOptionsBar.tsx';
 import ModifyDialogs from './ModifyDialogs.tsx';
@@ -261,7 +262,7 @@ function useStepNotice(state: EditorState, covered: boolean) {
 }
 
 /** Says why an edit did less than asked. */
-function useRefusalNotice(state: EditorState) {
+function useRefusalNotice(state: EditorState, stateRef: React.MutableRefObject<EditorState>, dispatch: ReturnType<typeof useEditorDispatch>, covered: boolean) {
   const { t } = useTranslation();
   const refusal = state.refusal;
   const seen = useRef(refusal?.seq ?? 0);
@@ -270,18 +271,25 @@ function useRefusalNotice(state: EditorState) {
     seen.current = refusal.seq;
     const levels = refusal.values?.levels as Level[] | undefined;
     const type = refusal.values?.type as ElementType | undefined;
-    showNotice(refusal.key, { ...refusal.values, ...(levels ? { levels: levels.map(l => levelLabel(t, l)).join(', ') } : {}), ...(type ? { type: typeLabel(t, type) } : {}) });
-  }, [refusal, t]);
+    // What an undo left can be picked, on the plan it is on
+    const ids = refusal.values?.ids as string[] | undefined, at = state.currentLevel;
+    showNotice(refusal.key, { ...refusal.values, ...(levels ? { levels: levels.map(l => levelLabel(t, l)).join(', ') } : {}), ...(type ? { type: typeLabel(t, type) } : {}) }, ids && !covered ? { key: 'notice.selectKept', run: () => {
+      const now = stateRef.current;
+      if (now.currentLevel !== at) return;
+      if (now.activeTool !== 'select') leaveTool(dispatch);
+      dispatch({ type: 'SELECT', ids: ids.filter(id => now.document?.elements.has(id)), exact: true });
+    } } : undefined);
+  }, [refusal, state.currentLevel, stateRef, dispatch, covered, t]);
 }
 
 /** `covered`: a panel lies over the canvas (the sheets). */
 export default function ModifyHost({ covered = false }: { covered?: boolean }) {
   const state = useEditorState();
   useStepNotice(state, covered);
-  useRefusalNotice(state);
   const dispatch = useEditorDispatch();
   const stateRef = useRef(state);
   stateRef.current = state;
+  useRefusalNotice(state, stateRef, dispatch, covered);
   useClipboard(stateRef, dispatch);
   useShortcuts(stateRef, dispatch);
   return (

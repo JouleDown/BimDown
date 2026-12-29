@@ -1225,6 +1225,7 @@
   "undo.viewport": "图纸上的视图",
   "undo.system": "机电系统",
   "notice.othersKept": "{{count}} 项保持原样：之后被其他人改动过",
+  "notice.selectKept": "选中它们",
   "notice.clash.changed": "{{what}}：AI（或另一个窗口）刚好也改了它，保留了你的版本",
   "notice.clash.lost": "{{what}}：你修改时，AI（或另一个窗口）把它删了，已按你的修改恢复",
   "notice.clash.gone": "{{what}}：你删除时，AI（或另一个窗口）正在改它，按你的操作保持删除",
