@@ -1,6 +1,6 @@
 {
   "name": "bimdown-cli",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "MIT-licensed CLI for BimDown, an open plain-text BIM format (CSV + GeoJSON): validate, build, render floor plans, query with SQL, import IFC, diff and merge. Toolchain for AI agents.",
   "author": "NovaShang",
   "license": "MIT",
