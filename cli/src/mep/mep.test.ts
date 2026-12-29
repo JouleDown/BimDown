@@ -73,6 +73,23 @@ describe('MEP connectivity', () => {
     expect(codes).toContain('disconnected_device');
   });
 
+  it.each([['m', 1], ['mm', 1000], ['ft', 1 / 0.3048]] as const)('in %s: tolerances are metres; an end that is off is still reported', (units, k) => {
+    const v = (...p: number[]) => p.map(x => x * k);
+    // du-1: 3 cm from its port and 1.5 m from its node, both near enough. du-2: 30 cm and 3 m, both too far
+    put('project_metadata.json', JSON.stringify({ format_version: 2, units }));
+    put('lv-1/equipment.csv', 'id,number,system_type,equipment_type\neq-1,,SA,ahu\neq-2,,SA,ahu\n');
+    put('lv-1/equipment.geojson', fc([point('eq-1', v(0, 0, 0)), point('eq-2', v(0, 20, 0))]));
+    put('lv-1/connector.csv', 'id,host_id,name,offset_x,offset_y,offset_z,dir_x,dir_y,dir_z,shape,size_w,size_h,system_type,flow_dir,domain\n'
+      + ['eq-1', 'eq-2'].map((e, i) => `cn-${i},${e},sa,${[1, 0, 1].map(x => x * k).join()},1,0,0,rect,${0.4 * k},${0.3 * k},SA,out,hvac\n`).join(''));
+    put('lv-1/mep_node.csv', 'id,number,system_type,fitting_type\nmn-1,,SA,cap\nmn-2,,SA,cap\n');
+    put('lv-1/mep_node.geojson', fc([point('mn-1', v(6.5, 0, 1)), point('mn-2', v(8, 20, 1))]));
+    put('lv-1/duct.csv', `id,shape,size_x,size_y,system_type,from,to\n${[1, 2].map(i => `du-${i},rect,${0.4 * k},${0.3 * k},SA,eq-${i}:sa,mn-${i}\n`).join('')}`);
+    put('lv-1/duct.geojson', fc([line('du-1', v(1.03, 0, 1), v(5, 0, 1)), line('du-2', v(1.3, 20, 1), v(5, 20, 1))]));
+    const far = (lines: string[]) => lines.flatMap(w => w.match(/(\S+): \[(\w+_far)\]/)?.slice(1).join(' ') ?? []).sort();
+    expect(far(mepWarnings(dir))).toEqual(['du-2 node_far', 'du-2 port_far']);
+    expect(far(build(dir).warnings)).toEqual(['du-2 node_far', 'du-2 port_far']);
+  });
+
   it('a reference to a missing port or element is a build error, not a warning', () => {
     office();
     put('lv-1/duct.csv', readFileSync(join(dir, 'lv-1/duct.csv'), 'utf-8')

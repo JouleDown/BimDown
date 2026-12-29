@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { readCsv } from '../utils/csv.js';
 import { parseGeoJsonFile, extractLineGeometry, extractPointGeometry, type BimDownFeature } from '../utils/geojson.js';
 import { discoverLayout, listFiles } from '../utils/fs.js';
+import { projectUnits } from '../utils/units.js';
+import { unitsPerMetre } from '../build/room-area.js';
 import type { MepModelIn, MepCurveIn, MepHostIn, MepPortIn, MepCircuitIn, Vec3 } from './check.js';
 
 export const MEP_CURVE_TABLES = ['duct', 'pipe', 'cable_tray', 'conduit'];
@@ -122,7 +124,7 @@ export function loadMep(dir: string): LoadedMep {
     });
   }
 
-  return { curves, hosts, ports, circuits, rowOf };
+  return { unitsPerMetre: unitsPerMetre(projectUnits(dir)), curves, hosts, ports, circuits, rowOf };
 }
 
 export interface SystemSummary {
