@@ -12,6 +12,7 @@ import { showNotice } from '../../state/modifyUi.ts';
 import type { CameraMoves } from './useCameraMoves.ts';
 import { pickElement } from '../pick.ts';
 import { TouchGesture, type Pt } from '../../tools/touchGesture.ts';
+import { followFinger, keepPageStill } from '../../tools/followFinger.ts';
 import { TAP_REACH_PX, touchDrawing, touchEvent } from '../../tools/touchDrawing.ts';
 
 /** Tools that place points in the 3D view (the others leave the pointer to the camera). */
@@ -106,38 +107,28 @@ export function useInteraction3D({ toolCtx, hitElementIdRef, controlsRef, resize
 
     const fingers = new Set<number>();
     let pinching = false;
-    const at = (e: PointerEvent): Pt => ({ x: e.clientX, y: e.clientY });
+    // (a handle that took the finger has it)
+    const finger = {
+      move(id: number, p: Pt) { if (resizeDraggingRef.current) gesture.cancel(); else gesture.move(id, p); },
+      up(id: number, p: Pt, time: number) { fingers.delete(id); if (resizeDraggingRef.current) gesture.cancel(); else gesture.up(id, p, time); },
+      cancel() { fingers.clear(); gesture.cancel(); },
+    };
     const onDown = (e: PointerEvent) => {
       if (e.pointerType !== 'touch') return;
       if (!gesture.active) fingers.clear();
       fingers.add(e.pointerId);
       pinching = false;
-      gesture.down(e.pointerId, at(e), e.timeStamp);
+      gesture.down(e.pointerId, { x: e.clientX, y: e.clientY }, e.timeStamp);
+      followFinger(canvas, e, finger);
       // One finger turns the view unless it draws; two always pan and zoom
       const aiming = placesPoints(tool()) && !stateRef.current.readonly;
       if (controlsRef.current) controlsRef.current.touches = { ONE: aiming ? undefined : TOUCH.ROTATE, TWO: undefined };
     };
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') return;
-      if (resizeDraggingRef.current) gesture.cancel();
-      else gesture.move(e.pointerId, at(e));
-    };
-    const onUp = (e: PointerEvent) => {
-      if (e.pointerType !== 'touch') return;
-      fingers.delete(e.pointerId);
-      if (resizeDraggingRef.current) gesture.cancel();
-      else gesture.up(e.pointerId, at(e), e.timeStamp);
-    };
-    const onCancel = (e: PointerEvent) => { if (e.pointerType === 'touch') { fingers.clear(); gesture.cancel(); } };
     canvas.addEventListener('pointerdown', onDown, { capture: true });
-    canvas.addEventListener('pointermove', onMove);
-    canvas.addEventListener('pointerup', onUp);
-    canvas.addEventListener('pointercancel', onCancel);
+    const letGo = keepPageStill(canvas, () => gesture.active);
     return () => {
       canvas.removeEventListener('pointerdown', onDown, { capture: true });
-      canvas.removeEventListener('pointermove', onMove);
-      canvas.removeEventListener('pointerup', onUp);
-      canvas.removeEventListener('pointercancel', onCancel);
+      letGo();
       crosshair.remove();
     };
   }, [gl, findHitElementId, toolCtx, hitElementIdRef, controlsRef, resizeDraggingRef, moves]);

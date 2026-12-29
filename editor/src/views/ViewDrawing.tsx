@@ -222,7 +222,7 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
   const pan = useRef<{ sx: number; sy: number; x: number; y: number; moved: boolean } | null>(null);
   useWheel(ref, (move, x, y) => setCam(c => moveCamera(c, move, x, y, MIN_ZOOM / metre(), MAX_ZOOM / metre())));
 
-  const touch = useTouchGesture({
+  const touch = useTouchGesture(ref, {
     press: () => (tool === 'select' ? 'pan' : 'point'),
     tap: q => click({ clientX: q.x, clientY: q.y }),
     doubleTap: q => editNote({ clientX: q.x, clientY: q.y }),
@@ -277,7 +277,6 @@ export default function ViewDrawing({ view }: { view: ViewRef }) {
       </div>
       <div ref={ref} className={cn('relative min-h-0 flex-1 touch-none overflow-hidden bg-white', tool !== 'select' && 'cursor-crosshair')} data-testid="view-drawing"
         data-cam={`${cam.zoom},${cam.x},${cam.y}`}
-        onPointerCancel={touch}
         onDoubleClick={editNote}
         onPointerDown={e => { if (touch(e) || e.button !== 0) return; pan.current = { sx: e.clientX, sy: e.clientY, x: cam.x, y: cam.y, moved: false }; (e.currentTarget as Element).setPointerCapture(e.pointerId); }}
         onPointerMove={e => {

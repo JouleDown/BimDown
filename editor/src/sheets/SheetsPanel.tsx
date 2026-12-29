@@ -523,7 +523,7 @@ function SheetCanvas({ composed, selected, readonly, onSelect, onTouch, onMove, 
   // Fingers: drag the selected viewport, pan with the rest, pinch to zoom, tap to select
   const pressed = useRef<{ id: string | null; handle?: CropHandle; x: number; y: number }>({ id: null, x: 0, y: 0 });
   const offset = (p: { x: number; y: number }) => ({ id: pressed.current.id!, dx: (p.x - pressed.current.x) / view.zoom, dy: -(p.y - pressed.current.y) / view.zoom });
-  const touch = useTouchGesture({
+  const touch = useTouchGesture(ref, {
     press: p => {
       onTouch();
       const hit = document.elementFromPoint(p.x, p.y)?.closest<SVGElement>('[data-vp]')?.dataset;
@@ -644,7 +644,7 @@ function SheetCanvas({ composed, selected, readonly, onSelect, onTouch, onMove, 
 
   return (
     <div ref={ref} className="absolute inset-0 touch-none overflow-hidden" data-testid="sheet-canvas"
-      onPointerDown={e => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={touch}
+      onPointerDown={e => onPointerDown(e)} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onDragOver={e => { if (!readonly && e.dataTransfer.types.includes(DRAG_MIME)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; const p = toPaper(e.clientX, e.clientY); setGhost(landing(p.x, p.y)); } }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setGhost(null); }}
       onDrop={e => {

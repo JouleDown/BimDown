@@ -8,6 +8,7 @@ import { LAYER_STYLES } from '../types.ts';
 import { getToolHandler } from '../tools/registry.ts';
 import { hoverStack, pickNear, picksAt, pressSelected, pressUnderlay, selectedNear, selectTool, underlayAt } from '../tools/selectTool.ts';
 import { TouchGesture, type Pt } from '../tools/touchGesture.ts';
+import { followFinger, keepPageStill } from '../tools/followFinger.ts';
 import { GRAB_REACH_PX, TAP_REACH_PX, touchDrawing, touchEvent } from '../tools/touchDrawing.ts';
 import { useTouchInput } from '../hooks/useTouchInput.ts';
 import { useTranslation } from 'react-i18next';
@@ -415,7 +416,9 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     const onTouchEnd = (e: TouchEvent) => { if (drawing && e.cancelable) e.preventDefault(); };
     el.addEventListener('touchstart', onTouchStart, { passive: true });
     el.addEventListener('touchend', onTouchEnd, { passive: false });
+    const letGo = keepPageStill(el, () => touchRef.current.active);
     return () => {
+      letGo();
       el.removeEventListener('touchstart', onTouchStart);
       el.removeEventListener('touchend', onTouchEnd);
     };
@@ -469,10 +472,9 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
     setContextMenu(null);
 
     if (e.pointerType === 'touch') {
-      // On the container: what the finger pressed may be redrawn while it moves
-      containerRef.current?.setPointerCapture(e.pointerId);
       if (!touchRef.current.active) touchRef.current = nextTouch;
       touchRef.current.down(e.pointerId, { x: e.clientX, y: e.clientY }, e.timeStamp);
+      followFinger(e.currentTarget, e.nativeEvent, touchRef.current);
       return;
     }
 
@@ -488,10 +490,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   }, [toolCtx, nextTouch]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent) => {
-    if (e.pointerType === 'touch') {
-      touchRef.current.move(e.pointerId, { x: e.clientX, y: e.clientY });
-      return;
-    }
+    if (e.pointerType === 'touch') return; // (followFinger)
 
     if (middlePanning.current) {
       const dx = e.clientX - middleLastPos.current.x;
@@ -510,10 +509,7 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
   }, [toolCtx, updateTransform]);
 
   const handlePointerUp = useCallback((e: React.PointerEvent) => {
-    if (e.pointerType === 'touch') {
-      touchRef.current.up(e.pointerId, { x: e.clientX, y: e.clientY }, e.timeStamp);
-      return;
-    }
+    if (e.pointerType === 'touch') return;
 
     if (middlePanning.current) {
       middlePanning.current = false;
@@ -554,8 +550,8 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onPointerLeave={handlePointerUp}
-      onPointerCancel={e => { if (e.pointerType === 'touch') touchRef.current.cancel(); }}
+      // (only a mouse: Safari says a pencil left whenever what is under it changes)
+      onPointerLeave={e => { if (e.pointerType === 'mouse') handlePointerUp(e); }}
       onContextMenu={(e) => {
         e.preventDefault();
         // A finger held still: aiming goes on; without a drawing tool the menu takes over
