@@ -34,6 +34,7 @@ import { rowsLeft } from './projectParts.ts';
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberBlocked, type NumberPool } from '../model/copySet.ts';
 import { isVerticalSpanTable } from '../model/tableRegistry.ts';
+import { nearestPointOnSegment } from '../utils/snap.ts';
 import type { ProjectData } from '../types.ts';
 import type { DocumentState } from '../model/document.ts';
 import { elementsToGrids } from '../utils/gridBridge.ts';
@@ -293,6 +294,12 @@ export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string,
   if (!cmd.external) return to;
   const now = withGrids(state, levelElements(state, levelId));
   const patch = rebaseStep(now, from, to, isSameElement, { follows: followsType(state) });
+  // A corner stays closed: with the wall that others have moved, the end it took along stays too
+  for (const [id, a] of from) {
+    const b = to.get(id), wall = a && b && patch.get(id) && joinedTo(a, b, from, to);
+    const is = wall && (patch.get(wall.id) ?? now.get(wall.id)), back = wall && to.get(wall.id);
+    if (is?.geometry === 'line' && back?.geometry === 'line' && !near([is.start, is.end], [back.start, back.end])) patch.delete(id);
+  }
   rebaseInserts(patch, withGlobalHosts(state.project, levelId, now), from, to, cmd.hosts);
   const moved = [...cmd.toGlobal ?? [], ...cmd.fromGlobal ?? []];
   if (moved.length > 0) {
@@ -336,6 +343,34 @@ export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string,
   return patch;
 }
 
+/** The wall a step moved whose corner with `a` it took along, when that end is all it changed of `a`. */
+function joinedTo(a: CanonicalElement, b: CanonicalElement, from: ElementPatch, to: ElementPatch): CanonicalElement | undefined {
+  if (a.geometry !== 'line' || b.geometry !== 'line' || a.hostId || !near(a.attrs, b.attrs)) return undefined;
+  const ends = (['start', 'end'] as const).filter(e => !near(a[e], b[e]));
+  const old = ends.length === 1 ? a[ends[0]] : null;
+  return old ? [...from.values()].find(w => {
+    const v = w && w !== a && to.get(w.id);
+    return !!v && !w.hostId && w.geometry === 'line' && v.geometry === 'line' && !near(w.start, v.start) && !near(w.end, v.end) && near(old, nearestPointOnSegment(old, w.start, w.end));
+  }) ?? undefined : undefined;
+}
+
+/** Whether a step `a` → `b` changed an element only because of another it changed: what is on a wall, a floor along it, a wall joined to it. */
+function goesAlong(a: CanonicalElement, b: CanonicalElement, from: ElementPatch, to: ElementPatch): boolean {
+  const moved = (id: string | undefined) => { const [x, y] = [from.get(id ?? ''), to.get(id ?? '')]; return !!x && !!y && JSON.stringify(x) !== JSON.stringify(y); };
+  const fields = Object.keys({ ...a.attrs, ...b.attrs }).filter(k => (a.attrs[k] ?? '') !== (b.attrs[k] ?? ''));
+  if (moved(a.hostId ?? a.attrs.host_id)) return fields.every(k => k === 'position' || k === 'x' || k === 'y');
+  if (fields.length > 0) return false;
+  if (a.attrs.boundary_walls) return a.attrs.boundary_walls.split(';').some(moved);
+  return joinedTo(a, b, from, to) !== undefined;
+}
+
+/** Whether what a step `a` → `b` changed of an element is now as in `b`, something on a wall by its place there. */
+function isAsIn(now: CanonicalElement | undefined, a: CanonicalElement, b: CanonicalElement): boolean {
+  const drawn = ({ attrs: _, ...rest }: CanonicalElement) => rest;
+  return !!now && Object.keys({ ...a.attrs, ...b.attrs }).every(k => near(a.attrs[k], b.attrs[k]) || near(now.attrs[k], b.attrs[k]))
+    && (now.hostId ? now.hostId === b.hostId : near(drawn(now), drawn(b)));
+}
+
 /** After a step on a model others have changed (`before` it): why something of it was left, for the notice. */
 export function leftOut(before: EditorState, state: EditorState, cmd: EditCommand, undo: boolean): Missed | null {
   if (!cmd.external) return null;
@@ -346,7 +381,8 @@ export function leftOut(before: EditorState, state: EditorState, cmd: EditComman
     const now = withGrids(state, levelElements(state, levelId)), had = withGrids(before, levelElements(before, levelId));
     for (const id of new Set([...from.keys(), ...to.keys()])) {
       const a = from.get(id), b = to.get(id), cur = had.get(id);
-      if (a && b && JSON.stringify(a) !== JSON.stringify(b) && (cur ? stepOn(cur, a, b, followsType(before)).left : !cmd.toGlobal && !cmd.fromGlobal)) kept++;
+      if (a && b && JSON.stringify(a) !== JSON.stringify(b) && !goesAlong(a, b, from, to) && !(cmd.types && a.attrs.type_id && a.attrs.type_id === b.attrs.type_id)
+        && (cur ? stepOn(cur, a, b, followsType(before)).left && !isAsIn(now.get(id), a, b) : !cmd.toGlobal && !cmd.fromGlobal)) kept++;
       if (from.get(id) && !to.get(id) && now.has(id)) kept++;
       const back = to.get(id);
       // (a wall that others changed in global/ stays there)

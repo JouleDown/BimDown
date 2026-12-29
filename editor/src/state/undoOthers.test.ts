@@ -247,3 +247,59 @@ it.each<[string, [number, number][]]>([
   await p.dispatch(UNDO); await p.dispatch(UNDO);
   expect([levelElements(p.state, 'lv-1').size, kept(p)]).toEqual([0, null]);
 });
+
+describe('a room of four walls with its floor, a door and its tag', () => {
+  const room = () => {
+    const f = files();
+    f['lv-1/wall.csv'] = 'id,number,type_id,thickness,material\nw-1,1,,0.1,brick\nw-2,2,,0.1,brick\nw-3,3,,0.1,brick\nw-4,4,,0.1,brick\nw-9,9,wt-1,,\n';
+    f['lv-1/wall.geojson'] = fc([['w-1', [[0, 0], [10, 0]]], ['w-2', [[10, 0], [10, 6]]], ['w-3', [[10, 6], [0, 6]]], ['w-4', [[0, 6], [0, 0]]], ['w-9', [[0, 30], [10, 30]]]].map(([id, c]) => feature(id as string, 'LineString', c)));
+    f['lv-1/slab.csv'] = 'id,number,function,thickness,boundary_walls,boundary_face\nsl-1,S1,floor,0.2,w-1;w-2;w-3;w-4,centerline\n';
+    f['lv-1/slab.geojson'] = fc([feature('sl-1', 'Polygon', [[[0, 0], [10, 0], [10, 6], [0, 6], [0, 0]]])]);
+    f['lv-1/tag.csv'] = 'id,host_id,x,y\ntg-1,d-1,3,1\n';
+    return f;
+  };
+  const drag = (id: string, dx: number, dy: number): EditorAction => ({ type: 'MOVE_ELEMENTS', ids: [id], dx, dy });
+  const thicker = (p: ProjectShell, thickness: string): EditorAction => ({ type: 'UPDATE_TYPES', types: { types: p.state.project!.types!.types.map(t => (t.id === 'wt-1' ? { ...t, values: { ...t.values, thickness } } : t)), saved: true } });
+
+  it.each<[string, EditorAction, EditorAction]>([
+    ['a door slid, its wall moved', set('d-1', { position: '5' }), drag('w-1', 0, -1)],
+    ['a door widened, the door slid', set('d-1', { width: '1.2' }), set('d-1', { position: '6' })],
+    ['a wall moved, its door slid', drag('w-1', 0, -1), set('d-1', { position: '6' })],
+    ['a wall moved, the opposite one moved', drag('w-1', 0, -1), drag('w-3', 0, 2)],
+  ])('%s: undone in full, so no notice', async (_, mine, theirs) => {
+    const p = await ProjectShell.open(room());
+    const y = () => [at(p, 'w-1')!.start.y, at(p, 'w-4')!.end.y, val(p, 'd-1', 'width')];
+    const before = y();
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, mine);
+    await others(p, 'lv-1', [theirs], true);
+    await p.dispatch(UNDO);
+    expect(kept(p)).toBeNull();
+    if (_ !== 'a door slid, its wall moved') expect(y()).toEqual(before);
+    else expect(val(p, 'd-1', 'position')).toBe('3');
+    await p.dispatch(REDO);
+    expect(kept(p)).toBeNull();
+    await saved(p);
+  });
+
+  it('a wall they moved on or changed the length of stays, one notice, and the corners stay closed', async () => {
+    for (const theirs of [drag('w-1', 0, -1), drag('w-2', 2, 0)]) {
+      const p = await ProjectShell.open(room());
+      await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, drag('w-1', 0, -1));
+      await others(p, 'lv-1', [theirs], true);
+      for (const step of [UNDO, REDO, UNDO]) {
+        await p.dispatch(step);
+        const [a, b, d] = ['w-1', 'w-2', 'w-4'].map(id => at(p, id)!);
+        expect([a!.start, a!.end, kept(p)]).toEqual([d!.end, b!.start, 1]);
+        await saved(p);
+      }
+    }
+  });
+
+  it('a type they changed too: the walls of it do not count', async () => {
+    const p = await ProjectShell.open(room());
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, thicker(p, '0.4'));
+    await others(p, 'lv-1', [thicker(p, '0.6')], true);
+    await p.dispatch(UNDO);
+    expect([p.state.project!.types!.types.find(t => t.id === 'wt-1')!.values.thickness, kept(p)]).toEqual(['0.6', 1]);
+  });
+});
