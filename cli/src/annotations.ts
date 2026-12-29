@@ -217,9 +217,10 @@ export function formatDimension(value: number, units: string): string {
   return ft > 0 ? `${ft}'-${inch}"` : `${inch}"`;
 }
 
-/** Area text in project units, e.g. "12.35 m²". */
+/** An area in the unit people quote, as the editor's room tags (annotation/geometry.ts formatArea): m² for metric, ft² for imperial. */
 export function formatArea(area: number, units: string): string {
-  return `${area.toFixed(units === 'mm' ? 0 : 2)} ${units}²`;
+  const to = units === 'ft' || units === 'in' ? 'ft' : 'm';
+  return `${(area * ((UNIT_TO_M[units] ?? 1) / UNIT_TO_M[to]) ** 2).toFixed(2)} ${to}²`;
 }
 
 const fmt = (n: number) => (Number.isFinite(n) ? Number(n.toFixed(3)).toString() : '0');

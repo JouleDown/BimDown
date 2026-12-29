@@ -5,7 +5,7 @@ import { validate } from './validate/index.js';
 import { build } from './build/index.js';
 import { renderLevel } from './render.js';
 import {
-  dimensionGeometry, formatDimension, indexLevelElements, resolveDimensionPoint, tagLines,
+  dimensionGeometry, formatArea, formatDimension, indexLevelElements, resolveDimensionPoint, tagLines,
 } from './annotations.js';
 
 const testDir = join(__dirname, 'test-annotations');
@@ -95,6 +95,13 @@ describe('annotation tables', () => {
     setup(12);
     writeDims(['dm-1,0,2.5,10,2.5,w-4,w-2,0,-1,']);
     expect(renderLevel(testDir, 'lv-1')).toContain('>12000<');
+  });
+
+  it('areas are in m² for metric projects, ft² for imperial ones', () => {
+    expect(formatArea(16.7375, 'm')).toBe('16.74 m²');
+    expect(formatArea(16_737_500, 'mm')).toBe('16.74 m²');
+    expect(formatArea(180.16, 'ft')).toBe('180.16 ft²');
+    expect(formatArea(180.16 * 144, 'in')).toBe('180.16 ft²');
   });
 
   it('room tags show name, number and the net area (at the wall faces)', () => {
