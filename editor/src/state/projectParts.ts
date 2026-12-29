@@ -145,28 +145,37 @@ const PLACE = ['view_id', 'x', 'y', 'start_x', 'start_y', 'end_x', 'end_y'];
 /** The same for a note, tag or dimension of a view: in the same place. */
 const isSameNote = (a: CsvRow, b: CsvRow) => near(PLACE.map(k => a[k] && (Number(a[k]) || a[k])), PLACE.map(k => b[k] && (Number(b[k]) || b[k])));
 
-/** How many rows a step has left as others have made them. */
-export function rowsLeft(before: EditorState, state: EditorState, cmd: EditCommand, undo: boolean): number {
-  return partsOf(cmd).reduce((n, p) => n + partRowsLeft(before, state, p, undo), 0);
+const listsOf = (v: unknown) => (Array.isArray(v) ? [v] : [(v as SheetSet).sheets, (v as SheetSet).viewports]) as { id: string }[][];
+
+/** Whether the row a key of `rowsLeft` names is there. */
+export function isRowThere({ project }: EditorState, key: string): boolean {
+  const [part, list, ...rest] = key.split('/') as [PartKey, string, ...string[]], id = rest.join('/');
+  if (!project || part === 'metadata') return !!project;
+  if (part === 'viewAnnotations') return !!project.viewAnnotations?.some(l => l.tableName === list && l.csvRows.has(id));
+  return listsOf(valueOf(project, part))[Number(list)]!.some(r => r.id === id);
 }
 
-function partRowsLeft(before: EditorState, state: EditorState, p: PartEdit, undo: boolean): number {
-  if (!state.project || !before.project) return 0;
+/** The rows a step has left as others have made them, by key. */
+export function rowsLeft(before: EditorState, state: EditorState, cmd: EditCommand, undo: boolean): string[] {
+  return partsOf(cmd).flatMap(p => partRowsLeft(before, state, p, undo).map(id => `${p.key}/${id}`));
+}
+
+function partRowsLeft(before: EditorState, state: EditorState, p: PartEdit, undo: boolean): string[] {
+  if (!state.project || !before.project) return [];
   const changed = (now: object | undefined, a: object | undefined, b: object | undefined) => !!a && !!b && !near(a, b) && (!now || stepOn(now, a, b).left);
-  if (p.key === 'metadata') return changed(before.project.metadata, undo ? p.after : p.before, undo ? p.before : p.after) ? 1 : 0;
+  if (p.key === 'metadata') return changed(before.project.metadata, undo ? p.after : p.before, undo ? p.before : p.after) ? ['fields'] : [];
   if (p.key === 'viewAnnotations') {
     const rows = (layers: LayerData[]) => new Map(layers.flatMap(l => [...l.csvRows].map(([id, r]) => [`${l.tableName}/${id}` as string, r] as const)));
     const had = rows(before.project.viewAnnotations ?? []), [a, b] = [undo ? p.after : p.before, undo ? p.before : p.after].map(rows) as [Map<string, CsvRow>, Map<string, CsvRow>];
-    return [...a].filter(([id, r]) => { const cur = had.get(id); return b.has(id) ? changed(cur, r, b.get(id)) : !!cur && !unchanged(cur, r, isSameNote); }).length;
+    return [...a].filter(([id, r]) => { const cur = had.get(id); return b.has(id) ? changed(cur, r, b.get(id)) : !!cur && !unchanged(cur, r, isSameNote); }).map(([id]) => id);
   }
-  const lists = (v: unknown) => (Array.isArray(v) ? [v] : [(v as SheetSet).sheets, (v as SheetSet).viewports]) as { id: string }[][];
-  const [from, to] = [undo ? p.after : p.before, undo ? p.before : p.after].map(lists) as [{ id: string }[][], { id: string }[][]];
-  const had = lists(valueOf(before.project, p.key));
-  const edited = from.reduce((n, rows, i) => n + rows.filter(a => changed(had[i]!.find(x => x.id === a.id), a, to[i]!.find(x => x.id === a.id))).length, 0);
-  return lists(valueOf(state.project, p.key)).reduce((n, rows, i) => n + rows.filter(r => {
+  const [from, to] = [undo ? p.after : p.before, undo ? p.before : p.after].map(listsOf) as [{ id: string }[][], { id: string }[][]];
+  const had = listsOf(valueOf(before.project, p.key));
+  const edited = from.flatMap((rows, i) => rows.filter(a => changed(had[i]!.find(x => x.id === a.id), a, to[i]!.find(x => x.id === a.id))).map(a => `${i}/${a.id}`));
+  return [...edited, ...listsOf(valueOf(state.project, p.key)).flatMap((rows, i) => rows.filter(r => {
     const a = from[i]!.find(x => x.id === r.id), b = to[i]!.find(x => x.id === r.id);
     return (a && !b) || (!a && b && !isSameRow(r, b));
-  }).length, edited);
+  }).map(r => `${i}/${r.id}`))];
 }
 
 /** Row by row; a table left empty stays as an empty layer, so that its file is cleared too. */

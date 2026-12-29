@@ -32,7 +32,7 @@ import { rebaseInserts } from '../model/rebaseInserts.ts';
 import { withRenamed } from '../model/refs.ts';
 import { withoutStacked } from '../model/stacked.ts';
 import { parseLevelLayers, withGlobalHosts } from '../model/globalHosts.ts';
-import { rowsLeft } from './projectParts.ts';
+import { isRowThere, rowsLeft } from './projectParts.ts';
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberBlocked, type NumberPool } from '../model/copySet.ts';
 import { isVerticalSpanTable } from '../model/tableRegistry.ts';
@@ -403,10 +403,25 @@ function isAsIn(now: CanonicalElement | undefined, a: CanonicalElement, b: Canon
     && (now.hostId ? now.hostId === b.hostId : near(drawn(now), drawn(b)));
 }
 
-/** After a step on a model others have changed (`before` it): why something of it was left, for the notice. */
-export function leftOut(before: EditorState, state: EditorState, cmd: EditCommand, undo: boolean): Missed | null {
-  if (!cmd.external) return null;
-  let kept = rowsLeft(before, state, cmd, undo), missing = false, floors = 0;
+/** Whether what a key of `leftOut` names is still in the model. */
+function isLeft(state: EditorState, key: string): boolean {
+  const [kind, id] = [key.slice(0, key.indexOf('/')), key.slice(key.indexOf('/') + 1)], project = state.project;
+  if (kind === 'type') return !!project?.types?.types.some(t => t.id === id);
+  if (kind === 'level') return !!project?.levels.some(l => l.id === id);
+  if (kind === 'global') return !!project?.globalLayers.some(l => l.csvRows.has(id));
+  if (kind === 'part') return isRowThere(state, id);
+  return withGrids(state, levelElements(state, kind)).has(id);
+}
+
+/**
+ * After a step on a model others have changed (`before` it): what of it was
+ * left, by key (`lv-1/w-1`), and why, for the notice. An undo says so each
+ * time, also of what an earlier one left (`cmd.left`) and is still there.
+ */
+export function leftOut(before: EditorState, state: EditorState, cmd: EditCommand, undo: boolean): { left: string[]; notice: Missed | null } {
+  if (!cmd.external) return { left: [], notice: null };
+  const kept = new Set(rowsLeft(before, state, cmd, undo).map(k => `part/${k}`)), floors: string[] = [], held: string[] = [];
+  let missing = false;
   for (const [levelId, p] of cmd.multi?.floors ?? (cmd.levelId ? [[cmd.levelId, cmd] as const] : [])) {
     if (!state.project?.levels.some(l => l.id === levelId)) continue;
     const [from, to] = undo ? [p.after, p.before] : [p.before, p.after];
@@ -414,34 +429,40 @@ export function leftOut(before: EditorState, state: EditorState, cmd: EditComman
     for (const id of new Set([...from.keys(), ...to.keys()])) {
       const a = from.get(id), b = to.get(id), cur = had.get(id);
       if (a && b && JSON.stringify(a) !== JSON.stringify(b) && !goesAlong(a, b, from, to) && !(cmd.types && a.attrs.type_id && a.attrs.type_id === b.attrs.type_id)
-        && (cur ? (stepOn(cur, a, b, followsType(before)).left || heldBack(cur, now.get(id), a, b)) && !isAsIn(now.get(id), a, b) : !cmd.toGlobal && !cmd.fromGlobal)) kept++;
-      if (a?.attrs.boundary_walls && b && cur && stepOn(cur, a, b).left && !isAsIn(now.get(id), a, b)) floors++;
-      if (from.get(id) && !to.get(id) && now.has(id)) kept++;
+        && (cur ? (stepOn(cur, a, b, followsType(before)).left || heldBack(cur, now.get(id), a, b)) && !isAsIn(now.get(id), a, b) : !cmd.toGlobal && !cmd.fromGlobal)) kept.add(`${levelId}/${id}`);
+      if (a?.attrs.boundary_walls && b && cur && stepOn(cur, a, b).left && !isAsIn(now.get(id), a, b)) floors.push(`${levelId}/${id}`);
+      if (from.get(id) && !to.get(id) && now.has(id)) kept.add(`${levelId}/${id}`);
       const back = to.get(id);
       // (a wall that others changed in global/ stays there)
-      if (back && !from.get(id) && !now.has(id)) { if (isVerticalSpanTable(back.tableName) && (cmd.toGlobal || cmd.fromGlobal)) kept++; else missing = true; }
+      if (back && !from.get(id) && !now.has(id)) { if (isVerticalSpanTable(back.tableName) && (cmd.toGlobal || cmd.fromGlobal)) kept.add(`global/${id}`); else missing = true; }
     }
   }
   // (a floor that kept its outline while its walls all went back)
-  kept ||= floors;
-  const lists: [readonly { id: string }[] | undefined, { before: readonly { id: string }[]; after: readonly { id: string }[] } | undefined][] = [
-    [before.project?.types?.types, cmd.types && { before: cmd.types.before.types, after: cmd.types.after.types }],
-    [before.project?.levels, cmd.multi?.levels ?? (cmd.level && { before: cmd.level.before.levels, after: cmd.level.after.levels })],
+  if (kept.size === 0) for (const k of floors) kept.add(k);
+  const lists: ['type' | 'level', readonly { id: string }[] | undefined, { before: readonly { id: string }[]; after: readonly { id: string }[] } | undefined][] = [
+    ['type', before.project?.types?.types, cmd.types && { before: cmd.types.before.types, after: cmd.types.after.types }],
+    ['level', before.project?.levels, cmd.multi?.levels ?? (cmd.level && { before: cmd.level.before.levels, after: cmd.level.after.levels })],
   ];
-  for (const [had, step] of lists) {
+  for (const [kind, had, step] of lists) {
     const [from, to] = undo ? [step?.after, step?.before] : [step?.before, step?.after];
     for (const a of from ?? []) {
       const b = to!.find(x => x.id === a.id), cur = had?.find(x => x.id === a.id);
-      if (cur && (b ? !near(a, b) && stepOn(cur, a, b).left : !isUntouched(cur, a))) kept++;
+      if (cur && (b ? !near(a, b) && stepOn(cur, a, b).left : !isUntouched(cur, a))) kept.add(`${kind}/${a.id}`);
+      else if (!b && isLeft(state, `${kind}/${a.id}`)) held.push(`${kind}/${a.id}`);
     }
   }
   // Edited in global/, but others have built on it there since
   const [was, is] = undo ? [cmd.toGlobal, cmd.fromGlobal] : [cmd.fromGlobal, cmd.toGlobal];
   for (const el of is ?? []) {
     const old = was?.find(e => e.id === el.id), now = state.project?.globalLayers.find(l => l.tableName === el.tableName)?.csvRows.get(el.id);
-    if (old && now && kept === 0 && Object.keys(el.attrs).some(k => (el.attrs[k] ?? '') !== (old.attrs[k] ?? '') && (now[k] ?? '') === (old.attrs[k] ?? ''))) kept++;
+    if (old && now && kept.size === 0 && Object.keys(el.attrs).some(k => (el.attrs[k] ?? '') !== (old.attrs[k] ?? '') && (now[k] ?? '') === (old.attrs[k] ?? ''))) kept.add(`global/${el.id}`);
   }
-  return kept > 0 ? { key: 'notice.othersKept', values: { count: kept } } : missing ? { key: 'notice.insertsLeftOut' } : null;
+  // (a level or type that stays only because others use it)
+  if (kept.size === 0) for (const k of held) kept.add(k);
+  if (undo) for (const k of cmd.left ?? []) if (isLeft(state, k)) kept.add(k);
+  if (kept.size === 0) return { left: [], notice: missing ? { key: 'notice.insertsLeftOut' } : null };
+  const here = `${state.currentLevel}/`, ids = [...kept].filter(k => k.startsWith(here) && isLeft(state, k)).map(k => k.slice(here.length));
+  return { left: [...kept], notice: { key: 'notice.othersKept', values: { count: kept.size, ...(ids.length === kept.size && { ids }) } } };
 }
 
 /** Per-level patches that take `cmd` from one side to the other. */

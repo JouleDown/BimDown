@@ -285,6 +285,62 @@ describe('redo puts back what undo took away, and no more', () => {
     await saved(p);
   });
 
+  /** The refusals said so far, and what the last one can pick. */
+  const told = (p: ProjectShell) => [p.state.refusal?.seq ?? 0, kept(p), (p.state.refusal?.values?.ids as string[] | undefined)?.slice().sort()];
+
+  it('what an undo left is said each time it is undone, not by redo, and without what is gone since', async () => {
+    const p = await open();
+    const walls = Array.from({ length: 7 }, (_, i) => wall(`w-2${i}`, 100 + i * 5)), theirs = walls.slice(1).map(w => w.id);
+    await p.dispatch({ type: 'CREATE_ELEMENTS', elements: walls });
+    await others(p, 'lv-1', [{ type: 'MOVE_ELEMENTS', ids: theirs, dx: 1, dy: 0 }]);
+    const cycle = async (n: number, still: string[]) => {
+      await p.dispatch(UNDO);
+      expect(told(p)).toEqual([n, still.length, still]);
+      expect(at(p, 'w-20')).toBeUndefined();
+      await p.dispatch(REDO);
+      expect([told(p)[0], !!at(p, 'w-20')]).toEqual([n, true]);
+    };
+    for (const n of [1, 2, 3]) await cycle(n, theirs);
+    await others(p, 'lv-1', [{ type: 'DELETE_ELEMENTS', ids: ['w-22', 'w-25'] }]);
+    await cycle(4, ['w-21', 'w-23', 'w-24', 'w-26']);
+    // The last of its own is theirs too: nothing at all is undone, and all of it named
+    await others(p, 'lv-1', [move('w-20', 1), { type: 'DELETE_ELEMENTS', ids: ['w-21'] }]);
+    await p.dispatch(UNDO);
+    expect([told(p), p.state.history.redoStack.length]).toEqual([[5, 4, ['w-20', 'w-23', 'w-24', 'w-26']], 0]);
+    await saved(p);
+  });
+
+  it('the same for values, for several levels and for what is no element', async () => {
+    const p = await open();
+    const sections = ['vw-1', 'vw-2'].map((id, y) => ({ id, name: id, start: { x: 0, y }, end: { x: 9, y } }));
+    const steps: [EditorAction, EditorAction[], number, string[] | undefined][] = [
+      [{ type: 'UPDATE_ATTRS_MANY', ids: ['w-1', 'w-2', 'w-3'], attrs: { thickness: '0.4' } }, [set('w-2', { thickness: '0.7' }), set('w-3', { thickness: '0.7' })], 2, ['w-2', 'w-3']],
+      [{ type: 'COPY_TO_LEVELS', ids: ['w-1', 'w-2'], levelIds: ['lv-8', 'lv-9'] }, [{ type: 'SET_LEVEL', levelId: 'lv-8' }, move('w-2', 1), { type: 'SET_LEVEL', levelId: 'lv-9' }, move('w-2', 1)], 2, undefined],
+      [{ type: 'UPDATE_SECTIONS', persist: true, sections }, [{ type: 'UPDATE_SECTIONS', persist: true, sections: [{ ...sections[0]!, name: 'Theirs' }, sections[1]!] }], 1, undefined],
+    ];
+    await p.dispatch({ type: 'ADD_LEVEL', level: { id: 'lv-8', number: '8', name: 'L8', elevation: 12 } }, { type: 'SET_LEVEL', levelId: 'lv-1' });
+    for (const [mine, their, count, ids] of steps) {
+      await p.dispatch(mine);
+      await others(p, 'lv-1', their, true);
+      for (let i = 0; i < 3; i++) {
+        const said = told(p)[0] as number;
+        await p.dispatch(UNDO);
+        expect([mine.type, ...told(p)]).toEqual([mine.type, said + 1, count, ids]);
+        await p.dispatch(REDO);
+        expect(told(p)[0]).toBe(said + 1);
+      }
+    }
+    await saved(p);
+  });
+
+  it('an added level that stays because others have worked on it is said too', async () => {
+    const p = await open();
+    await p.dispatch({ type: 'ADD_LEVEL', level: { id: 'lv-8', number: '8', name: 'L8', elevation: 12 } });
+    await others(p, 'lv-8', [{ type: 'CREATE_ELEMENT', element: wall('w-1', 0) }], true);
+    await p.dispatch(UNDO);
+    expect([p.state.project!.levels.some(l => l.id === 'lv-8'), kept(p)]).toEqual([true, 1]);
+  });
+
   it('a step nothing of which could be undone leaves nothing to redo', async () => {
     const p = await open();
     await p.dispatch({ type: 'CREATE_ELEMENTS', elements: [rows[0]!] });

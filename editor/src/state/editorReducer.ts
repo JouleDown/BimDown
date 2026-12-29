@@ -2049,14 +2049,14 @@ function stepHistory(state: EditorState, undo: boolean): EditorState {
   // What others have made of it stays theirs on the way back too
   const made = taken.cmd ?? cmd;
   const back = made.external && !made.host && !made.underlay ? realizedStep(made, state, taken.next, undo) : made;
-  const done = back ? [back] : [];
+  const { left, notice } = leftOut(state, taken.next, cmd, undo);
+  const done = back ? [undo && left.length > 0 ? { ...back, left } : back] : [];
   const rest = steps.slice(0, n);
   // What the step took away is no longer selected
   const { document: doc, selectedIds } = taken.next;
   const kept = doc ? [...selectedIds].filter(id => doc.elements.has(toElementId(id)) || (toLevelId(id) ?? doc.levelId) !== doc.levelId) : [...selectedIds];
-  const left = leftOut(state, taken.next, cmd, undo);
   return {
-    ...(left ? refuse(taken.next, left.key, left.values) : taken.next),
+    ...(notice ? refuse(taken.next, notice.key, notice.values) : taken.next),
     selectedIds: kept.length === selectedIds.size ? selectedIds : new Set(kept),
     history: undo
       ? { undoStack: rest, redoStack: [...history.redoStack, ...done] }

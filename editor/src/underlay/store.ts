@@ -616,7 +616,11 @@ export class UnderlayStore {
   /** Replay an undone / redone edit (`before` is the state now, `after` the one to go to). */
   replay({ before, after, also, of }: UnderlayEdit) {
     for (const a of also ?? []) this.replay(a);
-    if (of && this.nothing.has(of)) return;
+    if (of && this.nothing.has(of)) {
+      // (said each time it is undone and still there)
+      if (before === of.after && this.snap.underlays.some(u => u.id === before?.id)) showNotice('notice.othersKept', { count: 1 });
+      return;
+    }
     // Its level is gone too (undone at once): it comes back with the level as this step leaves it
     const kept = before && this.pruned.get(before.id);
     if (kept) {
