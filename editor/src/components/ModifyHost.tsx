@@ -7,10 +7,11 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Check, X } from 'lucide-react';
 import { useCoreEditorState, useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import type { EditorState } from '../state/editorTypes.ts';
-import { clearNotice, noticedSince, setLetter, showNotice, toggleShortcuts, useModifyUi } from '../state/modifyUi.ts';
+import { clearNotice, currentNotice, noticedSince, setLetter, showNotice, toggleShortcuts, useModifyUi } from '../state/modifyUi.ts';
 import { clipboardFromSelection, copySelection, pasteAtCursor } from '../state/clipboardCommands.ts';
 import { parseClipboard, rememberClipboard, rememberedClipboard, serializeClipboard } from '../model/clipboard.ts';
 import { createSequence, DRAW_TOOL_SHORTCUTS, firstLetterWait, PLAN_ONLY, pressedAt, WINDOW_MS } from '../tools/shortcuts.ts';
@@ -261,14 +262,34 @@ function useStepNotice(state: EditorState, covered: boolean) {
   }, [step, state, covered, t]);
 }
 
+interface RunEnds { asked: number; held: number; why: string[]; runs: number }
+
+/** The heights of runs: how many went along with an end, how many were not changed and why. */
+function runEndsNotice(t: TFunction, { asked, held, why, runs }: RunEnds): [string, Record<string, unknown>] {
+  const along = t('notice.runEnds.along', { count: runs });
+  if (held === 0) return ['notice.runEnds.along', { count: runs }];
+  const values = { count: held, why: why.map(w => t(`notice.runEnds.why.${w}`)).join(t('notice.runEnds.comma')) };
+  const key = asked === 1 ? 'notice.runEnds.held' : 'notice.runEnds.heldSome';
+  return runs === 0 ? [key, values] : ['notice.runEnds.both', { held: t(key, values), along }];
+}
+
 /** Says why an edit did less than asked. */
 function useRefusalNotice(state: EditorState, stateRef: React.MutableRefObject<EditorState>, dispatch: ReturnType<typeof useEditorDispatch>, covered: boolean) {
   const { t } = useTranslation();
   const refusal = state.refusal;
   const seen = useRef(refusal?.seq ?? 0);
+  // The step the notice offers to undo; gone from the top, so is the offer
+  const undoes = useRef<{ key: string; step: unknown } | null>(null), top = state.history.undoStack.at(-1)?.before;
   useEffect(() => {
     if (!refusal || refusal.seq === seen.current) return;
     seen.current = refusal.seq;
+    if (refusal.key === 'runEnds') {
+      const cmd = state.history.undoStack.at(-1), runs = Number(refusal.values?.runs);
+      const [key, values] = runEndsNotice(t, refusal.values as unknown as RunEnds);
+      showNotice(key, values, runs > 0 && cmd ? { key: 'tool.undo', run: () => dispatch({ type: 'UNDO' }) } : undefined);
+      undoes.current = runs > 0 && cmd ? { key, step: cmd.before } : null;
+      return;
+    }
     const levels = refusal.values?.levels as Level[] | undefined;
     const type = refusal.values?.type as ElementType | undefined;
     // What an undo left can be picked, on the plan it is on
@@ -279,7 +300,13 @@ function useRefusalNotice(state: EditorState, stateRef: React.MutableRefObject<E
       if (now.activeTool !== 'select') leaveTool(dispatch);
       dispatch({ type: 'SELECT', ids: ids.filter(id => now.document?.elements.has(id)), exact: true });
     } } : undefined);
-  }, [refusal, state.currentLevel, stateRef, dispatch, covered, t]);
+  }, [refusal, state.currentLevel, state.history, stateRef, dispatch, covered, t]);
+  useEffect(() => {
+    const offer = undoes.current;
+    if (!offer || offer.step === top) return;
+    undoes.current = null;
+    if (currentNotice() === offer.key) clearNotice();
+  }, [top]);
 }
 
 /** `covered`: a panel lies over the canvas (the sheets). */

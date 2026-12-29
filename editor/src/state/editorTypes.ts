@@ -238,7 +238,8 @@ export type EditorAction =
   | { type: 'CREATE_ELEMENTS'; elements: CanonicalElement[]; description?: string; selectPrimary?: boolean }
   | { type: 'APPLY_PATCH'; description: string; patches: Map<string, CanonicalElement | null>; before?: Map<string, CanonicalElement | null> }
   | { type: 'DELETE_ELEMENTS'; ids: string[]; /** Only what the clipboard took: the open level's */ cut?: true }
-  | { type: 'UPDATE_ATTRS'; id: string; attrs: Record<string, string> }
+  /** `alone`: what a run's end is on stays (the caller moves it). */
+  | { type: 'UPDATE_ATTRS'; id: string; attrs: Record<string, string>; alone?: true }
   /** Same attrs on several elements, one undo step (multi-selection edit). */
   | { type: 'UPDATE_ATTRS_MANY'; ids: string[]; attrs: Record<string, string> }
   | { type: 'RESIZE_ELEMENT'; id: string; changes: Partial<CanonicalElement>; preview?: boolean; wallJoins?: WallJoin[];

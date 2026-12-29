@@ -18,6 +18,7 @@ import { collectMepBranch, isMepLineTable } from '../model/mepTopology.ts';
 import { followDevices } from '../mep/followDevice.ts';
 import { bondEndpoints } from '../model/bondEndpoints.ts';
 import { externalNodeRefs } from '../mep/externalRefs.ts';
+import { followEnds, withFollowed, type EndEdit, type FollowedEnds } from '../mep/followEnds.ts';
 import { parsePortRef } from '../utils/portRef.ts';
 import { cleanNumber } from '../model/serialize.ts';
 import { currentFloor } from './liveProject.ts';
@@ -595,6 +596,26 @@ function refuse(state: EditorState, key: string, values?: Record<string, unknown
   return { ...state, refusal: { seq: (state.refusal?.seq ?? 0) + 1, key, values } };
 }
 
+/** The heights `attrs` gives a run's ends; one that comes off its node there takes nothing along. */
+function endEditOf(el: CanonicalElement, attrs: Readonly<Record<string, string | undefined>>): EndEdit {
+  const at = (key: 'start_z' | 'end_z', ref: 'from' | 'to') => {
+    const z = parseFloat(attrs[key] ?? '');
+    return Number.isFinite(z) && (attrs[ref] === undefined || attrs[ref] === (el.attrs[ref] ?? '')) ? z : undefined;
+  };
+  return { id: el.id, start: at('start_z', 'from'), end: at('end_z', 'to') };
+}
+
+/** Says what went along with the ends of runs, and which stayed and why. */
+function sayFollowed(state: EditorState, { held, runs }: Pick<FollowedEnds, 'held' | 'runs'>, asked: number): EditorState {
+  return held.size + runs === 0 ? state : refuse(state, 'runEnds', { asked, held: held.size, why: [...new Set(held.values())], runs });
+}
+
+/** The same of several levels, as one. */
+function bothFollowed(a: Record<string, unknown>, b: Record<string, unknown>): Record<string, unknown> {
+  const sum = (k: string) => Number(a[k]) + Number(b[k]);
+  return { asked: sum('asked'), held: sum('held'), runs: sum('runs'), why: [...new Set([...a.why as string[], ...b.why as string[]])] };
+}
+
 function editLevels(state: EditorState, action: IdsAction, others: ReadonlyMap<string, string[]>): EditorState {
   const doc = state.document;
   const plain: EditorState = { ...state, projectSelection: undefined, history: emptyHistory, refusal: undefined };
@@ -603,7 +624,7 @@ function editLevels(state: EditorState, action: IdsAction, others: ReadonlyMap<s
   let project = state.project!, description: string = action.type, locked = 0, refusal: EditorState['refusal'];
   const selected = new Set<string>();
   // (ids for global/ look at every level: the open one as it is now)
-  if (doc && 'attrs' in action && 'top_level_id' in action.attrs) project = { ...project, floors: new Map(project.floors).set(doc.levelId, currentFloor(state, doc.levelId)!) };
+  if (doc && 'attrs' in action && ['top_level_id', 'start_z', 'end_z'].some(k => k in action.attrs)) project = { ...project, floors: new Map(project.floors).set(doc.levelId, currentFloor(state, doc.levelId)!) };
   const run = (levelId: string, elements: Map<string, CanonicalElement>, ids: string[]) => {
     const there: EditorState = {
       ...plain, project, currentLevel: levelId, document: { levelId, elements },
@@ -615,6 +636,7 @@ function editLevels(state: EditorState, action: IdsAction, others: ReadonlyMap<s
     if (cmd) description = cmd.description;
     if (cmd?.toGlobal) toGlobal.push(...cmd.toGlobal);
     if (out.refusal?.key === 'notice.lockedKept') locked += Number(out.refusal.values?.count);
+    else if (out.refusal?.key === 'runEnds' && refusal?.key === 'runEnds') refusal = { ...refusal, values: bothFollowed(refusal.values!, out.refusal.values!) };
     else if (out.refusal) refusal = out.refusal;
     if (out.project) project = { ...project, globalLayers: out.project.globalLayers, types: out.project.types };
     for (const id of out.selectedIds) selected.add(id);
@@ -1452,6 +1474,10 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
           if (h !== undefined && h <= 1e-6) return refuse(state, 'notice.topBelowBase');
         }
       }
+      // What a run's end is on goes up or down with it
+      if (!action.alone && isMepLineTable(el.tableName) && ('start_z' in action.attrs || 'end_z' in action.attrs)) {
+        return editorReducer(state, { type: 'UPDATE_ATTRS_MANY', ids: [rawId], attrs: action.attrs });
+      }
       const before = new Map<string, CanonicalElement | null>([[rawId, el]]);
       const updated = { ...el, attrs: { ...el.attrs, ...action.attrs } };
 
@@ -1591,26 +1617,41 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       // fold the commands it pushed into one undo step.
       const original = new Set(state.history.undoStack);
       const keys = new Set<string>();
+      const elements = state.document?.elements;
+      const runs = elements && ('start_z' in action.attrs || 'end_z' in action.attrs)
+        ? action.ids.flatMap(id => elements.get(toElementId(id)) ?? []).filter(el => isMepLineTable(el.tableName)) : [];
+      const followed = runs.length > 0 ? followEnds(elements!, runs.map(el => endEditOf(el, action.attrs)), state.project, state.document!.levelId) : null;
+      const ids = followed ? action.ids.filter(id => !followed.held.has(toElementId(id))) : action.ids;
       let s = state;
-      for (const id of action.ids) {
-        s = editorReducer(s, { type: 'UPDATE_ATTRS', id, attrs: action.attrs });
+      for (const id of ids) {
+        s = editorReducer(s, { type: 'UPDATE_ATTRS', id, attrs: action.attrs, ...(followed ? { alone: true } : {}) });
         if (s.lastMutation && s.lastMutation !== state.lastMutation) for (const k of s.lastMutation.keys) keys.add(k);
       }
       const added = s.history.undoStack.filter(c => !original.has(c));
-      if (added.length === 0) return s;
+      if (added.length === 0) return followed ? sayFollowed(s, followed, runs.length) : s;
       const before = new Map<string, CanonicalElement | null>();
       const after = new Map<string, CanonicalElement | null>();
       for (const c of added) {
         for (const [id, el] of c.before) if (!before.has(id)) before.set(id, el);
         for (const [id, el] of c.after) after.set(id, el);
       }
+      const along = followed && withFollowed(followed, id => s.document!.elements.get(id));
+      if (along && along.size > 0) {
+        for (const [id, el] of along) {
+          if (!before.has(id)) before.set(id, elements!.get(id) ?? null);
+          after.set(id, el);
+        }
+        s = { ...s, document: { ...s.document!, elements: new Map([...s.document!.elements, ...along]) } };
+        for (const k of collectMutationKeys(along)) keys.add(k);
+      }
       const toGlobal = added.flatMap(c => c.toGlobal ?? []);
       const kept = s.history.undoStack.filter(c => original.has(c));
-      return {
+      const done = {
         ...s,
         history: { undoStack: [...kept, { ...createCommand('Update properties', before, after), ...(toGlobal.length ? { toGlobal } : {}) }], redoStack: [] },
         lastMutation: { version: s.documentVersion, keys: [...keys] },
       };
+      return followed ? sayFollowed(done, followed, runs.length) : done;
     }
 
     case 'RESIZE_ELEMENT': {
@@ -1727,6 +1768,17 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         }
       }
 
+      // Up or down the same, whatever is on the node with it
+      const heights = action.changes as Partial<SpatialLineElement>;
+      let followed: FollowedEnds | null = null;
+      if (isMepLineTable(el.tableName) && (heights.startZ !== undefined || heights.endZ !== undefined)) {
+        const refs = heights.attrs ?? {};
+        const kept = (ref: 'from' | 'to') => refs[ref] === undefined || refs[ref] === (el.attrs[ref] ?? '');
+        followed = followEnds(state.document.elements, [{ id: rawId, start: kept('from') ? heights.startZ : undefined, end: kept('to') ? heights.endZ : undefined }], state.project, state.document.levelId);
+        if (followed.held.size > 0) return sayFollowed(state, followed, 1);
+        for (const [id, along] of withFollowed(followed, id => next.get(id))) { next.set(id, along); partialMoved.add(id); }
+      }
+
       if (action.preview) {
         return { ...state, document: { ...state.document, elements: next } };
       }
@@ -1746,13 +1798,14 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
         before.set(id, state.document.elements.get(id) ?? null);
         after.set(id, next.get(id) ?? null);
       }
-      return {
+      const done = {
         ...state,
         document: { ...state.document, elements: next },
         history: pushCommand(state.history, createCommand('Resize element', before, after)),
         documentVersion: state.documentVersion + 1,
         lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(before, after) }
       };
+      return followed ? sayFollowed(done, followed, 1) : done;
     }
 
     case 'COMMIT_PREVIEW': {
@@ -1774,6 +1827,11 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       for (const [id, el] of after) {
         if (el && isMepLineTable(el.tableName)) candidatePipeIds.push(id);
       }
+      // Runs at another height: the dragged one, and those that went along with its end
+      const raised = [...after].filter(([id, el]) => {
+        const was = before.get(id);
+        return el?.geometry === 'spatial_line' && was?.geometry === 'spatial_line' && isMepLineTable(el.tableName) && (Math.abs(el.startZ - was.startZ) > 1e-6 || Math.abs(el.endZ - was.endZ) > 1e-6);
+      }).length;
       let nextElements = state.document.elements;
       if (candidatePipeIds.length > 0) {
         const bonded = applyEndpointBonding(new Map(state.document.elements), candidatePipeIds, before, after, state);
@@ -1784,13 +1842,13 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       const gced = cleanupOrphanMepNodes(new Map(nextElements), before, after, externalNodeRefs(state.project, state.currentLevel));
       if (gced !== nextElements) nextElements = gced;
       const documentChanged = nextElements !== state.document.elements;
-      return {
+      return sayFollowed({
         ...state,
         document: documentChanged ? { ...state.document, elements: nextElements } : state.document,
         history: pushCommand(state.history, createCommand(action.description, before, after)),
         documentVersion: state.documentVersion + 1,
         lastMutation: { version: state.documentVersion + 1, keys: collectMutationKeys(before, after) }
-      };
+      }, { held: new Map(), runs: Math.max(0, raised - 1) }, 1);
     }
 
     case 'CANCEL_PREVIEW': {
