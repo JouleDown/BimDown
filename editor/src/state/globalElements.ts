@@ -12,7 +12,7 @@ import type { CanonicalElement } from '../model/elements.ts';
 import { pushCommand, type EditCommand } from '../model/history.ts';
 import { generateId, toElementId, toSelectionId } from '../model/ids.ts';
 import { parseLayer } from '../model/parse.ts';
-import { isSameElement, rebaseStep } from '../model/rebase.ts';
+import { isSameElement, isUntouched, rebaseStep } from '../model/rebase.ts';
 import { REF_ATTRS, refsOf } from '../model/refs.ts';
 import { serializeToGeoJson } from '../model/serialize.ts';
 import { applyStairConsistency, stairsTouchedBy } from '../model/stairElements.ts';
@@ -111,7 +111,7 @@ export function withoutLost(state: EditorState, cmd: EditCommand, undo: boolean)
   for (const g of from) {
     const cur = now.get(g.id), stays = to.find(el => el.id === g.id);
     const back = stays ? null : onLevel(g, undo ? 'before' : 'after');
-    const kept = !!cur && (stays ? true : isSameElement(cur, g))
+    const kept = !!cur && (stays ? true : isUntouched(cur, g, isSameElement))
       && heldOn(state, g.id, stays ? standsOn(stays, state.project.levels) : lv => lv === back?.levelId).length === 0;
     if (!kept) { lost.add(g.id); ids.add(g.id); if (back) ids.add(back.el.id); }
   }
@@ -119,7 +119,7 @@ export function withoutLost(state: EditorState, cmd: EditCommand, undo: boolean)
     if (from.some(el => el.id === g.id)) continue;
     const was = onLevel(g, undo ? 'after' : 'before');
     const cur = was && levelElements(state, was.levelId).get(was.el.id);
-    if (!cur || !isSameElement(cur, was.el)) { lost.add(g.id); ids.add(g.id); if (was) ids.add(was.el.id); }
+    if (!cur || !isUntouched(cur, was.el, isSameElement)) { lost.add(g.id); ids.add(g.id); if (was) ids.add(was.el.id); }
   }
   if (lost.size === 0) return cmd;
   // Without them, and without what only follows them (their tags, a door's new host id)

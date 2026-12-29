@@ -9,7 +9,7 @@ import { fetchBinaryFile } from '../utils/dataSource.ts';
 import { saveQueue, savingShown } from '../utils/saveQueue.ts';
 import type { ProjectUnit } from '../types.ts';
 import type { UnderlayEdit } from '../model/history.ts';
-import { applyChange } from '../model/rebase.ts';
+import { isUntouched, near, stepOn } from '../model/rebase.ts';
 import type { TypedInput } from '../state/editorTypes.ts';
 import type { ExternalSnapTarget } from '../utils/snap.ts';
 import { IMAGE_MIME, MAX_UNDERLAY_BYTES, UNDERLAY_CSV, underlayKind, type Underlay, type UnderlayKind } from './types.ts';
@@ -617,7 +617,7 @@ export class UnderlayStore {
     // Its level is gone too (undone at once): it comes back with the level as this step leaves it
     const kept = before && this.pruned.get(before.id);
     if (kept) {
-      if (after) this.pruned.set(kept.id, { ...kept, ...applyChange(kept, before, after) });
+      if (after) this.pruned.set(kept.id, stepOn(kept, before, after).next);
       else this.pruned.delete(kept.id);
       return;
     }
@@ -625,11 +625,16 @@ export class UnderlayStore {
     const now = this.snap.underlays.find(u => u.id === before?.id);
     if (now && before && (now.file === before.file ? now.page !== before.page && now.levelId !== before.levelId : now.name !== before.name)) { showNotice('notice.othersKept', { count: 1 }); return; }
     if (!after) {
-      if (before) this.drop(before.id);
+      if (now && before && !isUntouched(now, before, () => near([now.x, now.y], [before.x, before.y]))) showNotice('notice.othersKept', { count: 1 });
+      else if (before) this.drop(before.id);
     } else if (!before) {
       this.restore(after);
     } else {
-      if (now) this.update(after.id, applyChange(now, before, after));
+      if (now) {
+        const { next, left } = stepOn(now, before, after);
+        this.update(after.id, next);
+        if (left) showNotice('notice.othersKept', { count: 1 });
+      }
       if (after.scale !== before.scale && after.levelId === this.levelId) this.fitView?.();
     }
   }

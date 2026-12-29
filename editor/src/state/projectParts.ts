@@ -9,7 +9,7 @@ import { isUntouched } from '../sheets/sheetsIO.ts';
 import type { SheetDef, SheetSet } from '../sheets/sheetTypes.ts';
 import type { SectionDef, ViewsState } from '../views/viewTypes.ts';
 import { createCommand, pushCommand, type EditCommand } from '../model/history.ts';
-import { applyChange, near, rebaseList, rebaseStep } from '../model/rebase.ts';
+import { applyChange, isUntouched as unchanged, near, rebaseList, rebaseStep, stepOn } from '../model/rebase.ts';
 import type { EditorState } from './editorTypes.ts';
 
 export interface ProjectParts {
@@ -105,7 +105,7 @@ const partsOf = (cmd: EditCommand): PartEdit[] => [...(cmd.part ? [cmd.part] : [
 function stepValue(key: PartKey, now: unknown, from: unknown, to: unknown, external: boolean): unknown {
   switch (key) {
     // (always by field: numbering lives in the metadata too, and is no step)
-    case 'metadata': return applyChange(now as ProjectMetadata, from as ProjectMetadata, to as ProjectMetadata);
+    case 'metadata': return external ? stepOn(now as ProjectMetadata, from as ProjectMetadata, to as ProjectMetadata).next : applyChange(now as ProjectMetadata, from as ProjectMetadata, to as ProjectMetadata);
     case 'viewAnnotations': return stepLayers(now as LayerData[], from as LayerData[], to as LayerData[]);
     case 'sheets': {
       if (!external) return to;
@@ -136,18 +136,27 @@ const PLACE = ['view_id', 'x', 'y', 'start_x', 'start_y', 'end_x', 'end_y'];
 const isSameNote = (a: CsvRow, b: CsvRow) => near(PLACE.map(k => a[k] && (Number(a[k]) || a[k])), PLACE.map(k => b[k] && (Number(b[k]) || b[k])));
 
 /** How many rows a step has left as others have made them. */
-export function rowsLeft(state: EditorState, cmd: EditCommand, undo: boolean): number {
-  return partsOf(cmd).reduce((n, p) => n + partRowsLeft(state, p, undo), 0);
+export function rowsLeft(before: EditorState, state: EditorState, cmd: EditCommand, undo: boolean): number {
+  return partsOf(cmd).reduce((n, p) => n + partRowsLeft(before, state, p, undo), 0);
 }
 
-function partRowsLeft(state: EditorState, p: PartEdit, undo: boolean): number {
-  if (!state.project || p.key === 'metadata' || p.key === 'viewAnnotations') return 0;
+function partRowsLeft(before: EditorState, state: EditorState, p: PartEdit, undo: boolean): number {
+  if (!state.project || !before.project) return 0;
+  const changed = (now: object | undefined, a: object | undefined, b: object | undefined) => !!a && !!b && !near(a, b) && (!now || stepOn(now, a, b).left);
+  if (p.key === 'metadata') return changed(before.project.metadata, undo ? p.after : p.before, undo ? p.before : p.after) ? 1 : 0;
+  if (p.key === 'viewAnnotations') {
+    const rows = (layers: LayerData[]) => new Map(layers.flatMap(l => [...l.csvRows].map(([id, r]) => [`${l.tableName}/${id}` as string, r] as const)));
+    const had = rows(before.project.viewAnnotations ?? []), [a, b] = [undo ? p.after : p.before, undo ? p.before : p.after].map(rows) as [Map<string, CsvRow>, Map<string, CsvRow>];
+    return [...a].filter(([id, r]) => { const cur = had.get(id); return b.has(id) ? changed(cur, r, b.get(id)) : !!cur && !unchanged(cur, r, isSameNote); }).length;
+  }
   const lists = (v: unknown) => (Array.isArray(v) ? [v] : [(v as SheetSet).sheets, (v as SheetSet).viewports]) as { id: string }[][];
   const [from, to] = [undo ? p.after : p.before, undo ? p.before : p.after].map(lists) as [{ id: string }[][], { id: string }[][]];
+  const had = lists(valueOf(before.project, p.key));
+  const edited = from.reduce((n, rows, i) => n + rows.filter(a => changed(had[i]!.find(x => x.id === a.id), a, to[i]!.find(x => x.id === a.id))).length, 0);
   return lists(valueOf(state.project, p.key)).reduce((n, rows, i) => n + rows.filter(r => {
     const a = from[i]!.find(x => x.id === r.id), b = to[i]!.find(x => x.id === r.id);
     return (a && !b) || (!a && b && !isSameRow(r, b));
-  }).length, 0);
+  }).length, edited);
 }
 
 /** Row by row; a table left empty stays as an empty layer, so that its file is cleared too. */

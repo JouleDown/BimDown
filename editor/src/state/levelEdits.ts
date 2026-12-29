@@ -24,7 +24,8 @@ import { metre } from '../annotation/geometry.ts';
 import { resolveHostedGeometry } from '../geometry/hosted.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
 import type { EditCommand } from '../model/history.ts';
-import { isSameElement, rebaseList, rebaseStep } from '../model/rebase.ts';
+import { isSameElement, isUntouched, near, rebaseList, rebaseStep, stepOn } from '../model/rebase.ts';
+import { stripTypeAttrs } from '../model/types/catalog.ts';
 import { rebaseInserts } from '../model/rebaseInserts.ts';
 import { withRenamed } from '../model/refs.ts';
 import { withoutStacked } from '../model/stacked.ts';
@@ -33,6 +34,7 @@ import { rowsLeft } from './projectParts.ts';
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberBlocked, type NumberPool } from '../model/copySet.ts';
 import { isVerticalSpanTable } from '../model/tableRegistry.ts';
+import { nearestPointOnSegment } from '../utils/snap.ts';
 import type { ProjectData } from '../types.ts';
 import type { DocumentState } from '../model/document.ts';
 import { elementsToGrids } from '../utils/gridBridge.ts';
@@ -284,11 +286,20 @@ export function multiLevelCommand(description: string, before: LevelPatches, aft
   return { description, before: new Map(), after: new Map(), multi: { floors, ...(levels ? { levels } : {}) } };
 }
 
+/** Whether a value of an element is its type's. */
+const followsType = (state: EditorState) => (el: CanonicalElement, key: string) => !!el.attrs[key] && !stripTypeAttrs(el.tableName, el.attrs, state.project?.types)[key];
+
 /** The step from one side of `cmd` to the other as a patch on the elements of a level as they are now. */
 export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string, from: ElementPatch, to: ElementPatch): ElementPatch {
   if (!cmd.external) return to;
   const now = withGrids(state, levelElements(state, levelId));
-  const patch = rebaseStep(now, from, to, isSameElement);
+  const patch = rebaseStep(now, from, to, isSameElement, { follows: followsType(state) });
+  // A corner stays closed: with the wall that others have moved, the end it took along stays too
+  for (const [id, a] of from) {
+    const b = to.get(id), wall = a && b && patch.get(id) && joinedTo(a, b, from, to);
+    const is = wall && (patch.get(wall.id) ?? now.get(wall.id)), back = wall && to.get(wall.id);
+    if (is?.geometry === 'line' && back?.geometry === 'line' && !near([is.start, is.end], [back.start, back.end])) patch.delete(id);
+  }
   rebaseInserts(patch, withGlobalHosts(state.project, levelId, now), from, to, cmd.hosts);
   const moved = [...cmd.toGlobal ?? [], ...cmd.fromGlobal ?? []];
   if (moved.length > 0) {
@@ -332,19 +343,61 @@ export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string,
   return patch;
 }
 
-/** After a step on a model others have changed: why something of it was left, for the notice. */
-export function leftOut(state: EditorState, cmd: EditCommand, undo: boolean): Missed | null {
+/** The wall a step moved whose corner with `a` it took along, when that end is all it changed of `a`. */
+function joinedTo(a: CanonicalElement, b: CanonicalElement, from: ElementPatch, to: ElementPatch): CanonicalElement | undefined {
+  if (a.geometry !== 'line' || b.geometry !== 'line' || a.hostId || !near(a.attrs, b.attrs)) return undefined;
+  const ends = (['start', 'end'] as const).filter(e => !near(a[e], b[e]));
+  const old = ends.length === 1 ? a[ends[0]] : null;
+  return old ? [...from.values()].find(w => {
+    const v = w && w !== a && to.get(w.id);
+    return !!v && !w.hostId && w.geometry === 'line' && v.geometry === 'line' && !near(w.start, v.start) && !near(w.end, v.end) && near(old, nearestPointOnSegment(old, w.start, w.end));
+  }) ?? undefined : undefined;
+}
+
+/** Whether a step `a` → `b` changed an element only because of another it changed: what is on a wall, a floor along it, a wall joined to it. */
+function goesAlong(a: CanonicalElement, b: CanonicalElement, from: ElementPatch, to: ElementPatch): boolean {
+  const moved = (id: string | undefined) => { const [x, y] = [from.get(id ?? ''), to.get(id ?? '')]; return !!x && !!y && JSON.stringify(x) !== JSON.stringify(y); };
+  const fields = Object.keys({ ...a.attrs, ...b.attrs }).filter(k => (a.attrs[k] ?? '') !== (b.attrs[k] ?? ''));
+  if (moved(a.hostId ?? a.attrs.host_id)) return fields.every(k => k === 'position' || k === 'x' || k === 'y');
+  if (fields.length > 0) return false;
+  if (a.attrs.boundary_walls) return a.attrs.boundary_walls.split(';').some(moved);
+  return joinedTo(a, b, from, to) !== undefined;
+}
+
+/** Whether what a step `a` → `b` changed of an element is now as in `b`, something on a wall by its place there. */
+function isAsIn(now: CanonicalElement | undefined, a: CanonicalElement, b: CanonicalElement): boolean {
+  const drawn = ({ attrs: _, ...rest }: CanonicalElement) => rest;
+  return !!now && Object.keys({ ...a.attrs, ...b.attrs }).every(k => near(a.attrs[k], b.attrs[k]) || near(now.attrs[k], b.attrs[k]))
+    && (now.hostId ? now.hostId === b.hostId : near(drawn(now), drawn(b)));
+}
+
+/** After a step on a model others have changed (`before` it): why something of it was left, for the notice. */
+export function leftOut(before: EditorState, state: EditorState, cmd: EditCommand, undo: boolean): Missed | null {
   if (!cmd.external) return null;
-  let kept = rowsLeft(state, cmd, undo), missing = false;
+  let kept = rowsLeft(before, state, cmd, undo), missing = false;
   for (const [levelId, p] of cmd.multi?.floors ?? (cmd.levelId ? [[cmd.levelId, cmd] as const] : [])) {
     if (!state.project?.levels.some(l => l.id === levelId)) continue;
     const [from, to] = undo ? [p.after, p.before] : [p.before, p.after];
-    const now = withGrids(state, levelElements(state, levelId));
+    const now = withGrids(state, levelElements(state, levelId)), had = withGrids(before, levelElements(before, levelId));
     for (const id of new Set([...from.keys(), ...to.keys()])) {
+      const a = from.get(id), b = to.get(id), cur = had.get(id);
+      if (a && b && JSON.stringify(a) !== JSON.stringify(b) && !goesAlong(a, b, from, to) && !(cmd.types && a.attrs.type_id && a.attrs.type_id === b.attrs.type_id)
+        && (cur ? stepOn(cur, a, b, followsType(before)).left && !isAsIn(now.get(id), a, b) : !cmd.toGlobal && !cmd.fromGlobal)) kept++;
       if (from.get(id) && !to.get(id) && now.has(id)) kept++;
       const back = to.get(id);
       // (a wall that others changed in global/ stays there)
       if (back && !from.get(id) && !now.has(id)) { if (isVerticalSpanTable(back.tableName) && (cmd.toGlobal || cmd.fromGlobal)) kept++; else missing = true; }
+    }
+  }
+  const lists: [readonly { id: string }[] | undefined, { before: readonly { id: string }[]; after: readonly { id: string }[] } | undefined][] = [
+    [before.project?.types?.types, cmd.types && { before: cmd.types.before.types, after: cmd.types.after.types }],
+    [before.project?.levels, cmd.multi?.levels ?? (cmd.level && { before: cmd.level.before.levels, after: cmd.level.after.levels })],
+  ];
+  for (const [had, step] of lists) {
+    const [from, to] = undo ? [step?.after, step?.before] : [step?.before, step?.after];
+    for (const a of from ?? []) {
+      const b = to!.find(x => x.id === a.id), cur = had?.find(x => x.id === a.id);
+      if (cur && (b ? !near(a, b) && stepOn(cur, a, b).left : !isUntouched(cur, a))) kept++;
     }
   }
   // Edited in global/, but others have built on it there since
