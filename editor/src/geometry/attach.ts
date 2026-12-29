@@ -3,7 +3,9 @@
  * (Revit "Attach Top/Base"): a roof's underside or a slab's soffit, as convex
  * plan pieces each carrying the plane of its absolute elevation.
  */
-import type { CanonicalElement, PolygonElement } from '../model/elements.ts';
+import { levelAbove, spanTop } from './verticalSpan.ts';
+import type { CanonicalElement, LineElement, PolygonElement } from '../model/elements.ts';
+import type { CrossLevelEntry } from '../model/crossLevel.ts';
 import type { GeometryContext } from '../elements/archetypes.ts';
 import {
   solveRoof, roofInputFor, triangulate, intersectConvex, subtractHoles, signedArea,
@@ -54,17 +56,54 @@ export function attachSurface(target: CanonicalElement, levelElevation: number):
   return null;
 }
 
-/** Resolve a wall's `top_attach_id` on its own level or any other one. */
-export function resolveTopAttach(el: CanonicalElement, ctx: GeometryContext): AttachPiece[] | null {
+/** A wall's outline in plan, without its joins. */
+export function wallStrip({ start, end, strokeWidth }: Pick<LineElement, 'start' | 'end' | 'strokeWidth'>): P2[] {
+  const len = Math.hypot(end.x - start.x, end.y - start.y) || 1, h = Math.max(strokeWidth, 1e-3) / 2;
+  const nx = (-(end.y - start.y) / len) * h, ny = ((end.x - start.x) / len) * h;
+  return [{ x: start.x + nx, y: start.y + ny }, { x: start.x - nx, y: start.y - ny }, { x: end.x - nx, y: end.y - ny }, { x: end.x + nx, y: end.y + ny }];
+}
+
+/**
+ * Which of the roofs and slabs that have the id a wall names its top is
+ * attached to. Ids are counted per level, so several levels may have it: then
+ * it is one of the wall's own level or of the level its top is on, the one
+ * nearest to the wall's own top. What lies at or below the wall's foot is never it.
+ */
+export function attachTarget(
+  wall: Pick<CanonicalElement, 'attrs'>, footprint: P2[], named: readonly CrossLevelEntry[],
+  level: { id: string; elevation: number }, elevations: ReadonlyMap<string, number>, surfaceOf: (e: CrossLevelEntry) => AttachPiece[] | null = e => attachSurface(e.el, e.elevation),
+): CrossLevelEntry | undefined {
+  const all = new Map(elevations);
+  const foot = level.elevation + (parseFloat(wall.attrs.base_offset || '0') || 0);
+  const top = spanTop(wall.attrs, level.elevation, all) ?? foot + (parseFloat(wall.attrs.height || '0') || 3 * metre());
+  const above = levelAbove(level.elevation, all.values());
+  const onTop = (id: string) => (elevations.has(wall.attrs.top_level_id ?? '') ? id === wall.attrs.top_level_id : above !== undefined && elevations.get(id) === above);
+  let best: CrossLevelEntry | undefined, distance = Infinity;
+  for (const e of named) {
+    if (!ATTACH_TARGET_TABLES.has(e.el.tableName) || (named.length > 1 && e.levelId !== level.id && !onTop(e.levelId))) continue;
+    const zs = triangulate(footprint).flatMap(tri => (surfaceOf(e) ?? []).flatMap(pc => {
+      const poly = intersectConvex(tri, pc.poly);
+      return poly.length >= 3 && Math.abs(signedArea(poly)) > 1e-8 ? poly.map(p => pc.plane.a * p.x + pc.plane.b * p.y + pc.plane.c) : [];
+    }));
+    if (zs.length === 0 || Math.max(...zs) <= foot + 1e-6) continue;
+    const d = Math.min(...zs.map(z => Math.abs(z - top)));
+    if (d < distance) { best = e; distance = d; }
+  }
+  return best;
+}
+
+/** The surface a wall's top is attached to (`top_attach_id`). */
+export function resolveTopAttach(el: CanonicalElement, ctx: GeometryContext, footprint: P2[]): AttachPiece[] | null {
   const id = el.attrs.top_attach_id;
   if (!id) return null;
-  return ctx.memo(`attach-top:${id}`, () => {
+  const named = ctx.memo(`attach-named:${id}`, (): CrossLevelEntry[] => {
     const local = ctx.elementById(id) ?? ctx.elementById(`${ctx.level.id}:${id}`);
-    if (local && ATTACH_TARGET_TABLES.has(local.tableName)) return attachSurface(local, ctx.levelElevation);
-    const entry = ctx.crossLevel?.find(id, ctx.level.id);
-    if (entry && ATTACH_TARGET_TABLES.has(entry.el.tableName)) return attachSurface(entry.el, entry.elevation);
-    return null;
+    const others = (ctx.crossLevel?.named(id) ?? []).filter(e => !local || e.levelId !== ctx.level.id);
+    return [...(local ? [{ el: local, levelId: ctx.level.id, elevation: ctx.levelElevation }] : []), ...others];
   });
+  const surfaceOf = (e: CrossLevelEntry) => ctx.memo(`attach-top:${e.levelId}/${id}`, () => attachSurface(e.el, e.elevation));
+  const target = attachTarget(el, footprint, named, { id: ctx.level.id, elevation: ctx.levelElevation }, ctx.levelElevations, surfaceOf);
+  return target ? surfaceOf(target) : null;
 }
 
 /** One piece of an attached wall's footprint with the plane of its top (absolute z). */

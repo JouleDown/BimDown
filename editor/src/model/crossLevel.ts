@@ -17,8 +17,8 @@ export interface CrossLevelEntry {
 }
 
 export interface CrossLevelIndex {
-  /** Element by raw id (no level prefix), on any level; `preferLevel` wins ties. */
-  find(rawId: string, preferLevel?: string): CrossLevelEntry | undefined;
+  /** Every element with a raw id (no level prefix): ids are counted per level, several levels may have it. */
+  named(rawId: string): readonly CrossLevelEntry[];
   /** Vertical shaft openings (opening rows with a top_level_id), every level. */
   shafts: CrossLevelEntry[];
   /** Roofs and slabs a wall top can attach to, every level. */
@@ -112,11 +112,7 @@ export function crossLevelOf(levels: ProjectData['levels'], byLevel: ReadonlyMap
   };
   for (const [levelId, elements] of byLevel) for (const el of elements) add(el, levelId);
   return {
-    find(rawId, preferLevel) {
-      const list = byId.get(stripPrefix(rawId));
-      if (!list || list.length === 0) return undefined;
-      return (preferLevel && list.find(e => e.levelId === preferLevel)) || list[0];
-    },
+    named: rawId => byId.get(stripPrefix(rawId)) ?? [],
     shafts,
     attachTargets,
     elevations,

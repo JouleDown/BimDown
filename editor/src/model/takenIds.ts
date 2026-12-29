@@ -3,7 +3,7 @@
  * reference is looked up on its own level first, then in global/: so an id of
  * global/ must not be used on a level, or that level's doors and tags would
  * move to the newcomer. Neither must an id something still refers to (a riser
- * to a node on the roof).
+ * to a node on the roof, a wall's top on any level to a slab).
  */
 import type { CanonicalElement } from './elements.ts';
 import type { GridData, LayerData, ProjectData } from '../types.ts';
@@ -24,6 +24,19 @@ function idsOf(layer: LayerData): string[] {
   return ids;
 }
 
+const attachedIn = new WeakMap<LayerData, string[]>();
+/** What wall tops are attached to, whatever level the wall and the roof or slab are on. */
+function addAttached(taken: Set<string>, space: IdSpace) {
+  const open = space.document?.levelId;
+  for (const el of space.document?.elements.values() ?? []) if (el.attrs.top_attach_id) taken.add(el.attrs.top_attach_id);
+  const layers = [...[...space.project?.floors ?? []].flatMap(([id, f]) => (id === open ? [] : f.layers)), ...space.project?.globalLayers ?? []];
+  for (const layer of layers) {
+    let ids = attachedIn.get(layer);
+    if (!ids) attachedIn.set(layer, ids = [...layer.csvRows.values()].map(r => r.top_attach_id).filter(Boolean));
+    for (const id of ids) taken.add(id);
+  }
+}
+
 function add(taken: Set<string>, space: IdSpace, levelId: string | undefined) {
   if (space.document && space.document.levelId === levelId) {
     for (const el of space.document.elements.values()) { taken.add(el.id); for (const id of refsOf(el)) taken.add(id); }
@@ -35,6 +48,7 @@ export function takenIds(space: IdSpace, levelId: string | undefined = space.doc
   const taken = new Set<string>(space.grids.map(g => g.id));
   for (const layer of space.project?.globalLayers ?? []) for (const id of idsOf(layer)) taken.add(id);
   add(taken, space, levelId);
+  addAttached(taken, space);
   return taken as TakenIds;
 }
 

@@ -24,6 +24,8 @@ import { metre } from '../annotation/geometry.ts';
 import { resolveHostedGeometry } from '../geometry/hosted.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
 import type { EditCommand } from '../model/history.ts';
+import { attachTarget, wallStrip } from '../geometry/attach.ts';
+import { buildCrossLevelIndex } from '../model/crossLevel.ts';
 import { isSameElement, rebaseList, rebaseStep } from '../model/rebase.ts';
 import { rebaseInserts } from '../model/rebaseInserts.ts';
 import { withRenamed } from '../model/refs.ts';
@@ -504,7 +506,26 @@ export function duplicateLevelPatches(state: EditorState, levelId: string, copie
   }
   const numbers = projectNumbers(state);
   for (const copy of copies) out.set(copy.id, levelCopy(state, source, levelId, copy, levels, numbers, missed, blocked));
+  if (was && now && was.id !== now.id && out.has(now.id)) keepAttached(state, levelId, source, was.id, now, levels, out);
   return out;
+}
+
+/** Walls whose top was attached to the level above, which has moved up: to the same slab or roof of the copy there now, or to none. */
+function keepAttached(state: EditorState, levelId: string, source: ReadonlyMap<string, CanonicalElement>, wasId: string, now: Level, levels: readonly Level[], out: LevelPatches): void {
+  const attached = [...source.values()].filter((el): el is LineElement => !!el.attrs.top_attach_id && el.geometry === 'line');
+  if (attached.length === 0) return;
+  const level = levels.find(l => l.id === levelId)!, at = (ls: readonly Level[]) => new Map(ls.map(l => [l.id, l.elevation])), elevations = at(levels), before = at(state.project!.levels);
+  const old = levelElements(state, levelId);
+  const index = buildCrossLevelIndex(state.project!, state.document ?? undefined);
+  const above = [...out.get(now.id)!.values()].filter(el => el !== null).map(el => ({ el, levelId: now.id, elevation: now.elevation }));
+  const patch: ElementPatch = new Map(out.get(levelId));
+  for (const el of attached) {
+    if (attachTarget(old.get(el.id)!, wallStrip(el), index.named(el.attrs.top_attach_id), level, before)?.levelId !== wasId) continue;
+    const next = above.map(e => attachTarget(el, wallStrip(el), [e], level, elevations)).filter(e => !!e);
+    const target = next.length > 0 ? attachTarget(el, wallStrip(el), next, level, elevations) : undefined;
+    patch.set(el.id, { ...el, attrs: { ...el.attrs, top_attach_id: target?.el.id ?? '' } });
+  }
+  out.set(levelId, patch);
 }
 
 function levelCopy(state: EditorState, source: ReadonlyMap<string, CanonicalElement>, levelId: string, target: Level, levels: readonly Level[], numbers: NumberPool, missed: Missed[], blocked: NumberBlocked[]): ElementPatch {
