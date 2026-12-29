@@ -265,7 +265,6 @@ describe('a room of four walls with its floor, a door and its tag', () => {
     ['a door slid, its wall moved', set('d-1', { position: '5' }), drag('w-1', 0, -1)],
     ['a door widened, the door slid', set('d-1', { width: '1.2' }), set('d-1', { position: '6' })],
     ['a wall moved, its door slid', drag('w-1', 0, -1), set('d-1', { position: '6' })],
-    ['a wall moved, the opposite one moved', drag('w-1', 0, -1), drag('w-3', 0, 2)],
   ])('%s: undone in full, so no notice', async (_, mine, theirs) => {
     const p = await ProjectShell.open(room());
     const y = () => [at(p, 'w-1')!.start.y, at(p, 'w-4')!.end.y, val(p, 'd-1', 'width')];
@@ -293,6 +292,49 @@ describe('a room of four walls with its floor, a door and its tag', () => {
         await saved(p);
       }
     }
+  });
+
+  it('the opposite wall moved by them: mine goes back, the floor that fits neither is named', async () => {
+    const p = await ProjectShell.open(room());
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, drag('w-1', 0, -1));
+    await others(p, 'lv-1', [drag('w-3', 0, 2)], true);
+    await p.dispatch(UNDO);
+    expect([at(p, 'w-1')!.start.y, at(p, 'w-3')!.start.y, at(p, 'w-4')!.end.y, kept(p)]).toEqual([0, 8, 0, 1]);
+    await saved(p);
+  });
+
+  const several = (dx: number, dy: number, ...ids: string[]): EditorAction => ({ type: 'MOVE_ELEMENTS', ids, dx, dy });
+  it.each<[string, EditorAction, EditorAction]>([
+    ['two opposite walls moved, they move one of them on', several(0, -1, 'w-1', 'w-3'), drag('w-1', 0, -1)],
+    ['two opposite walls moved, they move one of them back a little', several(0, -1, 'w-1', 'w-3'), drag('w-1', 0, 0.4)],
+    ['two opposite walls moved inwards, they move the other', several(0, 1, 'w-1', 'w-3'), drag('w-3', 0, 1)],
+    ['two opposite walls moved, they move the one between', several(0, -1, 'w-1', 'w-3'), drag('w-2', 2, 0)],
+    ['the whole room moved, they move one wall', several(3, 3, 'w-1', 'w-2', 'w-3', 'w-4'), drag('w-2', 2, 0)],
+  ])('%s: the four corners stay closed, with their floor', async (_, mine, theirs) => {
+    const p = await ProjectShell.open(room());
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, mine);
+    await others(p, 'lv-1', [theirs], true);
+    for (const step of [UNDO, REDO, UNDO]) {
+      await p.dispatch(step);
+      const w = ['w-1', 'w-2', 'w-3', 'w-4'].map(id => at(p, id)!);
+      for (let i = 0; i < 4; i++) for (const k of ['x', 'y'] as const) expect(w[i]!.end[k]).toBeCloseTo(w[(i + 1) % 4]!.start[k], 6);
+      const floor = levelElements(p.state, 'lv-1').get('sl-1') as unknown as { vertices: { x: number; y: number }[] };
+      for (const { start } of w) expect(floor.vertices.some(v => Math.hypot(v.x - start.x, v.y - start.y) < 1e-6)).toBe(true);
+      expect(kept(p)).toBeGreaterThan(0);
+      await saved(p);
+    }
+  });
+
+  it('a partition they slid along does not hold back the wall it ends on', async () => {
+    const f = room();
+    f['lv-1/wall.csv'] += 'w-5,5,,0.1,brick\n';
+    f['lv-1/wall.geojson'] = fc([...JSON.parse(f['lv-1/wall.geojson']!).features, feature('w-5', 'LineString', [[4, 0], [4, 6]])]);
+    const p = await ProjectShell.open(f);
+    await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, drag('w-1', 0, -1));
+    await others(p, 'lv-1', [drag('w-5', 1, 0)], true);
+    await p.dispatch(UNDO);
+    expect([at(p, 'w-1')!.start, at(p, 'w-5')!.start.x]).toEqual([{ x: 0, y: 0 }, 5]);
+    await saved(p);
   });
 
   it('a type they changed too: the walls of it do not count', async () => {
