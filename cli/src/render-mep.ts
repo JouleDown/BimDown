@@ -6,6 +6,9 @@
  * segments; insulation and flex hatching; system + size tags and slope
  * arrows; terminal and equipment symbols by type with tags; inline
  * accessories (valves, dampers) as their plan symbols.
+ *
+ * Everything below works in metres: load() converts the project's units and
+ * renderMep scales the drawing back.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,10 +50,12 @@ const pts = (ps: P[]) => ps.map(p => `${f3(p.x)},${f3(p.y)}`).join(' ');
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const num = (v: unknown, d = 0) => { const n = parseFloat(String(v ?? '')); return Number.isFinite(n) ? n : d; };
 
-interface Curve { id: string; table: string; a: V3; b: V3; row: Record<string, string>; w: number; h: number; round: boolean }
+interface Curve { id: string; table: string; a: V3; b: V3; row: Record<string, string>; w: number; h: number; ins: number; round: boolean }
 interface Host { id: string; table: string; pos: V3; rot: number; size: number[]; row: Record<string, string> }
 
-function load(dirs: string[]) {
+function load(dirs: string[], k: number) {
+  const metres = (c: number[]): V3 => [c[0] / k, c[1] / k, (c[2] ?? 0) / k];
+  const size = (v: unknown, d: number) => num(v, d * k) / k;
   const curves: Curve[] = [];
   const hosts: Host[] = [];
   const ports: { hostId: string; row: Record<string, string> }[] = [];
@@ -70,12 +75,12 @@ function load(dirs: string[]) {
           const c = g.coordinates as number[][];
           const a = c[0], b = c[c.length - 1];
           const round = (row.shape || (t === 'pipe' || t === 'conduit' ? 'round' : 'rect')) === 'round';
-          const w = num(row.size_x, t === 'duct' ? 0.3 : t === 'pipe' ? 0.1 : t === 'cable_tray' ? 0.2 : 0.05);
-          curves.push({ id, table: t, a: [a[0], a[1], a[2] ?? 0], b: [b[0], b[1], b[2] ?? 0], row, w, h: round ? w : num(row.size_y, w), round });
+          const w = size(row.size_x, t === 'duct' ? 0.3 : t === 'pipe' ? 0.1 : t === 'cable_tray' ? 0.2 : 0.05);
+          curves.push({ id, table: t, a: metres(a), b: metres(b), row, w, h: round ? w : size(row.size_y, w), ins: size(row.insulation_thickness, 0), round });
         } else if (g.type === 'Point') {
           const c = g.coordinates as number[];
-          const size = Array.isArray(f.properties?.size) ? (f.properties.size as number[]) : [];
-          hosts.push({ id, table: t, pos: [c[0], c[1], c[2] ?? 0], rot: num(f.properties?.rotation), size, row });
+          const dims = Array.isArray(f.properties?.size) ? (f.properties.size as unknown[]).map(v => parseFloat(String(v ?? '')) / k) : [];
+          hosts.push({ id, table: t, pos: metres(c), rot: num(f.properties?.rotation), size: dims, row });
         }
       }
     }
@@ -120,8 +125,9 @@ function sizeLabel(c: Curve): string {
   return sys ? `${sys} ${size}` : size;
 }
 
-export function renderMep(dirs: string[], globalDir: string): MepRendered[] {
-  const { curves, hosts, ports } = load(dirs);
+/** MEP plan graphics; `k` = project units per metre. */
+export function renderMep(dirs: string[], globalDir: string, k = 1): MepRendered[] {
+  const { curves, hosts, ports } = load(dirs, k);
   if (curves.length === 0 && hosts.length === 0) return [];
   const projectColors = systemColors(globalDir);
   const colorOf = (sys: string, table: string) => {
@@ -133,7 +139,10 @@ export function renderMep(dirs: string[], globalDir: string): MepRendered[] {
   const push = (tableName: string, svg: string, ps: P[], pad = 0) => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const p of ps) { minX = Math.min(minX, p.x - pad); minY = Math.min(minY, p.y - pad); maxX = Math.max(maxX, p.x + pad); maxY = Math.max(maxY, p.y + pad); }
-    out.push({ tableName, svg, bounds: { minX, minY, maxX, maxY } });
+    out.push({
+      tableName, svg: k === 1 ? svg : `    <g transform="scale(${k})">\n${svg}\n    </g>`,
+      bounds: { minX: minX * k, minY: minY * k, maxX: maxX * k, maxY: maxY * k },
+    });
   };
 
   // ── Passive fittings: legs and trims (same rules as the editor) ──
@@ -312,7 +321,7 @@ export function renderMep(dirs: string[], globalDir: string): MepRendered[] {
     const hw = c.w / 2;
     const q = [{ x: pa.x + n.x * hw, y: pa.y + n.y * hw }, { x: pb.x + n.x * hw, y: pb.y + n.y * hw }, { x: pb.x - n.x * hw, y: pb.y - n.y * hw }, { x: pa.x - n.x * hw, y: pa.y - n.y * hw }];
     let svg = `<polygon points="${pts(q)}" fill="${color}" fill-opacity="0.13" stroke="${color}" stroke-width="${sw}" />`;
-    const ins = num(c.row.insulation_thickness);
+    const ins = c.ins;
     if (ins > 0) {
       for (const s of [1, -1]) {
         const o = s * (hw + ins);

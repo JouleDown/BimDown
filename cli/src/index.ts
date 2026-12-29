@@ -160,9 +160,8 @@ program
       if (opts.output.endsWith('.svg')) {
         writeFileSync(opts.output, svg);
       } else {
-        const sharp = (await import('sharp')).default;
-        const width = parseInt(opts.width, 10) || 2048;
-        await sharp(Buffer.from(svg)).resize({ width }).png().toFile(opts.output);
+        const { svgToPng } = await import('./render-png.js');
+        writeFileSync(opts.output, await svgToPng(svg, parseInt(opts.width, 10) || 2048));
       }
       console.log(`Rendered ${opts.level} to ${opts.output}`);
     } catch (err: any) {

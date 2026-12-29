@@ -12,7 +12,7 @@ import { effectiveRows } from './catalog/index.js';
 import { parseGeoJsonFile, type BimDownFeature, type ArcParams } from './utils/geojson.js';
 import { GEOJSON_FILE_NAMES } from './schema/registry.js';
 import { renderAnnotations } from './annotations.js';
-import { projectUnits, UNIT_TO_M } from './utils/units.js';
+import { metersToProject, projectUnits } from './utils/units.js';
 import { renderFurniture } from './furniture/render.js';
 import { renderMep, MEP_RENDER_TABLES } from './render-mep.js';
 import { solveRoof, roofInputFor, centroid, signedArea, type RoofSolution } from './geo/roof-solver.js';
@@ -48,6 +48,10 @@ const COLORS: Record<string, { stroke: string; fill?: string }> = {
 
 const DEFAULT_COLOR = { stroke: '#666' };
 
+// Drawing sizes in this file are metres; `k` = project units per metre scales them.
+/** A list of dash lengths. */
+const dashes = (k: number, ...metres: number[]) => metres.map((m) => fmt(m * k)).join(',');
+
 // Default stroke widths per table (when CSV does not specify thickness)
 const DEFAULT_STROKE_WIDTH: Record<string, number> = {
   wall: 0.2,
@@ -68,10 +72,10 @@ const DEFAULT_STROKE_WIDTH: Record<string, number> = {
 // walls, so a dense framing grid never hides walls and rooms.
 const OVERHEAD_LINE_TABLES = new Set(['beam', 'brace']);
 const OVERHEAD_STROKE_WIDTH = 0.04;
-const OVERHEAD_DASH = '0.3,0.15';
+const OVERHEAD_DASH = [0.3, 0.15];
 
 // Foundations are below the cut plane: dashed outline, drawn first.
-const BELOW_DASH = '0.25,0.12';
+const BELOW_DASH = [0.25, 0.12];
 const GRID_BUBBLE_R = 0.5;
 
 const RENDER_ORDER = [
@@ -115,7 +119,8 @@ export interface RenderOptions {
 
 export function renderLevel(projectDir: string, levelId: string, opts: RenderOptions = {}): string {
   const layout = discoverLayout(projectDir);
-  const gridSvg: RenderedElement[] = opts.grids === false ? [] : renderGrids(layout.globalDir);
+  const k = metersToProject(projectDir, 1);
+  const gridSvg: RenderedElement[] = opts.grids === false ? [] : renderGrids(layout.globalDir, k);
   // A level of global/level.csv without a directory of its own still renders:
   // the global elements, multi-storey stairs repeating on it, shafts through it.
   const known = levelElevations(layout.globalDir);
@@ -137,7 +142,7 @@ export function renderLevel(projectDir: string, levelId: string, opts: RenderOpt
   const csvThicknesses = new Map<string, Map<string, number>>(); // tableName -> id -> thickness
 
   for (const src of sources) {
-    indexWalls(src.path, wallById);
+    indexWalls(src.path, wallById, k);
     for (const t of ['wall', 'structure_wall', 'curtain_wall']) {
       const m = readThicknessFromCsv(src.path, t);
       if (m.size > 0) {
@@ -155,7 +160,7 @@ export function renderLevel(projectDir: string, levelId: string, opts: RenderOpt
     if (CSV_ONLY_TABLES.has(tableName) || STAIR_TABLES.has(tableName)) continue;
     // MEP (runs, fittings, devices, accessories) has its own plan graphics.
     if (MEP_RENDER_TABLES.has(tableName)) {
-      if (tableName === 'duct') elements.push(...renderMep(sources.map(s => s.path), layout.globalDir));
+      if (tableName === 'duct') elements.push(...renderMep(sources.map(s => s.path), layout.globalDir, k));
       continue;
     }
     const fileBase = GEOJSON_FILE_NAMES[tableName];
@@ -172,8 +177,8 @@ export function renderLevel(projectDir: string, levelId: string, opts: RenderOpt
       const thicknessMap = csvThicknesses.get(tableName);
       const rows = SIZED_TABLES.has(tableName) ? readRows(src.path, tableName) : undefined;
       for (const feat of fc.features) {
-        if (tableName === 'curtain_wall') elements.push(...embedMasks(feat, wallById, projectDir));
-        const rendered = renderFeature(tableName, feat, thicknessMap, rows?.get(String(feat.properties?.id ?? '')));
+        if (tableName === 'curtain_wall') elements.push(...embedMasks(feat, wallById, k));
+        const rendered = renderFeature(tableName, feat, thicknessMap, rows?.get(String(feat.properties?.id ?? '')), k);
         if (rendered) elements.push(rendered);
       }
     }
@@ -185,14 +190,14 @@ export function renderLevel(projectDir: string, levelId: string, opts: RenderOpt
   // Furniture / library components (plan symbols), under doors and rooms
   elements.push(...renderFurniture(levelDir.path));
   // Shafts from other levels crossing this level's floor
-  elements.push(...renderShaftsFrom(layout.levelDirs, levelDir.name, levelElevations(layout.globalDir)));
+  elements.push(...renderShaftsFrom(layout.levelDirs, levelDir.name, levelElevations(layout.globalDir), k));
 
   // Door / window / wall opening (CSV + host wall)
   for (const t of ['door', 'window', 'opening'] as const) {
-    elements.push(...renderHostedFromCsv(levelDir.path, t, wallById));
+    elements.push(...renderHostedFromCsv(levelDir.path, t, wallById, k));
   }
   // Space (CSV seed or generated boundary geojson)
-  elements.push(...renderSpaces(levelDir.path));
+  elements.push(...renderSpaces(levelDir.path, k));
 
   // Grids frame the view only when there is model content; drawn under it.
   if (elements.length > 0) elements.unshift(...gridSvg);
@@ -240,28 +245,29 @@ function renderFeature(
   tableName: string,
   feat: BimDownFeature,
   thicknessMap: Map<string, number> | undefined,
-  row?: Record<string, string>,
+  row: Record<string, string> | undefined,
+  k: number,
 ): RenderedElement | null {
   const id = String(feat.properties?.id ?? '');
   if (!id) return null;
-  if (tableName === 'foundation') return renderFoundation(id, feat, row ?? {});
-  if (tableName === 'roof' && feat.geometry.type === 'Polygon') return renderRoof(id, feat, row ?? {});
+  if (tableName === 'foundation') return renderFoundation(id, feat, row ?? {}, k);
+  if (tableName === 'roof' && feat.geometry.type === 'Polygon') return renderRoof(id, feat, row ?? {}, k);
   if (tableName === 'curtain_wall' && feat.geometry.type === 'LineString' && !feat.properties.arc) {
-    return renderCurtainWall(id, feat, thicknessMap?.get(id) ?? DEFAULT_STROKE_WIDTH.curtain_wall, row ?? {});
+    return renderCurtainWall(id, feat, thicknessMap?.get(id) ?? DEFAULT_STROKE_WIDTH.curtain_wall * k, row ?? {}, k);
   }
   if ((tableName === 'column' || tableName === 'structure_column') && feat.geometry.type === 'Point') {
-    return renderColumn(tableName, id, feat, row ?? {});
+    return renderColumn(tableName, id, feat, row ?? {}, k);
   }
   const color = COLORS[tableName] ?? DEFAULT_COLOR;
   const isOverhead = OVERHEAD_LINE_TABLES.has(tableName);
-  const dashArray = isOverhead ? OVERHEAD_DASH : tableName === 'room_separator' ? '0.2,0.1' : undefined;
+  const dashArray = isOverhead ? dashes(k, ...OVERHEAD_DASH) : tableName === 'room_separator' ? dashes(k, 0.2, 0.1) : undefined;
 
   const g = feat.geometry;
   switch (g.type) {
     case 'LineString': {
       if (g.coordinates.length < 2) return null;
       const a = g.coordinates[0], b = g.coordinates[g.coordinates.length - 1];
-      const sw = isOverhead ? OVERHEAD_STROKE_WIDTH : thicknessMap?.get(id) ?? DEFAULT_STROKE_WIDTH[tableName] ?? 0.1;
+      const sw = isOverhead ? OVERHEAD_STROKE_WIDTH * k : thicknessMap?.get(id) ?? (DEFAULT_STROKE_WIDTH[tableName] ?? 0.1) * k;
       const arc = feat.properties.arc as ArcParams | undefined;
       const d = arc
         ? `M ${fmt(a[0])},${fmt(a[1])} A ${fmt(arc.radius)},${fmt(arc.radius)} 0 ${arc.large_arc ? 1 : 0},${arc.sweep ? 1 : 0} ${fmt(b[0])},${fmt(b[1])}`
@@ -278,8 +284,8 @@ function renderFeature(
     case 'Point': {
       const [x, y] = g.coordinates;
       const fill = color.fill ?? color.stroke;
-      const r = 0.15;
-      const svg = `    <circle id="${id}" cx="${fmt(x)}" cy="${fmt(y)}" r="${r}" fill="${fill}" stroke="${color.stroke}" stroke-width="0.02" />`;
+      const r = 0.15 * k;
+      const svg = `    <circle id="${id}" cx="${fmt(x)}" cy="${fmt(y)}" r="${fmt(r)}" fill="${fill}" stroke="${color.stroke}" stroke-width="${fmt(0.02 * k)}" />`;
       return { tableName, svg, bounds: { minX: x - r, minY: y - r, maxX: x + r, maxY: y + r } };
     }
     case 'Polygon': {
@@ -287,14 +293,14 @@ function renderFeature(
       if (!ring || ring.length < 3) return null;
       const fill = color.fill ?? 'none';
       // All rings: inner rings (shafts, holes) cut the fill (even-odd).
-      let svg = `    <path id="${id}" d="${polygonPath(g.coordinates)}" fill-rule="evenodd" fill="${fill}" stroke="${color.stroke}" stroke-width="0.05" />`;
-      if (tableName === 'opening') svg += '\n' + crossLines(ring, color.stroke);
+      let svg = `    <path id="${id}" d="${polygonPath(g.coordinates)}" fill-rule="evenodd" fill="${fill}" stroke="${color.stroke}" stroke-width="${fmt(0.05 * k)}" />`;
+      if (tableName === 'opening') svg += '\n' + crossLines(ring, color.stroke, k);
       // One-way slab / deck: span direction arrow through the centroid (as the editor draws it)
       const span = tableName === 'structure_slab' ? parseFloat(row?.span_direction ?? '') : NaN;
-      if (Number.isFinite(span)) svg += '\n' + spanArrow(id, ring, span, color.stroke);
+      if (Number.isFinite(span)) svg += '\n' + spanArrow(id, ring, span, color.stroke, k);
       // Sloped floor: its slope arrow (tail dot, shaft, head)
       const slope = tableName === 'slab' || tableName === 'structure_slab' ? parseSlopeArrow(row?.slope_arrow) : null;
-      if (slope && typeof slope !== 'string') svg += '\n' + slopeArrowSvg(id, slope, color.stroke);
+      if (slope && typeof slope !== 'string') svg += '\n' + slopeArrowSvg(id, slope, color.stroke, k);
       return { tableName, svg, bounds: ringBounds(ring) };
     }
   }
@@ -308,23 +314,22 @@ function renderFeature(
  * overlap so the wall reads as cut, as the editor and IFC do. Skipped when the
  * curtain wall starts above the plan cut plane (1.2 m).
  */
-function embedMasks(feat: BimDownFeature, wallById: Map<string, WallRef>, projectDir: string): RenderedElement[] {
+function embedMasks(feat: BimDownFeature, wallById: Map<string, WallRef>, k: number): RenderedElement[] {
   const g = feat.geometry;
   if (g.type !== 'LineString' || g.coordinates.length < 2) return [];
-  const upm = 1 / UNIT_TO_M[projectUnits(projectDir)];
-  if ((Number(feat.properties.base_offset) || 0) > 1.2 * upm) return [];
+  if ((Number(feat.properties.base_offset) || 0) > 1.2 * k) return [];
   const a = g.coordinates[0], b = g.coordinates[g.coordinates.length - 1];
   const cw = { start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, arc: feat.properties.arc as ArcParams | undefined };
   const out: RenderedElement[] = [];
   for (const w of wallById.values()) {
     if (w.table !== 'wall' && w.table !== 'structure_wall') continue;
-    const span = curtainEmbedSpan(w, w.thickness, cw, 0.005 * upm);
+    const span = curtainEmbedSpan(w, w.thickness, cw, 0.005 * k);
     if (!span) continue;
     // Polyline along the wall (straight: two points; arc: every ~0.15 m)
-    const n = w.arc ? Math.max(2, Math.ceil((span.hi - span.lo) / (0.15 * upm))) : 1;
+    const n = w.arc ? Math.max(2, Math.ceil((span.hi - span.lo) / (0.15 * k))) : 1;
     const pts: { x: number; y: number }[] = [];
     for (let i = 0; i <= n; i++) pts.push(embedPointAt(w, span.lo + (span.hi - span.lo) * i / n));
-    const sw = w.thickness + 0.01 * upm;
+    const sw = w.thickness + 0.01 * k;
     const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
     out.push({
       tableName: 'curtain_wall',
@@ -345,7 +350,7 @@ const CURTAIN_FILL = '#d6eaf8';
  * readme "Curtain Wall Grids and Panels"); bottom-row door cells are left open
  * and drawn with their swing.
  */
-function renderCurtainWall(id: string, feat: BimDownFeature, width: number, row: Record<string, string>): RenderedElement | null {
+function renderCurtainWall(id: string, feat: BimDownFeature, width: number, row: Record<string, string>, k: number): RenderedElement | null {
   const c = (feat.geometry as { coordinates: number[][] }).coordinates;
   if (c.length < 2) return null;
   const a = { x: c[0][0], y: c[0][1] }, b = { x: c[c.length - 1][0], y: c[c.length - 1][1] };
@@ -357,7 +362,7 @@ function renderCurtainWall(id: string, feat: BimDownFeature, width: number, row:
   const xs = [0, ...gridLines(row.v_grids, row.v_grid_count, row.v_spacing, len), len];
   const rowsN = gridLines(row.u_grids, row.u_grid_count, row.u_spacing, Number.MAX_VALUE).length + 1;
   const kinds = cellKinds(parsePanels(row.panels).rules, xs.length - 1, rowsN);
-  const mw = num(row.mullion_width) || 0.05;
+  const mw = num(row.mullion_width) || 0.05 * k;
   const hw = width / 2;
   const parts: string[] = [];
   const pts: number[][] = [];
@@ -370,31 +375,31 @@ function renderCurtainWall(id: string, feat: BimDownFeature, width: number, row:
     while (j + 1 < xs.length - 1 && !isDoor(j + 1)) j++;
     const ring = [at(xs[i], hw), at(xs[j + 1], hw), at(xs[j + 1], -hw), at(xs[i], -hw)];
     pts.push(...ring);
-    parts.push(`<polygon points="${pointsAttr(ring)}" fill="${CURTAIN_FILL}" stroke="${CURTAIN_STROKE}" stroke-width="0.02" />`);
+    parts.push(`<polygon points="${pointsAttr(ring)}" fill="${CURTAIN_FILL}" stroke="${CURTAIN_STROKE}" stroke-width="${fmt(0.02 * k)}" />`);
     i = j + 1;
   }
   // Mullion ticks at every vertical grid line, ends included.
-  const tick = Math.max(hw * 1.6, 0.08);
+  const tick = Math.max(hw * 1.6, 0.08 * k);
   const d = xs.map((x) => { const p = at(x, tick), q = at(x, -tick); pts.push(p, q); return `M ${fmt(p[0])},${fmt(p[1])} L ${fmt(q[0])},${fmt(q[1])}`; });
-  parts.push(`<path d="${d.join(' ')}" stroke="${CURTAIN_STROKE}" stroke-width="0.03" fill="none" />`);
+  parts.push(`<path d="${d.join(' ')}" stroke="${CURTAIN_STROKE}" stroke-width="${fmt(0.03 * k)}" fill="none" />`);
   // Door swings (leaf open at 90° to the wall's left, quarter arc back to the closed position).
   for (let i = 0; i < xs.length - 1; i++) {
     if (!isDoor(i)) continue;
     const x0 = xs[i] + mw / 2, x1 = xs[i + 1] - mw / 2;
-    if (x1 - x0 < 0.05) continue;
+    if (x1 - x0 < 0.05 * k) continue;
     const leaves = kinds[i][0] === 'double_door'
       ? [{ hinge: x0, dir: 1, l: (x1 - x0) / 2 }, { hinge: x1, dir: -1, l: (x1 - x0) / 2 }]
       : [{ hinge: x0, dir: 1, l: x1 - x0 }];
     for (const lf of leaves) {
       const arc: number[][] = [];
-      for (let k = 0; k <= 12; k++) {
-        const th = (Math.PI / 2) * (1 - k / 12);
+      for (let j = 0; j <= 12; j++) {
+        const th = (Math.PI / 2) * (1 - j / 12);
         arc.push(at(lf.hinge + lf.dir * lf.l * Math.cos(th), lf.l * Math.sin(th)));
       }
       pts.push(...arc);
       const h = at(lf.hinge);
-      parts.push(`<path d="M ${fmt(h[0])},${fmt(h[1])} L ${fmt(arc[0][0])},${fmt(arc[0][1])}" stroke="${COLORS.door.stroke}" stroke-width="0.03" fill="none" />`);
-      parts.push(`<polyline points="${pointsAttr(arc)}" stroke="${COLORS.door.stroke}" stroke-width="0.015" fill="none" />`);
+      parts.push(`<path d="M ${fmt(h[0])},${fmt(h[1])} L ${fmt(arc[0][0])},${fmt(arc[0][1])}" stroke="${COLORS.door.stroke}" stroke-width="${fmt(0.03 * k)}" fill="none" />`);
+      parts.push(`<polyline points="${pointsAttr(arc)}" stroke="${COLORS.door.stroke}" stroke-width="${fmt(0.015 * k)}" fill="none" />`);
     }
   }
   const svg = `    <g id="${id}">${parts.join('')}</g>`;
@@ -420,9 +425,9 @@ function ringBounds(ring: number[][]) {
 }
 
 /** Diagonal cross over a ring's bounding box (plan symbol for a slab opening). */
-function crossLines(ring: number[][], stroke: string): string {
+function crossLines(ring: number[][], stroke: string, k: number): string {
   const b = ringBounds(ring);
-  return `    <path d="M ${fmt(b.minX)},${fmt(b.minY)} L ${fmt(b.maxX)},${fmt(b.maxY)} M ${fmt(b.maxX)},${fmt(b.minY)} L ${fmt(b.minX)},${fmt(b.maxY)}" stroke="${stroke}" stroke-width="0.03" fill="none" />`;
+  return `    <path d="M ${fmt(b.minX)},${fmt(b.minY)} L ${fmt(b.maxX)},${fmt(b.maxY)} M ${fmt(b.maxX)},${fmt(b.minY)} L ${fmt(b.minX)},${fmt(b.maxY)}" stroke="${stroke}" stroke-width="${fmt(0.03 * k)}" fill="none" />`;
 }
 
 const num = (v: string | undefined) => {
@@ -437,7 +442,7 @@ const pointsAttr = (pts: number[][]) => pts.map((p) => `${fmt(p[0])},${fmt(p[1])
  * `deg` (CCW from +X) through the outline's centroid, ~40 % of the slab
  * extent (1–4 m), and a short tick across it.
  */
-export function spanArrow(id: string, ring: number[][], deg: number, stroke: string): string {
+export function spanArrow(id: string, ring: number[][], deg: number, stroke: string, k = 1): string {
   let a = 0, cx = 0, cy = 0;
   for (let i = 0; i < ring.length; i++) {
     const p = ring[i], q = ring[(i + 1) % ring.length];
@@ -451,31 +456,31 @@ export function spanArrow(id: string, ring: number[][], deg: number, stroke: str
     const t = (p[0] - c[0]) * ux + (p[1] - c[1]) * uy;
     lo = Math.min(lo, t); hi = Math.max(hi, t);
   }
-  const half = Math.max(0.5, Math.min(2, (hi - lo) * 0.2));
+  const half = Math.max(0.5 * k, Math.min(2 * k, (hi - lo) * 0.2));
   const p1 = [c[0] - ux * half, c[1] - uy * half], p2 = [c[0] + ux * half, c[1] + uy * half];
-  const h = 0.25;
+  const h = 0.25 * k;
   const head = (t: number[], d: number) =>
     `M ${fmt(t[0] - d * ux * h + nx * h * 0.5)},${fmt(t[1] - d * uy * h + ny * h * 0.5)} L ${fmt(t[0])},${fmt(t[1])} L ${fmt(t[0] - d * ux * h - nx * h * 0.5)},${fmt(t[1] - d * uy * h - ny * h * 0.5)}`;
   const d = `M ${fmt(p1[0])},${fmt(p1[1])} L ${fmt(p2[0])},${fmt(p2[1])} ${head(p2, 1)} ${head(p1, -1)} `
-    + `M ${fmt(c[0] - nx * 0.3)},${fmt(c[1] - ny * 0.3)} L ${fmt(c[0] + nx * 0.3)},${fmt(c[1] + ny * 0.3)}`;
-  return `    <path id="${id}-span" class="span-direction" d="${d}" stroke="${stroke}" stroke-width="0.03" fill="none" />`;
+    + `M ${fmt(c[0] - nx * 0.3 * k)},${fmt(c[1] - ny * 0.3 * k)} L ${fmt(c[0] + nx * 0.3 * k)},${fmt(c[1] + ny * 0.3 * k)}`;
+  return `    <path id="${id}-span" class="span-direction" d="${d}" stroke="${stroke}" stroke-width="${fmt(0.03 * k)}" fill="none" />`;
 }
 
 /** Slope arrow of a sloped floor (as the editor draws it). */
-export function slopeArrowSvg(id: string, a: SlopeArrow, stroke: string): string {
+export function slopeArrowSvg(id: string, a: SlopeArrow, stroke: string, k = 1): string {
   const dx = a.head.x - a.tail.x, dy = a.head.y - a.tail.y;
   const l = Math.hypot(dx, dy) || 1;
   const ux = dx / l, uy = dy / l, nx = -uy, ny = ux;
-  const h = Math.min(0.3, l * 0.3);
+  const h = Math.min(0.3 * k, l * 0.3);
   const t = a.head;
   const d = `M ${fmt(a.tail.x)},${fmt(a.tail.y)} L ${fmt(t.x)},${fmt(t.y)} `
     + `M ${fmt(t.x - ux * h + nx * h * 0.45)},${fmt(t.y - uy * h + ny * h * 0.45)} L ${fmt(t.x)},${fmt(t.y)} L ${fmt(t.x - ux * h - nx * h * 0.45)},${fmt(t.y - uy * h - ny * h * 0.45)}`;
-  return `    <path id="${id}-slope" class="slope-arrow" d="${d}" stroke="${stroke}" stroke-width="0.03" fill="none" />\n`
-    + `    <circle cx="${fmt(a.tail.x)}" cy="${fmt(a.tail.y)}" r="0.06" fill="${stroke}" />`;
+  return `    <path id="${id}-slope" class="slope-arrow" d="${d}" stroke="${stroke}" stroke-width="${fmt(0.03 * k)}" fill="none" />\n`
+    + `    <circle cx="${fmt(a.tail.x)}" cy="${fmt(a.tail.y)}" r="${fmt(0.06 * k)}" fill="${stroke}" />`;
 }
 
 /** Plan outline rings of a structural section (outer + hollow-section inner ring), local, centred. */
-function sectionRings(row: Record<string, string>, sx: number, sy: number): number[][][] {
+function sectionRings(row: Record<string, string>, sx: number, sy: number, k: number): number[][][] {
   const shape = row.shape ?? '';
   const t = num(row.thickness), fl = num(row.flange), wb = num(row.web);
   const hw = sx / 2, hd = sy / 2;
@@ -491,12 +496,12 @@ function sectionRings(row: Record<string, string>, sx: number, sy: number): numb
       return [circle(hw), circle(hw - w)];
     }
     case 'i_shape': {
-      const f = Number.isFinite(fl) ? fl : Math.min(sy * 0.15, 0.025), e = (Number.isFinite(wb) ? wb : Math.min(sx * 0.1, 0.015)) / 2;
+      const f = Number.isFinite(fl) ? fl : Math.min(sy * 0.15, 0.025 * k), e = (Number.isFinite(wb) ? wb : Math.min(sx * 0.1, 0.015 * k)) / 2;
       return [[[-hw, -hd], [hw, -hd], [hw, -hd + f], [e, -hd + f], [e, hd - f], [hw, hd - f], [hw, hd], [-hw, hd],
         [-hw, hd - f], [-e, hd - f], [-e, -hd + f], [-hw, -hd + f]]];
     }
     case 'c_shape': {
-      const f = Number.isFinite(fl) ? fl : Math.min(sy * 0.15, 0.012), e = Number.isFinite(wb) ? wb : Math.min(sx * 0.2, 0.008);
+      const f = Number.isFinite(fl) ? fl : Math.min(sy * 0.15, 0.012 * k), e = Number.isFinite(wb) ? wb : Math.min(sx * 0.2, 0.008 * k);
       return [[[-hw, -hd], [hw, -hd], [hw, -hd + f], [-hw + e, -hd + f], [-hw + e, hd - f], [hw, hd - f], [hw, hd], [-hw, hd]]];
     }
     case 'l_shape': {
@@ -521,37 +526,37 @@ function rotatedRect(x: number, y: number, w: number, d: number, rotDeg: number)
  * down-slope arrow per roof plane with its slope, from the same roof planes
  * the editor builds (geo/roof-solver.ts: edge_slopes or roof_type + slope).
  */
-function renderRoof(id: string, feat: BimDownFeature, row: Record<string, string>): RenderedElement | null {
+function renderRoof(id: string, feat: BimDownFeature, row: Record<string, string>, k: number): RenderedElement | null {
   const rings = (feat.geometry as { coordinates: number[][][] }).coordinates;
   const ring = rings[0];
   if (!ring || ring.length < 3) return null;
   const color = COLORS.roof;
   const outline = ring.map(p => ({ x: p[0], y: p[1] }));
-  const parts = [`    <path id="${id}" d="${polygonPath(rings)}" fill-rule="evenodd" fill="${color.fill}" stroke="${color.stroke}" stroke-width="0.05" />`];
+  const parts = [`    <path id="${id}" d="${polygonPath(rings)}" fill-rule="evenodd" fill="${color.fill}" stroke="${color.stroke}" stroke-width="${fmt(0.05 * k)}" />`];
   let sol: RoofSolution | null = null;
   try { sol = solveRoof(roofInputFor(outline, row)); } catch { sol = null; }
   if (sol) {
     for (const l of sol.lines) {
-      const dash = l.kind === 'valley' ? ' stroke-dasharray="0.25,0.12"' : '';
-      const w = l.kind === 'ridge' ? 0.05 : 0.035;
+      const dash = l.kind === 'valley' ? ` stroke-dasharray="${dashes(k, 0.25, 0.12)}"` : '';
+      const w = fmt((l.kind === 'ridge' ? 0.05 : 0.035) * k);
       parts.push(`    <path d="M ${fmt(l.a.x)},${fmt(l.a.y)} L ${fmt(l.b.x)},${fmt(l.b.y)}" stroke="${color.stroke}" stroke-width="${w}" fill="none"${dash} />`);
     }
-    for (const ar of slopeArrows(sol)) {
+    for (const ar of slopeArrows(sol, k)) {
       const dx = ar.to.x - ar.from.x, dy = ar.to.y - ar.from.y;
       const len = Math.hypot(dx, dy) || 1;
-      const ux = dx / len, uy = dy / len, head = Math.min(0.25, len * 0.35);
+      const ux = dx / len, uy = dy / len, head = Math.min(0.25 * k, len * 0.35);
       const bx = ar.to.x - ux * head, by = ar.to.y - uy * head;
-      parts.push(`    <path d="M ${fmt(ar.from.x)},${fmt(ar.from.y)} L ${fmt(bx)},${fmt(by)}" stroke="${color.stroke}" stroke-width="0.025" fill="none" />`);
+      parts.push(`    <path d="M ${fmt(ar.from.x)},${fmt(ar.from.y)} L ${fmt(bx)},${fmt(by)}" stroke="${color.stroke}" stroke-width="${fmt(0.025 * k)}" fill="none" />`);
       parts.push(`    <polygon points="${fmt(ar.to.x)},${fmt(ar.to.y)} ${fmt(bx - uy * head * 0.45)},${fmt(by + ux * head * 0.45)} ${fmt(bx + uy * head * 0.45)},${fmt(by - ux * head * 0.45)}" fill="${color.stroke}" />`);
-      const tx = ar.from.x - uy * 0.25, ty = ar.from.y + ux * 0.25;
-      parts.push(`    <text x="${fmt(tx)}" y="${fmt(-ty)}" transform="scale(1,-1)" font-size="0.25" text-anchor="middle" dominant-baseline="central" fill="${color.stroke}" font-family="sans-serif">${escapeXml(ar.label)}</text>`);
+      const tx = ar.from.x - uy * 0.25 * k, ty = ar.from.y + ux * 0.25 * k;
+      parts.push(`    <text x="${fmt(tx)}" y="${fmt(-ty)}" transform="scale(1,-1)" font-size="${fmt(0.25 * k)}" text-anchor="middle" dominant-baseline="central" fill="${color.stroke}" font-family="sans-serif">${escapeXml(ar.label)}</text>`);
     }
   }
   return { tableName: 'roof', svg: parts.join('\n'), bounds: ringBounds(ring) };
 }
 
 /** A down-slope arrow per sloped roof plane, in its largest piece. */
-function slopeArrows(sol: RoofSolution): { from: { x: number; y: number }; to: { x: number; y: number }; label: string }[] {
+function slopeArrows(sol: RoofSolution, k: number): { from: { x: number; y: number }; to: { x: number; y: number }; label: string }[] {
   const best = new Map<number, { area: number; poly: { x: number; y: number }[] }>();
   for (const pc of sol.pieces) {
     const pl = sol.planes[pc.plane];
@@ -562,12 +567,12 @@ function slopeArrows(sol: RoofSolution): { from: { x: number; y: number }; to: {
   }
   const out: { from: { x: number; y: number }; to: { x: number; y: number }; label: string }[] = [];
   for (const [plane, { area, poly }] of best) {
-    if (area < 0.05) continue;
+    if (area < 0.05 * k * k) continue;
     const pl = sol.planes[plane];
     const g = Math.hypot(pl.a, pl.b);
     const ux = -pl.a / g, uy = -pl.b / g;
     const c = centroid(poly);
-    const len = Math.max(0.3, Math.min(1.2, Math.sqrt(area) * 0.35));
+    const len = Math.max(0.3 * k, Math.min(1.2 * k, Math.sqrt(area) * 0.35));
     const deg = (Math.atan(g) * 180) / Math.PI;
     const label = deg < 5 ? `${(g * 100).toFixed(1).replace(/\.0$/, '')}%` : `${Math.round(deg * 10) / 10}°`;
     out.push({ from: { x: c.x - ux * len / 2, y: c.y - uy * len / 2 }, to: { x: c.x + ux * len / 2, y: c.y + uy * len / 2 }, label });
@@ -587,7 +592,7 @@ function levelElevations(globalDir: string): Map<string, number> {
  * Shafts (opening rows with top_level_id) of other levels whose height range
  * reaches this level's floor: outline and a cross, as on their own level.
  */
-function renderShaftsFrom(levelDirs: { name: string; path: string }[], levelId: string, elev: Map<string, number>): RenderedElement[] {
+function renderShaftsFrom(levelDirs: { name: string; path: string }[], levelId: string, elev: Map<string, number>, k: number): RenderedElement[] {
   const here = elev.get(levelId);
   if (here === undefined) return [];
   const out: RenderedElement[] = [];
@@ -610,7 +615,7 @@ function renderShaftsFrom(levelDirs: { name: string; path: string }[], levelId: 
       if (!feat || feat.geometry.type !== 'Polygon') continue;
       const ring = feat.geometry.coordinates[0];
       if (!ring || ring.length < 3) continue;
-      const svg = `    <path id="${row.id}" d="${polygonPath(feat.geometry.coordinates)}" fill="${color.fill}" stroke="${color.stroke}" stroke-width="0.05" />\n${crossLines(ring, color.stroke)}`;
+      const svg = `    <path id="${row.id}" d="${polygonPath(feat.geometry.coordinates)}" fill="${color.fill}" stroke="${color.stroke}" stroke-width="${fmt(0.05 * k)}" />\n${crossLines(ring, color.stroke, k)}`;
       out.push({ tableName: 'opening', svg, bounds: ringBounds(ring) });
     }
   }
@@ -618,15 +623,15 @@ function renderShaftsFrom(levelDirs: { name: string; path: string }[], levelId: 
 }
 
 /** Column at its real section size (round → circle, others → rotated bbox). */
-function renderColumn(tableName: string, id: string, feat: BimDownFeature, row: Record<string, string>): RenderedElement {
+function renderColumn(tableName: string, id: string, feat: BimDownFeature, row: Record<string, string>, k: number): RenderedElement {
   const color = COLORS[tableName] ?? DEFAULT_COLOR;
   const [x, y] = (feat.geometry as { coordinates: number[] }).coordinates;
-  const sx = num(row.size_x) || 0.3;
+  const sx = num(row.size_x) || 0.3 * k;
   const sy = num(row.size_y) || sx;
   const fill = color.fill ?? color.stroke;
   if ((row.shape ?? '') === 'round') {
     const r = sx / 2;
-    const svg = `    <circle id="${id}" cx="${fmt(x)}" cy="${fmt(y)}" r="${fmt(r)}" fill="${fill}" stroke="${color.stroke}" stroke-width="0.02" />`;
+    const svg = `    <circle id="${id}" cx="${fmt(x)}" cy="${fmt(y)}" r="${fmt(r)}" fill="${fill}" stroke="${color.stroke}" stroke-width="${fmt(0.02 * k)}" />`;
     return { tableName, svg, bounds: { minX: x - r, minY: y - r, maxX: x + r, maxY: y + r } };
   }
   const rot = typeof feat.properties.rotation === 'number' ? feat.properties.rotation : 0;
@@ -634,12 +639,12 @@ function renderColumn(tableName: string, id: string, feat: BimDownFeature, row: 
   if (shape && shape !== 'rect' && tableName === 'structure_column') {
     // Steel / hollow sections at their real outline (hollow ones as a ring)
     const a = (rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-    const rings = sectionRings(row, sx, shape === 'round_hollow' ? sx : sy).map(r => r.map(([u, v]) => [x + u * c - v * s, y + u * s + v * c]));
-    const svg = `    <path id="${id}" d="${polygonPath(rings)}" fill-rule="evenodd" fill="${fill}" stroke="${color.stroke}" stroke-width="0.02" />`;
+    const rings = sectionRings(row, sx, shape === 'round_hollow' ? sx : sy, k).map(r => r.map(([u, v]) => [x + u * c - v * s, y + u * s + v * c]));
+    const svg = `    <path id="${id}" d="${polygonPath(rings)}" fill-rule="evenodd" fill="${fill}" stroke="${color.stroke}" stroke-width="${fmt(0.02 * k)}" />`;
     return { tableName, svg, bounds: ringBounds(rings[0]) };
   }
   const pts = rotatedRect(x, y, sx, sy, rot);
-  const svg = `    <polygon id="${id}" points="${pointsAttr(pts)}" fill="${fill}" stroke="${color.stroke}" stroke-width="0.02" />`;
+  const svg = `    <polygon id="${id}" points="${pointsAttr(pts)}" fill="${fill}" stroke="${color.stroke}" stroke-width="${fmt(0.02 * k)}" />`;
   return { tableName, svg, bounds: ringBounds(pts) };
 }
 
@@ -648,15 +653,15 @@ function renderColumn(tableName: string, id: string, feat: BimDownFeature, row: 
  * Point = pad width × length (pile: circle of diameter width), LineString =
  * strip of `width`, Polygon = raft / pile cap at its footprint.
  */
-function renderFoundation(id: string, feat: BimDownFeature, row: Record<string, string>): RenderedElement | null {
+function renderFoundation(id: string, feat: BimDownFeature, row: Record<string, string>, k: number): RenderedElement | null {
   const color = COLORS.foundation;
-  const style = `fill="${color.fill}" stroke="${color.stroke}" stroke-width="0.05" stroke-dasharray="${BELOW_DASH}"`;
+  const style = `fill="${color.fill}" stroke="${color.stroke}" stroke-width="${fmt(0.05 * k)}" stroke-dasharray="${dashes(k, ...BELOW_DASH)}"`;
   const g = feat.geometry;
   if (g.type === 'Point') {
     const [x, y] = g.coordinates;
     const isPile = row.kind === 'pile';
     // width / length per spec; size_x / size_y from older files still read.
-    const w = num(row.width) || num(row.size_x) || (isPile ? 0.6 : 1.5);
+    const w = num(row.width) || num(row.size_x) || (isPile ? 0.6 : 1.5) * k;
     const l = num(row.length) || num(row.size_y);
     if (isPile && !Number.isFinite(l)) {
       const r = w / 2;
@@ -677,7 +682,7 @@ function renderFoundation(id: string, feat: BimDownFeature, row: Record<string, 
     const len = Math.hypot(dx, dy);
     if (len < 1e-6) return null;
     // Strip width is `width`; `thickness` is the depth.
-    const hw = (num(row.width) || 0.8) / 2;
+    const hw = (num(row.width) || 0.8 * k) / 2;
     const nx = (-dy / len) * hw, ny = (dx / len) * hw;
     const pts = [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]];
     return { tableName: 'foundation', svg: `    <polygon id="${id}" points="${pointsAttr(pts)}" ${style} />`, bounds: ringBounds(pts) };
@@ -695,7 +700,7 @@ function renderFoundation(id: string, feat: BimDownFeature, row: Record<string, 
 }
 
 /** Grid axes from global/grid.csv: dash-dot line + numbered bubble at the start. */
-function renderGrids(globalDir: string): RenderedElement[] {
+function renderGrids(globalDir: string, k: number): RenderedElement[] {
   const path = join(globalDir, 'grid.csv');
   if (!existsSync(path)) return [];
   const color = COLORS.grid.stroke;
@@ -705,11 +710,11 @@ function renderGrids(globalDir: string): RenderedElement[] {
     const x2 = parseFloat(row.end_x ?? ''), y2 = parseFloat(row.end_y ?? '');
     if (![x1, y1, x2, y2].every(Number.isFinite) || (x1 === x2 && y1 === y2)) continue;
     const label = escapeXml(row.number || row.id || '');
-    const r = GRID_BUBBLE_R;
+    const r = GRID_BUBBLE_R * k;
     const svg = [
-      `    <line id="${row.id}" x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}" stroke="${color}" stroke-width="0.03" stroke-dasharray="0.6,0.15,0.05,0.15" />`,
-      `    <circle cx="${fmt(x1)}" cy="${fmt(y1)}" r="${r}" fill="#ffffff" stroke="${color}" stroke-width="0.04" />`,
-      `    <text x="${fmt(x1)}" y="${fmt(y1)}" font-size="0.45" font-weight="bold" fill="${color}" text-anchor="middle" dominant-baseline="central" transform="scale(1,-1) translate(0,${fmt(-2 * y1)})">${label}</text>`,
+      `    <line id="${row.id}" x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}" stroke="${color}" stroke-width="${fmt(0.03 * k)}" stroke-dasharray="${dashes(k, 0.6, 0.15, 0.05, 0.15)}" />`,
+      `    <circle cx="${fmt(x1)}" cy="${fmt(y1)}" r="${fmt(r)}" fill="#ffffff" stroke="${color}" stroke-width="${fmt(0.04 * k)}" />`,
+      `    <text x="${fmt(x1)}" y="${fmt(y1)}" font-size="${fmt(0.45 * k)}" font-weight="bold" fill="${color}" text-anchor="middle" dominant-baseline="central" transform="scale(1,-1) translate(0,${fmt(-2 * y1)})">${label}</text>`,
     ].join('\n');
     out.push({
       tableName: 'grid', svg,
@@ -733,7 +738,7 @@ function readRows(dirPath: string, tableName: string): Map<string, Record<string
 
 // ─── Walls/host indexing ──────────────────────────────────
 
-function indexWalls(dirPath: string, out: Map<string, WallRef>): void {
+function indexWalls(dirPath: string, out: Map<string, WallRef>, k: number): void {
   for (const t of ['wall', 'curtain_wall', 'structure_wall']) {
     const path = join(dirPath, `${GEOJSON_FILE_NAMES[t]}.geojson`);
     if (!existsSync(path)) continue;
@@ -751,7 +756,7 @@ function indexWalls(dirPath: string, out: Map<string, WallRef>): void {
         arc: f.properties.arc as ArcParams | undefined,
         start: { x: a[0], y: a[1] },
         end: { x: b[0], y: b[1] },
-        thickness: thicknessMap.get(id) ?? 0.2,
+        thickness: thicknessMap.get(id) ?? 0.2 * k,
       });
     }
   }
@@ -771,7 +776,7 @@ function readThicknessFromCsv(dirPath: string, tableName: string): Map<string, n
 
 // ─── Door / window (hosted) ───────────────────────────────
 
-function renderHostedFromCsv(levelPath: string, tableName: 'door' | 'window' | 'opening', wallById: Map<string, WallRef>): RenderedElement[] {
+function renderHostedFromCsv(levelPath: string, tableName: 'door' | 'window' | 'opening', wallById: Map<string, WallRef>, k: number): RenderedElement[] {
   const csvPath = join(levelPath, `${tableName}.csv`);
   if (!existsSync(csvPath)) return [];
   const rows = effectiveRows(dirname(levelPath), tableName, readCsv(csvPath).rows);
@@ -797,7 +802,7 @@ function renderHostedFromCsv(levelPath: string, tableName: 'door' | 'window' | '
     const x1 = cx - ux * half, y1 = cy - uy * half;
     const x2 = cx + ux * half, y2 = cy + uy * half;
 
-    const sw = tableName === 'door' ? 0.22 : tableName === 'opening' ? 0.24 : 0.18;
+    const sw = fmt((tableName === 'door' ? 0.22 : tableName === 'opening' ? 0.24 : 0.18) * k);
     const svg = `    <line id="${row.id}" x1="${fmt(x1)}" y1="${fmt(y1)}" x2="${fmt(x2)}" y2="${fmt(y2)}" stroke="${color.stroke}" stroke-width="${sw}" />`;
     out.push({
       tableName, svg,
@@ -809,7 +814,7 @@ function renderHostedFromCsv(levelPath: string, tableName: 'door' | 'window' | '
 
 // ─── Spaces ───────────────────────────────────────────────
 
-function renderSpaces(levelPath: string): RenderedElement[] {
+function renderSpaces(levelPath: string, k: number): RenderedElement[] {
   const csvPath = join(levelPath, 'space.csv');
   if (!existsSync(csvPath)) return [];
   const csv = readCsv(csvPath);
@@ -841,8 +846,8 @@ function renderSpaces(levelPath: string): RenderedElement[] {
         }
         cx /= ring.length; cy /= ring.length;
         const name = nameMap.get(id) ?? id;
-        const label = name ? `\n    <text x="${fmt(cx)}" y="${fmt(cy)}" font-size="0.4" fill="${color.stroke}" text-anchor="middle" dominant-baseline="central" transform="scale(1,-1) translate(0,${fmt(-2 * cy)})">${escapeXml(name)}</text>` : '';
-        const svg = `    <polygon id="${id}" points="${pts}" fill="${color.fill ?? 'none'}" stroke="${color.stroke}" stroke-width="0.03" />${label}`;
+        const label = name ? `\n    <text x="${fmt(cx)}" y="${fmt(cy)}" font-size="${fmt(0.4 * k)}" fill="${color.stroke}" text-anchor="middle" dominant-baseline="central" transform="scale(1,-1) translate(0,${fmt(-2 * cy)})">${escapeXml(name)}</text>` : '';
+        const svg = `    <polygon id="${id}" points="${pts}" fill="${color.fill ?? 'none'}" stroke="${color.stroke}" stroke-width="${fmt(0.03 * k)}" />${label}`;
         out.push({ tableName: 'space', svg, bounds: { minX, minY, maxX, maxY } });
       }
       if (out.length > 0) return out;
@@ -855,8 +860,8 @@ function renderSpaces(levelPath: string): RenderedElement[] {
     const y = parseFloat(row.y ?? '');
     if (isNaN(x) || isNaN(y)) continue;
     const name = row.name ?? row.id ?? '';
-    const svg = `    <circle id="${row.id}" cx="${fmt(x)}" cy="${fmt(y)}" r="0.15" fill="${color.fill ?? 'none'}" stroke="${color.stroke}" stroke-width="0.03" />\n    <text x="${fmt(x)}" y="${fmt(y)}" font-size="0.4" fill="${color.stroke}" text-anchor="middle" dominant-baseline="central" transform="scale(1,-1) translate(0,${fmt(-2 * y)})">${escapeXml(name)}</text>`;
-    out.push({ tableName: 'space', svg, bounds: { minX: x - 1, minY: y - 1, maxX: x + 1, maxY: y + 1 } });
+    const svg = `    <circle id="${row.id}" cx="${fmt(x)}" cy="${fmt(y)}" r="${fmt(0.15 * k)}" fill="${color.fill ?? 'none'}" stroke="${color.stroke}" stroke-width="${fmt(0.03 * k)}" />\n    <text x="${fmt(x)}" y="${fmt(y)}" font-size="${fmt(0.4 * k)}" fill="${color.stroke}" text-anchor="middle" dominant-baseline="central" transform="scale(1,-1) translate(0,${fmt(-2 * y)})">${escapeXml(name)}</text>`;
+    out.push({ tableName: 'space', svg, bounds: { minX: x - k, minY: y - k, maxX: x + k, maxY: y + k } });
   }
   return out;
 }
