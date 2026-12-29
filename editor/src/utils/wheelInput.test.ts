@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/** deltaX, deltaY, wheelDelta: rows as Chrome gives them (time does not matter to the reader). */
+/** deltaX, deltaY, wheelDelta: rows as Chrome gives them, 10 ms apart; each reading is a scroll of its own. */
 type Row = [dx: number, dy: number, wheelDelta: number, more?: Partial<WheelEvent>];
-const ev = ([deltaX, deltaY, wheelDelta, more]: Row) => ({ deltaMode: 0, deltaX, deltaY, wheelDelta, ctrlKey: false, metaKey: false, shiftKey: false, ...more }) as unknown as WheelEvent;
+let now = 0;
+const ev = ([deltaX, deltaY, wheelDelta, more]: Row) => ({ deltaMode: 0, deltaX, deltaY, wheelDelta, ctrlKey: false, metaKey: false, shiftKey: false, timeStamp: now += 10, ...more }) as unknown as WheelEvent;
 
 const PLAIN: Row[] = [[0, 100, -120], [0, 100, -120], [0, -100, 120]];
 const PLAIN_FIREFOX: Row[] = [[0, 3, 0, { deltaMode: 1 }], [0, -3, 0, { deltaMode: 1 }]];
@@ -24,7 +25,7 @@ const open = async () => {
   vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } });
   const m = await import('./wheelInput.ts');
   const read = m.createWheelReader();
-  return { setWheelDevice: m.setWheelDevice, does: (rows: Row[]) => rows.map(r => ('zoom' in read(ev(r)) ? 'zoom' : 'pan')), read: (r: Row) => read(ev(r)) };
+  return { setWheelDevice: m.setWheelDevice, does: (rows: Row[]) => (now += 1000, rows).map(r => ('zoom' in read(ev(r)) ? 'zoom' : 'pan')), read: (r: Row) => (now += 1000, read(ev(r))) };
 };
 const zoomOf = (m: { zoom: number } | { dx: number; dy: number }) => ('zoom' in m ? m.zoom : NaN);
 beforeEach(() => kept.clear());
@@ -39,13 +40,21 @@ describe('which device it is', () => {
   it.each([['Mac', MAC_SWIPE], ['Windows', WINDOWS_SWIPE]])('%s trackpad: it zooms until the fingers go a little askew, and pans from there on, also after a reload', async (_, swipe) => {
     const { does } = await open(), askew = swipe.findIndex(r => r[0] && r[1]);
     expect(does(swipe)).toEqual(swipe.map((_r, i) => (i < askew ? 'zoom' : 'pan')));
-    expect((await open()).does([[0, 4, -12], [0, 100, -120]])).toEqual(['pan', 'pan']);
+    expect((await open()).does([[0, 4, -12], [0, 40, -120], [0, 100, -300]])).toEqual(['pan', 'pan', 'pan']);
   });
 
   it.each([['Mac', MAC_PINCH], ['Windows', WINDOWS_PINCH]])('%s trackpad: a pinch zooms, and tells', async (_, pinch) => {
     const { does } = await open();
     expect(does(pinch)).toEqual(['zoom', 'zoom']);
     expect(does([[0, 4, -12]])).toEqual(['pan']);
+  });
+
+  it('a notched wheel on a computer whose trackpad was seen: it zooms, the trackpad goes on panning', async () => {
+    const { does } = await open();
+    does(MAC_SWIPE);
+    for (const rows of [PLAIN, PLAIN_FIREFOX, [[0, 80, -120], [0, 13.33, -16]] as Row[]]) expect(does(rows)).toEqual(rows.map(() => 'zoom'));
+    expect(does([[0, 4, -12], [0, 100, -120]])).toEqual(['pan', 'pan']);
+    expect((await open()).does(PLAIN)).not.toContain('pan');
   });
 
   it('going sideways alone tells nothing: it pans, and the wheel goes on zooming', async () => {
