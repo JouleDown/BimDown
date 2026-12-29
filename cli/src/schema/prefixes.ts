@@ -28,4 +28,6 @@ export const ID_PREFIXES: Record<string, string> = {
   sheet: 'sh', sheet_viewport: 'vp',
   // Model group instances (members carry group_id)
   model_group: 'mg',
+  // Levels that are one typical floor
+  typical_floor: 'tf',
 };

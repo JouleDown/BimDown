@@ -3,6 +3,9 @@ import type { CsvData } from '../utils/csv.js';
 import type { IdRegistry } from './ids.js';
 import { ID_PREFIXES } from '../schema/registry.js';
 
+/** References that stay on their level: they go to an element of it or of global/. */
+const SAME_LEVEL = new Set(['host_id', 'group_id', 'beam_system_id', 'circuit_id']);
+
 export function validateReferences(
   path: string,
   table: ResolvedTable,
@@ -10,6 +13,7 @@ export function validateReferences(
   idRegistry: IdRegistry,
 ): string[] {
   const issues: string[] = [];
+  const level = path.split('/')[0];
   const refFields = table.csvFields.filter((f) => f.type === 'reference');
 
   for (let i = 0; i < data.rows.length; i++) {
@@ -21,6 +25,11 @@ export function validateReferences(
       const entry = idRegistry.allIds.get(val);
       if (!entry) {
         issues.push(`${path}:${i + 2}  ${f.name} "${val}" references non-existent id`);
+        continue;
+      }
+
+      if (level !== 'global' && SAME_LEVEL.has(f.name) && !idRegistry.ids.has(`${level}/${val}`) && !idRegistry.ids.has(`global/${val}`)) {
+        issues.push(`${path}:${i + 2}  ${f.name} "${val}" is not on ${level} or in global/ (only on ${entry.path.split('/')[0]} or another level)`);
         continue;
       }
 

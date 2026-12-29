@@ -17,6 +17,7 @@ import { validateFurnitureRows } from '../furniture/validate.js';
 import { effectiveRows } from '../catalog/index.js';
 import { validateSheets } from './sheets.js';
 import { validateGroups } from './groups.js';
+import { validateTypical } from './typical.js';
 import { validateEnvelope } from './envelope.js';
 import { validateCurtainWallCsv } from './curtain-wall.js';
 import { validateStairs } from './stairs.js';
@@ -133,6 +134,7 @@ export function validate(dir: string): string[] {
   // 7d. Sheets: unique numbers, what each viewport shows, scale, position on the paper
   const globalCsv = (t: string) => csvEntries.find(e => e.path === `global/${t}.csv`)?.data ?? null;
   issues.push(...validateSheets(globalCsv('sheet'), globalCsv('sheet_viewport'), idRegistry));
+  issues.push(...validateTypical(globalCsv('typical_floor'), globalCsv('level')));
   // 7e. Model groups: members and their group on one level
   issues.push(...validateGroups(csvEntries, idRegistry));
   // 7f. Envelope: roof edge slopes / profiles, wall top attachment, shafts

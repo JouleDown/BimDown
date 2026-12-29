@@ -23,6 +23,7 @@ BimDown uses **CSV for attributes** and a **geometry layer** that may be encoded
 │   ├── wall_type.csv, door_type.csv, …, type_layer.csv   # element types (optional)
 │   ├── view.csv                     # saved section views (optional)
 │   ├── sheet.csv, sheet_viewport.csv # drawing sheets and the views placed on them (optional)
+│   ├── typical_floor.csv            # levels that are one typical floor (optional)
 │   ├── dimension.csv, text_note.csv # annotations on sections / elevations (view_id, optional)
 │   ├── wall.csv / wall.geojson      # multi-story walls (span > 1 level above)
 │   ├── stair.csv / stair.geojson    # multi-story stairs
@@ -180,6 +181,25 @@ An underlay row places `file` (under `underlays/`) on `level_id`: plan = `(x, y)
 
 The title block shows `project_name`, `project_number`, `client` and `address` from `project_metadata.json`, the sheet number / name, date, revision and the scale of each viewport. Sheets are not building elements: `build` and `render` ignore them (`query` reads them like any table).
 
+### Typical Floors
+
+Levels that are the same floor are listed in `global/typical_floor.csv` (optional). Every level still has all its elements in its own directory, so every program reads and counts them as before; elements with **one id on the levels of a floor are the same element** and are changed together. The table says which levels belong together, and what somebody changed on one of them alone:
+
+```csv
+id,level_id,name,element_id,field,state
+tf-lv-4,lv-4,A,,,2026-12-28T16:00:00.120Z
+tf-lv-9,lv-9,A,,,2026-12-28T16:00:00.120Z
+tf-lv-9.d-3.width,lv-9,A,d-3,width,2026-12-28T16:05:10.007Z
+tf-lv-9.w-12,lv-9,A,w-12,,2026-12-28T16:07:31.450Z
+```
+
+- `element_id` empty: the level is a member of floor `name` (A, B, …). A level belongs to one floor; a floor has at least two levels.
+- `element_id` set: the element was changed on this level alone, and a change of the floor leaves that alone. `field` is the column, `geometry` for place and shape, empty for the whole element (also one that was deleted here).
+- `id` is made of the row's own values: `tf-{level_id}`, then `.{element_id}` and `.{field}` when set.
+- `state` is when it was written, after `joining`, `leaving` or `check` while it is being worked on (see `csv-schema/typical_floor.yaml`).
+
+A project without the file has no typical floors. Deleting it loses no element. Needs `bimdown-cli` 0.7.1 or later (older versions report an unknown file).
+
 ---
 
 ## Storage Layout (CSV vs GeoJSON vs computed)
@@ -293,6 +313,7 @@ All elements use prefixed short IDs: `{prefix}-{n}`. Counters are 1-based per ta
 | `furniture` | `fu` | `fu-1` |
 | `sheet` / `sheet_viewport` | `sh` / `vp` | `sh-1`, `vp-1` |
 | `model_group` | `mg` | `mg-1` |
+| `typical_floor` | `tf` | `tf-lv-4`, `tf-lv-9.d-3.width` |
 
 Round-trip fidelity with Revit is maintained via a `BimDown_Id` shared parameter stored on each Revit element, and `_IdMap.csv` at the project root.
 

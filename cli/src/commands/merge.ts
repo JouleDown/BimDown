@@ -15,6 +15,7 @@ import {
   GEOJSON_FILE_NAMES,
 } from '../schema/registry.js';
 import type { ResolvedTable } from '../schema/types.js';
+import { mergeTypical, TYPICAL_COLUMNS, TYPICAL_TABLE } from '../typical/table.js';
 
 interface MergeGeomInput {
   features: BimDownFeature[];
@@ -63,6 +64,8 @@ interface SourceData {
   idMap: CsvData | null;
   /** levelDirName -> tableName -> { csv, geomFile? } */
   levelData: Map<string, Map<string, { csv: CsvData; geomFile: string | null }>>;
+  /** global/typical_floor.csv */
+  typical: CsvData | null;
   /** global table data (beam, stair, etc. that live in global/) */
   globalData: Map<string, { csv: CsvData; geomFile: string | null }>;
 }
@@ -105,6 +108,8 @@ export async function merge(dirs: string[], outputDir: string): Promise<void> {
 
   // Write global-only element tables (beam, stair, etc.)
   writeGlobalTables(outputDir, sources, fullRemaps, registry);
+
+  writeTypical(outputDir, sources, fullRemaps);
 
   // Write per-level CSVs and SVGs
   writeLevelTables(outputDir, sources, fullRemaps, levelDirMap, registry);
@@ -151,13 +156,16 @@ function scanSource(dir: string, registry: Map<string, ResolvedTable>): SourceDa
   const idMapPath = join(layout.globalDir, '_IdMap.csv');
   const idMap = existsSync(idMapPath) ? readCsv(idMapPath) : null;
 
+  const typicalPath = join(layout.globalDir, `${TYPICAL_TABLE}.csv`);
+  const typical = existsSync(typicalPath) ? readCsv(typicalPath) : null;
+
   // Read global element tables (non-level, non-grid, non-_IdMap)
   const globalData = new Map<string, { csv: CsvData; geomFile: string | null }>();
   if (existsSync(layout.globalDir)) {
     for (const f of listFiles(layout.globalDir)) {
       if (!f.endsWith('.csv')) continue;
       const tableName = f.replace('.csv', '');
-      if (tableName === 'level' || tableName === 'grid' || tableName === '_IdMap') continue;
+      if (tableName === 'level' || tableName === 'grid' || tableName === '_IdMap' || tableName === TYPICAL_TABLE) continue;
       if (!registry.has(tableName)) continue;
       const csv = readCsv(join(layout.globalDir, f));
       const geomName = GEOJSON_FILE_NAMES[tableName];
@@ -184,7 +192,7 @@ function scanSource(dir: string, registry: Map<string, ResolvedTable>): SourceDa
     }
   }
 
-  return { name, layout, levels, grids, idMap, levelData, globalData };
+  return { name, layout, levels, grids, idMap, typical, levelData, globalData };
 }
 
 // ─── Phase 2: Deduplicate levels ────────────────────────
@@ -500,6 +508,12 @@ function buildLevelDirMap(
   }
 
   return result;
+}
+
+function writeTypical(outputDir: string, sources: SourceData[], remaps: Map<string, string>[]): void {
+  const { rows, dropped } = mergeTypical(sources.flatMap((s, i) => (s.typical ? [{ rows: s.typical.rows, remap: remaps[i] }] : [])));
+  if (dropped.length > 0) console.warn(`The sources disagree on the typical floor of ${dropped.join(', ')}: the first source's is kept.`);
+  if (rows.length > 0) writeCsv(join(outputDir, 'global', `${TYPICAL_TABLE}.csv`), { headers: [...TYPICAL_COLUMNS], rows });
 }
 
 function writeGlobalTables(

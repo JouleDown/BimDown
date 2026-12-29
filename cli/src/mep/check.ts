@@ -19,7 +19,7 @@ export type Vec3 = [number, number, number];
 export interface MepCurveIn {
   id: string;
   /** Id scope (level directory). Ids are unique per level; refs resolve in
-   *  the curve's own scope first, then `global`, then anywhere. */
+   *  the curve's own scope first, then `global`, then the one other that has it. */
   scope?: string;
   table: string;
   a: Vec3;
@@ -251,14 +251,15 @@ export function checkMep(model: MepModelIn): MepProblem[] {
   const out: MepProblem[] = [];
   const key = (scope: string | undefined, id: string) => `${scope ?? ''}/${id}`;
   const hostByKey = new Map<string, MepHostIn>();
-  const hostById = new Map<string, MepHostIn>();
+  const hostsById = new Map<string, MepHostIn[]>();
   for (const h of model.hosts) {
     hostByKey.set(key(h.scope, h.id), h);
-    if (!hostById.has(h.id)) hostById.set(h.id, h);
+    hostsById.set(h.id, [...hostsById.get(h.id) ?? [], h]);
   }
-  /** Resolve a host id the way refs do: own scope, then global, then any. */
+  /** Resolve a host id the way refs do: own scope, then global, then another level when only one has it. */
+  const elsewhere = (id: string) => hostsById.get(id) ?? [];
   const findHost = (scope: string | undefined, id: string): MepHostIn | undefined =>
-    hostByKey.get(key(scope, id)) ?? hostByKey.get(key('global', id)) ?? hostById.get(id);
+    hostByKey.get(key(scope, id)) ?? hostByKey.get(key('global', id)) ?? (elsewhere(id).length === 1 ? elsewhere(id)[0] : undefined);
   const hkey = (h: MepHostIn) => key(h.scope, h.id);
   const portsByHost = new Map<string, MepPortIn[]>();
   for (const p of model.ports) {
@@ -322,9 +323,11 @@ export function checkMep(model: MepModelIn): MepProblem[] {
       }
       const host = findHost(c.scope, r.hostId);
       if (!host) {
-        const broken = missingIsBroken(r.hostId);
+        const several = elsewhere(r.hostId).map(h => h.scope);
+        const broken = several.length > 1 || missingIsBroken(r.hostId);
         out.push({ severity: broken ? 'warning' : 'info', code: broken ? 'dangling_ref' : 'external_ref', id: c.id, scope: c.scope, table: c.table, system: c.system,
-          message: broken ? `${c.table} ${fmtId(c.id)}.${side} = "${refs[i].ref}" references a missing element`
+          message: several.length > 1 ? `${c.table} ${fmtId(c.id)}.${side} = "${refs[i].ref}" is not on ${c.scope} or in global/, and several other levels have one: ${several.join(', ')}`
+            : broken ? `${c.table} ${fmtId(c.id)}.${side} = "${refs[i].ref}" references a missing element`
             : `${c.table} ${fmtId(c.id)} connects to ${refs[i].ref} on another level`, at: end,
           key: broken ? 'dangling_ref' : 'external_ref', vars: { table: c.table, id: c.id, side, ref: refs[i].ref } });
         continue;

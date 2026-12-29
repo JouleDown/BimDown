@@ -54,6 +54,7 @@ export const SPEC_COLUMNS: Record<string, { csv: string[]; geojson: string[] }> 
   terminal: { csv: ['id', 'number', 'mesh_file', 'group_id', 'pinned', 'system_type', 'flow', 'load', 'circuit_id', 'terminal_type', 'family', 'type'], geojson: ['base_offset'] },
   text_note: { csv: ['id', 'x', 'y', 'text', 'size', 'paper_size', 'rotation', 'view_id'], geojson: [] },
   type_layer: { csv: ['material', 'id', 'type_id', 'seq', 'function', 'thickness', 'conductivity', 'name'], geojson: [] },
+  typical_floor: { csv: ['id', 'level_id', 'name', 'element_id', 'field', 'state'], geojson: [] },
   underlay: { csv: ['id', 'name', 'level_id', 'file', 'page', 'x', 'y', 'rotation', 'scale', 'opacity', 'visible', 'locked', 'hidden_layers'], geojson: [] },
   view: { csv: ['id', 'name', 'view_type', 'start_x', 'start_y', 'end_x', 'end_y', 'depth'], geojson: [] },
   wall: { csv: ['id', 'number', 'mesh_file', 'group_id', 'pinned', 'base_level_id', 'top_level_id', 'material', 'thickness', 'type_id', 'top_attach_id'], geojson: ['base_offset', 'top_offset'] },

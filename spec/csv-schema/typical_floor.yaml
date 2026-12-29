@@ -1,0 +1,45 @@
+name: typical_floor
+description: >
+  Typical floors (global/typical_floor.csv only): which levels are the same
+  floor, changed together, and what was changed on one of them alone. Every
+  level still has all its elements in its own files; elements with one id on
+  the levels of a floor are the same element.
+
+fields:
+  - name: id
+    type: string
+    required: true
+    description: >
+      Made of the row's own values, so that two programs write the same row:
+      tf-{level_id}, tf-{level_id}.{element_id} or tf-{level_id}.{element_id}.{field}.
+
+  - name: level_id
+    type: reference
+    reference: level
+    required: true
+
+  - name: name
+    type: string
+    required: true
+    description: The typical floor the level belongs to (A, B, ...). A level belongs to one.
+
+  - name: element_id
+    type: string
+    description: >
+      Empty = the level is a member of the typical floor. Set = this element was
+      changed on this level alone and keeps that; the element may be gone (it was
+      deleted there).
+
+  - name: field
+    type: string
+    description: >
+      What was changed alone: a column (width), or geometry for its place and
+      shape. Empty = the whole element.
+
+  - name: state
+    type: string
+    description: >
+      When it was written (ISO 8601, UTC), after a word while it is being worked
+      on: joining (follows the others, but is no example for them yet), leaving
+      (still kept, about to follow again), check (left alone because the change
+      did not fit; somebody should look).

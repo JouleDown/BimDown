@@ -17,6 +17,7 @@ const INDEX: [group: string, tables: [string, string][]][] = [
     ['mesh', 'imported GLB: category, mesh_file'],
     ['sheet', 'drawing sheet: number, paper'],
     ['sheet_viewport', 'view placed on a sheet: sheet_id, view_type, x y'],
+    ['typical_floor', 'levels that are one floor'],
   ]],
   ['Architecture', [
     ['wall', 'line: thickness, type_id, base_offset/top_level_id/top_offset'],

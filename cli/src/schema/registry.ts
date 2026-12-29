@@ -31,7 +31,7 @@ export const SHEET_TABLES = new Set(['sheet', 'sheet_viewport']);
 export const LEVEL_ONLY_TABLES = new Set(['model_group']);
 
 // Tables whose CSV lives only in global/ (not per-level)
-export const GLOBAL_ONLY_TABLES = new Set(['level', 'grid', 'mesh', 'mep_system', 'view', 'underlay', ...SHEET_TABLES, ...TYPE_TABLES, 'type_layer']);
+export const GLOBAL_ONLY_TABLES = new Set(['level', 'grid', 'mesh', 'mep_system', 'view', 'underlay', 'typical_floor', ...SHEET_TABLES, ...TYPE_TABLES, 'type_layer']);
 
 // Tables that can appear in global/ (cross-floor elements)
 export const GLOBAL_ALLOWED_TABLES = new Set([
@@ -52,7 +52,7 @@ const TABLES_WITHOUT_GEOMETRY = new Set([
   'level', 'grid', 'door', 'window', 'mesh', 'mep_system', 'connector', 'view', 'underlay', 'circuit',
   ...SHEET_TABLES, ...TYPE_TABLES, 'type_layer',
   ...ANNOTATION_TABLES,
-  'model_group',
+  'model_group', 'typical_floor',
 ]);
 
 // GeoJSON file name mapping: table name -> geojson file name (without extension)
