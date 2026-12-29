@@ -85,6 +85,17 @@ describe('merge', () => {
     expect(warn.mock.calls.join()).toMatch(/lv-4/);
   });
 
+  it('a record of an element that is gone does not go to another project\'s', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const floor = ['tf-lv-1,lv-1,A,,,', 'tf-lv-2,lv-2,A,,,'];
+    const a = put(building(2, table(...floor)), 'a');
+    // d-1 is deleted on lv-2 only and stays noted; nothing in b is called w-3
+    const b = put({ ...building(2, table(...floor, `tf-lv-2.w-3,lv-2,A,w-3,,${T}`, `tf-lv-2.d-1,lv-2,A,d-1,,${T}`)), 'lv-2/door.csv': 'id,number,host_id,position,width,height\n' }, 'b');
+    await merge([a, b], join(root, 'out'));
+    const doors = readCsv(join(root, 'out', 'lv-1', 'door.csv')).rows.map((r) => r.id);
+    expect(rows().filter((r) => r.element_id).map((r) => r.element_id)).toEqual([doors[1]]);
+  });
+
   it('without the table there is none', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     await merge([put(building(2), 'a'), put(building(2), 'b')], join(root, 'out'));
@@ -107,11 +118,32 @@ describe('ids repeat on every level: a reference is to its own level', () => {
 
   const nodes = (z: number) => fc({ type: 'Feature', properties: { id: 'mn-1' }, geometry: { type: 'Point', coordinates: [0, 0, z] } });
   const pipe = { 'lv-1/pipe.csv': 'id,number,shape,size_x,system_type,from,to\npi-1,,round,0.1,DCW,mn-1,\n', 'lv-1/pipe.geojson': fc({ type: 'Feature', properties: { id: 'pi-1' }, geometry: { type: 'LineString', coordinates: [[0, 0, 5], [0, 4, 5]] } }) };
-  const node = (n: number, z: number) => ({ [`lv-${n}/mep_node.csv`]: 'id,number,kind\nmn-1,,junction\n', [`lv-${n}/mep_node.geojson`]: nodes(z) });
-  it('a pipe may end at the one node of another level; with several it is not guessed', () => {
-    const joined = (dir: string) => build(dir).issues.filter((i) => i.includes('dangling_ref'));
+  const node = (n: number, z: number) => ({ [`lv-${n}/mep_node.csv`]: 'id,number,kind\nmn-1,,\n', [`lv-${n}/mep_node.geojson`]: nodes(z) });
+  it('a pipe may end at the one node of another level; with several it is not guessed: a warning, no error', () => {
+    const joined = (dir: string) => { const r = build(dir); expect([r.issues, validate(dir)]).toEqual([[], []]); return r.warnings.filter((w) => w.includes('_ref]')); };
     expect(joined(put(building(3, { ...pipe, ...node(2, 5) }), 'one'))).toEqual([]);
-    expect(joined(put(building(3, { ...pipe, ...node(2, 5), ...node(3, 8) }), 'two'))).toEqual([expect.stringMatching(/pi-1.*several other levels have one: lv-2, lv-3/)]);
+    expect(joined(put(building(3, { ...pipe, ...node(2, 5), ...node(3, 8) }), 'two'))).toEqual([expect.stringMatching(/pi-1: \[ambiguous_ref\].*several other levels have one: lv-2, lv-3/)]);
+  });
+
+  it('a device may be on the circuit of a panel on another level: its own first, then global/, then the only one', () => {
+    const panel = (n: number, rating = 16) => ({
+      [`lv-${n}/equipment.csv`]: 'id,number,equipment_type\neq-1,LP,panelboard\n', [`lv-${n}/circuit.csv`]: `id,number,host_id,voltage,poles,rating\nci-1,C${n},eq-1,230,1,${rating}\n`,
+      [`lv-${n}/equipment.geojson`]: fc({ type: 'Feature', properties: { id: 'eq-1' }, geometry: { type: 'Point', coordinates: [1, 1, n * 3] } }),
+    });
+    const outlet = (n: number) => ({
+      [`lv-${n}/terminal.csv`]: 'id,number,terminal_type,load,circuit_id\ntm-1,,power_outlet,3000,ci-1\n',
+      [`lv-${n}/terminal.geojson`]: fc({ type: 'Feature', properties: { id: 'tm-1' }, geometry: { type: 'Point', coordinates: [2, 2, n * 3] } }),
+    });
+    const told = (files: Record<string, string>, name: string) => { const dir = put(building(4, files), name), r = build(dir); expect([r.issues, validate(dir)]).toEqual([[], []]); return r.warnings.filter((w) => /circuit/.test(w)); };
+    // (its load counts for that circuit)
+    expect(told({ ...panel(1), ...outlet(2) }, 'other')).toEqual([expect.stringMatching(/lv-1\/circuit.*circuit_overload.*3000 W/)]);
+    expect(told({ ...panel(1), ...panel(3), ...outlet(2) }, 'several')).toEqual([expect.stringMatching(/^lv-2\/terminal\.csv {2}tm-1: \[ambiguous_ref\].*lv-1, lv-3/)]);
+    expect(told({ ...panel(1), ...panel(3), ...outlet(3) }, 'own')).toEqual([expect.stringMatching(/lv-3\/circuit.*circuit C3: 3000 W/)]);
+  });
+
+  it('a group on another level is one error', () => {
+    const dir = put(building(2, { 'lv-1/model_group.csv': 'id,name,x,y,rotation\nmg-1,G,0,0,0\n', 'lv-1/wall.csv': 'id,number,thickness,group_id\nw-1,,0.2,mg-1\nw-2,,0.2,\n', 'lv-2/wall.csv': 'id,number,thickness,group_id\nw-1,,0.2,mg-1\nw-2,,0.2,\n' }));
+    expect(validate(dir)).toEqual([expect.stringMatching(/^lv-2\/wall\.csv:2 {2}group_id "mg-1"/)]);
   });
 
   it('a wall top attached to a slab two far levels have gets a warning', () => {

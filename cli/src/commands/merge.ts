@@ -511,7 +511,12 @@ function buildLevelDirMap(
 }
 
 function writeTypical(outputDir: string, sources: SourceData[], remaps: Map<string, string>[]): void {
-  const { rows, dropped } = mergeTypical(sources.flatMap((s, i) => (s.typical ? [{ rows: s.typical.rows, remap: remaps[i] }] : [])));
+  const { rows, dropped } = mergeTypical(sources.flatMap((s, i) => {
+    if (!s.typical) return [];
+    // A record of an element that is on no level any more has no new id: it would be taken for another project's element
+    const ids = new Set([...s.globalData.values(), ...[...s.levelData.values()].flatMap((t) => [...t.values()])].flatMap((t) => t.csv.rows.map((r) => r.id)));
+    return [{ rows: s.typical.rows.filter((r) => !r.element_id || ids.has(r.element_id)), remap: remaps[i] }];
+  }));
   if (dropped.length > 0) console.warn(`The sources disagree on the typical floor of ${dropped.join(', ')}: the first source's is kept.`);
   if (rows.length > 0) writeCsv(join(outputDir, 'global', `${TYPICAL_TABLE}.csv`), { headers: [...TYPICAL_COLUMNS], rows });
 }

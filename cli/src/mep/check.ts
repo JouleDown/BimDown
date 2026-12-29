@@ -108,7 +108,7 @@ export type MepProblemCode =
   | 'open_end' | 'dangling_ref' | 'port_far' | 'node_far' | 'self_loop'
   | 'system_mismatch' | 'domain_mismatch' | 'disconnected_device'
   | 'unconnected_port' | 'unused_port' | 'orphan_fitting'
-  | 'no_circuit' | 'circuit_overload' | 'external_ref'
+  | 'no_circuit' | 'circuit_overload' | 'external_ref' | 'ambiguous_ref'
   | 'duplicate_segment' | 'size_mismatch' | 'flow_balance' | 'tray_fill';
 
 export interface MepProblem {
@@ -324,10 +324,15 @@ export function checkMep(model: MepModelIn): MepProblem[] {
       const host = findHost(c.scope, r.hostId);
       if (!host) {
         const several = elsewhere(r.hostId).map(h => h.scope);
-        const broken = several.length > 1 || missingIsBroken(r.hostId);
+        if (several.length > 1) {
+          out.push({ severity: 'warning', code: 'ambiguous_ref', id: c.id, scope: c.scope, table: c.table, system: c.system,
+            message: `${c.table} ${fmtId(c.id)}.${side} = "${refs[i].ref}" is not on ${c.scope} or in global/, and several other levels have one: ${several.join(', ')}`, at: end,
+            key: 'ambiguous_ref', vars: { table: c.table, id: c.id, side, ref: refs[i].ref } });
+          continue;
+        }
+        const broken = missingIsBroken(r.hostId);
         out.push({ severity: broken ? 'warning' : 'info', code: broken ? 'dangling_ref' : 'external_ref', id: c.id, scope: c.scope, table: c.table, system: c.system,
-          message: several.length > 1 ? `${c.table} ${fmtId(c.id)}.${side} = "${refs[i].ref}" is not on ${c.scope} or in global/, and several other levels have one: ${several.join(', ')}`
-            : broken ? `${c.table} ${fmtId(c.id)}.${side} = "${refs[i].ref}" references a missing element`
+          message: broken ? `${c.table} ${fmtId(c.id)}.${side} = "${refs[i].ref}" references a missing element`
             : `${c.table} ${fmtId(c.id)} connects to ${refs[i].ref} on another level`, at: end,
           key: broken ? 'dangling_ref' : 'external_ref', vars: { table: c.table, id: c.id, side, ref: refs[i].ref } });
         continue;
@@ -426,7 +431,13 @@ export function checkMep(model: MepModelIn): MepProblem[] {
 
   // Devices: no connection at all, or unused ports. Electrical ports are fed by
   // circuits, not curves.
-  const circuitIds = new Set((model.circuits ?? []).map(c => c.id));
+  const circuitsById = new Map<string, MepCircuitIn[]>();
+  for (const c of model.circuits ?? []) circuitsById.set(c.id, [...circuitsById.get(c.id) ?? [], c]);
+  /** The circuit a device is on, found as hosts are: its panel may be on another level. */
+  const circuitOf = (h: MepHostIn) => {
+    const all = circuitsById.get(h.circuitId) ?? [];
+    return all.find(c => (c.scope ?? '') === (h.scope ?? '')) ?? all.find(c => c.scope === 'global') ?? (all.length === 1 ? all[0] : undefined);
+  };
   for (const h of model.hosts) {
     if (h.table === 'mep_node') continue;
     const ports = portsOf(h);
@@ -441,7 +452,12 @@ export function checkMep(model: MepModelIn): MepProblem[] {
         message: `${h.table} ${h.id} is not on a circuit`, at: h.pos,
         key: 'no_circuit', vars: { table: h.table, id: h.id } });
     }
-    if (h.circuitId && complete && !circuitIds.has(h.circuitId)) {
+    if (h.circuitId && circuitsById.has(h.circuitId) && !circuitOf(h)) {
+      out.push({ severity: 'warning', code: 'ambiguous_ref', id: h.id, scope: h.scope, table: h.table, system: h.system,
+        message: `${h.table} ${h.id}.circuit_id = "${h.circuitId}" is not on ${h.scope} or in global/, and several other levels have one: ${circuitsById.get(h.circuitId)!.map(c => c.scope).join(', ')}`, at: h.pos,
+        key: 'ambiguous_circuit', vars: { table: h.table, id: h.id, ref: h.circuitId } });
+    }
+    if (h.circuitId && complete && !circuitsById.has(h.circuitId)) {
       out.push({ severity: 'warning', code: 'dangling_ref', id: h.id, scope: h.scope, table: h.table, system: h.system,
         message: `${h.table} ${h.id}.circuit_id = "${h.circuitId}" references a missing circuit`, at: h.pos,
         key: 'dangling_circuit', vars: { table: h.table, id: h.id, ref: h.circuitId } });
@@ -471,7 +487,7 @@ export function checkMep(model: MepModelIn): MepProblem[] {
         key: 'dangling_panel', vars: { id: c.id, ref: c.hostId } });
     }
     if (c.voltage > 0 && c.rating > 0) {
-      const load = model.hosts.filter(h => h.circuitId === c.id).reduce((s, h) => s + (h.load || 0), 0);
+      const load = model.hosts.filter(h => h.circuitId === c.id && circuitOf(h) === c).reduce((s, h) => s + (h.load || 0), 0);
       const current = circuitCurrent(load, c.voltage, circuitPhases(c.phase, c.poles).length, c.powerFactor);
       if (current > c.rating * 0.8) {
         const amps = Math.round(current * 10) / 10;

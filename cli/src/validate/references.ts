@@ -3,8 +3,8 @@ import type { CsvData } from '../utils/csv.js';
 import type { IdRegistry } from './ids.js';
 import { ID_PREFIXES } from '../schema/registry.js';
 
-/** References that stay on their level: they go to an element of it or of global/. */
-const SAME_LEVEL = new Set(['host_id', 'group_id', 'beam_system_id', 'circuit_id']);
+/** References that stay on their level: they go to an element of it or of global/ (`group_id`: groups.ts; a device may be on a circuit of another level). */
+const SAME_LEVEL = new Set(['host_id', 'beam_system_id']);
 
 export function validateReferences(
   path: string,
