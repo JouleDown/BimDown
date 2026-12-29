@@ -550,8 +550,8 @@ export default forwardRef<CanvasHandle, CanvasProps>(function Canvas({ layers, v
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      // (a pencil only when it went onto something: Safari says it left whenever what is under it changes)
-      onPointerLeave={e => { if (e.pointerType === 'mouse' || (e.pointerType === 'pen' && e.relatedTarget)) handlePointerUp(e); }}
+      // (React says `window` for nothing; a pencil only when it went onto something: Safari says it left whenever what is under it changes)
+      onPointerLeave={e => { if (e.pointerType === 'mouse' || (e.pointerType === 'pen' && e.nativeEvent.relatedTarget)) handlePointerUp(e); }}
       onContextMenu={(e) => {
         e.preventDefault();
         // A finger held still: aiming goes on; without a drawing tool the menu takes over
