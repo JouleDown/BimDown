@@ -62,11 +62,21 @@ describe('which device it is', () => {
     expect(does([...ctrl(SMOOTH), ...ctrl(PLAIN)])).not.toContain('pan');
     tell('keyup', { ctrlKey: false });
     expect(does(SMOOTH)).not.toContain('pan');
-    // Pressed while another window had the keyboard: the pointer knows, else the notches do
+    // Pressed while another window had the keyboard: the pointer knows, else the size does
     tell('pointermove', { ctrlKey: true });
     does(ctrl(SMOOTH));
     tell('blur');
     does(ctrl(PLAIN));
+    expect(does(SMOOTH)).not.toContain('pan');
+  });
+
+  it('Ctrl pressed in another window, no key seen: 50 px in one event is a wheel, less is taken for a pinch until the middle button drags', async () => {
+    const { does } = await open(), ctrl = (dy: number): Row => [0, dy, -dy * 1.2, { ctrlKey: true }];
+    does([ctrl(50), ctrl(-100)]);
+    expect(does(SMOOTH)).not.toContain('pan');
+    does([ctrl(49)]);
+    expect(does(SMOOTH)).not.toContain('zoom');
+    tell('pointermove', { pointerType: 'mouse', buttons: 4 });
     expect(does(SMOOTH)).not.toContain('pan');
   });
 

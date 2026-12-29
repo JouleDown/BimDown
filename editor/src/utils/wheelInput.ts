@@ -51,17 +51,15 @@ const PINCH_PX_PER_DOUBLING = 100;
 const MAX_DOUBLINGS = 1;
 const LINE_PX = 33;
 
-/** A notched wheel: whole lines, or steps of 120 wheelDelta that aren't a trackpad's (3 per px). */
-function looksLikeMouse(e: WheelEvent): boolean {
-  if (e.deltaMode !== 0) return true;
-  const d = e.deltaY || e.deltaX;
-  const w = Math.abs((e as WheelEvent & { wheelDelta?: number }).wheelDelta ?? 0);
-  if (w > 0) return (w % 120 === 0 && w !== Math.abs(d) * 3) || Math.abs(d) >= 100;
-  return Math.abs(d) >= 50 && Number.isInteger(d);
-}
+/** A pinch sends less in one event. */
+const WHEEL_SIZED = 50;
 
-/** A pinch comes as Ctrl + wheel with no Ctrl held down. (Held since before this window had the keyboard: the steps tell.) */
-const isPinch = (e: WheelEvent) => e.ctrlKey && !ctrlHeld && !looksLikeMouse(e);
+/**
+ * A pinch comes as Ctrl + wheel with no Ctrl held down. The key comes first,
+ * then the size: Ctrl pressed in another window leaves only that, and with
+ * smooth scrolling it is taken for a pinch, until the pointer moves.
+ */
+const isPinch = (e: WheelEvent) => e.ctrlKey && !ctrlHeld && e.deltaMode === 0 && Math.abs(e.deltaY) < WHEEL_SIZED;
 
 /** Only a trackpad does this. Not going sideways alone: thumb wheels do, and Shift + wheel on a Mac. */
 const onlyTrackpad = (e: WheelEvent) => isPinch(e) || (e.deltaMode === 0 && !e.shiftKey && e.deltaX !== 0 && e.deltaY !== 0);
