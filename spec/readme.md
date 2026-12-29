@@ -365,7 +365,7 @@ A roof is a footprint polygon (the eave outline, overhang included); `base_offse
 
 **Sloped floors** (Revit slope arrow): a slab or structure_slab with `slope_arrow` = `tx,ty,tz;hx,hy,hz` has its top on the plane through the tail and head (plan x, y; z = height above level + `base_offset`), level across the arrow; thickness stays vertical, and attached walls follow the sloped soffit. Empty = flat. E.g. a ramped floor rising 0.5 m over 10 m: `0,2,0;10,2,0.5`.
 
-A wall (or structure_wall) with `top_attach_id` = a roof or slab id (any level) has its top follow that element's underside wherever the wall is under it (gable end walls, walls under a sloped ceiling); elsewhere it keeps its `top_level_id` / `top_offset` top.
+A wall (or structure_wall) with `top_attach_id` = a roof or slab id has its top follow that element's underside wherever the wall is under it (gable end walls, walls under a sloped ceiling); elsewhere it keeps its `top_level_id` / `top_offset` top. The roof or slab may be on any level; when several levels have the id, it is the one on the wall's own level or on its top level nearest to the wall's top, else the nearest on another level less than half a storey from it.
 
 ```csv
 # lv-2/roof.csv — L-shaped gable over a 6-edge outline, wing ends at edges 2 and 5

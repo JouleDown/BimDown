@@ -5,7 +5,7 @@
  */
 import { levelAbove, spanTop } from './verticalSpan.ts';
 import type { CanonicalElement, LineElement, PolygonElement } from '../model/elements.ts';
-import type { CrossLevelEntry } from '../model/crossLevel.ts';
+import type { CrossLevelEntry, CrossLevelIndex } from '../model/crossLevel.ts';
 import type { GeometryContext } from '../elements/archetypes.ts';
 import {
   solveRoof, roofInputFor, triangulate, intersectConvex, subtractHoles, signedArea,
@@ -67,7 +67,9 @@ export function wallStrip({ start, end, strokeWidth }: Pick<LineElement, 'start'
  * Which of the roofs and slabs that have the id a wall names its top is
  * attached to. Ids are counted per level, so several levels may have it: then
  * it is one of the wall's own level or of the level its top is on, the one
- * nearest to the wall's own top. What lies at or below the wall's foot is never it.
+ * nearest to the wall's own top; with none there (slabs on a level of their
+ * own just below the floor's), the nearest of the others less than half a
+ * storey from it. What lies at or below the wall's foot is never it.
  */
 export function attachTarget(
   wall: Pick<CanonicalElement, 'attrs'>, footprint: P2[], named: readonly CrossLevelEntry[],
@@ -79,17 +81,28 @@ export function attachTarget(
   const above = levelAbove(level.elevation, all.values());
   const onTop = (id: string) => (elevations.has(wall.attrs.top_level_id ?? '') ? id === wall.attrs.top_level_id : above !== undefined && elevations.get(id) === above);
   let best: CrossLevelEntry | undefined, distance = Infinity;
+  let other: CrossLevelEntry | undefined, reach = Math.min(top - foot, 3 * metre()) / 2;
   for (const e of named) {
-    if (!ATTACH_TARGET_TABLES.has(e.el.tableName) || (named.length > 1 && e.levelId !== level.id && !onTop(e.levelId))) continue;
+    if (!ATTACH_TARGET_TABLES.has(e.el.tableName)) continue;
     const zs = triangulate(footprint).flatMap(tri => (surfaceOf(e) ?? []).flatMap(pc => {
       const poly = intersectConvex(tri, pc.poly);
       return poly.length >= 3 && Math.abs(signedArea(poly)) > 1e-8 ? poly.map(p => pc.plane.a * p.x + pc.plane.b * p.y + pc.plane.c) : [];
     }));
     if (zs.length === 0 || Math.max(...zs) <= foot + 1e-6) continue;
     const d = Math.min(...zs.map(z => Math.abs(z - top)));
-    if (d < distance) { best = e; distance = d; }
+    if (named.length === 1 || e.levelId === level.id || onTop(e.levelId)) { if (d < distance) { best = e; distance = d; } }
+    else if (d < reach) { other = e; reach = d; }
   }
-  return best;
+  return best ?? other;
+}
+
+/** The roofs and slabs a wall's top can be attached to: on its level or above, of several with one id the one it would meet. */
+export function attachChoices(wall: Pick<LineElement, 'attrs' | 'start' | 'end' | 'strokeWidth'>, index: CrossLevelIndex, level: { id: string; elevation: number }): CrossLevelEntry[] {
+  return index.attachTargets.filter(e => {
+    if (e.elevation < level.elevation - 1e-6) return false;
+    const named = index.named(e.el.id);
+    return named.length === 1 || attachTarget(wall, wallStrip(wall), named, level, index.elevations) === e;
+  });
 }
 
 /** The surface a wall's top is attached to (`top_attach_id`). */
