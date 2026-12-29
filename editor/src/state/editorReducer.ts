@@ -2050,7 +2050,7 @@ function stepHistory(state: EditorState, undo: boolean): EditorState {
   // What the step took away is no longer selected
   const { document: doc, selectedIds } = taken.next;
   const kept = doc ? [...selectedIds].filter(id => doc.elements.has(toElementId(id)) || (toLevelId(id) ?? doc.levelId) !== doc.levelId) : [...selectedIds];
-  const left = leftOut(taken.next, cmd, undo);
+  const left = leftOut(state, taken.next, cmd, undo);
   return {
     ...(left ? refuse(taken.next, left.key, left.values) : taken.next),
     selectedIds: kept.length === selectedIds.size ? selectedIds : new Set(kept),

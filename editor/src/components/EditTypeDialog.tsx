@@ -189,7 +189,7 @@ export default function EditTypeDialog({ open, instanceTable, typeId, onClose, o
     if (error || !sel) return false;
     const original = state.project?.types;
     // Types that changed while the dialog was open (an AI run) stay as they are now
-    const types = rebaseList(original?.types ?? baseRef.current.types, baseRef.current.types, draft.types);
+    const types = rebaseList(original?.types ?? baseRef.current.types, baseRef.current.types, draft.types, undefined, undefined, true);
     const changed = JSON.stringify(original?.types) !== JSON.stringify(types);
     const applied: TypeCatalog = changed || !original?.saved ? { types, saved: true } : original;
     if (applied !== original) dispatch({ type: 'UPDATE_TYPES', types: applied, description: 'Edit type' });

@@ -24,7 +24,8 @@ import { metre } from '../annotation/geometry.ts';
 import { resolveHostedGeometry } from '../geometry/hosted.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
 import type { EditCommand } from '../model/history.ts';
-import { isSameElement, rebaseList, rebaseStep } from '../model/rebase.ts';
+import { isSameElement, isUntouched, near, rebaseList, rebaseStep, stepOn } from '../model/rebase.ts';
+import { stripTypeAttrs } from '../model/types/catalog.ts';
 import { rebaseInserts } from '../model/rebaseInserts.ts';
 import { withRenamed } from '../model/refs.ts';
 import { withoutStacked } from '../model/stacked.ts';
@@ -284,11 +285,14 @@ export function multiLevelCommand(description: string, before: LevelPatches, aft
   return { description, before: new Map(), after: new Map(), multi: { floors, ...(levels ? { levels } : {}) } };
 }
 
+/** Whether a value of an element is its type's. */
+const followsType = (state: EditorState) => (el: CanonicalElement, key: string) => !!el.attrs[key] && !stripTypeAttrs(el.tableName, el.attrs, state.project?.types)[key];
+
 /** The step from one side of `cmd` to the other as a patch on the elements of a level as they are now. */
 export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string, from: ElementPatch, to: ElementPatch): ElementPatch {
   if (!cmd.external) return to;
   const now = withGrids(state, levelElements(state, levelId));
-  const patch = rebaseStep(now, from, to, isSameElement);
+  const patch = rebaseStep(now, from, to, isSameElement, { follows: followsType(state) });
   rebaseInserts(patch, withGlobalHosts(state.project, levelId, now), from, to, cmd.hosts);
   const moved = [...cmd.toGlobal ?? [], ...cmd.fromGlobal ?? []];
   if (moved.length > 0) {
@@ -332,19 +336,32 @@ export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string,
   return patch;
 }
 
-/** After a step on a model others have changed: why something of it was left, for the notice. */
-export function leftOut(state: EditorState, cmd: EditCommand, undo: boolean): Missed | null {
+/** After a step on a model others have changed (`before` it): why something of it was left, for the notice. */
+export function leftOut(before: EditorState, state: EditorState, cmd: EditCommand, undo: boolean): Missed | null {
   if (!cmd.external) return null;
-  let kept = rowsLeft(state, cmd, undo), missing = false;
+  let kept = rowsLeft(before, state, cmd, undo), missing = false;
   for (const [levelId, p] of cmd.multi?.floors ?? (cmd.levelId ? [[cmd.levelId, cmd] as const] : [])) {
     if (!state.project?.levels.some(l => l.id === levelId)) continue;
     const [from, to] = undo ? [p.after, p.before] : [p.before, p.after];
-    const now = withGrids(state, levelElements(state, levelId));
+    const now = withGrids(state, levelElements(state, levelId)), had = withGrids(before, levelElements(before, levelId));
     for (const id of new Set([...from.keys(), ...to.keys()])) {
+      const a = from.get(id), b = to.get(id), cur = had.get(id);
+      if (a && b && JSON.stringify(a) !== JSON.stringify(b) && (cur ? stepOn(cur, a, b, followsType(before)).left : !cmd.toGlobal && !cmd.fromGlobal)) kept++;
       if (from.get(id) && !to.get(id) && now.has(id)) kept++;
       const back = to.get(id);
       // (a wall that others changed in global/ stays there)
       if (back && !from.get(id) && !now.has(id)) { if (isVerticalSpanTable(back.tableName) && (cmd.toGlobal || cmd.fromGlobal)) kept++; else missing = true; }
+    }
+  }
+  const lists: [readonly { id: string }[] | undefined, { before: readonly { id: string }[]; after: readonly { id: string }[] } | undefined][] = [
+    [before.project?.types?.types, cmd.types && { before: cmd.types.before.types, after: cmd.types.after.types }],
+    [before.project?.levels, cmd.multi?.levels ?? (cmd.level && { before: cmd.level.before.levels, after: cmd.level.after.levels })],
+  ];
+  for (const [had, step] of lists) {
+    const [from, to] = undo ? [step?.after, step?.before] : [step?.before, step?.after];
+    for (const a of from ?? []) {
+      const b = to!.find(x => x.id === a.id), cur = had?.find(x => x.id === a.id);
+      if (cur && (b ? !near(a, b) && stepOn(cur, a, b).left : !isUntouched(cur, a))) kept++;
     }
   }
   // Edited in global/, but others have built on it there since
