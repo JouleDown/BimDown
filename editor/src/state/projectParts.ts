@@ -11,6 +11,7 @@ import type { SectionDef, ViewsState } from '../views/viewTypes.ts';
 import { createCommand, pushCommand, type EditCommand } from '../model/history.ts';
 import { applyChange, isUntouched as unchanged, near, rebaseList, rebaseStep, stepOn } from '../model/rebase.ts';
 import type { EditorState } from './editorTypes.ts';
+import { alike } from './sameValue.ts';
 
 export interface ProjectParts {
   sections: SectionDef[];
@@ -101,6 +102,15 @@ export function stepPart(state: EditorState, cmd: EditCommand, undo: boolean): E
 }
 
 const partsOf = (cmd: EditCommand): PartEdit[] => [...(cmd.part ? [cmd.part] : []), ...cmd.also ?? []];
+
+/** The parts a step changed, as they are in the states before and after it (realizedStep.ts). */
+export function realizedParts(cmd: EditCommand, old: EditorState, made: EditorState): Pick<EditCommand, 'part' | 'also'> {
+  if (!old.project || !made.project) return {};
+  const [part, ...also] = partsOf(cmd)
+    .map(({ key }) => ({ key, before: valueOf(old.project!, key), after: valueOf(made.project!, key) }) as PartEdit)
+    .filter(p => !alike(p.before, p.after));
+  return { part, ...(also.length > 0 ? { also } : {}) };
+}
 
 function stepValue(key: PartKey, now: unknown, from: unknown, to: unknown, external: boolean): unknown {
   switch (key) {

@@ -3,8 +3,11 @@ import type { FloorData, Level } from '../types.ts';
 import type { TypeCatalog } from './types/catalog.ts';
 import type { Underlay } from '../underlay/types.ts';
 
-/** One underlay before and after a scale / move / rotate / delete (null = deleted); `also`: pages of the same PDF that came, went or changed with it. */
-export interface UnderlayEdit { before: Underlay | null; after: Underlay | null; also?: { before: Underlay | null; after: Underlay | null }[] }
+/**
+ * One underlay before and after a scale / move / rotate / delete (null = deleted); `also`: pages of the same PDF
+ * that came, went or changed with it. `of`: when replayed, the edit of the history that is undone or done again.
+ */
+export interface UnderlayEdit { before: Underlay | null; after: Underlay | null; also?: Omit<UnderlayEdit, 'also'>[]; of?: object }
 
 /** Project level list around a level add / remove / rename, plus the
  *  affected level's content when it is added or removed. */

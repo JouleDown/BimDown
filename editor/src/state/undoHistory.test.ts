@@ -419,43 +419,46 @@ describe('random edits with changes from outside between them', () => {
   });
 });
 
-describe('random edits while others rewrite walls and doors', () => {
-  /** Someone else, on what the files hold: a door more or moved, a wall deleted, or another wall under its id. The files read again. */
-  async function rewrite(p: ProjectShell, r: Rnd): Promise<string> {
-    const levelId = r.pick(p.state.project!.levels)!.id, f = p.ds.files;
-    if (r.int(12) === 0 && p.state.project!.levels.length > 2) { // a whole level, as an AI does it: the files only
-      for (const k of Object.keys(f)) if (k.startsWith(`${levelId}/`)) delete f[k];
-      f['global/level.csv'] = f['global/level.csv']!.split('\n').filter(l => !l.startsWith(`${levelId},`)).join('\n');
-      await p.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(p.ds), grids: await loadGrids(p.ds) });
-      return `others delete ${levelId}`;
-    }
-    const shell = await ProjectShell.open({ ...f });
-    await shell.dispatch({ type: 'SET_LEVEL', levelId });
-    const of = (table: string) => [...shell.state.document!.elements.values()].filter(e => e.tableName === table) as LineElement[];
-    const what = r.int(6);
-    // (5: a door on a wall over several storeys, on any level it stands on)
-    const w = r.pick(what === 5 ? globalLinesOnLevel(shell.state.project, levelId).filter(g => !shell.state.document!.elements.has(g.id)) : of('wall')), d = r.pick(of('door'));
-    const patches = new Map<string, CanonicalElement | null>();
-    if (what % 5 === 0 && w) { const id = generateId('door', takenIds(shell.state)); patches.set(id, { ...w, ...resolveHostedGeometry(w, 1.5, 0.9), id, tableName: 'door', strokeWidth: 0.08, hostId: w.id, locationParam: 1.5, attrs: { host_id: w.id, position: '1.5', width: '0.9', height: '2.1' } }); }
-    else if (what === 1 && d) patches.set(d.id, { ...d, locationParam: 2, attrs: { ...d.attrs, position: '2' } });
-    else if (what === 2 && w) { patches.set(w.id, null); for (const x of of('door')) if (x.hostId === w.id) patches.set(x.id, null); }
-    else if (what === 3 && w) { const y = 60 + r.int(9); patches.set(w.id, { ...w, start: { x: 0, y }, end: { x: 7, y } }); }
-    else if (what === 4 && w) { const dy = r.int(9) / 4; patches.set(w.id, { ...w, start: { x: w.start.x, y: w.start.y + dy }, end: { x: w.end.x, y: w.end.y + dy } }); }
-    if (patches.size === 0) return '';
-    await shell.dispatch({ type: 'APPLY_PATCH', description: 'x', patches });
-    const tables = r.int(2) ? ['door', 'wall'] : ['wall', 'door'];
-    for (const t of tables) for (const e of ['csv', 'geojson']) {
-      const path = `${levelId}/${t}.${e}`, now = shell.ds.files[path];
-      if (now === undefined) delete f[path]; else f[path] = now;
-    }
-    if (r.int(3) === 0) await p.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(p.ds), grids: await loadGrids(p.ds) });
-    else for (const tableName of tables) {
-      const level = p.state.project!.levels.find(l => l.id === levelId);
-      await p.dispatch({ type: 'EXTERNAL_LAYER_UPDATE', levelId, tableName, layer: f[`${levelId}/${tableName}.csv`] === undefined ? null : await loadLayer(p.ds, levelId, tableName, level?.elevation, p.state.project!.types) });
-    }
-    return `others ${levelId} ${what} ${[...patches.keys()]}`;
+/** Someone else, on what the files hold: a door more or moved, a wall deleted, or another wall under its id. The files read again. */
+async function rewrite(p: ProjectShell, r: Rnd): Promise<string> {
+  const levelId = r.pick(p.state.project!.levels)!.id, f = p.ds.files;
+  if (r.int(12) === 0 && p.state.project!.levels.length > 2) { // a whole level, as an AI does it: the files only
+    for (const k of Object.keys(f)) if (k.startsWith(`${levelId}/`)) delete f[k];
+    f['global/level.csv'] = f['global/level.csv']!.split('\n').filter(l => !l.startsWith(`${levelId},`)).join('\n');
+    await p.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(p.ds), grids: await loadGrids(p.ds) });
+    return `others delete ${levelId}`;
   }
+  const shell = await ProjectShell.open({ ...f });
+  await shell.dispatch({ type: 'SET_LEVEL', levelId });
+  const of = (table: string) => [...shell.state.document!.elements.values()].filter(e => e.tableName === table) as LineElement[];
+  const what = r.int(6);
+  // (5: a door on a wall over several storeys, on any level it stands on)
+  const w = r.pick(what === 5 ? globalLinesOnLevel(shell.state.project, levelId).filter(g => !shell.state.document!.elements.has(g.id)) : of('wall')), d = r.pick(of('door'));
+  const patches = new Map<string, CanonicalElement | null>();
+  if (what % 5 === 0 && w) { const id = generateId('door', takenIds(shell.state)); patches.set(id, { ...w, ...resolveHostedGeometry(w, 1.5, 0.9), id, tableName: 'door', strokeWidth: 0.08, hostId: w.id, locationParam: 1.5, attrs: { host_id: w.id, position: '1.5', width: '0.9', height: '2.1' } }); }
+  else if (what === 1 && d) patches.set(d.id, { ...d, locationParam: 2, attrs: { ...d.attrs, position: '2' } });
+  else if (what === 2 && w) { patches.set(w.id, null); for (const x of of('door')) if (x.hostId === w.id) patches.set(x.id, null); }
+  else if (what === 3 && w) { const y = 60 + r.int(9); patches.set(w.id, { ...w, start: { x: 0, y }, end: { x: 7, y } }); }
+  else if (what === 4 && w) { const dy = r.int(9) / 4; patches.set(w.id, { ...w, start: { x: w.start.x, y: w.start.y + dy }, end: { x: w.end.x, y: w.end.y + dy } }); }
+  if (patches.size === 0) return '';
+  await shell.dispatch({ type: 'APPLY_PATCH', description: 'x', patches });
+  const tables = r.int(2) ? ['door', 'wall'] : ['wall', 'door'];
+  for (const t of tables) for (const e of ['csv', 'geojson']) {
+    const path = `${levelId}/${t}.${e}`, now = shell.ds.files[path];
+    if (now === undefined) delete f[path]; else f[path] = now;
+  }
+  if (r.int(3) === 0) await p.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(p.ds), grids: await loadGrids(p.ds) });
+  else for (const tableName of tables) {
+    const level = p.state.project!.levels.find(l => l.id === levelId);
+    await p.dispatch({ type: 'EXTERNAL_LAYER_UPDATE', levelId, tableName, layer: f[`${levelId}/${tableName}.csv`] === undefined ? null : await loadLayer(p.ds, levelId, tableName, level?.elevation, p.state.project!.types) });
+  }
+  return `others ${levelId} ${what} ${[...patches.keys()]}`;
+}
 
+/** A wall over several storeys has lost the level it starts or ends at. */
+const orphans = (s: EditorState) => globalLines(s.project).some(w => [w.attrs.base_level_id, w.attrs.top_level_id].some(id => id && !s.project!.levels.some(l => l.id === id)));
+
+describe('random edits while others rewrite walls and doors', () => {
   it.each(Array.from({ length: RUNS }, (_, i) => i + 1))('run %i: what is shown is what a reload shows, and every door is on its wall', { timeout: 60_000 }, async seed => {
     const r = random(seed + 20000);
     const p = await ProjectShell.open(files());
@@ -469,12 +472,38 @@ describe('random edits while others rewrite walls and doors', () => {
       const shown = everything(p), at = log.slice(-10).join('\n');
       expectSame(await onDisk(p), shown, at);
       // (others may delete the level a wall over several storeys starts or ends at)
-      const levels = new Set(p.state.project!.levels.map(l => l.id));
-      if (globalLines(p.state.project).some(w => [w.attrs.base_level_id, w.attrs.top_level_id].some(id => id && !levels.has(id)))) continue;
+      if (orphans(p.state)) continue;
       for (const l of p.state.project!.levels) {
         const there = levelElements(p.state, l.id), hosts = withGlobalHosts(p.state.project, l.id, there);
         for (const d of there.values()) if (d.tableName === 'door') expect(hosts.has(d.hostId ?? ''), `${l.id}/${d.id} on ${d.hostId}\n${at}`).toBe(true);
       }
+    }
+  });
+
+  it.each(Array.from({ length: RUNS }, (_, i) => i + 1))('run %i: redo puts back what undo took away, and undo again takes away that', { timeout: 60_000 }, async seed => {
+    const r = random(seed + 40000);
+    const p = await ProjectShell.open(files());
+    const log: string[] = [];
+    for (let n = 1; n <= 40; n++) {
+      if (r.int(4) === 0) log.push(await rewrite(p, r));
+      else if (r.int(8) === 0) { const levelId = r.pick(p.state.project!.levels)!.id; await p.dispatch({ type: 'SET_LEVEL', levelId }); log.push(`level ${levelId}`); }
+      // (a level that holds something is not deleted again once others have changed the model)
+      else { const step = randomEdit(p.state, r, n); if (step && step.type !== 'REMOVE_LEVEL') { await p.dispatch(step); log.push(JSON.stringify(step, (k, v) => (k === 'types' ? '…' : v)).slice(0, 260)); } }
+      if (r.int(5) > 0 || orphans(p.state)) continue;
+      const { undoStack, redoStack } = p.state.history;
+      if (redoStack.length > 0) await p.dispatch(...redoStack.map(() => REDO));
+      const states = [everything(p)], label: string[] = [];
+      for (let i = Math.min(r.int(4) + 1, undoStack.length); i > 0; i--) {
+        const had = p.state.history.redoStack.length, { cmd } = (await p.dispatch(UNDO)).historyStep!;
+        label.push(`${cmd.description} ${Object.keys(cmd)}`);
+        // (nothing of it was there to be undone)
+        if (p.state.history.redoStack.length === had) expectSame(everything(p), states.at(-1), `undo of nothing\n${label.at(-1)}\n${log.slice(-10).join('\n')}`);
+        else states.push(everything(p));
+      }
+      const at = () => `${label.join('\n')}\n${log.slice(-10).join('\n')}`;
+      for (let i = states.length - 2; i >= 0; i--) expectSame((await p.dispatch(REDO), everything(p)), states[i], `redo to ${i} of ${states.length - 1}\n${at()}`);
+      for (let i = 1; i < states.length; i++) expectSame((await p.dispatch(UNDO), everything(p)), states[i], `undone again to ${i}\n${at()}`);
+      expectSame(await onDisk(p), everything(p), at());
     }
   });
 });

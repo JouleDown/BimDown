@@ -180,7 +180,7 @@ describe('undo after someone else took the id', () => {
   }
   const said = (s: EditorState) => s.refusal?.key;
 
-  it.each(['lv-1', 'lv-2'])('undoing your wall leaves the one that took its id (open: %s); done again it gets another id', async open => {
+  it.each(['lv-1', 'lv-2'])('undoing your wall leaves the one that took its id (open: %s), and nothing is done again', async open => {
     const p = await ProjectShell.open(files());
     await p.dispatch({ type: 'SET_LEVEL', levelId: 'lv-1' }, { type: 'CREATE_ELEMENT', element: wall('w-3') }, { type: 'MOVE_ELEMENTS', ids: ['lv-1:w-3'], dx: 1, dy: 1 }, { type: 'SET_LEVEL', levelId: open });
     await replace(p, 'w-3');
@@ -189,8 +189,8 @@ describe('undo after someone else took the id', () => {
     s = await p.dispatch({ type: 'UNDO' });
     expect([at(s, 'w-3'), said(s)]).toEqual([40, 'notice.othersKept']);
     expect(at((await ProjectShell.open({ ...p.ds.files })).state, 'w-3')).toBe(40);
-    s = await p.dispatch({ type: 'REDO' });
-    expect([at(s, 'w-3'), at(s, 'w-4')]).toEqual([40, 20]);
+    s = await p.dispatch({ type: 'REDO' }, { type: 'REDO' });
+    expect([at(s, 'w-3'), at(s, 'w-4')]).toEqual([40, undefined]);
   });
 
   it('a deletion done again leaves the wall that took the id', async () => {

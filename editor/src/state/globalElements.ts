@@ -111,7 +111,8 @@ export function withoutLost(state: EditorState, cmd: EditCommand, undo: boolean)
   for (const g of from) {
     const cur = now.get(g.id), stays = to.find(el => el.id === g.id);
     const back = stays ? null : onLevel(g, undo ? 'before' : 'after');
-    const kept = !!cur && (stays ? true : isUntouched(cur, g, isSameElement))
+    // (not onto a level that others have deleted: it would be gone)
+    const kept = !!cur && (!back || state.project.levels.some(l => l.id === back.levelId)) && (stays ? true : isUntouched(cur, g, isSameElement))
       && heldOn(state, g.id, stays ? standsOn(stays, state.project.levels) : lv => lv === back?.levelId).length === 0;
     if (!kept) { lost.add(g.id); ids.add(g.id); if (back) ids.add(back.el.id); }
   }

@@ -57,6 +57,14 @@ describe('underlay undo', () => {
     expect(s.row().scale).toBeCloseTo(12);
   });
 
+  it('what undo found gone, redo does not bring back', async () => {
+    const s = await setup();
+    s.store.setOnEdit(null);
+    s.store.remove(s.u.id); // (someone else)
+    s.dispatch({ type: 'UNDO' });
+    for (let i = 0; i < 2; i++) { s.dispatch({ type: 'REDO' }); expect(s.row()).toBeUndefined(); s.dispatch({ type: 'UNDO' }); }
+  });
+
   it('dragged by hand: the whole of it, or a corner about the one opposite, each one step', async () => {
     const s = await setup();
     const at = (x: number, y: number) => localToWorld(s.row(), { x, y });

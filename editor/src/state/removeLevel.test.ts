@@ -126,9 +126,10 @@ describe('a level deleted by someone else', () => {
     for (const step of [UNDO, UNDO, UNDO, REDO, REDO, REDO]) await same(await p.dispatch(step));
   });
 
-  it('one that comes back by undo after others deleted its folder is written again', async () => {
+  it.each([false, true])('one that comes back by undo is written again; one that redo had left (%s) and others deleted stays gone', async left => {
     const p = await ProjectShell.open(files());
-    await p.dispatch({ type: 'REMOVE_LEVEL', levelId: 'lv-3' }, UNDO);
+    await p.dispatch({ type: 'REMOVE_LEVEL', levelId: 'lv-3' });
+    if (left) await p.dispatch(UNDO);
     const others = async (material: string) => {
       p.ds.files['lv-1/wall.csv'] = `id,number,thickness,material\nw-1,1,0.2,${material}\nw-2,2,0.2,\n`;
       await p.dispatch({ type: 'SET_PROJECT', model: 'm', project: await loadProject(p.ds), grids: await loadGrids(p.ds) });
@@ -136,12 +137,12 @@ describe('a level deleted by someone else', () => {
     // Done again it stays, as others have worked since and it holds something; then they delete it
     await others('brick');
     await p.dispatch(REDO);
-    expect(p.state.project!.levels.map(l => l.id)).toContain('lv-3');
+    expect(p.state.project!.levels.some(l => l.id === 'lv-3')).toBe(left);
     for (const f of Object.keys(p.ds.files)) if (f.startsWith('lv-3/')) delete p.ds.files[f];
     p.ds.files['global/level.csv'] = p.ds.files['global/level.csv']!.replace(/^lv-3,.*\n/m, '');
     await others('stone');
     const s = await p.dispatch(UNDO);
-    expect([...levelElements(s, 'lv-3').keys()].sort()).toEqual(['d-1', 'd-2', 'w-1', 'w-2']);
+    expect([...levelElements(s, 'lv-3').keys()].sort()).toEqual(left ? [] : ['d-1', 'd-2', 'w-1', 'w-2']);
     expect(await modelOnDisk(p.ds.files)).toEqual(modelOf(s));
   });
 
