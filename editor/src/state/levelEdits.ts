@@ -24,7 +24,10 @@ import { metre } from '../annotation/geometry.ts';
 import { resolveHostedGeometry } from '../geometry/hosted.ts';
 import type { FloorData, LayerData, Level } from '../types.ts';
 import type { EditCommand } from '../model/history.ts';
-import { isSameElement, rebaseList, rebaseStep } from '../model/rebase.ts';
+import { isSameElement, isUntouched, near, rebaseList, rebaseStep, stepOn } from '../model/rebase.ts';
+import { stripTypeAttrs } from '../model/types/catalog.ts';
+import { attachTarget, wallStrip } from '../geometry/attach.ts';
+import { buildCrossLevelIndex } from '../model/crossLevel.ts';
 import { rebaseInserts } from '../model/rebaseInserts.ts';
 import { withRenamed } from '../model/refs.ts';
 import { withoutStacked } from '../model/stacked.ts';
@@ -33,6 +36,7 @@ import { rowsLeft } from './projectParts.ts';
 import { groupByLayer, serializeToGeoJson } from '../model/serialize.ts';
 import { addNumbers, cloneElements, expandCopySet, levelNumberBase, retargetLevelAttrs, RENUMBER_TABLES, type NumberBlocked, type NumberPool } from '../model/copySet.ts';
 import { isVerticalSpanTable } from '../model/tableRegistry.ts';
+import { nearestPointOnSegment } from '../utils/snap.ts';
 import type { ProjectData } from '../types.ts';
 import type { DocumentState } from '../model/document.ts';
 import { elementsToGrids } from '../utils/gridBridge.ts';
@@ -284,11 +288,15 @@ export function multiLevelCommand(description: string, before: LevelPatches, aft
   return { description, before: new Map(), after: new Map(), multi: { floors, ...(levels ? { levels } : {}) } };
 }
 
+/** Whether a value of an element is its type's. */
+const followsType = (state: EditorState) => (el: CanonicalElement, key: string) => !!el.attrs[key] && !stripTypeAttrs(el.tableName, el.attrs, state.project?.types)[key];
+
 /** The step from one side of `cmd` to the other as a patch on the elements of a level as they are now. */
 export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string, from: ElementPatch, to: ElementPatch): ElementPatch {
   if (!cmd.external) return to;
   const now = withGrids(state, levelElements(state, levelId));
-  const patch = rebaseStep(now, from, to, isSameElement);
+  const patch = rebaseStep(now, from, to, isSameElement, { follows: followsType(state) });
+  keepJoined(patch, now, from, to);
   rebaseInserts(patch, withGlobalHosts(state.project, levelId, now), from, to, cmd.hosts);
   const moved = [...cmd.toGlobal ?? [], ...cmd.fromGlobal ?? []];
   if (moved.length > 0) {
@@ -332,19 +340,99 @@ export function stepPatch(state: EditorState, cmd: EditCommand, levelId: string,
   return patch;
 }
 
-/** After a step on a model others have changed: why something of it was left, for the notice. */
-export function leftOut(state: EditorState, cmd: EditCommand, undo: boolean): Missed | null {
+/**
+ * Walls stay joined: one that `patch` would take off the end or the side of
+ * another of the step, which stays where others have put it, stays with it,
+ * and so does the floor along them.
+ */
+function keepJoined(patch: ElementPatch, now: ReadonlyMap<string, CanonicalElement>, from: ElementPatch, to: ElementPatch): void {
+  const line = (el: CanonicalElement | null | undefined) => (el?.geometry === 'line' && !el.hostId ? el : undefined);
+  const walls = [...from.keys()].flatMap(id => { const [a, b, cur] = [line(from.get(id)), line(to.get(id)), line(now.get(id))]; return a && b && cur ? [{ id, b, cur }] : []; });
+  const is = (w: { id: string; cur: LineElement }) => line(patch.get(w.id)) ?? w.cur;
+  const atEnd = (p: LineElement['start'], w: LineElement) => near(p, w.start) || near(p, w.end);
+  const on = (p: LineElement['start'], { start: a, end: b }: LineElement) => p.x > Math.min(a.x, b.x) - 0.01 && p.x < Math.max(a.x, b.x) + 0.01 && p.y > Math.min(a.y, b.y) - 0.01 && p.y < Math.max(a.y, b.y) + 0.01 && near(p, nearestPointOnSegment(p, a, b));
+  // (each end with the walls it is on, before and after)
+  const joints = new Map(walls.filter(w => patch.get(w.id)).map(w => [w.id, (['start', 'end'] as const).flatMap(e => walls.flatMap(o => (o === w || !on(w.cur[e], o.cur) || !on(w.b[e], o.b) ? [] : [{ e, o, at: atEnd(w.cur[e], o.cur) && atEnd(w.b[e], o.b) ? atEnd : on }])))]));
+  const held = new Set<string>();
+  for (let again = true; again;) {
+    again = false;
+    for (const w of walls) {
+      const next = is(w);
+      if (near([next.start, next.end], [w.cur.start, w.cur.end])) continue;
+      if (!joints.get(w.id)?.some(({ e, o, at }) => !at(next[e], is(o)))) continue;
+      const stays: LineElement = { ...next, start: w.cur.start, end: w.cur.end, arc: w.cur.arc };
+      if (near(stays, w.cur)) patch.delete(w.id); else patch.set(w.id, stays);
+      held.add(w.id);
+      again = true;
+    }
+  }
+  for (const [id, el] of patch) if (el?.attrs.boundary_walls?.split(';').some(w => held.has(w)) && from.get(id) && near(from.get(id)!.attrs, to.get(id)?.attrs)) patch.delete(id);
+}
+
+/** The wall a step moved whose corner with `a` it took along, when that end is all it changed of `a`. */
+function joinedTo(a: CanonicalElement, b: CanonicalElement, from: ElementPatch, to: ElementPatch): CanonicalElement | undefined {
+  if (a.geometry !== 'line' || b.geometry !== 'line' || a.hostId || !near(a.attrs, b.attrs)) return undefined;
+  const ends = (['start', 'end'] as const).filter(e => !near(a[e], b[e]));
+  const old = ends.length === 1 ? a[ends[0]] : null;
+  return old ? [...from.values()].find(w => {
+    const v = w && w !== a && to.get(w.id);
+    return !!v && !w.hostId && w.geometry === 'line' && v.geometry === 'line' && !near(w.start, v.start) && !near(w.end, v.end) && near(old, nearestPointOnSegment(old, w.start, w.end));
+  }) ?? undefined : undefined;
+}
+
+/** Whether a step `a` → `b` changed an element only because of another it changed: what is on a wall, a floor along it, a wall joined to it. */
+function goesAlong(a: CanonicalElement, b: CanonicalElement, from: ElementPatch, to: ElementPatch): boolean {
+  const moved = (id: string | undefined) => { const [x, y] = [from.get(id ?? ''), to.get(id ?? '')]; return !!x && !!y && JSON.stringify(x) !== JSON.stringify(y); };
+  const fields = Object.keys({ ...a.attrs, ...b.attrs }).filter(k => (a.attrs[k] ?? '') !== (b.attrs[k] ?? ''));
+  if (moved(a.hostId ?? a.attrs.host_id)) return fields.every(k => k === 'position' || k === 'x' || k === 'y');
+  if (fields.length > 0) return false;
+  if (a.attrs.boundary_walls) return a.attrs.boundary_walls.split(';').some(moved);
+  return joinedTo(a, b, from, to) !== undefined;
+}
+
+/** Whether a wall the step moved is still where it was (it stayed for a corner). */
+function heldBack(had: CanonicalElement, now: CanonicalElement | undefined, a: CanonicalElement, b: CanonicalElement): boolean {
+  const ends = (el: CanonicalElement | undefined) => (el?.geometry === 'line' && !el.hostId ? [el.start, el.end] : []);
+  return !near(ends(a), ends(b)) && near(ends(had), ends(now));
+}
+
+/** Whether what a step `a` → `b` changed of an element is now as in `b`, something on a wall by its place there. */
+function isAsIn(now: CanonicalElement | undefined, a: CanonicalElement, b: CanonicalElement): boolean {
+  const drawn = ({ attrs: _, ...rest }: CanonicalElement) => rest;
+  return !!now && Object.keys({ ...a.attrs, ...b.attrs }).every(k => near(a.attrs[k], b.attrs[k]) || near(now.attrs[k], b.attrs[k]))
+    && (now.hostId ? now.hostId === b.hostId : near(drawn(now), drawn(b)));
+}
+
+/** After a step on a model others have changed (`before` it): why something of it was left, for the notice. */
+export function leftOut(before: EditorState, state: EditorState, cmd: EditCommand, undo: boolean): Missed | null {
   if (!cmd.external) return null;
-  let kept = rowsLeft(state, cmd, undo), missing = false;
+  let kept = rowsLeft(before, state, cmd, undo), missing = false, floors = 0;
   for (const [levelId, p] of cmd.multi?.floors ?? (cmd.levelId ? [[cmd.levelId, cmd] as const] : [])) {
     if (!state.project?.levels.some(l => l.id === levelId)) continue;
     const [from, to] = undo ? [p.after, p.before] : [p.before, p.after];
-    const now = withGrids(state, levelElements(state, levelId));
+    const now = withGrids(state, levelElements(state, levelId)), had = withGrids(before, levelElements(before, levelId));
     for (const id of new Set([...from.keys(), ...to.keys()])) {
+      const a = from.get(id), b = to.get(id), cur = had.get(id);
+      if (a && b && JSON.stringify(a) !== JSON.stringify(b) && !goesAlong(a, b, from, to) && !(cmd.types && a.attrs.type_id && a.attrs.type_id === b.attrs.type_id)
+        && (cur ? (stepOn(cur, a, b, followsType(before)).left || heldBack(cur, now.get(id), a, b)) && !isAsIn(now.get(id), a, b) : !cmd.toGlobal && !cmd.fromGlobal)) kept++;
+      if (a?.attrs.boundary_walls && b && cur && stepOn(cur, a, b).left && !isAsIn(now.get(id), a, b)) floors++;
       if (from.get(id) && !to.get(id) && now.has(id)) kept++;
       const back = to.get(id);
       // (a wall that others changed in global/ stays there)
       if (back && !from.get(id) && !now.has(id)) { if (isVerticalSpanTable(back.tableName) && (cmd.toGlobal || cmd.fromGlobal)) kept++; else missing = true; }
+    }
+  }
+  // (a floor that kept its outline while its walls all went back)
+  kept ||= floors;
+  const lists: [readonly { id: string }[] | undefined, { before: readonly { id: string }[]; after: readonly { id: string }[] } | undefined][] = [
+    [before.project?.types?.types, cmd.types && { before: cmd.types.before.types, after: cmd.types.after.types }],
+    [before.project?.levels, cmd.multi?.levels ?? (cmd.level && { before: cmd.level.before.levels, after: cmd.level.after.levels })],
+  ];
+  for (const [had, step] of lists) {
+    const [from, to] = undo ? [step?.after, step?.before] : [step?.before, step?.after];
+    for (const a of from ?? []) {
+      const b = to!.find(x => x.id === a.id), cur = had?.find(x => x.id === a.id);
+      if (cur && (b ? !near(a, b) && stepOn(cur, a, b).left : !isUntouched(cur, a))) kept++;
     }
   }
   // Edited in global/, but others have built on it there since
@@ -504,7 +592,26 @@ export function duplicateLevelPatches(state: EditorState, levelId: string, copie
   }
   const numbers = projectNumbers(state);
   for (const copy of copies) out.set(copy.id, levelCopy(state, source, levelId, copy, levels, numbers, missed, blocked));
+  if (was && now && was.id !== now.id && out.has(now.id)) keepAttached(state, levelId, source, was.id, now, levels, out);
   return out;
+}
+
+/** Walls whose top was attached to the level above, which has moved up: to the same slab or roof of the copy there now, or to none. */
+function keepAttached(state: EditorState, levelId: string, source: ReadonlyMap<string, CanonicalElement>, wasId: string, now: Level, levels: readonly Level[], out: LevelPatches): void {
+  const attached = [...source.values()].filter((el): el is LineElement => !!el.attrs.top_attach_id && el.geometry === 'line');
+  if (attached.length === 0) return;
+  const level = levels.find(l => l.id === levelId)!, at = (ls: readonly Level[]) => new Map(ls.map(l => [l.id, l.elevation])), elevations = at(levels), before = at(state.project!.levels);
+  const old = levelElements(state, levelId);
+  const index = buildCrossLevelIndex(state.project!, state.document ?? undefined);
+  const above = [...out.get(now.id)!.values()].filter(el => el !== null).map(el => ({ el, levelId: now.id, elevation: now.elevation }));
+  const patch: ElementPatch = new Map(out.get(levelId));
+  for (const el of attached) {
+    if (attachTarget(old.get(el.id)!, wallStrip(el), index.named(el.attrs.top_attach_id), level, before)?.levelId !== wasId) continue;
+    const next = above.map(e => attachTarget(el, wallStrip(el), [e], level, elevations)).filter(e => !!e);
+    const target = next.length > 0 ? attachTarget(el, wallStrip(el), next, level, elevations) : undefined;
+    patch.set(el.id, { ...el, attrs: { ...el.attrs, top_attach_id: target?.el.id ?? '' } });
+  }
+  out.set(levelId, patch);
 }
 
 function levelCopy(state: EditorState, source: ReadonlyMap<string, CanonicalElement>, levelId: string, target: Level, levels: readonly Level[], numbers: NumberPool, missed: Missed[], blocked: NumberBlocked[]): ElementPatch {

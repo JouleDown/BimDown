@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import type { PropertyPanelProps } from '../elements/archetypes.ts';
 import { useEditorDispatch, useEditorState } from '../state/EditorContext.tsx';
 import { crossLevelIndex } from '../model/crossLevel.ts';
+import { attachChoices } from '../geometry/attach.ts';
 import { Select, SelectTrigger, SelectContent, SelectItem } from './ui/select';
 
 const NONE = '__none__';
@@ -25,11 +26,10 @@ export default function WallAttachPanel({ element, editable }: PropertyPanelProp
   if (element.geometry !== 'line' && element.geometry !== 'spatial_line') return null;
   const levelName = (id: string) => { const l = project?.levels.find(l => l.id === id); return l ? levelLabel(t, l) : id; };
   const own = project?.levels.find(l => l.id === currentLevel)?.elevation ?? 0;
-  // Roofs / slabs on this level or above.
-  const targets = (index?.attachTargets ?? []).filter(e => e.elevation >= own - 1e-6);
+  const targets = index ? attachChoices(element, index, { id: currentLevel, elevation: own }) : [];
   const value = element.attrs.top_attach_id || NONE;
   const labelOf = (id: string) => {
-    const e = targets.find(x => x.el.id === id) ?? index?.find(id);
+    const e = targets.find(x => x.el.id === id) ?? index?.named(id)[0];
     if (!e) return id;
     return `${t(`layer.${e.el.tableName}`)} ${e.el.attrs.number || e.el.id} · ${levelName(e.levelId)}`;
   };

@@ -534,7 +534,7 @@ export function wallGeometryFor(
   const typeLayers = el.arc ? null : resolvedLayers(el, ctx.projectTypes());
   const baseY = ctx.levelElevation + baseOffset;
   // Attach Top: the top follows the roof / slab underside where the wall is under it.
-  const surface = resolveTopAttach(el, ctx);
+  const surface = resolveTopAttach(el, ctx, footprint);
   let topAttach: LineWallFacts['topAttach'];
   let wallHeight = height;
   if (surface && surface.length > 0) {

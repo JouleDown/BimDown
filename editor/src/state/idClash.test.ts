@@ -290,7 +290,7 @@ describe('sheets, sections and systems that others have changed', () => {
   };
   const said = (s: EditorState) => s.refusal?.key;
 
-  it('undo leaves the section and the system that took the id, and takes back one others only renamed', async () => {
+  it('undo leaves the section and the system that took the id, and one others have renamed', async () => {
     const p = await ProjectShell.open(files());
     await p.dispatch({ type: 'UPDATE_SECTIONS', persist: true, sections: [section('vw-1', 1)] }, { type: 'UPDATE_MEP_SYSTEMS', mepSystems: [system('sys-1', 'SA')] });
     await theirs(p, { type: 'UPDATE_SECTIONS', sections: [section('vw-1', 9)] });
@@ -304,7 +304,7 @@ describe('sheets, sections and systems that others have changed', () => {
     await q.dispatch({ type: 'UPDATE_SECTIONS', persist: true, sections: [section('vw-1', 1)] });
     await theirs(q, { type: 'UPDATE_SECTIONS', sections: [section('vw-1', 1, 'Hall')] });
     s = await q.dispatch({ type: 'UNDO' });
-    expect([s.project!.sections, said(s)]).toEqual([[], undefined]);
+    expect([s.project!.sections![0]?.name, said(s)]).toEqual(['Hall', 'notice.othersKept']);
   });
 
   it('a sheet stays when it is another one now or holds someone else\'s view, and a view comes back only on its own sheet', async () => {
