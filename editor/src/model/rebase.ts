@@ -56,7 +56,7 @@ export function isSameElement(a: CanonicalElement, b: CanonicalElement): boolean
 }
 
 /** What says where something is. It goes back as one thing or not at all: never one end of a wall by itself. */
-const PLACE = new Set(['start', 'end', 'arc', 'position', 'vertices', 'holes', 'startZ', 'endZ', 'hostId', 'locationParam', 'host_id', 'start_z', 'end_z',
+const PLACE = new Set(['start', 'end', 'via', 'arc', 'position', 'vertices', 'holes', 'startZ', 'endZ', 'hostId', 'locationParam', 'host_id', 'start_z', 'end_z',
   'x', 'y', 'start_x', 'start_y', 'end_x', 'end_y', 'start_ref', 'end_ref', 'sheetId']);
 /** Free text, in which 1.0 is not 1. */
 const TEXT = new Set(['number', 'name', 'text', 'content', 'title']);

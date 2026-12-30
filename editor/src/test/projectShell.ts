@@ -108,9 +108,9 @@ const round = (_: string, v: unknown) => (typeof v === 'number' ? Math.round(v *
 const num = (v: string) => (v.trim() !== '' && Number.isFinite(Number(v)) ? String(Math.round(Number(v) * 1000) / 1000 + 0) : v);
 
 function plain(el: CanonicalElement): unknown {
-  const { start, end, position, vertices, startZ, endZ, strokeWidth } = el as unknown as Record<string, unknown>;
+  const { start, end, via, position, vertices, startZ, endZ, strokeWidth } = el as unknown as Record<string, unknown>;
   const attrs = Object.fromEntries(Object.entries(el.attrs).filter(([k, v]) => v !== '' && v != null && k !== 'id').map(([k, v]) => [k, num(v)]).sort(([a], [b]) => (a! < b! ? -1 : 1)));
-  return { table: el.tableName, start, end, position, vertices, startZ, endZ, strokeWidth, attrs };
+  return { table: el.tableName, start, end, via, position, vertices, startZ, endZ, strokeWidth, attrs };
 }
 
 /** Everything a project holds, in a form two states can be compared by. */

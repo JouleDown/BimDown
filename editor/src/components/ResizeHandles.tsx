@@ -9,6 +9,7 @@ import { computePixelSize, type SnapResult } from '../utils/snap.ts';
 import { snapFrom } from '../tools/drawSnap.ts';
 import { arcFromMidpoint, arcMidpoint, arcLength } from '../geometry/arc.ts';
 import { formatLength, getProjectUnits } from '../utils/units.ts';
+import { lineLength } from '../schedule/quantities.ts';
 import type { ProjectUnit } from '../types.ts';
 import { getElementModule, supportsArcEdit } from '../elements/registry.ts';
 import { useGeometryContext } from '../adapters/svg/context.tsx';
@@ -404,6 +405,7 @@ export default function ResizeHandles({ element, svgRef, scale, onSnap, onView }
 
     const displayLen = lineEl.arc
       ? arcLength(lineEl.start, lineEl.end, lineEl.arc)
+      : element.geometry === 'spatial_line' && element.via ? lineLength(element)
       : Math.sqrt((lineEl.end.x - lineEl.start.x) ** 2 + (lineEl.end.y - lineEl.start.y) ** 2);
 
     return (

@@ -274,6 +274,9 @@ function buildSpatialLine(id: string, feat: Feature, layer: LayerData, csv?: Csv
   };
   const arc = feat.properties?.arc;
   if (arc) el.arc = normalizeArc(arc);
+  else if (layer.tableName === 'railing' && g.coordinates.length > 2) {
+    el.via = g.coordinates.slice(1, -1).map(c => ({ x: c[0], y: c[1], z: c.length === 3 ? c[2] : startZ }));
+  }
   return el;
 }
 

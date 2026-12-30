@@ -37,6 +37,22 @@ export interface SpatialLineElement extends BaseElement {
   endZ: number;
   strokeWidth: number;
   arc?: ArcParams;
+  /** A railing's path: the corners between start and end. Drawn and kept; no handles on them. */
+  via?: ViaPoint[];
+}
+export interface ViaPoint extends Point { z: number }
+
+/** The path of a line, from corner to corner; two points but for a railing's. */
+export const pathPoints = (el: SpatialLineElement): ViaPoint[] =>
+  [{ ...el.start, z: el.startZ }, ...(el.via ?? []), { ...el.end, z: el.endZ }];
+
+/** Its ends at other heights: the corners between go along, each by its share of the way, so both ends 1 m up take all of it 1 m up. */
+export function withEndHeights(el: SpatialLineElement, startZ: number, endZ: number): SpatialLineElement {
+  if (!el.via) return { ...el, startZ, endZ };
+  const path = pathPoints(el), at = [0];
+  for (let i = 1; i < path.length; i++) at.push(at[i - 1]! + Math.hypot(path[i]!.x - path[i - 1]!.x, path[i]!.y - path[i - 1]!.y));
+  const up = startZ - el.startZ, more = endZ - el.endZ - up, whole = at.at(-1)! || 1;
+  return { ...el, startZ, endZ, via: el.via.map((p, i) => ({ ...p, z: p.z + up + more * (at[i + 1]! / whole) })) };
 }
 
 export interface PointElement extends BaseElement {
@@ -76,6 +92,12 @@ export function computeBounds(elements: CanonicalElement[]): { x: number; y: num
           minY = Math.min(minY, el.start.y - hw, el.end.y - hw);
           maxX = Math.max(maxX, el.start.x + hw, el.end.x + hw);
           maxY = Math.max(maxY, el.start.y + hw, el.end.y + hw);
+          for (const p of (el.geometry === 'spatial_line' && el.via) || []) {
+            minX = Math.min(minX, p.x - hw);
+            minY = Math.min(minY, p.y - hw);
+            maxX = Math.max(maxX, p.x + hw);
+            maxY = Math.max(maxY, p.y + hw);
+          }
         }
         break;
       }

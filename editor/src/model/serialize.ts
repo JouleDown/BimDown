@@ -213,6 +213,7 @@ function featureForElement(el: CanonicalElement, isSpatial: boolean, elevation: 
           type: 'LineString',
           coordinates: [
             [r2(line.start.x), r2(line.start.y), r2(line.startZ + elevation)],
+            ...(line.via ?? []).map(p => [r2(p.x), r2(p.y), r2(p.z + elevation)]),
             [r2(line.end.x), r2(line.end.y), r2(line.endZ + elevation)],
           ],
         },

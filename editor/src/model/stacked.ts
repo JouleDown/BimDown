@@ -13,9 +13,9 @@ const r3 = (v: number) => Math.round(v * 1000) / 1000 + 0;
 const num = (v: string) => (v.trim() !== '' && Number.isFinite(Number(v)) ? String(r3(Number(v))) : v);
 
 function signature(el: CanonicalElement): string {
-  const { start, end, arc, position, vertices, holes, startZ, endZ } = el as unknown as Record<string, unknown>;
+  const { start, end, via, arc, position, vertices, holes, startZ, endZ } = el as unknown as Record<string, unknown>;
   const attrs = Object.entries(el.attrs).filter(([k, v]) => v && num(v) !== '0' && !OWN.has(k)).map(([k, v]) => `${k}=${num(v)}`).sort();
-  return JSON.stringify([el.tableName, start, end, arc, position, vertices, holes, startZ, endZ, attrs], (_, v) => (typeof v === 'number' ? r3(v) : v));
+  return JSON.stringify([el.tableName, start, end, via, arc, position, vertices, holes, startZ, endZ, attrs], (_, v) => (typeof v === 'number' ? r3(v) : v));
 }
 
 /** `list` without the elements `there` already has; `same`: each one left out → the one in its place. */

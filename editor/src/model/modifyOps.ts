@@ -11,7 +11,8 @@
  *
  * Pinned elements never move (a copy of them is fine).
  */
-import type { CanonicalElement, LineElement, Point, SpatialLineElement } from './elements.ts';
+import { pathPoints, type CanonicalElement, type LineElement, type Point, type SpatialLineElement } from './elements.ts';
+import { offsetChain } from '../geometry/stairCore.ts';
 
 type AnyLine = LineElement | SpatialLineElement;
 import { expandCopySet, cloneElements, gridNames, type NumberPool } from './copySet.ts';
@@ -329,6 +330,10 @@ export function offsetElement<T extends AnyLine>(el: T, dist: number, side: 1 | 
   }
   const f = wallFrame(el);
   if (!f) return null;
+  if (el.geometry === 'spatial_line' && el.via) {
+    const path = offsetChain(pathPoints(el), dist * side), [start, end] = [path[0], path[path.length - 1]];
+    return { ...el, start: { x: start.x, y: start.y }, end: { x: end.x, y: end.y }, via: path.slice(1, -1) };
+  }
   const v = { x: f.n.x * dist * side, y: f.n.y * dist * side };
   return { ...el, start: { x: el.start.x + v.x, y: el.start.y + v.y }, end: { x: el.end.x + v.x, y: el.end.y + v.y } };
 }
@@ -362,7 +367,7 @@ export function offsetPatch(
     return { patch: new Map([[nid, { ...shifted, id: nid, attrs }]]), select: [nid] };
   }
   if (isPinned(el)) return null;
-  if (!el.arc) return { move: { x: shifted.start.x - el.start.x, y: shifted.start.y - el.start.y } };
+  if (!el.arc && !(el as SpatialLineElement).via) return { move: { x: shifted.start.x - el.start.x, y: shifted.start.y - el.start.y } };
   return { patch: new Map([[id, shifted]]), select: [id] };
 }
 

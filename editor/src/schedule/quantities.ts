@@ -17,7 +17,7 @@
  */
 import { roofSolution } from '../geometry/attach.ts';
 import { signedArea, subtractHoles } from '../geometry/roofSolver.ts';
-import type { CanonicalElement, LineElement, PolygonElement, SpatialLineElement, Point } from '../model/elements.ts';
+import { pathPoints, type CanonicalElement, type LineElement, type PolygonElement, type SpatialLineElement, type Point } from '../model/elements.ts';
 import type { Level, ProjectData } from '../types.ts';
 import { parseLayer } from '../model/parse.ts';
 import { parseLevelLayers } from '../model/globalHosts.ts';
@@ -88,6 +88,7 @@ export function lineLength(el: CanonicalElement): number {
   }
   if (el.geometry === 'spatial_line') {
     const sp = el as SpatialLineElement;
+    if (sp.via) return pathPoints(sp).reduce((sum, p, i, all) => (i ? sum + Math.hypot(p.x - all[i - 1].x, p.y - all[i - 1].y, p.z - all[i - 1].z) : 0), 0);
     const plan = sp.arc ? arcLength(sp.start, sp.end, sp.arc) : Math.hypot(sp.end.x - sp.start.x, sp.end.y - sp.start.y);
     return Math.hypot(plan, sp.endZ - sp.startZ);
   }

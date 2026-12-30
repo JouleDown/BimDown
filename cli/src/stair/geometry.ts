@@ -632,7 +632,7 @@ function railChain(asm: StairAssembly, side: RailSide): ChainPt[] {
 }
 
 /** Offset an open polyline sideways (positive = left), mitred; points at the same plan spot move together. */
-function offsetChain(pts: ChainPt[], d: number): ChainPt[] {
+export function offsetChain(pts: ChainPt[], d: number): ChainPt[] {
   // Distinct plan positions
   const groups: { p: Point; idx: number[] }[] = [];
   for (let i = 0; i < pts.length; i++) {

@@ -12,6 +12,7 @@ import { snapElements } from '../../model/globalHosts.ts';
 import { computePixelSize } from '../../utils/snap.ts';
 import { snapFrom, type DrawSnapOptions } from '../../tools/drawSnap.ts';
 import { arcFromMidpoint, arcLength, arcMidpoint, tessellateArc } from '../../geometry/arc.ts';
+import { lineLength } from '../../schedule/quantities.ts';
 import { formatLength, getProjectUnits } from '../../utils/units.ts';
 import { supportsArcEdit } from '../../elements/registry.ts';
 import type { ProjectUnit } from '../../types.ts';
@@ -210,7 +211,7 @@ export default function ResizeHandles3D({ element, elevation, screenToSvg, resiz
               dispatch({ type: 'RESIZE_ELEMENT', id: element.id, preview: true, wallJoins: cascadeRef.current.joins, changes: { arc: newArc } });
             }, true)} />
         )}
-        <LengthLabel3D from={element.start} to={element.end} length={lineEl.arc && arcLength(lineEl.start, lineEl.end, lineEl.arc)} midY={midY} projectUnit={projectUnit} />
+        <LengthLabel3D from={element.start} to={element.end} length={lineEl.arc ? arcLength(lineEl.start, lineEl.end, lineEl.arc) : element.geometry === 'spatial_line' && element.via ? lineLength(element) : undefined} midY={midY} projectUnit={projectUnit} />
       </group>
     );
   }

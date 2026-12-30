@@ -141,7 +141,7 @@ function transformGeometry(el: CanonicalElement, T: Xform): CanonicalElement {
       let arc = el.arc;
       if (arc) arc = { ...arc, rotation: transformAngle(T, arc.rotation), sweep: mirror ? !arc.sweep : arc.sweep };
       const reverse = mirror && SIDED_TABLES.has(el.tableName) && !el.hostId;
-      let next: LineElement | SpatialLineElement = { ...el, start, end, ...(arc ? { arc } : {}) };
+      let next: LineElement | SpatialLineElement = { ...el, start, end, ...(arc ? { arc } : {}), ...(el.geometry === 'spatial_line' && el.via && { via: el.via.map(p => ({ ...applyXform(T, p), z: p.z })) }) };
       if (reverse) {
         [start, end] = [end, start];
         next = { ...next, start, end, ...(arc ? { arc: { ...arc, sweep: !arc.sweep } } : {}) };
@@ -278,7 +278,7 @@ export function elementsBounds(els: Iterable<CanonicalElement>): { minX: number;
   };
   for (const el of els) {
     if (el.tableName === 'connector') continue;
-    if (el.geometry === 'line' || el.geometry === 'spatial_line') { add(el.start); add(el.end); }
+    if (el.geometry === 'line' || el.geometry === 'spatial_line') { add(el.start); add(el.end); if (el.geometry === 'spatial_line') el.via?.forEach(add); }
     else if (el.geometry === 'point') {
       if (el.tableName === 'tag' && (el.attrs.x ?? '') === '') continue;
       add(el.position);

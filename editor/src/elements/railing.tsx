@@ -10,7 +10,7 @@
 import type { ReactNode } from 'react';
 import type { ElementModule, GeometryContext } from './archetypes.ts';
 import { registerElement } from './registry.ts';
-import type { CanonicalElement, LineElement, SpatialLineElement, Point } from '../model/elements.ts';
+import { pathPoints, type CanonicalElement, type LineElement, type SpatialLineElement, type Point } from '../model/elements.ts';
 import { getBimMaterial, resolveBimMaterial } from '../three/utils/bimMaterials.ts';
 import { BASE_OFFSET_FIELD } from './_options.ts';
 import { resolvePropertyFields } from './_propertyFields.ts';
@@ -114,7 +114,8 @@ export const railingModule: ElementModule<RailingFacts> = {
     } else {
       if (el.geometry !== 'line' && el.geometry !== 'spatial_line') return null;
       const ln = el as LineElement;
-      if (Math.hypot(ln.end.x - ln.start.x, ln.end.y - ln.start.y) < 0.001 * metre()) return null;
+      const path = el.geometry === 'spatial_line' && el.via ? pathPoints(el) : null;
+      if (!path && Math.hypot(ln.end.x - ln.start.x, ln.end.y - ln.start.y) < 0.001 * metre()) return null;
       const baseOffset = parseFloat(ln.attrs.base_offset || '0') || 0;
       let startZ = baseOffset, endZ = baseOffset;
       const slab = resolveRef(ctx, hostRef, el.id);
@@ -128,7 +129,9 @@ export const railingModule: ElementModule<RailingFacts> = {
         startZ = parseFloat(ln.attrs.start_z || `${baseOffset}`) || baseOffset;
         endZ = parseFloat(ln.attrs.end_z || `${baseOffset}`) || baseOffset;
       }
-      paths = [lineRailPath(ln.start, ln.end, startZ, endZ)];
+      paths = [path
+        ? path.slice(1).flatMap((b, i) => lineRailPath(path[i], b, host === 'slab' ? startZ : path[i].z, host === 'slab' ? endZ : b.z))
+        : lineRailPath(ln.start, ln.end, startZ, endZ)];
     }
     const segs = paths[0];
     const first = segs[0].a, last = segs[segs.length - 1].b;

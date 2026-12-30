@@ -3,7 +3,7 @@ import { takenAnywhere, takenIds } from '../model/takenIds.ts';
 import { withRenamed } from '../model/refs.ts';
 import type { DragAction, EditorState, EditorAction, ViewMode } from './editorTypes.ts';
 import type { SnapType } from '../utils/snap.ts';
-import type { CanonicalElement, LineElement, SpatialLineElement, PointElement, PolygonElement } from '../model/elements.ts';
+import { withEndHeights, type CanonicalElement, type LineElement, type SpatialLineElement, type PointElement, type PolygonElement } from '../model/elements.ts';
 import { isInsert, seatTransformed, type Missed } from '../model/seatInsert.ts';
 import { emptyHistory, pushCommand, pushedCommand, createCommand } from '../model/history.ts';
 import { getDefaultDrawingAttrs } from '../model/drawingSchema.ts';
@@ -1508,14 +1508,8 @@ function coreReducer(state: EditorState, action: EditorAction): EditorState {
       // this an edited slope (start_z ≠ end_z) would still render/save flat.
       if (updated.geometry === 'spatial_line') {
         const sp = updated as SpatialLineElement;
-        if ('start_z' in action.attrs) {
-          const z = parseFloat(action.attrs.start_z);
-          if (Number.isFinite(z)) sp.startZ = z;
-        }
-        if ('end_z' in action.attrs) {
-          const z = parseFloat(action.attrs.end_z);
-          if (Number.isFinite(z)) sp.endZ = z;
-        }
+        const at = (key: 'start_z' | 'end_z', was: number) => { const z = parseFloat(action.attrs[key] ?? ''); return Number.isFinite(z) ? z : was; };
+        Object.assign(sp, withEndHeights(sp, at('start_z', sp.startZ), at('end_z', sp.endZ)));
       }
 
       // Re-resolve hosted geometry when position, width, or host_id changes
@@ -2445,6 +2439,7 @@ function moveElement(el: CanonicalElement, dx: number, dy: number): CanonicalEle
         ...el,
         start: { x: el.start.x + dx, y: el.start.y + dy },
         end: { x: el.end.x + dx, y: el.end.y + dy },
+        ...(el.via && { via: el.via.map(p => ({ ...p, x: p.x + dx, y: p.y + dy })) }),
       };
     case 'point': {
       const newPos = { x: el.position.x + dx, y: el.position.y + dy };
